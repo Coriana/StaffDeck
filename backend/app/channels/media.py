@@ -13,7 +13,7 @@ class ChannelMediaTooLargeError(ValueError):
 def ensure_channel_media_size(size: int, *, encrypted: bool = False) -> None:
     limit = MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES if encrypted else MAX_CHANNEL_MEDIA_BYTES
     if size > limit:
-        raise ChannelMediaTooLargeError(f"渠道附件超过大小上限: size={size} limit={limit}")
+        raise ChannelMediaTooLargeError(f"Channel attachments above the limit: size={size} limit={limit}")
 
 
 def collect_limited_media(chunks, *, encrypted: bool = False) -> bytes:
@@ -26,7 +26,7 @@ def collect_limited_media(chunks, *, encrypted: bool = False) -> bytes:
         total += len(chunk)
         if total > limit:
             raise ChannelMediaTooLargeError(
-                f"渠道附件超过大小上限: size>{limit} limit={limit}"
+                f"Channel attachments above the limit: size>{limit} limit={limit}"
             )
         parts.append(chunk)
     return b"".join(parts)

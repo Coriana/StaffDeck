@@ -71,7 +71,7 @@ def test_projected_catalog_respects_8k_budget_and_marks_truncation() -> None:
     descriptors = [
         _descriptor(
             f"tool_{index:03d}_{'x' * 48}",
-            description=(f"第 {index} 个目录能力。" + "详细说明" * 160),
+            description=(f"No {index} Directory Capability." + "Detailed description" * 160),
         )
         for index in range(200)
     ]

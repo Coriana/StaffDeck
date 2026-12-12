@@ -82,14 +82,14 @@ class SkillEditor:
         payload = self._payload(request)
         client = LLMClient(skill_model_config(model_config))
         try:
-            yield {"event": "status", "data": {"text": "模型正在分析改写范围"}}
+            yield {"event": "status", "data": {"text": "Analyzing the requested changes"}}
             for chunk in client.generate_text_stream(prompt, payload):
                 chunks.append(chunk)
-            yield {"event": "status", "data": {"text": "正在校验局部改写结果"}}
+            yield {"event": "status", "data": {"text": "Validating the revised SOP"}}
             response = self._response_from_text("".join(chunks), request)
         except (LLMError, json.JSONDecodeError, TypeError, ValueError) as exc:
             try:
-                yield {"event": "status", "data": {"text": "模型输出需要修复，正在重试一次"}}
+                yield {"event": "status", "data": {"text": "Correcting the model output"}}
                 repair_text = client.generate_text(
                     prompt,
                     {
@@ -97,21 +97,21 @@ class SkillEditor:
                         "previous_output": "".join(chunks),
                         "previous_error": str(exc),
                         "repair_instruction": (
-                            "请基于 current_skill、instruction 和 target_paths 修复上一次输出。"
-                            "只输出合法 JSON，可以使用 patches 做局部修改，或返回完整 draft_skill。"
+                            "Correct the previous output using current_skill, instruction and target_paths. "
+                            "Return only valid JSON. Use patches for targeted edits or return the full draft_skill."
                         ),
                     },
                 )
                 response = self._response_from_text(repair_text, request)
             except (LLMError, json.JSONDecodeError, TypeError, ValueError) as repair_exc:
-                yield {"event": "status", "data": {"text": "模型改写失败，正在保留原版本"}}
+                yield {"event": "status", "data": {"text": "Rewrite failed. Keeping the original SOP."}}
                 response = SkillRewriteResponse(
                     draft_skill=request.current_skill,
-                    assistant_message="改写失败，已保留当前技能内容。",
+                    assistant_message="The rewrite failed. The original SOP has been preserved.",
                     changed_paths=[],
-                    warnings=[f"模型未能完成局部改写：{repair_exc}"],
+                    warnings=[f"The model did not complete the local rewrite: {repair_exc}"],
                 )
-        yield {"event": "status", "data": {"text": "正在校验改写范围与工具接入"}}
+        yield {"event": "status", "data": {"text": "Checking the scope of changes and tool access"}}
         response = yield from reflect_skill_response_stream(
             client=client,
             source_kind="rewrite",
@@ -122,7 +122,7 @@ class SkillEditor:
             tool_suggestions=response.tool_suggestions,
             normalize_response=lambda review_raw: self._normalize_response(review_raw, request),
         )
-        yield {"event": "status", "data": {"text": "正在整理校验后的改写结果"}}
+        yield {"event": "status", "data": {"text": "Preparing the reviewed draft"}}
         for chunk in _chunk_text(response.assistant_message):
             yield {"event": "message_chunk", "data": {"content": chunk}}
             sleep(STREAM_INTERVAL_SECONDS)
@@ -131,7 +131,7 @@ class SkillEditor:
     def _response_from_text(self, text: str, request: SkillRewriteRequest) -> SkillRewriteResponse:
         raw = json.loads(_extract_json(text))
         if not isinstance(raw, dict):
-            raise ValueError("模型输出不是 JSON object")
+            raise ValueError("The model did not return a JSON object.")
         return self._normalize_response(raw, request)
 
     def _payload(self, request: SkillRewriteRequest) -> dict[str, Any]:
@@ -199,13 +199,13 @@ class SkillEditor:
             merged.model_dump(mode="json"),
             request.available_sops,
         )
-        assistant_message = str(raw.get("assistant_message") or "已完成选中部分的改写。").strip()
+        assistant_message = str(raw.get("assistant_message") or "The selected section has been updated.").strip()
         warnings = [str(item) for item in raw.get("warnings", []) if str(item).strip()]
         warnings.extend(warning for warning in id_warnings if warning not in warnings)
         for tool_name in missing_tool_names:
             warning = (
-                f"改写结果引用了未配置工具 {tool_name}，已移出 allowed_actions；"
-                "如确需该工具，模型必须在 tool_mentions 中提供来自上下文的完整工具提及。"
+                f"Removed {tool_name} from allowed_actions because the tool is not configured. "
+                "If the tool is required, include its full reference from the context in tool_mentions."
             )
             if warning not in warnings:
                 warnings.append(warning)
@@ -274,7 +274,7 @@ def _skill_from_patches(
         if not isinstance(warnings, list):
             warnings = []
             raw["warnings"] = warnings
-        warnings.append(f"已忽略越界改写路径：{', '.join(ignored_paths)}")
+        warnings.append(f"Ignored edits outside the selected scope: {', '.join(ignored_paths)}")
     if not applied:
         return None
     return SkillCard.model_validate(data)

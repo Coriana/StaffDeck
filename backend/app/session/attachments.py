@@ -75,22 +75,22 @@ def attachment_context_lines(attachments: Iterable[ChatAttachmentRead | dict[str
     normalized = [item for item in normalized if item]
     if not normalized:
         return lines
-    lines.append("上传附件上下文：")
+    lines.append("Uploaded attachments:")
     lines.append(
-        "调用 typed 文件工具时使用 /workspace/... 文件工具路径；调用 exec_command 处理上传 "
-        "附件时优先使用 attachments/... 工作区相对路径。用户明确提供的其他绝对路径可以 "
-        "原样使用，但不要猜测或推导宿主机路径。"
+        "Use /workspace/... paths with typed file tools. For exec_command, "
+        "prefer workspace-relative attachments/... paths for uploads. Other absolute paths explicitly supplied by the user "
+        "may be used as given. Never guess or derive host paths."
     )
     for index, attachment in enumerate(normalized, start=1):
         sandbox_path = attachment.sandbox_path or sandbox_attachment_path(attachment, index)
         relative_path = sandbox_path.removeprefix("/workspace/")
         lines.append(
-            f"{index}. 文件名：{attachment.filename}；类型：{attachment.kind}/{attachment.content_type}；"
-            f"大小：{attachment.size} bytes；"
-            f"exec_command 相对路径：{relative_path}；typed 文件工具路径：{sandbox_path}"
+            f"{index}. Filename: {attachment.filename}; type: {attachment.kind}/{attachment.content_type}; "
+            f"size: {attachment.size} bytes; exec_command relative path: {relative_path}; "
+            f"file tool path: {sandbox_path}"
         )
         if attachment.kind == "image":
-            lines.append("图片同时作为本轮视觉输入提供；若模型不支持视觉输入，请读取沙箱文件。")
+            lines.append("The image is also available as visual input. If the model does not support images, read the sandbox copy.")
         elif Path(attachment.filename).suffix.lower() in {
             ".pdf",
             ".doc",
@@ -99,15 +99,15 @@ def attachment_context_lines(attachments: Iterable[ChatAttachmentRead | dict[str
             ".htm",
         }:
             lines.append(
-                "这是文档附件；不要直接使用 read_file。先调用 extract_document_text，"
-                "再用 read_file 分页读取生成的 UTF-8 文本。"
+                "This document requires text extraction. Call extract_document_text first, "
+                "then page through the generated UTF-8 text with read_file."
             )
         elif attachment.kind == "text":
-            lines.append("需要内容时请使用 read_file 读取工作区文件。")
+            lines.append("Use read_file to read the workspace copy as needed.")
         else:
             lines.append(
-                "这是二进制附件，不能直接使用 read_file；请调用与文件格式匹配的能力"
-                "或使用工作区相对路径交给受控命令处理。"
+                "This is a binary attachment. Instead of read_file, use a tool that supports "
+                "its format or pass its workspace-relative path to exec_command."
             )
     return lines
 
@@ -121,7 +121,7 @@ def message_content_with_attachment_context(content: str, metadata: dict[str, An
     lines = attachment_context_lines(attachments)
     if not lines:
         return content
-    return "\n\n".join([content.strip() or "（用户仅上传了附件）", "\n".join(lines)])
+    return "\n\n".join([content.strip() or " (Only attachments were uploaded by the user)", "\n".join(lines)])
 
 
 def image_payloads_from_attachments(attachments: Iterable[ChatAttachmentRead | dict[str, Any]]) -> list[dict[str, Any]]:
@@ -171,21 +171,21 @@ def validate_chat_turn_attachments(
     """
 
     if len(attachments) > max_attachments:
-        raise ValueError(f"最多携带 {max_attachments} 个附件")
+        raise ValueError(f"Maximum number of attachments: {max_attachments}")
     normalized: list[ChatAttachmentRead] = []
     for attachment in attachments:
         filename = _safe_filename(attachment.filename)[:255]
         content_type = str(attachment.content_type or "").strip()[:128]
         size = int(attachment.size)
         if size < 0 or size > max_attachment_bytes:
-            raise ValueError(f"{filename} 超过附件大小限制")
+            raise ValueError(f"{filename} exceeds the attachment size limit.")
         # The raw upload is authoritative. Never accept extracted text or previews
         # round-tripped by the browser as model context.
         text = None
         preview = (
-            "图片附件"
+            "Image attachment"
             if attachment.kind == "image"
-            else "文件已上传，请通过沙箱路径读取。"
+            else "File uploaded. Use its sandbox path to read it."
         )
         data_url = _validated_image_data_url(
             attachment,
@@ -195,12 +195,12 @@ def validate_chat_turn_attachments(
         )
         sha256 = str(attachment.sha256 or "").strip().lower() or None
         if sha256 and not re.fullmatch(r"[a-f0-9]{64}", sha256):
-            raise ValueError(f"{filename} 的 SHA-256 无效")
+            raise ValueError(f"{filename} has an invalid SHA-256 digest.")
         sandbox_path = str(attachment.sandbox_path or "").strip() or None
         if sandbox_path and sandbox_path != sandbox_attachment_path(
             attachment.model_copy(update={"filename": filename})
         ):
-            raise ValueError(f"{filename} 的沙箱路径无效")
+            raise ValueError(f"{filename} has an invalid sandbox path.")
         normalized.append(
             attachment.model_copy(
                 update={
@@ -239,26 +239,26 @@ def _validated_image_data_url(
         filename.lower(),
         content_type,
     ):
-        raise ValueError(f"{filename} 不是受支持的图片附件")
+        raise ValueError(f"{filename} is not a supported image format.")
     prefix = f"data:{content_type};base64,"
     if not raw.startswith(prefix):
-        raise ValueError(f"{filename} 的图片 data URL 无效")
+        raise ValueError(f"{filename} has an invalid image data URL.")
     encoded = raw.removeprefix(prefix)
     if len(encoded) > ((IMAGE_DATA_URL_LIMIT_BYTES + 2) // 3) * 4:
-        raise ValueError(f"{filename} 的图片 data URL 超限")
+        raise ValueError(f"The image data URL for {filename} exceeds the size limit.")
     try:
         decoded = base64.b64decode(
             encoded,
             validate=True,
         )
     except Exception as exc:
-        raise ValueError(f"{filename} 的图片 data URL 无效") from exc
+        raise ValueError(f"{filename} has an invalid image data URL.") from exc
     if len(decoded) > IMAGE_DATA_URL_LIMIT_BYTES or len(decoded) != size:
-        raise ValueError(f"{filename} 的图片 data URL 大小不一致或超限")
+        raise ValueError(f"The image size for {filename} is incorrect or exceeds the limit.")
     if not _image_bytes_match_content_type(decoded, content_type):
-        raise ValueError(f"{filename} 的图片内容与 MIME 类型不一致")
+        raise ValueError(f"The image data for {filename} does not match its MIME type.")
     if attachment.sha256 and hashlib.sha256(decoded).hexdigest() != attachment.sha256.lower():
-        raise ValueError(f"{filename} 的图片 data URL 与上传文件不一致")
+        raise ValueError(f"The image data URL does not match the uploaded file {filename}.")
     return raw
 
 
@@ -304,7 +304,7 @@ def _path_only_attachment(
         content_type=content_type,
         size=len(data),
         kind=kind,
-        preview="文件已上传，请通过沙箱路径读取。",
+        preview="File uploaded. Use its sandbox path to read it.",
         python_summary=_python_file_summary(filename, content_type, data, ""),
     )
 
@@ -321,9 +321,9 @@ def _pdf_attachment(filename: str, content_type: str, data: bytes) -> ChatAttach
             pages.append(page.extract_text() or "")
         text = "\n\n".join(page.strip() for page in pages if page.strip())
         if len(reader.pages) > 30:
-            text += f"\n\n... PDF 共 {len(reader.pages)} 页，仅提取前 30 页。"
+            text += f"\n\n... Extracted the first 30 of {len(reader.pages)} PDF pages."
     except Exception as exc:  # noqa: BLE001 - return readable parse error to caller.
-        error = f"PDF 解析失败：{exc}"
+        error = f"Could not parse the PDF: {exc}"
     trimmed = _trim_text(text, MAX_EXTRACTED_TEXT_CHARS)
     return ChatAttachmentRead(
         id=new_id("file"),
@@ -350,7 +350,7 @@ def _image_attachment(filename: str, content_type: str, data: bytes) -> ChatAtta
         size=len(data),
         kind="image",
         data_url=data_url,
-        preview="图片附件",
+        preview="Image attachment",
         python_summary=_python_file_summary(filename, content_type, data, ""),
     )
 
@@ -370,11 +370,11 @@ def _python_file_summary_from_size(
     size: int,
     text: str,
 ) -> str:
-    parts = [f"文件 {filename}，{size} bytes，MIME {content_type}。"]
+    parts = [f"File {filename}, {size} bytes, MIME {content_type}."]
     if text:
         lines = text.splitlines()
         words = re.findall(r"\S+", text)
-        parts.append(f"解析得到 {len(text)} 个字符、{len(lines)} 行、约 {len(words)} 个词。")
+        parts.append(f"Extracted {len(text)} characters, {len(lines)} lines and {len(words)} words.")
         tabular = _tabular_summary(text)
         if tabular:
             parts.append(tabular)
@@ -382,7 +382,7 @@ def _python_file_summary_from_size(
         if json_summary:
             parts.append(json_summary)
     else:
-        parts.append("未抽取到可直接阅读的文本正文。")
+        parts.append("No readable text was extracted.")
     return " ".join(parts)
 
 
@@ -398,7 +398,7 @@ def _tabular_summary(text: str) -> str:
     if not rows:
         return ""
     columns = rows[0]
-    return f"检测到表格结构，约 {len(columns)} 列；前几列：{', '.join(columns[:6])}。"
+    return f"Detected a table with about {len(columns)} columns. First columns: {', '.join(columns[:6])}."
 
 
 def _json_summary(text: str) -> str:
@@ -411,10 +411,10 @@ def _json_summary(text: str) -> str:
         return ""
     if isinstance(parsed, dict):
         keys = list(parsed.keys())[:8]
-        return f"检测到 JSON 对象，顶层字段：{', '.join(map(str, keys))}。"
+        return f"Top-level JSON fields: {', '.join(map(str, keys))}."
     if isinstance(parsed, list):
-        return f"检测到 JSON 数组，元素数量：{len(parsed)}。"
-    return "检测到 JSON 标量。"
+        return f"Detected JSON array, number of elements: {len(parsed)}."
+    return "Detected JSON data."
 
 
 def _decode_text(data: bytes) -> str:
@@ -435,7 +435,7 @@ def _trim_text(text: str, max_chars: int) -> str:
     normalized = text.replace("\x00", "").strip()
     if len(normalized) <= max_chars:
         return normalized
-    return normalized[:max_chars].rstrip() + "\n...（内容已截断）"
+    return normalized[:max_chars].rstrip() + "\n... (Preview truncated)"
 
 
 def _is_text_file(lower_name: str, content_type: str) -> bool:

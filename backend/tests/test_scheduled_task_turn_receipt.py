@@ -18,8 +18,8 @@ def test_scheduled_task_shortcut_replays_same_turn_without_duplicate_side_effect
         should_create=True,
         tenant_id="tenant-demo",
         agent_id="agent-demo",
-        title="每日提醒",
-        prompt="每天提醒我",
+        title="Daily Reminder",
+        prompt="Remind me every day",
         schedule_type="daily",
         schedule={"time": "09:00"},
     )
@@ -31,7 +31,7 @@ def test_scheduled_task_shortcut_replays_same_turn_without_duplicate_side_effect
         user_id="user-demo",
         client_turn_id="scheduled-client-turn",
         interaction_mode="scheduled_task",
-        message="每天九点提醒我",
+        message="Remind me every day at nine",
     )
 
     with Session(engine) as db:
@@ -80,7 +80,7 @@ def test_scheduled_task_shortcut_honors_pre_message_cancellation(monkeypatch) ->
         user_id="user-demo",
         client_turn_id="scheduled-cancelled-turn",
         interaction_mode="scheduled_task",
-        message="每天九点提醒我",
+        message="Remind me every day at nine",
     )
 
     with Session(engine) as db:

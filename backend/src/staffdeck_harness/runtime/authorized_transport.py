@@ -14,7 +14,7 @@ def selected_transport(db, registry=None):
 class AuthorizedClientTransport(httpx.BaseTransport):
     def __init__(self, port, identity, *, service, operation):
         if port is None:
-            raise ModuleSdkError("授权通信模块未装配", code="AUTHORIZED_TRANSPORT_UNAVAILABLE")
+            raise ModuleSdkError("The authorized communications module was not installed", code="AUTHORIZED_TRANSPORT_UNAVAILABLE")
         self.port, self.identity, self.service, self.operation = port, identity, service, operation
 
     def handle_request(self, request):

@@ -23,11 +23,11 @@ def bind_session(db, session, *, created=False):
     state = dict(session.context_state_json or {})
     saved = state.get("runtime_binding")
     if saved is not None and saved != current:
-        raise ModuleSdkError("此会话属于另一套来源或身份装配，请新建会话；原历史不会被迁移或覆盖。",
+        raise ModuleSdkError("This session belongs to a different source or identity package. Start a new session. The original history will be preserved.",
                              code="SESSION_ASSEMBLY_MISMATCH")
     if saved is None:
         legacy_local = current.get("source.staff") == "source.staff.local" and current.get("security.pep") == "security.oss_local"
         if not created and not legacy_local:
-            raise ModuleSdkError("旧会话尚未建立可信装配归属，请新建会话。", code="SESSION_ASSEMBLY_UNBOUND")
+            raise ModuleSdkError("This older session cannot be linked to a trusted assembly. Start a new session.", code="SESSION_ASSEMBLY_UNBOUND")
         state["runtime_binding"] = current
         session.context_state_json = state

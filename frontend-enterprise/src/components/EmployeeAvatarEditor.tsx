@@ -75,7 +75,7 @@ export default function EmployeeAvatarEditor({
       setUploadedImage(dataUrl);
       setMode('upload');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '头像读取失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to Load Avatar');
     } finally {
       if (inputRef.current) inputRef.current.value = '';
     }
@@ -100,12 +100,12 @@ export default function EmployeeAvatarEditor({
         tenant_id: TENANT_ID,
         metadata,
       });
-      notify.success('员工头像已更新');
+      notify.success('Employee Avatar Updated');
       onSaved?.(saved);
       onClose();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存头像失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save avatar');
     } finally {
       setSaving(false);
     }
@@ -119,7 +119,7 @@ export default function EmployeeAvatarEditor({
       >
         <DialogHeader className="px-3">
           <DialogTitle className="text-sm font-normal leading-none text-[#757f9c]">
-            {agent ? `设置头像：${employeeDisplayName(agent)}` : '设置头像'}
+            {agent ? `Settingsavatar: ${employeeDisplayName(agent)}` : 'Set Avatar'}
           </DialogTitle>
         </DialogHeader>
 
@@ -127,17 +127,17 @@ export default function EmployeeAvatarEditor({
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-[18px] rounded-2xl border border-border bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent-soft)_34%,transparent),transparent_58%),var(--surface-subtle)] p-[18px]">
             <EmployeeAvatar profile={profile} width={104} height={122} />
             <div>
-              <strong className="block text-sm text-foreground">{mode === 'upload' ? '自定义头像' : selected.label}</strong>
+              <strong className="block text-sm text-foreground">{mode === 'upload' ? 'Custom Avatar' : selected.label}</strong>
               <p className="mt-1 text-xs text-muted-foreground">
-                头像会显示在我的数字员工、数字员工档案页和对话端的员工选择中。
+                The avatar appears in My Employees, Employee Profile, and the employee picker in Chat.
               </p>
             </div>
           </div>
 
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <strong className="text-[13px] text-foreground">默认头像</strong>
-              <span className="text-xs text-muted-foreground">选择一个适合岗位的默认头像。</span>
+              <strong className="text-[13px] text-foreground">Default Avatar</strong>
+              <span className="text-xs text-muted-foreground">Select a default avatar suitable for the role.</span>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               {EMPLOYEE_AVATAR_PRESETS.map((preset) => {
@@ -187,8 +187,8 @@ export default function EmployeeAvatarEditor({
               <UploadOutlined />
             </span>
             <span className="grid min-w-0 gap-0.5">
-              <span className="text-sm font-semibold text-foreground">上传自定义头像</span>
-              <span className="text-xs text-muted-foreground">支持常见图片格式，会自动裁剪为方形头像。</span>
+              <span className="text-sm font-semibold text-foreground">Upload Custom Avatar</span>
+              <span className="text-xs text-muted-foreground">Common image formats are supported and automatically cropped to a square avatar.</span>
             </span>
           </button>
         </div>
@@ -200,14 +200,14 @@ export default function EmployeeAvatarEditor({
             onClick={onClose}
             className="h-8 w-[92px] rounded-[10px] border-[#e3e7f1] bg-white px-3 text-sm font-normal text-[#464c5e] hover:border-[#e3e7f1] hover:bg-[#f6f6f6] hover:text-[#18181a]"
           >
-            取消
+            Cancel
           </Button>
           <Button
             disabled={saving}
             onClick={() => void save()}
             className="h-8 w-[92px] rounded-[10px] bg-[#18181a] px-3 text-sm font-normal text-white hover:bg-[#303030]"
           >
-            保存头像
+            Save Avatar
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -218,7 +218,7 @@ export default function EmployeeAvatarEditor({
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('头像读取失败'));
+    reader.onerror = () => reject(new Error('Failed to Load Avatar'));
     reader.onload = () => resolve(String(reader.result || ''));
     reader.readAsDataURL(file);
   });
@@ -227,7 +227,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 function loadImage(dataUrl: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onerror = () => reject(new Error('无法解析头像图片'));
+    image.onerror = () => reject(new Error('Unable to Parse avatar image'));
     image.onload = () => resolve(image);
     image.src = dataUrl;
   });
@@ -235,10 +235,10 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 
 async function fileToAvatarDataUrl(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
-    throw new Error('请选择图片文件');
+    throw new Error('Select image file');
   }
   if (file.size > MAX_INPUT_IMAGE_BYTES) {
-    throw new Error('头像图片不能超过 5MB');
+    throw new Error('Avatar images cannot exceed 5 MB');
   }
 
   const image = await loadImage(await readFileAsDataUrl(file));
@@ -246,7 +246,7 @@ async function fileToAvatarDataUrl(file: File): Promise<string> {
   canvas.width = AVATAR_CANVAS_SIZE;
   canvas.height = AVATAR_CANVAS_SIZE;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('当前浏览器无法处理头像图片');
+  if (!context) throw new Error('This browser cannot process avatar images.');
 
   const side = Math.min(image.width, image.height);
   const sx = Math.max(0, (image.width - side) / 2);

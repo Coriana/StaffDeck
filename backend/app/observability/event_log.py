@@ -50,5 +50,5 @@ class EventLog:
             try:
                 self._event_sink(event_type, traced_payload)
             except Exception:
-                logger.exception("event_sink 调用失败 event_type=%s", event_type)
+                logger.exception("Event sink failed event_type=%s", event_type)
         return event

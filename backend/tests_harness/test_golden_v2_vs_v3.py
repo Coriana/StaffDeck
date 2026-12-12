@@ -39,7 +39,7 @@ pytestmark = [
     ),
 ]
 
-QUESTION = "换货要在多少天内申请？另外查一下订单 B2002 的物流。"
+QUESTION = "How many days do I have to request an exchange? Also check the shipping status of order B2002."
 
 
 def _run(engine_name: str, tmp_path, monkeypatch, tool_url: str) -> dict:
@@ -99,7 +99,7 @@ def test_golden_legacy_vs_harness_v3(tmp_path, monkeypatch) -> None:
         assert len(r["tool_calls"]) <= 1, f"{name} must not call the side-effecting tool more than once"
     # Harness v3 must fully answer: tool result + citations, with both capability kinds in the ledger.
     # KB fact wording is model-dependent; require the tool ran and either answered or said it could not find it.
-    assert "已发货" in v3["reply"] or "明天" in v3["reply"], v3["reply"]
+    assert "Delivery" in v3["reply"] or "tomorrow" in v3["reply"], v3["reply"]
     assert v3["tool_calls"] == ["B2002"]
     assert {"knowledge", "tool"} <= {k for k, _ in v3["ledger"]}
     # Citation metadata presence is model-dependent (only asserted when the model cited a hit);
@@ -107,7 +107,7 @@ def test_golden_legacy_vs_harness_v3(tmp_path, monkeypatch) -> None:
     # Legacy: the same request must reach the same terminal outcome. Whether it happens in one turn
     # is the action-budget policy, so we assert the *result* (the B2002 shipment date surfaced) and
     # only treat a genuinely broken legacy path as a failure — never paper over it with a print.
-    v2_done = ("15" in v2["reply"] or "十五" in v2["reply"] or "明天" in v2["reply"]) and v2["tool_calls"] == ["B2002"]
+    v2_done = ("15" in v2["reply"] or "Fifteen" in v2["reply"] or "tomorrow" in v2["reply"]) and v2["tool_calls"] == ["B2002"]
     assert v2_done, (
         "legacy engine diverged: expected the B2002 shipment date and exactly one tool call, got "
         f"reply={v2['reply']!r} tool_calls={v2['tool_calls']!r} ledger={v2['ledger']!r}"

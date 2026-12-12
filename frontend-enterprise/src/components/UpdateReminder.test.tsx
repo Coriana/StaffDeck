@@ -23,19 +23,6 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('@/i18n', () => ({
-  useI18n: () => ({
-    t: (key: string, values?: Record<number, string>) => (
-      values
-        ? Object.entries(values).reduce(
-          (text, [index, value]) => text.replace(`{${index}}`, value),
-          key,
-        )
-        : key
-    ),
-  }),
-}));
-
 const update = {
   current_version: '0.2.0',
   latest_version: '0.3.0',
@@ -70,14 +57,14 @@ describe('UpdateReminder', () => {
 
     const renderToast = mocks.toastCustom.mock.calls[0][0];
     render(renderToast('toast-id'));
-    expect(screen.getByText('StaffDeck 有新版本')).toBeTruthy();
+    expect(screen.getByText('A new StaffDeck version is available')).toBeTruthy();
     expect(document.body.textContent).toContain(update.latest_version);
     expect(document.body.textContent).toContain(update.current_version);
-    expect(screen.getByRole('link', { name: /查看更新/ }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /View update/ }).getAttribute('href')).toBe(
       update.release_url,
     );
 
-    await userEvent.click(screen.getByRole('button', { name: '关闭更新提醒' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss update reminder' }));
     expect(mocks.dismiss).toHaveBeenCalledWith('toast-id');
   });
 

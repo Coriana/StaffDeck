@@ -36,7 +36,7 @@ class ToolCreateRequest(BaseModel):
     name: str
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = "未分桶"
+    bucket: str = "Uncategorized"
     tool_type: Literal["http", "a2a", "mcp"] = "http"
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "POST"
     url: str
@@ -139,7 +139,7 @@ class ToolProbeRequest(BaseModel):
     name: str
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = "技能自发现工具"
+    bucket: str = "Tools Discovered by the Skill"
     tool_type: Literal["http", "a2a", "mcp"] = "http"
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "POST"
     url: str
@@ -165,7 +165,7 @@ MCPAppsMode = Literal["disabled", "auto"]
 
 
 class MCPServerConnection(BaseModel):
-    """MCP Server 连接配置（对齐标准 MCP Client 的连接语义）。"""
+    """MCP server connection settings compatible with standard MCP clients."""
 
     transport: MCPTransport = "streamable_http"
     url: Optional[str] = None
@@ -181,7 +181,7 @@ class MCPServerCreateRequest(BaseModel):
     name: str
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = "MCP 工具"
+    bucket: str = "MCP Tool"
     connection: MCPServerConnection = Field(default_factory=MCPServerConnection)
     apps_mode: MCPAppsMode = "disabled"
     capability_scope: CapabilityScope = "general"
@@ -201,7 +201,7 @@ class MCPDiscoveredTool(BaseModel):
     annotations: dict[str, Any] = Field(default_factory=dict)
     meta: dict[str, Any] = Field(default_factory=dict)
     app: Optional[dict[str, Any]] = None
-    # 该工具是否已同步为 Tool 行
+    # Whether this tool has a local Tool record.
     imported: bool = False
     tool_id: Optional[str] = None
     enabled: Optional[bool] = None
@@ -229,7 +229,7 @@ class MCPServerRead(BaseModel):
 
 class MCPDiscoverRequest(BaseModel):
     tenant_id: str
-    # 未保存前用连接配置直接探测；已保存则可只传 server_id
+    # Use connection settings for an unsaved server, or the ID for a saved one.
     connection: Optional[MCPServerConnection] = None
     apps_mode: MCPAppsMode = "disabled"
 
@@ -269,7 +269,7 @@ class MCPAppToolCallResponse(BaseModel):
 
 class MCPSyncRequest(BaseModel):
     tenant_id: str
-    # 需要导入/更新的工具名；为空表示导入全部发现到的工具
+    # Specify tools to import or update. An empty list selects every discovered tool.
     tool_names: Optional[list[str]] = None
     capability_scope_overrides: dict[str, CapabilityScope] = Field(default_factory=dict)
 

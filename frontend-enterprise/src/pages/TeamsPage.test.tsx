@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import type { TeamRead, TeamThreadRead } from '@/types';
 
 import TeamsPage from './TeamsPage';
@@ -13,8 +12,8 @@ import TeamsPage from './TeamsPage';
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
-  description: '负责增长实验',
+  name: 'Growth Team',
+  description: 'Owns growth experiments',
   owner_user_id: 'user-1',
   config: {},
   status: 'active',
@@ -24,7 +23,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-1',
       role: 'leader',
-      agent_name: '小艾',
+      agent_name: 'Xiaoai',
       created_at: '2026-08-01T00:00:00Z',
     },
     {
@@ -32,7 +31,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-2',
       role: 'member',
-      agent_name: '小北',
+      agent_name: 'Xiaobei',
       created_at: '2026-08-01T00:00:00Z',
     },
   ],
@@ -60,17 +59,17 @@ describe('TeamsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <I18nProvider>
+      <>
         <MemoryRouter>
           <TeamsPage />
         </MemoryRouter>
-      </I18nProvider>,
+      </>,
     );
 
-    expect(await screen.findByText('增长团队')).toBeTruthy();
-    expect(screen.getByText('负责增长实验')).toBeTruthy();
-    expect(screen.getAllByText('2 名成员').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('项目领导：小艾')).toBeTruthy();
+    expect(await screen.findByText('Growth Team')).toBeTruthy();
+    expect(screen.getByText('Owns growth experiments')).toBeTruthy();
+    expect(screen.getAllByText('2 members').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Project Lead: Xiaoai')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/enterprise/teams?tenant_id='),
       expect.anything(),
@@ -81,30 +80,30 @@ describe('TeamsPage', () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (init?.method === 'POST') return jsonResponse({ ...team, id: 'team-2', name: '新团队' });
+      if (init?.method === 'POST') return jsonResponse({ ...team, id: 'team-2', name: 'New Team Name' });
       return jsonResponse(url.includes('/teams') ? [team] : []);
     });
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <I18nProvider>
+      <>
         <MemoryRouter>
           <TeamsPage />
         </MemoryRouter>
-      </I18nProvider>,
+      </>,
     );
 
-    await screen.findByText('增长团队');
-    await user.click(screen.getByRole('button', { name: /创建新团队/ }));
-    await user.type(screen.getByLabelText('团队名称'), '新团队');
-    await user.click(screen.getByRole('button', { name: '创建' }));
+    await screen.findByText('Growth Team');
+    await user.click(screen.getByRole('button', { name: /Create team/ }));
+    await user.type(screen.getByLabelText('Team Name'), 'New Team Name');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => {
       const createCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(createCall).toBeTruthy();
       expect(String(createCall?.[0])).toContain('/api/enterprise/teams');
       const body = JSON.parse(String(createCall?.[1]?.body)) as Record<string, unknown>;
-      expect(body.name).toBe('新团队');
+      expect(body.name).toBe('New Team Name');
       expect(body.tenant_id).toBeTruthy();
     });
   });
@@ -118,16 +117,16 @@ describe('TeamsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <I18nProvider>
+      <>
         <MemoryRouter>
           <TeamsPage />
         </MemoryRouter>
-      </I18nProvider>,
+      </>,
     );
 
-    await screen.findByText('增长团队');
-    await user.click(screen.getByRole('button', { name: '删除团队 增长团队' }));
-    await user.click(await screen.findByRole('button', { name: '删除' }));
+    await screen.findByText('Growth Team');
+    await user.click(screen.getByRole('button', { name: 'Delete team Growth Team' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
       const deleteCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
@@ -149,7 +148,7 @@ describe('TeamsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderTeamsWithRoutes();
-    await user.click(await screen.findByRole('button', { name: '开始与团队 增长团队 对话' }));
+    await user.click(await screen.findByRole('button', { name: 'Start a conversation with team Growth Team' }));
 
     expect((await screen.findByTestId('location')).textContent).toBe('/workspace/chat/team-session-1');
     expect(fetchMock).toHaveBeenCalledWith(
@@ -162,7 +161,7 @@ describe('TeamsPage', () => {
 const threads: TeamThreadRead[] = [
   {
     team_id: 'team-1',
-    team_name: '增长团队',
+    team_name: 'Growth Team',
     kind: 'tl_chat',
     session_id: 'session-1',
     task_id: null,
@@ -172,11 +171,11 @@ const threads: TeamThreadRead[] = [
   },
   {
     team_id: 'team-1',
-    team_name: '增长团队',
+    team_name: 'Growth Team',
     kind: 'task',
     session_id: 'session-2',
     task_id: 'task-9',
-    title: '写周报',
+    title: 'Write weekly report',
     task_status: 'in_progress',
     updated_at: new Date().toISOString(),
   },
@@ -189,7 +188,7 @@ function LocationEcho() {
 
 function renderTeamsWithRoutes() {
   return render(
-    <I18nProvider>
+    <>
       <MemoryRouter initialEntries={['/enterprise/teams']}>
         <Routes>
           <Route path="/enterprise/teams" element={<TeamsPage />} />
@@ -197,7 +196,7 @@ function renderTeamsWithRoutes() {
           <Route path="/workspace/chat/:sessionId" element={<LocationEcho />} />
         </Routes>
       </MemoryRouter>
-    </I18nProvider>,
+    </>,
   );
 }
 
@@ -216,14 +215,13 @@ describe('TeamsPage team activity', () => {
     stubThreadsFetch();
     renderTeamsWithRoutes();
 
-    const activity = await screen.findByLabelText('团队动态');
-    // 团队节点只出现一次，线程按任务分组收拢在节点下（默认展开最新团队）
-    expect(within(activity).getAllByText('增长团队').length).toBe(1);
-    expect(within(activity).getByText('项目领导对话')).toBeTruthy();
+    const activity = await screen.findByLabelText('Team Activity');
+    expect(within(activity).getAllByText('Growth Team').length).toBe(1);
+    expect(within(activity).getByText('Project Lead Chat')).toBeTruthy();
     expect(within(activity).getByText('planning chat')).toBeTruthy();
-    expect(within(activity).getAllByText('写周报').length).toBeGreaterThanOrEqual(1);
-    expect(within(activity).getByText('进行中')).toBeTruthy();
-    expect(within(activity).getByText(/1 任务 · 2 线程/)).toBeTruthy();
+    expect(within(activity).getAllByText('Write weekly report').length).toBeGreaterThanOrEqual(1);
+    expect(within(activity).getByText('In Progress')).toBeTruthy();
+    expect(within(activity).getByText(/1 task · 2 threads/)).toBeTruthy();
   });
 
   it('collapses and expands a team node', async () => {
@@ -231,11 +229,11 @@ describe('TeamsPage team activity', () => {
     stubThreadsFetch();
     renderTeamsWithRoutes();
 
-    const activity = await screen.findByLabelText('团队动态');
-    await user.click(within(activity).getByLabelText('收起团队 增长团队'));
+    const activity = await screen.findByLabelText('Team Activity');
+    await user.click(within(activity).getByLabelText('Collapse team Growth Team'));
     expect(within(activity).queryByText('planning chat')).toBeNull();
 
-    await user.click(within(activity).getByLabelText('展开团队 增长团队'));
+    await user.click(within(activity).getByLabelText('Expand team Growth Team'));
     expect(within(activity).getByText('planning chat')).toBeTruthy();
   });
 
@@ -244,8 +242,8 @@ describe('TeamsPage team activity', () => {
     stubThreadsFetch();
     renderTeamsWithRoutes();
 
-    const activity = await screen.findByLabelText('团队动态');
-    await user.click(within(activity).getAllByRole('button', { name: /写周报/ })[0]);
+    const activity = await screen.findByLabelText('Team Activity');
+    await user.click(within(activity).getAllByRole('button', { name: /Write weekly report/ })[0]);
 
     expect((await screen.findByTestId('location')).textContent).toBe(
       '/enterprise/teams/team-1?task=task-9',
@@ -257,7 +255,7 @@ describe('TeamsPage team activity', () => {
     stubThreadsFetch();
     renderTeamsWithRoutes();
 
-    const activity = await screen.findByLabelText('团队动态');
+    const activity = await screen.findByLabelText('Team Activity');
     await user.click(within(activity).getByRole('button', { name: /planning chat/ }));
 
     expect((await screen.findByTestId('location')).textContent).toBe('/workspace/chat/session-1');
@@ -270,8 +268,8 @@ describe('relativeTimeLabel', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-11T12:00:00Z'));
     try {
-      expect(relativeTimeLabel('2026-08-11T11:50:00')).toBe('10 分钟前');
-      expect(relativeTimeLabel('2026-08-11T11:00:00Z')).toBe('1 小时前');
+      expect(relativeTimeLabel('2026-08-11T11:50:00')).toBe('10 min ago');
+      expect(relativeTimeLabel('2026-08-11T11:00:00Z')).toBe('1 hr ago');
       expect(relativeTimeLabel('')).toBe('');
     } finally {
       vi.useRealTimers();

@@ -23,10 +23,10 @@ export default function KnowledgeCitationList({
   if (citations.length === 0) return null;
 
   return (
-    <div className={CHAT_CITATIONS_CLASS} aria-label="知识引用">
+    <div className={CHAT_CITATIONS_CLASS} aria-label="Knowledge Citation">
       <div className={CHAT_CITATION_HEADING_CLASS}>
         <StaffdeckIcon name="file" size={14} />
-        <span>知识来源</span>
+        <span>Knowledge Sources</span>
       </div>
       <div className={CHAT_CITATION_LIST_CLASS}>
         {citations.map((citation) => (
@@ -36,10 +36,10 @@ export default function KnowledgeCitationList({
             className={CHAT_CITATION_CHIP_CLASS}
             onClick={() => onOpen(citation)}
           >
-            <span className={CHAT_CITATION_INDEX_CLASS} data-i18n-ignore>
+            <span className={CHAT_CITATION_INDEX_CLASS}>
               {citation.label || citation.id}
             </span>
-            <span className={CHAT_CITATION_TITLE_CLASS} data-i18n-ignore>
+            <span className={CHAT_CITATION_TITLE_CLASS}>
               {citationDisplayTitle(citation)}
             </span>
           </button>

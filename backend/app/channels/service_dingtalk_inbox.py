@@ -121,7 +121,7 @@ def stage_dingtalk_inbound(
                 db.rollback()
                 return StageResult(StageDisposition.SECURITY_DROP, error_code="identity_scope_mismatch")
             target = {
-                # 兼容现有 intake/outbox 的通用目标校验；provider-specific 字段同时保留。
+                # Compatible with existing intake/outbox General Objective Validation; provider-specific Fields to be retained.
                 "to_user_id": inbound.conv_key if inbound.is_group else inbound.from_user_id,
                 "context_token": inbound.context_token,
                 "session_webhook": inbound.context_token,

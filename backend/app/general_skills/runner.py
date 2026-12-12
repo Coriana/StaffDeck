@@ -137,8 +137,8 @@ class GeneralSkillReader:
         memory_context: list[dict[str, object]] | None = None,
     ) -> GeneralSkillRunResponse:
         trace: list[dict[str, Any]] = [
-            {"phase": "skill_loaded", "message": f"已加载通用技能 {skill.name}", "slug": skill.slug},
-            {"phase": "read_started", "message": "正在阅读 Skill 内容"},
+            {"phase": "skill_loaded", "message": f"Loaded general skill: {skill.name}", "slug": skill.slug},
+            {"phase": "read_started", "message": "Reading skill instructions"},
         ]
         payload = stage_payload(
             phase="Step Agent / General Skill Read",
@@ -168,7 +168,7 @@ class GeneralSkillReader:
             trace.append(
                 {
                     "phase": "read_failed",
-                    "message": "Skill 内容读取失败",
+                    "message": "Could not read skill instructions",
                     "error": str(exc),
                 }
             )
@@ -183,7 +183,7 @@ class GeneralSkillReader:
                     "error": "skill_read_failed",
                     "message": str(exc),
                 },
-                reply="抱歉，当前无法完成这个 Skill 的只读说明。",
+                reply="I could not read the skill instructions.",
             )
         structured = {
             "success": True,
@@ -196,8 +196,8 @@ class GeneralSkillReader:
         }
         trace.extend(
             [
-                {"phase": "read_created", "message": "已完成 Skill 内容说明"},
-                {"phase": "reply_created", "message": "已生成只读说明"},
+                {"phase": "read_created", "message": "Finished reading skill instructions"},
+                {"phase": "reply_created", "message": "Generated a read-only response"},
             ]
         )
         return GeneralSkillRunResponse(
@@ -229,7 +229,7 @@ class GeneralSkillRunner:
         trace: list[dict[str, Any]] = []
         max_attempts = max(1, min(max_attempts, GENERAL_SKILL_MAX_ATTEMPTS))
         _raise_if_cancelled(is_cancelled)
-        _emit(trace, {"phase": "skill_loaded", "message": f"已加载通用技能 {skill.name}", "slug": skill.slug}, event_sink)
+        _emit(trace, {"phase": "skill_loaded", "message": f"Loaded general skill: {skill.name}", "slug": skill.slug}, event_sink)
         try:
             plan, planning_attempts = self._generate_plan_with_reflection(
                 skill,
@@ -243,7 +243,7 @@ class GeneralSkillRunner:
             )
             _raise_if_cancelled(is_cancelled)
         except LLMError as exc:
-            _emit(trace, {"phase": "plan_failed", "message": "模型生成 runner 失败", "error": str(exc)}, event_sink)
+            _emit(trace, {"phase": "plan_failed", "message": "The model could not generate a runner.", "error": str(exc)}, event_sink)
             return GeneralSkillRunResponse(
                 skill_slug=skill.slug,
                 execution_trace=trace,
@@ -251,7 +251,7 @@ class GeneralSkillRunner:
                 stdout="",
                 stderr=str(exc),
                 structured_result={"success": False, "error": "runner_plan_failed", "message": str(exc)},
-                reply="抱歉，当前通用技能执行代码生成失败，暂时无法完成这次运行。",
+                reply="I could not complete this operation.",
             )
 
         attempts: list[dict[str, Any]] = planning_attempts
@@ -262,7 +262,7 @@ class GeneralSkillRunner:
             _raise_if_cancelled(is_cancelled)
             _emit(
                 trace,
-                {"phase": "attempt_started", "message": f"开始第 {attempt} 次运行", "attempt": attempt},
+                {"phase": "attempt_started", "message": f"Starting attempt {attempt}", "attempt": attempt},
                 event_sink,
             )
             supported = inspect.signature(self._execute_plan).parameters
@@ -319,7 +319,7 @@ class GeneralSkillRunner:
                         trace,
                         {
                             "phase": "reflection_stopped",
-                            "message": f"第 {attempt} 次运行结果不足，但模型判断不可继续自动修复",
+                            "message": f"Attempt {attempt} was inconclusive. The model declined further automatic repairs.",
                             "attempt": attempt,
                             "structured_result": structured_result,
                             "review": review,
@@ -329,7 +329,7 @@ class GeneralSkillRunner:
                 else:
                     _emit(
                         trace,
-                        {"phase": "reflection_passed", "message": f"第 {attempt} 次运行结果可用", "attempt": attempt},
+                        {"phase": "reflection_passed", "message": f"Attempt {attempt} produced a usable result.", "attempt": attempt},
                         event_sink,
                     )
                 break
@@ -338,7 +338,7 @@ class GeneralSkillRunner:
                     trace,
                     {
                         "phase": "reflection_stopped",
-                        "message": f"已达到最多 {max_attempts} 次尝试，停止自动修复",
+                        "message": f"Automatic repair stopped at the attempt limit ({max_attempts}).",
                         "attempt": attempt,
                     },
                     event_sink,
@@ -348,7 +348,7 @@ class GeneralSkillRunner:
                 trace,
                 {
                     "phase": "reflection_retrying",
-                    "message": f"第 {attempt} 次运行未达预期，模型正在根据结果反思修复",
+                    "message": f"Attempt {attempt} did not meet the requirements. Revising the code using the results.",
                     "attempt": attempt,
                     "stdout_preview": stdout[:600],
                     "stderr_preview": stderr[:600],
@@ -373,7 +373,7 @@ class GeneralSkillRunner:
             except LLMError as exc:
                 _emit(
                     trace,
-                    {"phase": "repair_failed", "message": "模型反思修复代码失败", "attempt": attempt, "error": str(exc)},
+                    {"phase": "repair_failed", "message": "The model could not repair the code.", "attempt": attempt, "error": str(exc)},
                     event_sink,
                 )
                 break
@@ -394,7 +394,7 @@ class GeneralSkillRunner:
             )
             _raise_if_cancelled(is_cancelled)
         except LLMError as exc:
-            _emit(trace, {"phase": "reply_failed", "message": "模型生成最终回复失败", "error": str(exc)}, event_sink)
+            _emit(trace, {"phase": "reply_failed", "message": "The model could not generate a final response.", "error": str(exc)}, event_sink)
             reply = _fallback_reply(structured_result)
         return GeneralSkillRunResponse(
             skill_slug=skill.slug,
@@ -421,7 +421,7 @@ class GeneralSkillRunner:
         conversation_context: dict[str, object] | None = None,
         memory_context: list[dict[str, object]] | None = None,
     ) -> GeneralSkillExecutionPlan:
-        _emit(trace, {"phase": "planning", "message": "正在根据 SKILL.md 生成 runner"}, event_sink)
+        _emit(trace, {"phase": "planning", "message": "Generating a runner from SKILL.md"}, event_sink)
         stage_data = {
             "skill": {
                 "slug": skill.slug,
@@ -467,7 +467,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "plan_created",
-                "message": f"已生成 {runtime_label} runner",
+                "message": f"Generated {runtime_label} runner",
                 "runtime": plan.runtime,
                 "rationale": plan.rationale,
                 "code": plan.code,
@@ -536,8 +536,8 @@ class GeneralSkillRunner:
                         "result_sufficient": False,
                         "needs_retry": plan_attempt < max_attempts,
                         "terminal": False,
-                        "reason": "模型未能生成可执行 runner 计划，需要重新输出合法 JSON、runtime 和完整代码。",
-                        "repair_hint": "保留原始 skill 与 query，重新输出包含 runtime、code、rationale、expected_output 的合法 JSON。",
+                        "reason": "The runner plan was not executable. Return valid JSON with a runtime and complete code.",
+                        "repair_hint": "Keep the original skill and query. Return valid JSON with runtime, code, rationale and expected_output.",
                     },
                 }
                 planning_failures.append(failure)
@@ -545,7 +545,7 @@ class GeneralSkillRunner:
                     trace,
                     {
                         "phase": "plan_failed",
-                        "message": f"第 {plan_attempt} 次 runner 计划生成失败",
+                        "message": f"Could not generate the runner plan on attempt {plan_attempt}.",
                         "attempt": plan_attempt,
                         "error": str(exc),
                     },
@@ -557,7 +557,7 @@ class GeneralSkillRunner:
                     trace,
                     {
                         "phase": "reflection_retrying",
-                        "message": f"第 {plan_attempt} 次计划生成失败，模型正在反思并重新输出代码",
+                        "message": f"Plan attempt {plan_attempt} failed. Reviewing and regenerating the code.",
                         "attempt": plan_attempt,
                         "structured_result": failure["structured_result"],
                         "review": failure["execution_review"],
@@ -580,7 +580,7 @@ class GeneralSkillRunner:
     ) -> GeneralSkillExecutionPlan:
         _emit(
             trace,
-            {"phase": "repair_planning", "message": f"正在生成第 {next_attempt} 次运行代码", "attempt": next_attempt},
+            {"phase": "repair_planning", "message": f"Revising the code for attempt {next_attempt}", "attempt": next_attempt},
             event_sink,
         )
         stage_data = {
@@ -629,7 +629,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "plan_created",
-                "message": f"已生成第 {next_attempt} 次 {runtime_label} runner",
+                "message": f"Generated the {runtime_label} runner for attempt {next_attempt}",
                 "attempt": next_attempt,
                 "runtime": plan.runtime,
                 "rationale": plan.rationale,
@@ -686,7 +686,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "running_code",
-                "message": f"正在运行第 {attempt} 次 {_runtime_label(runtime)} runner",
+                "message": f"Running the {_runtime_label(runtime)} runner (attempt {attempt})",
                 "run_id": run_dir.name,
                 "attempt": attempt,
                 "runtime": runtime,
@@ -707,7 +707,7 @@ class GeneralSkillRunner:
                 trace,
                 {
                     "phase": "runtime_environment_failed",
-                    "message": "通用技能运行环境准备失败",
+                    "message": "Failed to prepare the skill runtime",
                     "attempt": attempt,
                     "runtime": runtime,
                     "structured_result": structured,
@@ -731,11 +731,11 @@ class GeneralSkillRunner:
             structured = {
                 "success": False,
                 "error": "bash_runtime_unsupported",
-                "message": "当前运行环境不支持 bash 技能（Windows 或打包版），请改用 Python 技能。",
+                "message": "Bash skills are unavailable in this environment. Use a Python skill instead.",
                 "retryable": False,
             }
             _emit(trace, {"phase": "runtime_environment_failed",
-                          "message": "bash runtime 不受支持", "attempt": attempt,
+                          "message": "Bash is unavailable in this environment.", "attempt": attempt,
                           "runtime": runtime, "structured_result": structured}, event_sink)
             return "", structured["message"], structured
         command = ["/bin/bash", str(runner_path)] if runtime == "bash" else [str(runtime_python), str(runner_path)]
@@ -769,25 +769,25 @@ class GeneralSkillRunner:
         if stdout:
             _emit(
                 trace,
-                {"phase": "stdout_chunk", "message": "收到运行输出", "attempt": attempt, "text": stdout},
+                {"phase": "stdout_chunk", "message": "Received execution output", "attempt": attempt, "text": stdout},
                 event_sink,
             )
         if stderr:
             _emit(
                 trace,
-                {"phase": "stderr_chunk", "message": "收到错误输出", "attempt": attempt, "text": stderr},
+                {"phase": "stderr_chunk", "message": "Error output received", "attempt": attempt, "text": stderr},
                 event_sink,
             )
 
         if timed_out:
             stdout = _truncate(stdout)
             stderr = _truncate(stderr)
-            structured = {"success": False, "error": "runner_timeout", "message": "通用技能运行超时"}
+            structured = {"success": False, "error": "runner_timeout", "message": "The general skill timed out."}
             _emit(
                 trace,
                 {
                     "phase": "code_timeout",
-                    "message": f"{_runtime_label(runtime)} runner 执行超时",
+                    "message": f"The {_runtime_label(runtime)} runner timed out.",
                     "attempt": attempt,
                     "runtime": runtime,
                     "stdout_preview": stdout[:600],
@@ -808,8 +808,7 @@ class GeneralSkillRunner:
             workspace_root=workspace_root,
         )
         if workspace_root is not None:
-            # 供 invoker 在产物未声明时自动扫描补登(工作区相对路径);
-            # 强制覆盖:模型在输出 JSON 里自报的 artifact_dir 不可信,不得劫持扫描目录
+            # Scan only the workspace directory chosen by the runner. An artifact_dir supplied in the model's output is untrusted.
             structured["artifact_dir"] = artifact_dir.relative_to(workspace_root).as_posix()
         if return_code != 0:
             structured.setdefault("success", False)
@@ -818,7 +817,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "code_finished",
-                "message": f"{_runtime_label(runtime)} runner 执行完成",
+                "message": f"The {_runtime_label(runtime)} runner finished.",
                 "attempt": attempt,
                 "runtime": runtime,
                 "return_code": return_code,
@@ -843,7 +842,7 @@ class GeneralSkillRunner:
         conversation_context: dict[str, object] | None = None,
         memory_context: list[dict[str, object]] | None = None,
     ) -> str:
-        _emit(trace, {"phase": "replying", "message": "正在根据运行结果生成回复"}, event_sink)
+        _emit(trace, {"phase": "replying", "message": "Generating a response from the results"}, event_sink)
         stage_data = {
             "skill": {
                 "slug": skill.slug,
@@ -876,7 +875,7 @@ class GeneralSkillRunner:
             raise LLMError(f"General skill reply returned invalid JSON schema: {exc}") from exc
         if not reply:
             raise LLMError("General skill reply is empty")
-        _emit(trace, {"phase": "reply_created", "message": "已生成最终回复"}, event_sink)
+        _emit(trace, {"phase": "reply_created", "message": "Final response generated"}, event_sink)
         return reply
 
     def _review_execution_result(
@@ -898,7 +897,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "reflection_reviewing",
-                "message": f"正在校验第 {attempt} 次运行结果",
+                "message": f"Checking the results of attempt {attempt}",
                 "attempt": attempt,
             },
             event_sink,
@@ -943,8 +942,8 @@ class GeneralSkillRunner:
                 "result_sufficient": not fallback_needs_retry,
                 "needs_retry": fallback_needs_retry,
                 "terminal": False,
-                "reason": f"模型校验失败，使用运行信号兜底判断：{exc}",
-                "repair_hint": "补充运行诊断或调整 runner 输出结构",
+                "reason": f"Model review failed. Using execution results instead: {exc}",
+                "repair_hint": "Add diagnostic information or adjust the runner output format.",
             }
         if review.get("terminal") is True:
             review["needs_retry"] = False
@@ -952,7 +951,7 @@ class GeneralSkillRunner:
             trace,
             {
                 "phase": "reflection_reviewed",
-                "message": "已完成运行结果校验",
+                "message": "Finished checking the results",
                 "attempt": attempt,
                 "review": review,
             },
@@ -1095,7 +1094,7 @@ def _normalize_declared_artifacts(
             {
                 "path": "",
                 "code": "artifact_declaration_invalid",
-                "message": "artifacts 必须是当前运行目录下的相对路径列表。",
+                "message": "List artifacts as paths relative to the current run directory.",
             }
         ]
         return
@@ -1119,7 +1118,7 @@ def _normalize_declared_artifacts(
                 {
                     "path": str(raw_path or ""),
                     "code": "artifact_declaration_invalid",
-                    "message": "产物路径必须位于当前运行目录，且只能使用相对路径。",
+                    "message": "Use a relative artifact path inside the current run directory.",
                 }
             )
     if len(declarations) > MAX_DECLARED_ARTIFACTS:
@@ -1127,7 +1126,7 @@ def _normalize_declared_artifacts(
             {
                 "path": "",
                 "code": "artifact_declaration_limit_exceeded",
-                "message": f"产物声明最多允许 {MAX_DECLARED_ARTIFACTS} 个文件。",
+                "message": f"Declare up to {MAX_DECLARED_ARTIFACTS} artifacts.",
             }
         )
     structured["artifacts"] = normalized
@@ -1205,11 +1204,11 @@ def _stream_process_output_selectors(
                 if name == "stdout":
                     stdout_parts.append(text)
                     phase = "stdout_chunk"
-                    message = "收到运行输出"
+                    message = "Received execution output"
                 else:
                     stderr_parts.append(text)
                     phase = "stderr_chunk"
-                    message = "收到错误输出"
+                    message = "Error output received"
                 _emit(
                     trace,
                     {"phase": phase, "message": message, "attempt": attempt, "text": text},
@@ -1268,7 +1267,7 @@ def _stream_process_output_threaded(
             for chunk in iter(lambda: stream.read(4096), b""):
                 q.put((name, chunk))
         finally:
-            q.put((name, b""))  # EOF 标记
+            q.put((name, b""))  # End-of-stream marker.
 
     stream_map = [(process.stdout, "stdout"), (process.stderr, "stderr")]
     threads: list[threading.Thread] = []
@@ -1299,10 +1298,10 @@ def _stream_process_output_threaded(
         text = chunk.decode("utf-8", errors="replace")
         if name == "stdout":
             stdout_parts.append(text)
-            phase, message = "stdout_chunk", "收到运行输出"
+            phase, message = "stdout_chunk", "Received execution output"
         else:
             stderr_parts.append(text)
-            phase, message = "stderr_chunk", "收到错误输出"
+            phase, message = "stderr_chunk", "Error output received"
         _emit(trace, {"phase": phase, "message": message, "attempt": attempt, "text": text}, event_sink)
 
     for t in threads:
@@ -1370,5 +1369,5 @@ def _normalize_failure_diagnostics(structured_result: dict[str, Any]) -> None:
 def _fallback_reply(structured_result: dict[str, Any]) -> str:
     if structured_result.get("success") is False:
         message = str(structured_result.get("message") or structured_result.get("error") or "").strip()
-        return f"抱歉，通用技能运行失败。{message}" if message else "抱歉，通用技能运行失败。"
-    return "通用技能已运行完成，结果已展示在运行输出中。"
+        return f"The general skill failed. {message}" if message else "The general skill failed."
+    return "The skill completed. See the execution output for details."

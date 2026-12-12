@@ -1,4 +1,4 @@
-"""Per-module tests for ``general_skill.local`` (通用技能, kind A, slot staff.capability).
+"""Per-module tests for ``general_skill.local`` (General skill, kind A, slot staff.capability).
 
 The provider materializes a published GeneralSkill package into the TaskFrame
 workspace (a tmp dir here) after the PEP check; no model or network is involved.
@@ -28,8 +28,8 @@ from .conftest import FakeSettings
 
 MODULE_ID = "general_skill.local"
 OPERATION = "general_skill.consume/v1"
-CJK = re.compile(r"[一-鿿]")
-SKILL_MD = "# 周报助手\n\n按部门汇总本周进展。\n"
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
+SKILL_MD = "# Weekly report assistant\n\nSummarize each department’s progress this week.\n"
 
 
 # --------------------------------------------------------------------------- helpers
@@ -85,8 +85,8 @@ def host(db, guard, security_ctx, tmp_path):
 @pytest.fixture
 def skill(db):
     row = GeneralSkill(
-        id="gs1", tenant_id="t1", slug="weekly-report", name="周报助手", description="生成周报", skill_markdown=SKILL_MD,
-        skill_files_json=[{"path": "SKILL.md", "content": SKILL_MD}, {"path": "templates/report.md", "content": "# 模板\n"}],
+        id="gs1", tenant_id="t1", slug="weekly-report", name="Weekly report assistant", description="Generate weekly reports", skill_markdown=SKILL_MD,
+        skill_files_json=[{"path": "SKILL.md", "content": SKILL_MD}, {"path": "templates/report.md", "content": "# Templates\n"}],
         status="published", metadata_json={"scope": "agent_private"},
     )
     db.add(row)
@@ -113,8 +113,8 @@ def test_manifest_general_skill_local(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == [OPERATION]
     assert d["hooks"] == []
-    assert d["name"] == "通用技能"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "General skills"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+", d["version"])
     assert d["contract_version"] == "v1"
     assert d["guarded"] is bool(d["policy_actions"]) is True
@@ -157,11 +157,11 @@ def test_disable_general_skill_local():
 
 def test_provider_general_skill_local_nothing_bound(module, host, invocation):
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host(), invocation(OPERATION, arguments={"query": "写周报"}))
+    res = invoke_provider(provider, host(), invocation(OPERATION, arguments={"query": "Write weekly report"}))
     assert isinstance(res, ModuleResult)
     assert res.success is False and res.error["code"] == "SKILL_NOT_AVAILABLE"
     # an unknown binding id is the same failure, not an exception
-    res = invoke_provider(provider, host(), invocation(OPERATION, arguments={"skill_id": "nope", "query": "写周报"}, binding_id="nope"))
+    res = invoke_provider(provider, host(), invocation(OPERATION, arguments={"skill_id": "nope", "query": "Write weekly report"}, binding_id="nope"))
     assert res.success is False and res.error["code"] == "SKILL_NOT_AVAILABLE"
 
 
@@ -172,7 +172,7 @@ def test_provider_general_skill_local_draft_is_unavailable(module, host, invocat
     ensure_private_resource_binding(db, "t1", "a1", "general_skill", skill.id)
     db.commit()
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host({"general_skill": {skill.id}}), invocation(OPERATION, arguments={"skill_id": skill.id, "query": "写周报"}, binding_id=skill.id))
+    res = invoke_provider(provider, host({"general_skill": {skill.id}}), invocation(OPERATION, arguments={"skill_id": skill.id, "query": "Write weekly report"}, binding_id=skill.id))
     assert res.success is False and res.error["code"] == "SKILL_NOT_AVAILABLE"
 
 
@@ -186,7 +186,7 @@ def test_provider_general_skill_local_unbound_is_denied_by_pep(module, host, inv
 
     provider = module(MODULE_ID).provider
     with pytest.raises(PermissionDenied) as exc:
-        invoke_provider(provider, host({"general_skill": {skill.id}}), invocation(OPERATION, arguments={"skill_id": skill.id, "query": "写周报"}, binding_id=skill.id))
+        invoke_provider(provider, host({"general_skill": {skill.id}}), invocation(OPERATION, arguments={"skill_id": skill.id, "query": "Write weekly report"}, binding_id=skill.id))
     assert exc.value.details["operation"] == OPERATION
     assert exc.value.details["resource"] == skill.id
 
@@ -211,13 +211,13 @@ def test_provider_general_skill_local_bound_skill_is_materialized(module, host, 
     db.commit()
     provider = module(MODULE_ID).provider
     h = host({"general_skill": {skill.id}})
-    res = invoke_provider(provider, h, invocation(OPERATION, arguments={"skill_id": skill.id, "query": "写周报"}, binding_id=skill.id))
+    res = invoke_provider(provider, h, invocation(OPERATION, arguments={"skill_id": skill.id, "query": "Write weekly report"}, binding_id=skill.id))
     assert res.success is True, res.error
     data = res.data
     assert data["kind"] == "general_skill"
     assert data["slug"] == "weekly-report"
     assert data["operation"] == "read"
-    assert data["query"] == "写周报"
+    assert data["query"] == "Write weekly report"
     assert data["skill_markdown"] == SKILL_MD
     assert data["entrypoint_path"].endswith("/SKILL.md")
     assert data["sandbox_entrypoint_path"].startswith("/") and data["sandbox_entrypoint_path"].endswith("/SKILL.md")

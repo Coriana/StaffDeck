@@ -24,12 +24,13 @@ export default function ChatGalleryPage() {
       chat.setSessionAgentFilter(agent.id);
       chat.openDraftForAgent(agent.id);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '无法打开数字员工');
+      notify.error(error instanceof Error ? error.message : 'Could not start a chat with this employee.');
     }
   }
 
   return (
     <SidebarProvider
+      compactOnMobile
       open={!chat.sidebarCollapsed}
       onOpenChange={(open) => {
         if (open === chat.sidebarCollapsed) chat.toggleSidebar();

@@ -114,7 +114,7 @@ def create_public_session_row(
         tenant_id=principal.tenant_id,
         user_id=principal.actor_user.id,
         agent_id=agent_id,
-        title=(body.title or "新会话").strip()[:200],
+        title=(body.title or "New conversation").strip()[:200],
         channel="public_api",
     )
     from staffdeck_harness.runtime.session_binding import bind_session
@@ -232,7 +232,7 @@ def update_session(
         raise PublicAPIError(412, "ETAG_MISMATCH", "The session changed since it was read.")
     changes = body.model_dump(exclude_unset=True)
     if "title" in changes:
-        row.title = (changes["title"] or "新会话").strip()[:200]
+        row.title = (changes["title"] or "New conversation").strip()[:200]
     if "status" in changes:
         row.status = changes["status"]
     if binding and "metadata" in changes:

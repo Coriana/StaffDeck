@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import type { EnterpriseAuthUser } from '@/auth';
 import type { TeamRead } from '@/types';
 
@@ -14,16 +13,16 @@ import EmployeeGalleryPage from './EmployeeGalleryPage';
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
-  description: '负责增长实验与内容投放',
+  name: 'Growth Team',
+  description: 'Owns growth experiments and content campaigns',
   owner_user_id: 'user-1',
   config: {},
   status: 'active',
   members: [
-    { id: 'm-1', team_id: 'team-1', agent_id: 'agent-1', role: 'leader', agent_name: '小艾', created_at: '2026-08-01T00:00:00Z' },
-    { id: 'm-2', team_id: 'team-1', agent_id: 'agent-2', role: 'member', agent_name: '小北', created_at: '2026-08-01T00:00:00Z' },
-    { id: 'm-3', team_id: 'team-1', agent_id: 'agent-3', role: 'member', agent_name: '小南', created_at: '2026-08-01T00:00:00Z' },
-    { id: 'm-4', team_id: 'team-1', agent_id: 'agent-4', role: 'member', agent_name: '小西', created_at: '2026-08-01T00:00:00Z' },
+    { id: 'm-1', team_id: 'team-1', agent_id: 'agent-1', role: 'leader', agent_name: 'Xiaoai', created_at: '2026-08-01T00:00:00Z' },
+    { id: 'm-2', team_id: 'team-1', agent_id: 'agent-2', role: 'member', agent_name: 'Xiaobei', created_at: '2026-08-01T00:00:00Z' },
+    { id: 'm-3', team_id: 'team-1', agent_id: 'agent-3', role: 'member', agent_name: 'Xiaonan', created_at: '2026-08-01T00:00:00Z' },
+    { id: 'm-4', team_id: 'team-1', agent_id: 'agent-4', role: 'member', agent_name: 'Xiaoxi', created_at: '2026-08-01T00:00:00Z' },
   ],
   created_at: '2026-08-01T00:00:00Z',
   updated_at: '2026-08-01T00:00:00Z',
@@ -59,7 +58,7 @@ function LocationEcho() {
 
 function renderGallery(currentUser?: EnterpriseAuthUser) {
   return render(
-    <I18nProvider>
+    <>
       <MemoryRouter initialEntries={['/workspace/gallery']}>
         <Routes>
           <Route path="/workspace/gallery" element={<EmployeeGalleryPage currentUser={currentUser} />} />
@@ -67,7 +66,7 @@ function renderGallery(currentUser?: EnterpriseAuthUser) {
           <Route path="/enterprise/teams/:teamId" element={<LocationEcho />} />
         </Routes>
       </MemoryRouter>
-    </I18nProvider>,
+    </>,
   );
 }
 
@@ -87,19 +86,19 @@ describe('EmployeeGalleryPage teams tab', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input); urls.push(url);
       if (url.includes('/api/enterprise/teams')) return jsonResponse([]);
-      if (url.includes('scope=gallery')) return jsonResponse([row('own', '我的公开员工', true), row('other', '其他公开员工', false)]);
-      if (url.includes('scope=mine')) return jsonResponse([row('own', '我的公开员工', true)]);
+      if (url.includes('scope=gallery')) return jsonResponse([row('own', 'My public employee', true), row('other', 'Other public employee', false)]);
+      if (url.includes('scope=mine')) return jsonResponse([row('own', 'My public employee', true)]);
       if (url.includes('scope=shared')) return jsonResponse([]);
-      return jsonResponse([row('own', '我的公开员工', true)]);
+      return jsonResponse([row('own', 'My public employee', true)]);
     }));
     renderGallery({ id: 'user-1', tenant_id: 'tenant_demo', username: 'demo', role: 'admin' });
     await waitFor(() => expect(urls.some((url) => url.includes('scope=available'))).toBe(true));
-    await user.click(screen.getByRole('tab', { name: '数字员工广场' }));
-    expect(await screen.findByText(/其他公开员工/)).toBeTruthy();
-    expect(screen.getByText(/我的公开员工/)).toBeTruthy();
-    await user.click(screen.getByRole('tab', { name: '我的数字员工' }));
+    await user.click(screen.getByRole('tab', { name: 'Employee Gallery' }));
+    expect(await screen.findByText(/Other public employee/)).toBeTruthy();
+    expect(screen.getByText(/My public employee/)).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'My Employees' }));
     await waitFor(() => expect(urls.some((url) => url.includes('scope=mine'))).toBe(true));
-    await user.click(screen.getByRole('tab', { name: '共享给我' }));
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
     await waitFor(() => expect(urls.some((url) => url.includes('scope=shared'))).toBe(true));
   });
   it('renders team chat cards with member count, project leader and avatar stack', async () => {
@@ -107,14 +106,13 @@ describe('EmployeeGalleryPage teams tab', () => {
     stubGalleryFetch([team]);
     renderGallery();
 
-    await user.click(await screen.findByRole('tab', { name: '团队对话' }));
+    await user.click(await screen.findByRole('tab', { name: 'Team Chat' }));
 
-    const section = await screen.findByRole('region', { name: '团队' });
-    expect(within(section).getByText('增长团队')).toBeTruthy();
-    expect(within(section).getByText('负责增长实验与内容投放')).toBeTruthy();
-    expect(within(section).getByText('4 名成员')).toBeTruthy();
-    expect(within(section).getByText('项目领导：小艾')).toBeTruthy();
-    // 前 3 个成员头像叠放，其余折叠为 +N
+    const section = await screen.findByRole('region', { name: 'Teams' });
+    expect(within(section).getByText('Growth Team')).toBeTruthy();
+    expect(within(section).getByText('Owns growth experiments and content campaigns')).toBeTruthy();
+    expect(within(section).getByText('4 members')).toBeTruthy();
+    expect(within(section).getByText('Project Lead: Xiaoai')).toBeTruthy();
     expect(within(section).getByText('+1')).toBeTruthy();
   });
 
@@ -128,10 +126,10 @@ describe('EmployeeGalleryPage teams tab', () => {
       role: 'member',
     });
 
-    await user.click(await screen.findByRole('tab', { name: '团队对话' }));
+    await user.click(await screen.findByRole('tab', { name: 'Team Chat' }));
 
-    const section = await screen.findByRole('region', { name: '团队' });
-    expect(within(section).getByText('增长团队')).toBeTruthy();
+    const section = await screen.findByRole('region', { name: 'Teams' });
+    expect(within(section).getByText('Growth Team')).toBeTruthy();
   });
 
   it('retries a failed team request when the teams tab is opened', async () => {
@@ -158,10 +156,10 @@ describe('EmployeeGalleryPage teams tab', () => {
     renderGallery();
 
     await waitFor(() => expect(teamRequestCount).toBe(1));
-    await user.click(await screen.findByRole('tab', { name: '团队对话' }));
+    await user.click(await screen.findByRole('tab', { name: 'Team Chat' }));
 
-    const section = await screen.findByRole('region', { name: '团队' });
-    expect(await within(section).findByText('增长团队')).toBeTruthy();
+    const section = await screen.findByRole('region', { name: 'Teams' });
+    expect(await within(section).findByText('Growth Team')).toBeTruthy();
     expect(teamRequestCount).toBe(2);
   });
 
@@ -170,9 +168,9 @@ describe('EmployeeGalleryPage teams tab', () => {
     const fetchMock = stubGalleryFetch([team]);
     renderGallery();
 
-    await user.click(await screen.findByRole('tab', { name: '团队对话' }));
-    const section = await screen.findByRole('region', { name: '团队' });
-    await user.click(within(section).getByRole('button', { name: '增长团队' }));
+    await user.click(await screen.findByRole('tab', { name: 'Team Chat' }));
+    const section = await screen.findByRole('region', { name: 'Teams' });
+    await user.click(within(section).getByRole('button', { name: 'Growth Team' }));
 
     expect((await screen.findByTestId('location')).textContent).toBe('/workspace/chat/session-tl-1');
     const postCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
@@ -184,11 +182,11 @@ describe('EmployeeGalleryPage teams tab', () => {
     stubGalleryFetch([team]);
     renderGallery();
 
-    await screen.findByText('暂无数字员工');
-    expect(screen.queryByRole('region', { name: '团队' })).toBeNull();
+    await screen.findByText('No digital employees');
+    expect(screen.queryByRole('region', { name: 'Teams' })).toBeNull();
 
-    await user.click(screen.getByRole('tab', { name: '我的数字员工' }));
-    expect(screen.queryByRole('region', { name: '团队' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'My Employees' }));
+    expect(screen.queryByRole('region', { name: 'Teams' })).toBeNull();
   });
 
   it('shows the teams empty state when there are no teams', async () => {
@@ -196,8 +194,8 @@ describe('EmployeeGalleryPage teams tab', () => {
     stubGalleryFetch([]);
     renderGallery();
 
-    await user.click(await screen.findByRole('tab', { name: '团队对话' }));
+    await user.click(await screen.findByRole('tab', { name: 'Team Chat' }));
 
-    expect(await screen.findByText('暂无团队')).toBeTruthy();
+    expect(await screen.findByText('No teams yet')).toBeTruthy();
   });
 });

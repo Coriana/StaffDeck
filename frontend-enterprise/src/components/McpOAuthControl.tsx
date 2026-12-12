@@ -33,7 +33,7 @@ export function McpOAuthControl({ serverId, agentId }: { serverId: string; agent
       const result = await api.post<{ authorization_url: string }>(`${endpoint}/start?${query}`, {});
       setUrl(result.authorization_url);
       setPending(true);
-    } catch { setMessage('无法准备授权，请检查服务端 OAuth 配置后重试。'); }
+    } catch { setMessage('Unable to prepare authorization. Check the server OAuth configuration and retry.'); }
     finally { setBusy(false); }
   }
   async function disconnect() {
@@ -41,26 +41,26 @@ export function McpOAuthControl({ serverId, agentId }: { serverId: string; agent
     try {
       const result = await api.delete<{ remote_revocation_confirmed: boolean }>(`${endpoint}?${query}`);
       setAuthorized(false); setPending(false); setUrl('');
-      setMessage(result.remote_revocation_confirmed ? '已解绑并撤销授权。' : '本地凭据已移除；远端撤销未确认，请到服务方撤销授权。');
-    } catch { setMessage('解绑失败，请重试。'); }
+      setMessage(result.remote_revocation_confirmed ? 'Disconnected and authorization revoked.' : 'Local credentials removed. Remote revocation is unconfirmed; revoke access at the provider.');
+    } catch { setMessage('Disconnect failed. Please retry.'); }
     finally { setBusy(false); }
   }
   if (!available) return null;
   return <div className="flex flex-col gap-2 text-sm">
-    <span>{authorized ? 'OAuth 已授权' : 'OAuth 尚未授权'}</span>
+    <span>{authorized ? 'OAuth authorized' : 'OAuth authorization required'}</span>
     <Button variant="outline" size="sm" disabled={busy} onClick={() => void start()}>
-      {busy ? '处理中…' : '准备 OAuth 授权'}
+      {busy ? 'Processing…' : 'Prepare OAuth authorization'}
     </Button>
     {url && <>
-      <a href={url} target="_blank" rel="noreferrer" className="font-semibold underline">打开登录授权页</a>
-      <p>请用系统浏览器授权。若桌面窗口未打开，请复制链接到系统浏览器；完成后返回此页。</p>
+      <a href={url} target="_blank" rel="noreferrer" className="font-semibold underline">Open authorization in system browser</a>
+      <p>Use your system browser to authorize. If no window opens, copy the link into your browser and return here after authorization.</p>
       <Button variant="outline" size="sm" onClick={() => {
-        void navigator.clipboard.writeText(url).then(() => setMessage('授权链接已复制。'),
-          () => setMessage('复制失败，请右键复制上方授权链接。'));
-      }}>复制授权链接</Button>
+        void navigator.clipboard.writeText(url).then(() => setMessage('Authorization link copied.'),
+          () => setMessage('Copy failed. Right-click the authorization link above to copy it.'));
+      }}>Copy authorization link</Button>
     </>}
     {(authorized || pending) && <Button variant="outline" size="sm" disabled={busy}
-      onClick={() => void disconnect()}>解除 / 取消授权</Button>}
+      onClick={() => void disconnect()}>Disconnect / cancel authorization</Button>}
     {message && <p role="status">{message}</p>}
   </div>;
 }

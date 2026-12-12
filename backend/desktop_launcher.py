@@ -28,7 +28,7 @@ _MACOS_DELEGATE_REF = None
 _MACOS_INSTANCE_LOCK_HANDLE = None
 _MACOS_WINDOW_CLASS = None
 _MACOS_UI_DELEGATE_CLASS = None
-# WKWebView 对 UIDelegate 是弱引用，模块级引用保证 JS 面板代理不被 GC 掉。
+# WKWebView holds a weak reference to its UI delegate. Keep the delegate alive for JavaScript dialogs.
 _MACOS_UI_DELEGATE_REF = None
 MACOS_DRAG_REGION_LEFT_INSET = 360
 MACOS_DRAG_REGION_RIGHT_INSET = 260
@@ -72,13 +72,13 @@ def _load_network_config() -> dict[str, str]:
 
 def _save_network_config(mode: str, host: str, port: int, public_url: str = "") -> Path:
     if mode not in NETWORK_MODES:
-        raise ValueError(f"网络模式必须是 local、lan 或 public，当前为 {mode!r}")
+        raise ValueError(f"Invalid network mode {mode!r}. Choose local, lan or public.")
     if mode == "local":
         host = "127.0.0.1"
     elif mode in {"lan", "public"}:
         host = "0.0.0.0"
     if mode == "public" and not public_url:
-        raise ValueError("公网模式需要提供 --public-url，例如 https://staff.example.com")
+        raise ValueError("Public mode requires --public-url, for example https://staff.example.com")
     path = _network_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
@@ -143,28 +143,28 @@ def _apply_network_config(argv: list[str]) -> list[str]:
 
 
 def _setup_network(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="staffdeck setup", description="配置 StaffDeck 网络访问方式")
-    parser.add_argument("--mode", choices=sorted(NETWORK_MODES), help="local、lan 或 public")
+    parser = argparse.ArgumentParser(prog="staffdeck setup", description="Configure network access to StaffDeck")
+    parser.add_argument("--mode", choices=sorted(NETWORK_MODES), help="local, lan or public")
     parser.add_argument("--port", type=int, default=5173)
     parser.add_argument("--public-url", default="")
     args = parser.parse_args(argv)
     mode = args.mode
     if not mode:
         if not sys.stdin.isatty():
-            raise SystemExit("无头环境请使用 staffdeck setup --mode local|lan|public")
-        print("选择网络模式：1) 本机  2) 局域网  3) 公网")
-        mode = {"1": "local", "2": "lan", "3": "public"}.get(input("请选择 [1]: ").strip() or "1")
+            raise SystemExit("For headless setup, run staffdeck setup --mode local|lan|public")
+        print("Select network access: 1) This computer only  2) Local network  3) Public")
+        mode = {"1": "local", "2": "lan", "3": "public"}.get(input("Please select [1]: ").strip() or "1")
         if not mode:
-            raise SystemExit("无效的网络模式")
+            raise SystemExit("Invalid network mode")
     public_url = args.public_url.strip()
     if mode == "public" and not public_url:
         public_url = _infer_public_url(args.port)
         if not public_url and not sys.stdin.isatty():
-            raise SystemExit("公网模式必须提供 --public-url")
+            raise SystemExit("Public mode requires --public-url")
         if not public_url:
-            public_url = input("请输入公网 URL（例如 https://staff.example.com）：").strip()
+            public_url = input("Public URL (for example, https://staff.example.com):").strip()
     path = _save_network_config(mode, "", args.port, public_url)
-    print(f"已保存网络模式：{mode}，配置文件：{path}")
+    print(f"Saved network mode {mode} to {path}")
     return 0
 
 
@@ -198,10 +198,9 @@ def _run_packaging_smoke() -> int:
 
 
 def apply_runtime_env(cfg: dict | None = None) -> None:
-    # 时序契约：必须在任何 app.config 被 import 之前调用；仅 frozen 态断言，
-    # 开发/测试进程通常已 import 过 app.config，无条件断言会误炸。
+    # Frozen apps must set runtime variables before importing app.config. Tests may already have imported it.
     if getattr(sys, "frozen", False):
-        assert "app.config" not in sys.modules, "apply_runtime_env 必须在 import app.* 之前调用"
+        assert "app.config" not in sys.modules, "Call apply_runtime_env before importing application modules"
 
     cfg = cfg or build_server_config()
     local_origin = f"http://{('127.0.0.1' if cfg['host'] == '0.0.0.0' else cfg['host'])}:{cfg['port']}"
@@ -211,7 +210,7 @@ def apply_runtime_env(cfg: dict | None = None) -> None:
     origins = [item for item in (existing_cors, local_origin, origin) if item]
     os.environ["CORS_ORIGINS"] = ",".join(dict.fromkeys(",".join(origins).split(",")))
 
-    # frozen 态把 .env 指向用户数据目录（不存在则 pydantic 不加载），避免误加载启动 cwd 的陌生 .env
+    # Read the packaged application's environment from its data directory, never the launch directory.
     if getattr(sys, "frozen", False):
         from app import paths
         os.environ.setdefault("ULTRARAG_DOTENV", str(paths.user_data_dir() / ".env"))
@@ -230,7 +229,7 @@ def _env_int(name: str, default: int) -> int:
     try:
         return int(raw)
     except ValueError as exc:
-        raise RuntimeError(f"{name} 必须是整数，当前值：{raw!r}") from exc
+        raise RuntimeError(f"{name} must be an integer. Received {raw!r}.") from exc
 
 
 def _port_candidates() -> list[int]:
@@ -252,7 +251,7 @@ def find_available_port(host: str) -> int:
         if not port_in_use(host, port):
             return port
     first, last = _port_candidates()[0], _port_candidates()[-1]
-    raise RuntimeError(f"{APP_NAME} 可用端口耗尽：{first}-{last} 都已被占用")
+    raise RuntimeError(f"No available port for {APP_NAME} in the range {first}–{last}.")
 
 
 def _resource_path(*parts: str) -> str | None:
@@ -374,7 +373,7 @@ def _four_char_code(value: str) -> int:
 def _use_macos_dock_app() -> bool:
     if _env_flag("STAFFDECK_HEADLESS"):
         return False
-    # 仅 macOS 打包态用 Cocoa 壳和内嵌 WebView。
+    # Only packaged macOS builds use the embedded Cocoa window.
     return sys.platform == "darwin" and getattr(sys, "frozen", False)
 
 
@@ -454,7 +453,7 @@ def _macos_message_panel(AppKit, message: object, buttons: tuple[str, ...]) -> i
     """Show a modal panel for a JS alert/confirm and return the clicked button constant."""
     alert = AppKit.NSAlert.alloc().init()
     alert.setMessageText_(APP_NAME)
-    # JS 允许空消息，NSAlert 空文案会渲染成一块空白，这里给个兜底。
+    # Use the application name when JavaScript supplies an empty message.
     alert.setInformativeText_(str(message) if message else APP_NAME)
     for title in buttons:
         alert.addButtonWithTitle_(title)
@@ -466,8 +465,8 @@ def _macos_text_input_panel(AppKit, prompt: object, default_text: object):
     alert = AppKit.NSAlert.alloc().init()
     alert.setMessageText_(APP_NAME)
     alert.setInformativeText_(str(prompt) if prompt else APP_NAME)
-    alert.addButtonWithTitle_("确定")
-    alert.addButtonWithTitle_("取消")
+    alert.addButtonWithTitle_("Confirm")
+    alert.addButtonWithTitle_("Cancel")
     field = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 260, 24))
     field.setStringValue_("" if default_text is None else str(default_text))
     alert.setAccessoryView_(field)
@@ -483,12 +482,7 @@ def _complete_js_dialog(completion_handler, *args) -> None:
 
 
 def _macos_ui_delegate_class(AppKit):
-    """Build the WKUIDelegate that answers JS alert/confirm/prompt panels.
-
-    WebKit 只有在 WebView 带 UIDelegate 时才会回调面板请求，否则 request 会被
-    直接丢弃：window.confirm() 静默返回 false，前端表现为「点了确认毫无反应、
-    请求也没发出」。这里补齐三个面板回调，让打包态壳与浏览器行为一致。
-    """
+    """Handle JavaScript alert, confirm and prompt dialogs. Without a UI delegate, WebKit silently cancels them."""
     global _MACOS_UI_DELEGATE_CLASS
     if _MACOS_UI_DELEGATE_CLASS is not None:
         return _MACOS_UI_DELEGATE_CLASS
@@ -501,7 +495,7 @@ def _macos_ui_delegate_class(AppKit):
             _frame,
             completion_handler,
         ):
-            _macos_message_panel(AppKit, message, ("好",))
+            _macos_message_panel(AppKit, message, ("OK",))
             _complete_js_dialog(completion_handler)
 
         def webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(  # noqa: N802
@@ -511,7 +505,7 @@ def _macos_ui_delegate_class(AppKit):
             _frame,
             completion_handler,
         ):
-            clicked = _macos_message_panel(AppKit, message, ("确定", "取消"))
+            clicked = _macos_message_panel(AppKit, message, ("Confirm", "Cancel"))
             _complete_js_dialog(completion_handler, clicked == _macos_first_button_return(AppKit))
 
         def webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler_(  # noqa: N802
@@ -596,7 +590,7 @@ def _create_macos_webview_window(AppKit, Foundation, WebKit, target: str):
 
     webview = WebKit.WKWebView.alloc().initWithFrame_(window.contentView().bounds())
     webview.setAutoresizingMask_(AppKit.NSViewWidthSizable | AppKit.NSViewHeightSizable)
-    # 缺 UIDelegate 时 JS 的 alert/confirm/prompt 会被 WebKit 静默丢弃。
+    # Keep a strong reference so WebKit can present JavaScript dialogs.
     _MACOS_UI_DELEGATE_REF = _macos_ui_delegate_class(AppKit).alloc().init()
     webview.setUIDelegate_(_MACOS_UI_DELEGATE_REF)
     page_url = Foundation.NSURL.URLWithString_(target)
@@ -621,18 +615,18 @@ def _create_macos_main_menu(AppKit, app_delegate):
     app_menu_item.setSubmenu_(app_menu)
 
     about_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-        f"关于 {APP_NAME}", "showAbout:", ""
+        f"About {APP_NAME}", "showAbout:", ""
     )
     about_item.setTarget_(app_delegate)
     app_menu.addItem_(about_item)
     app_menu.addItem_(AppKit.NSMenuItem.separatorItem())
 
     hide_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-        f"隐藏 {APP_NAME}", "hide:", "h"
+        f"Hide {APP_NAME}", "hide:", "h"
     )
     app_menu.addItem_(hide_item)
     hide_others_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-        "隐藏其他", "hideOtherApplications:", "h"
+        "Hide Others", "hideOtherApplications:", "h"
     )
     hide_others_item.setKeyEquivalentModifierMask_(
         AppKit.NSEventModifierFlagCommand | AppKit.NSEventModifierFlagOption
@@ -640,32 +634,32 @@ def _create_macos_main_menu(AppKit, app_delegate):
     app_menu.addItem_(hide_others_item)
     app_menu.addItem_(
         AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-            "全部显示", "unhideAllApplications:", ""
+            "Show All", "unhideAllApplications:", ""
         )
     )
     app_menu.addItem_(AppKit.NSMenuItem.separatorItem())
 
     quit_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-        f"退出 {APP_NAME}", "quitStaffDeck:", "q"
+        f"Exit {APP_NAME}", "quitStaffDeck:", "q"
     )
     quit_item.setTarget_(app_delegate)
     app_menu.addItem_(quit_item)
 
     edit_menu_item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-        "编辑", None, ""
+        "Edit", None, ""
     )
     main_menu.addItem_(edit_menu_item)
-    edit_menu = AppKit.NSMenu.alloc().initWithTitle_("编辑")
+    edit_menu = AppKit.NSMenu.alloc().initWithTitle_("Edit")
     edit_menu_item.setSubmenu_(edit_menu)
 
     edit_actions = (
-        ("撤销", "undo:", "z"),
-        ("重做", "redo:", "Z"),
+        ("Undo", "undo:", "z"),
+        ("Redo", "redo:", "Z"),
         None,
-        ("剪切", "cut:", "x"),
-        ("拷贝", "copy:", "c"),
-        ("粘贴", "paste:", "v"),
-        ("全选", "selectAll:", "a"),
+        ("Cut", "cut:", "x"),
+        ("Copy", "copy:", "c"),
+        ("Paste", "paste:", "v"),
+        ("Select all", "selectAll:", "a"),
     )
     for action in edit_actions:
         if action is None:
@@ -723,12 +717,12 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
             self._install_url_scheme_handler()
             self._install_status_menu()
             self._start_server()
-            print(f"{APP_NAME} 启动中，就绪后将显示应用窗口：{url}/chat/")
+            print(f"{APP_NAME} is starting. The application will open at {url}/chat/")
 
         def handleGetURLEvent_withReplyEvent_(self, event, _reply_event):  # noqa: N802
             direct_object = event.descriptorForKeyword_(_four_char_code("----"))
             deep_link = direct_object.stringValue() if direct_object is not None else ""
-            print(f"收到 {APP_NAME} URL Scheme 唤起：{deep_link or '<empty>'}")
+            print(f"{APP_NAME} received a deep link: {deep_link or '<empty>'}")
             self._show_window_when_ready()
 
         def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _flag):  # noqa: N802
@@ -742,7 +736,7 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
             return AppKit.NSTerminateNow
 
         def applicationDockMenu_(self, _sender):  # noqa: N802
-            # 右键 Dock 图标时展示同一套控制入口。
+            # Offer the same controls when the user right-clicks the Dock icon.
             self.dock_context_menu, self.dock_context_dock_item = self._build_control_menu()
             return self.dock_context_menu
 
@@ -772,19 +766,19 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
                 app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
                 self.dock_visible = False
                 if hasattr(self, "status_dock_item"):
-                    self.status_dock_item.setTitle_("显示 Dock 图标")
+                    self.status_dock_item.setTitle_("Show Dock Icon")
             else:
                 app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
                 app.activateIgnoringOtherApps_(True)
                 self.dock_visible = True
                 if hasattr(self, "status_dock_item"):
-                    self.status_dock_item.setTitle_("隐藏 Dock 图标")
+                    self.status_dock_item.setTitle_("Hide Dock Icon")
 
         def showAbout_(self, _sender):  # noqa: N802
             alert = AppKit.NSAlert.alloc().init()
             alert.setMessageText_(APP_NAME)
-            alert.setInformativeText_(f"版本：{APP_VERSION}\n本地服务：{url}")
-            alert.addButtonWithTitle_("好")
+            alert.setInformativeText_(f"Version: {APP_VERSION}\nLocal services: {url}")
+            alert.addButtonWithTitle_("OK")
             alert.runModal()
 
         def quitStaffDeck_(self, _sender):  # noqa: N802
@@ -794,8 +788,7 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
             if self.server_started:
                 return
             self.server_started = True
-            # uvicorn 在后台线程跑（主线程要留给 Cocoa 事件循环）。这里必须等
-            # NSApplication 完成注册后再启动，避免 LaunchServices 初始化竞态导致 abort。
+            # Leave the main thread to Cocoa. Start the server after application registration to avoid a LaunchServices race.
             threading.Thread(target=_serve, args=(cfg,), daemon=True).start()
             self._show_window_when_ready()
 
@@ -827,21 +820,21 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
             return item
 
         def _dock_toggle_title(self) -> str:
-            return "隐藏 Dock 图标" if self.dock_visible else "显示 Dock 图标"
+            return "Hide Dock Icon" if self.dock_visible else "Show Dock Icon"
 
         def _build_control_menu(self):
             menu = AppKit.NSMenu.alloc().initWithTitle_(APP_NAME)
-            menu.addItem_(self._menu_item("状态：运行中", enabled=False))
-            menu.addItem_(self._menu_item(f"版本：{APP_VERSION}", enabled=False))
-            menu.addItem_(self._menu_item(f"端口：{cfg['port']}", enabled=False))
+            menu.addItem_(self._menu_item("Status: Running", enabled=False))
+            menu.addItem_(self._menu_item(f"Version: {APP_VERSION}", enabled=False))
+            menu.addItem_(self._menu_item(f"Port: {cfg['port']}", enabled=False))
             menu.addItem_(AppKit.NSMenuItem.separatorItem())
-            menu.addItem_(self._menu_item(f"打开 {APP_NAME}", "openStaffDeck:"))
-            menu.addItem_(self._menu_item("重启服务", "restartStaffDeck:"))
+            menu.addItem_(self._menu_item(f"Open {APP_NAME}", "openStaffDeck:"))
+            menu.addItem_(self._menu_item("Restart Service", "restartStaffDeck:"))
             dock_item = self._menu_item(self._dock_toggle_title(), "toggleDockIcon:")
             menu.addItem_(dock_item)
             menu.addItem_(AppKit.NSMenuItem.separatorItem())
-            menu.addItem_(self._menu_item(f"关于 {APP_NAME}", "showAbout:"))
-            menu.addItem_(self._menu_item(f"退出 {APP_NAME}", "quitStaffDeck:"))
+            menu.addItem_(self._menu_item(f"About {APP_NAME}", "showAbout:"))
+            menu.addItem_(self._menu_item(f"Exit {APP_NAME}", "quitStaffDeck:"))
             return menu, dock_item
 
         def _install_status_menu(self) -> None:
@@ -864,13 +857,13 @@ def _run_macos_dock_app(cfg: dict, url: str) -> int:
             self.status_menu = menu
 
     app = AppKit.NSApplication.sharedApplication()
-    # Regular：常规 GUI app，进 Dock、可激活
+    # Show the app in the Dock and bring it to the foreground.
     app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
     dock_icon = load_app_icon()
     if dock_icon is not None:
         app.setApplicationIconImage_(dock_icon)
     delegate = AppDelegate.alloc().init()
-    # PyObjC 不总是按 Python 预期保留 delegate，模块级引用保证菜单和事件代理常驻。
+    # Keep the menu and application delegates alive for the lifetime of the app.
     _MACOS_DELEGATE_REF = delegate
     app.setDelegate_(delegate)
     app.setMainMenu_(_create_macos_main_menu(AppKit, delegate))
@@ -1077,25 +1070,25 @@ def main(argv: list[str] | None = None) -> int:
             from staffdeck_harness.cli_install import install_native
             install_native()
         except (OSError, ValueError):
-            logging.getLogger(__name__).warning('CLI 自动注册未完成，可直接运行随应用提供的 staffdeck-cli。')
+            logging.getLogger(__name__).warning('Could not register the CLI. Run staffdeck-cli from the application directory.')
 
     host = os.environ.get("ULTRARAG_HOST", "127.0.0.1")
     existing_url = _find_existing_app_url(host)
     if existing_url:
-        print(f"{APP_NAME} 已在运行：{existing_url}/chat/")
+        print(f"{APP_NAME} is already running at {existing_url}/chat/")
         _open_browser(existing_url + "/chat/")
         return 0
 
     if _use_macos_dock_app() and not _acquire_macos_instance_lock():
         existing_url = _wait_for_existing_app_url(host)
         if existing_url:
-            print(f"{APP_NAME} 正在运行：{existing_url}/chat/")
+            print(f"{APP_NAME} is running at {existing_url}/chat/")
             _open_browser(existing_url + "/chat/")
         else:
-            print(f"{APP_NAME} 已有实例正在启动，当前实例退出。")
+            print(f"Another instance of {APP_NAME} is starting. Exiting.")
         return 0
 
-    # 时序：先选定端口并设 env，再 import uvicorn / 触发 app.* import。
+    # Select the port and publish it before importing Uvicorn or application modules.
     cfg = build_server_config()
     # Publish the actual selected port, including automatic collision fallback.
     data = user_data_dir()
@@ -1115,10 +1108,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run_windows_taskbar_app(cfg, url)
 
     if not _env_flag("STAFFDECK_HEADLESS"):
-        print(f"{APP_NAME} 启动中，就绪后将打开：{url}/chat/")
+        print(f"{APP_NAME} is starting. Your browser will open at {url}/chat/")
         threading.Thread(target=_open_browser_when_ready, args=(url,), daemon=True).start()
     else:
-        print(f"{APP_NAME} headless 启动中：{url}")
+        print(f"Starting {APP_NAME} in headless mode at {url}")
     _serve(cfg)
     return 0
 

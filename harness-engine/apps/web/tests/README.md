@@ -1,12 +1,6 @@
 # apps/web browser e2e
 
-English | [中文](README.zh.md)
-
-These tests boot the real web composition in-process and drive it with a real
-Chromium over real HTTP. The lane's mechanics — modes, fixtures, goldens, and
-the deliberate composition divergences from `dsh web` — are documented in
-[`scaffold.ts`](scaffold.ts) and the
-[browser e2e Agent Note](../../../.agents/notes/implemented/testing/2026-07-24-web-gui-browser-e2e-lane.md).
+These tests start the web application in-process and drive Chromium over HTTP. See [`scaffold.ts`](scaffold.ts) for the test modes, fixtures, expected output and differences from `dsh web`. The StaffDeck source release omits upstream session recordings. Scenarios that generate their own sessions can run without those files.
 
 ## These are Host-face tests
 
@@ -31,7 +25,7 @@ When a scenario needs a Client-owned constant or pure function, mirror it here
 instead, next to the commented-out import that names the source module. A drift
 then surfaces as a missed selector or a stale mirrored value — a loud failure,
 never a silent pass. `scaffold.ts` follows this rule for the welcome-notice
-namespace, acknowledgement field, version, and asserted Chinese copy.
+namespace, acknowledgement field, version, and asserted English copy.
 
 One kind of Client import stands. `assembled-boot.ts` drives the shell itself, so
 it imports `AppWebEntry` from `@deepseek-ai/dsh-client-web` and the boot-manifest

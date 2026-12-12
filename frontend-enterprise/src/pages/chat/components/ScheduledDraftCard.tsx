@@ -94,15 +94,15 @@ export default function ScheduledDraftCard({
   const scheduleValue = scheduleEditValue(editableDraft);
   const validateDraft = (nextDraft: ScheduledTaskDraftRead) => {
     if (!nextDraft.title.trim()) {
-      notify.warning('请输入定时任务名称');
+      notify.warning('Enter a name for the scheduled task');
       return false;
     }
     if (!nextDraft.prompt.trim()) {
-      notify.warning('请输入执行内容');
+      notify.warning('Describe what the task should do');
       return false;
     }
     if (!scheduleEditValue(nextDraft).trim()) {
-      notify.warning('请输入执行计划');
+      notify.warning('Choose when the task should run');
       return false;
     }
     return true;
@@ -135,7 +135,7 @@ export default function ScheduledDraftCard({
             <StaffdeckIcon name={created ? 'check' : 'clock'} size={18} />
           </div>
           <div className="grid min-w-0 gap-[2px]">
-            <div className={CHAT_DRAFT_KICKER_CLASS}>{created ? '定时任务已创建' : '定时任务草案'}</div>
+            <div className={CHAT_DRAFT_KICKER_CLASS}>{created ? 'Scheduled task created.' : 'Scheduled Task Draft'}</div>
             {editing ? (
               <Input
                 className="h-[30px]"
@@ -151,11 +151,11 @@ export default function ScheduledDraftCard({
           {created ? (
             <span className={CHAT_DRAFT_CREATED_BADGE_CLASS}>
               <StaffdeckIcon name="check" size={13} />
-              已创建
+              Created
             </span>
           ) : editing ? (
             <>
-              <Button size="sm" onClick={completeEdit}>完成</Button>
+              <Button size="sm" onClick={completeEdit}>Complete</Button>
               <Button
                 size="sm"
                 variant="ghost"
@@ -164,16 +164,16 @@ export default function ScheduledDraftCard({
                   setEditing(false);
                 }}
               >
-                取消
+                Cancel
               </Button>
             </>
           ) : (
             <>
               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
                 <StaffdeckIcon name="edit" size={14} />
-                编辑
+                Edit
               </Button>
-              <Button size="sm" variant="ghost" onClick={onDismiss}>忽略</Button>
+              <Button size="sm" variant="ghost" onClick={onDismiss}>Ignore</Button>
             </>
           )}
         </div>
@@ -181,21 +181,21 @@ export default function ScheduledDraftCard({
       {editing ? (
         <div className={CHAT_DRAFT_EDITOR_CLASS}>
           <label>
-            <span>计划类型</span>
+            <span>Plan Type</span>
             <Select value={editableDraft.schedule_type} onValueChange={updateScheduleType}>
               <SelectTrigger className="h-[32px] w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="once">一次性</SelectItem>
-                <SelectItem value="daily">每天</SelectItem>
-                <SelectItem value="weekly">每周</SelectItem>
-                <SelectItem value="monthly">每月</SelectItem>
+                <SelectItem value="once">One-time</SelectItem>
+                <SelectItem value="daily">Daily</SelectItem>
+                <SelectItem value="weekly">Weekly</SelectItem>
+                <SelectItem value="monthly">Monthly</SelectItem>
               </SelectContent>
             </Select>
           </label>
           <label>
-            <span>执行计划</span>
+            <span>Execution Plan</span>
             <Input
               className="h-[32px]"
               value={scheduleValue}
@@ -204,7 +204,7 @@ export default function ScheduledDraftCard({
             />
           </label>
           <label>
-            <span>时区</span>
+            <span>Time Zone</span>
             <Input
               className="h-[32px]"
               value={editableDraft.timezone || currentTimezone}
@@ -212,7 +212,7 @@ export default function ScheduledDraftCard({
             />
           </label>
           <label className={CHAT_DRAFT_EDITOR_FULL_CLASS}>
-            <span>执行内容</span>
+            <span>Execution Content</span>
             <Textarea
               rows={3}
               value={editableDraft.prompt}
@@ -220,11 +220,11 @@ export default function ScheduledDraftCard({
             />
           </label>
           <label className={CHAT_DRAFT_EDITOR_FULL_CLASS}>
-            <span>说明</span>
+            <span>Description</span>
             <Textarea
               rows={2}
               value={editableDraft.description || ''}
-              placeholder="可补充任务目的、范围或结果要求"
+              placeholder="Optionally add the task purpose, scope, or result requirements."
               onChange={(event) => updateDraft({ description: event.target.value })}
             />
           </label>
@@ -233,25 +233,25 @@ export default function ScheduledDraftCard({
         <div className="grid gap-[12px]">
           <div className={CHAT_DRAFT_META_GRID_CLASS}>
             <div className={CHAT_DRAFT_META_ITEM_CLASS}>
-              <span>计划</span>
+              <span>Plan</span>
               <strong>{formatDraftSchedule(displayDraft)}</strong>
             </div>
             <div className={CHAT_DRAFT_META_ITEM_CLASS}>
-              <span>类型</span>
+              <span>Type</span>
               <strong>{scheduleTypeLabel(displayDraft.schedule_type)}</strong>
             </div>
             <div className={CHAT_DRAFT_META_ITEM_CLASS}>
-              <span>时区</span>
+              <span>Time Zone</span>
               <strong>{displayDraft.timezone || currentTimezone}</strong>
             </div>
           </div>
           <div className={CHAT_DRAFT_PROMPT_CLASS}>
-            <span>执行内容</span>
+            <span>Execution Content</span>
             <p>{displayDraft.prompt}</p>
           </div>
           {displayDraft.description && (
             <div className={CHAT_DRAFT_PROMPT_CLASS}>
-              <span>说明</span>
+              <span>Description</span>
               <p>{displayDraft.description}</p>
             </div>
           )}
@@ -259,8 +259,8 @@ export default function ScheduledDraftCard({
       )}
       {!created && (
         <div className={CHAT_DRAFT_FOOTER_CLASS}>
-          {editing && <Button size="sm" variant="ghost" onClick={onDismiss}>忽略</Button>}
-          <Button size="sm" onClick={confirmDraft}>确认创建</Button>
+          {editing && <Button size="sm" variant="ghost" onClick={onDismiss}>Ignore</Button>}
+          <Button size="sm" onClick={confirmDraft}>Confirm Creation</Button>
         </div>
       )}
     </div>

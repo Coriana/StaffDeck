@@ -20,11 +20,10 @@ import {
   setEnterpriseAuthSession,
   type EnterpriseAuthUser,
 } from '../auth';
-import LanguageSwitcher from './LanguageSwitcher';
 import AccountApiKeyDialog from './AccountApiKeyDialog';
 import { APP_BASE, appPath } from '@/lib/app-path';
 
-/** 只允许 http/https/data:image/blob 协议的图片地址,其余一律视为无效。 */
+/** Allow only HTTP(S), image data and blob URLs for avatars. */
 function safeImageUrl(value: string): string {
   const text = value.trim();
   if (!text) return '';
@@ -34,7 +33,7 @@ function safeImageUrl(value: string): string {
     if (parsed.protocol === 'blob:') return parsed.href;
     if (parsed.protocol === 'data:' && /^data:image\//i.test(text)) return text;
   } catch {
-    // 非法 URL 视为无效
+    // Ignore invalid URLs.
   }
   return '';
 }
@@ -90,12 +89,12 @@ export default function AppHeader({
   const displayName = user?.display_name || user?.username || '';
   const initial = (displayName || userName || '').trim()?.[0]?.toUpperCase();
   const isAdmin = user?.role === 'admin';
-  // avatar_url 是资源指针(非图片地址):渲染只用预览/已拉取的 blob URL
+  // avatar_url is a resource pointer. Render the preview or downloaded blob.
   const avatarUrl = uploadPreviewUrl || avatarBlobUrl;
-  // 仅放行 http/https/data:image/blob 协议,阻止 javascript: 等可执行协议注入
+  // Reject executable URL schemes.
   const safeAvatarUrl = safeImageUrl(avatarUrl);
 
-  // blob URL 由 ref 跟踪:替换/清除/组件卸载时都能 revoke 到最新值,不受闭包快照影响
+  // Revoke the current object URL on replacement, removal or unmount.
   function replaceTrackedUrl(ref: { current: string }, set: (v: string) => void, next: string) {
     const prev = ref.current;
     if (prev && prev !== next) URL.revokeObjectURL(prev);
@@ -116,7 +115,7 @@ export default function AppHeader({
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
-  // 头像二进制不随 login/me 内联:凭指针用认证请求拉字节,转 blob URL 渲染
+  // Fetch avatar bytes with authentication rather than embedding them in login responses.
   async function loadAvatar() {
     const session = getEnterpriseAuthSession();
     if (!session?.token || !session.user?.avatar_url) {
@@ -135,7 +134,7 @@ export default function AppHeader({
       const blob = await response.blob();
       replaceAvatarBlob(URL.createObjectURL(blob));
     } catch {
-      // 头像加载失败不阻断,回退为首字母
+      // Fall back to initials.
     }
   }
 
@@ -162,11 +161,11 @@ export default function AppHeader({
       setEnterpriseAuthSession({ token: session.token, user: fresh });
       setUser(fresh);
     } catch {
-      // 头像操作已成功时会话刷新失败不阻断,下次登录/刷新自然同步
+      // The avatar was saved. Refresh the session on the next sign-in.
     }
   }
 
-  // 选图即传:本地预览乐观渲染,成功后刷新会话;失败回滚并提示
+  // Preview immediately, upload on selection and restore the old avatar on failure.
   async function pickAvatar(file: File | null) {
     if (!file || avatarSaving) return;
     clearUploadPreview();
@@ -183,13 +182,13 @@ export default function AppHeader({
         headers: session?.token ? { Authorization: `Bearer ${session.token}` } : {},
         body: form,
       });
-      if (!response.ok) throw new Error('上传头像失败');
-      notify.success('头像已更新');
+      if (!response.ok) throw new Error('Failed to upload avatar');
+      notify.success('Avatar updated');
       await refreshSessionUser();
-      // 覆盖上传时指针字符串不变,effect 不会重触发,显式重拉头像字节
+      // Overwriting a file preserves the pointer, so explicitly reload the image.
       await loadAvatar();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '上传头像失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to upload avatar');
     } finally {
       setAvatarSaving(false);
       clearUploadPreview();
@@ -201,11 +200,11 @@ export default function AppHeader({
     setAvatarSaving(true);
     try {
       await api.delete('/api/auth/me/avatar');
-      notify.success('头像已移除');
+      notify.success('Avatar removed');
       await refreshSessionUser();
       await loadAvatar();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '移除头像失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to remove avatar');
     } finally {
       setAvatarSaving(false);
     }
@@ -228,11 +227,10 @@ export default function AppHeader({
     <header className={cn('flex w-full items-start gap-[16px]', className)}>
       <div className="min-w-0 flex-1">{leftContent}</div>
       <div className="flex h-[32px] shrink-0 items-center gap-[8px]">
-        <LanguageSwitcher />
         {right !== undefined ? right : (
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="账户菜单"
+              aria-label="Account menu"
               className="flex h-[32px] shrink-0 items-center gap-[8px] rounded-[10px] pl-[4px] pr-[8px] outline-none"
             >
               <span className="grid size-[32px] shrink-0 place-items-center overflow-hidden rounded-full bg-[#eef1fb] text-[14px] font-medium leading-none text-[#7e96dc]">
@@ -255,10 +253,10 @@ export default function AppHeader({
                       <div className="relative shrink-0">
                         <button
                           type="button"
-                          title="更换头像"
-                          aria-label="更换头像"
+                          title="Change Avatar"
+                          aria-label="Change Avatar"
                           onClick={() => {
-                            // 打开文件对话框前清空 input,确保重复选择同一文件也能触发 onChange
+                            // Allow selecting the same file again.
                             if (fileInputRef.current) fileInputRef.current.value = '';
                             fileInputRef.current?.click();
                           }}
@@ -311,7 +309,7 @@ export default function AppHeader({
                               : 'bg-[#f2f3f7] text-[#858b9c]',
                           )}
                         >
-                          {isAdmin ? '管理员' : '成员'}
+                          {isAdmin ? 'Administrator' : 'Member'}
                         </span>
                         {user.avatar_url && (
                           <button
@@ -320,7 +318,7 @@ export default function AppHeader({
                             disabled={avatarSaving}
                             className="text-[11px] text-[#a0a8bd] transition-colors hover:text-[#d20b0b] disabled:opacity-50"
                           >
-                            移除头像
+                            Remove Avatar
                           </button>
                         )}
                       </div>
@@ -340,7 +338,7 @@ export default function AppHeader({
                   className="h-[36px] cursor-pointer gap-2 rounded-[10px] px-[12px] text-[14px] text-[#464C5E]"
                 >
                   <KeyRound className="size-[16px]" />
-                  API 全量密钥
+                  Full-access API Key
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
@@ -348,14 +346,14 @@ export default function AppHeader({
                 className="h-[36px] cursor-pointer gap-2 rounded-[10px] px-[12px] text-[14px] text-[#464C5E]"
               >
                 <IconLogout className="size-[16px]" />
-                退出登录
+                Log out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
       </div>
-      {/* 文件 input 常驻在 header 根部(不在下拉菜单内),菜单关闭也不会被卸载;
-          选图即传:本地预览乐观渲染,上传成功刷新会话,失败回滚 */}
+      {/* Keep the file input mounted when the dropdown closes.
+          Upload on selection and roll back a failed preview. */}
       <input
         ref={fileInputRef}
         type="file"

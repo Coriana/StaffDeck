@@ -9,7 +9,7 @@ from app.session.session_schema import PlannedTaskFrame
 from staffdeck_harness.sop.fields import slot_field_names
 from staffdeck_harness.sop.graph import GraphRules
 
-DESCRIPTOR = {'field': 'reimbursement_amount', 'name': '报销金额', 'type': 'number', 'required': True}
+DESCRIPTOR = {'field': 'reimbursement_amount', 'name': 'Claim amount', 'type': 'number', 'required': True}
 
 
 @pytest.mark.parametrize('field', [DESCRIPTOR, str(DESCRIPTOR), json.dumps(DESCRIPTOR), 'reimbursement_amount'])

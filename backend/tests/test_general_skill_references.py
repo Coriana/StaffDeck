@@ -61,7 +61,7 @@ def test_reference_file_name_punctuation_is_preserved(reference: str, path: str)
         "references/dir\uff08v2\uff09/rules.yaml",
         "references/rules(v2)",
         "references/rules.yaml\uff08draft\uff09",
-        "references/\u89c4\u5219\uff08\u65b0\u7248\uff09.yaml",
+        "references/résumé\uff08édition\uff09.yaml",
     ],
 )
 @pytest.mark.parametrize("template", ["{}", "[rules]({})", "<{}>", "`{}`"])
@@ -74,7 +74,7 @@ def test_complete_parenthesized_file_names_are_required(
         GeneralSkillFile(path="references/rules", content="prefix only"),
         GeneralSkillFile(path="references/rules.yaml", content="prefix only"),
         GeneralSkillFile(path="references/dir", content="prefix only"),
-        GeneralSkillFile(path="references/\u89c4\u5219", content="prefix only"),
+        GeneralSkillFile(path="references/résumé", content="prefix only"),
     ]
     if file_present:
         files.append(GeneralSkillFile(path=path, content="rules: {}"))

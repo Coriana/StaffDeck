@@ -63,70 +63,63 @@ from app.teams.service import (
 
 logger = logging.getLogger(__name__)
 
-# claimed 是一个带租约的执行态，而不是永久锁。后台线程/服务异常退出后，
-# sweeper 会依据 updated_at 心跳把事件恢复为 pending 并重新派发。
+# Reclaim events whose handlers stopped renewing their leases.
 WAKE_LEASE_TIMEOUT_SECONDS = 180.0
 WAKE_HEARTBEAT_SECONDS = 30.0
 PENDING_DISPATCH_GRACE_SECONDS = 5.0
 
 TL_ASSIGNMENT_INSTRUCTION = (
-    "团队任务由 TurnPlanner 的结构化 TaskFrame 直接创建和分发，不要在回复中输出 "
-    "team_tasks JSON 代码块。需要成员执行时，让规划阶段为每个独立方向生成一个 "
-    "execution_target=team_member 的 conversation TaskFrame，并选择花名册中的精确 agent_id。"
-    "互不依赖的方向保持无依赖以便并行；确有因果关系时使用 TaskFrame 依赖表达。"
-    "员工会在自己的 Harness 中继续拆分任务并选择 SOP、技能、知识库和工具。"
-    "如果只是讨论或信息不足，应直接说明或向人提问，不要虚构已经分发的任务。"
+    "TurnPlanner dispatches structured TaskFrames. Do not output a team_tasks JSON block. "
+    "For each independent assignment, plan a conversation TaskFrame with "
+    "execution_target=team_member and the exact agent_id from the roster. Leave independent "
+    "frames free of dependencies for parallel execution. Express real dependencies explicitly. "
+    "Each member selects workflows, skills, knowledge and tools in their own Harness. "
+    "For discussion or missing information, answer or ask directly. Never claim unsent assignments."
 )
 
 TL_REVIEW_INSTRUCTION = (
-    "验收结论的唯一生效方式是输出一个围栏代码块 ```json,内容形如:"
-    '{"team_review": {"verdict": "approve", "comment": "验收意见"}}。'
-    "verdict 只能是 approve(通过)/ rework(退回重做)/ escalate(升级给人处理)。"
-    "注意:只有输出该 JSON 代码块,验收结论才会生效;口头宣布结论是无效的。"
+    "Submit your review in a fenced ```json code block, for example: "
+    '{"team_review": {"verdict": "approve", "comment": "Review findings"}}. '
+    "Use approve, rework or escalate (human review). Prose alone has no effect."
 )
 
 TL_REVIEW_REPAIR_MESSAGE = (
-    "系统提示:你的上一条回复没有包含规定的 ```json 验收代码块,验收结论未生效。"
-    "请立即输出规定的 team_review JSON 代码块(可只输出代码块)。"
+    "The review was not recorded. Return only a valid fenced ```json team_review block."
 )
 
 BID_INSTRUCTION = (
-    "请为该任务提交竞标陈述,唯一生效方式是输出一个围栏代码块 ```json,内容形如:"
-    '{"bid": {"plan": "执行思路", "estimated_cost": "粗估成本", '
-    '"confidence": "high|medium|low"}}。'
-    "注意:只有输出该 JSON 代码块,你的竞标才会被正式记录并进入 TL 裁决。"
+    "Submit a bid in a fenced ```json code block. Only structured bids enter the team review: "
+    '{"bid": {"plan": "Proposed approach", "estimated_cost": "Cost estimate", '
+    '"confidence": "high|medium|low"}}'
 )
 
 BID_REBUTTAL_NOTE = (
-    "以上是各候选的当前血条与上一轮其他存活候选的发言。本轮是反驳轮:你可以针对其他候选的"
-    "发言进行反驳、指出其方案的风险,或补强自己的方案;输出格式与上一轮相同(bid 代码块语义不变)。"
+    "Review the current HP and surviving candidates’ previous bids. In this rebuttal round, "
+    "identify risks in other plans or refine your own. Reuse the same bid JSON format."
 )
 
 TL_BID_SCORE_INSTRUCTION = (
-    "请按任务理解/可行性/能力匹配/预估成本四个维度,为本轮每位候选发言打分(0-10)。"
-    "打分的唯一生效方式是输出一个围栏代码块 ```json,内容形如:"
-    '{"bid_scores": {"agent_id": {"score": 8.5, "rationale": "打分理由"}}}。'
-    "bid_scores 必须覆盖本轮每位候选;分数会扣减候选血条(HP),HP 归零即淘汰。"
-    "本轮只打分、不裁决中标者。"
+    "Score every candidate from 0 to 10 for task understanding, feasibility, capability match "
+    "and estimated cost. Return a single fenced ```json code block: "
+    '{"bid_scores": {"agent_id": {"score": 8.5, "rationale": "Reason for score"}}}. '
+    "Scores reduce HP; zero HP eliminates a candidate. Do not select a winner yet."
 )
 
 TL_BID_SCORE_REPAIR_MESSAGE = (
-    "系统提示:你的上一条回复没有包含规定的 ```json 打分代码块,本轮打分未生效。"
-    "请立即输出规定的 bid_scores JSON 代码块(可只输出代码块)。"
+    "Scores were not recorded. Return only a valid fenced ```json bid_scores block."
 )
 
 TL_BID_JUDGE_INSTRUCTION = (
-    "请按任务理解/可行性/能力匹配/预估成本四个维度为每位候选打分(0-10),并选出中标者。"
-    "裁决的唯一生效方式是输出一个围栏代码块 ```json,内容形如:"
-    '{"bid_award": {"winner_agent_id": "候选的 agent_id", '
-    '"scores": {"agent_id": {"score": 8.5, "rationale": "打分理由"}}, "comment": "裁决说明"}}。'
-    "winner_agent_id 必须来自血条列出的存活候选;只有输出该 JSON 代码块,裁决才会生效。"
+    "Score every candidate from 0 to 10 for task understanding, feasibility, capability match "
+    "and estimated cost. Choose a winner from the surviving candidates in the HP list. "
+    "Only a fenced ```json code block records the award: "
+    '{"bid_award": {"winner_agent_id": "agent_id", '
+    '"scores": {"agent_id": {"score": 8.5, "rationale": "Reason"}}, "comment": "Decision"}}'
 )
 
 TL_BID_JUDGE_REPAIR_MESSAGE = (
-    "系统提示:你的上一条回复没有包含规定的 ```json 裁决代码块,"
-    "或 winner_agent_id 不在候选列表中,裁决未生效。"
-    "请立即输出规定的 bid_award JSON 代码块(可只输出代码块)。"
+    "Invalid award or winner_agent_id. Return only a valid fenced ```json bid_award block "
+    "with the exact ID of a surviving candidate."
 )
 
 
@@ -174,19 +167,19 @@ def build_tl_chat_context(db: Session, team: Team, user_message: str) -> str:
 
     roster = team_roster_lines(db, team)
     open_tasks = open_tasks_summary(db, team)
-    lines = [f"你是团队「{team.name}」的 TL(团队负责人),负责拆解需求并指派给团队成员。"]
+    lines = [f"You lead the team “{team.name}”. Break down the request and assign work to team members."]
     if team.description:
-        lines.append(f"团队简介:{team.description}")
-    lines.append("团队花名册:")
-    lines.extend(roster or ["- (暂无成员)"])
-    lines.append("当前未闭环任务:")
-    lines.extend(open_tasks or ["- (暂无)"])
+        lines.append(f"Team profile: {team.description}")
+    lines.append("Team roster:")
+    lines.extend(roster or ["- (No members yet)"])
+    lines.append("Open tasks:")
+    lines.extend(open_tasks or ["- (None)"])
     blackboard = blackboard_context_lines(db, team, user_message)
     if blackboard:
-        lines.append("团队黑板(相关工作记忆):")
+        lines.append("Team notes relevant to this request:")
         lines.extend(blackboard)
     lines.append(TL_ASSIGNMENT_INSTRUCTION)
-    lines.append("人的需求:")
+    lines.append("Human needs:")
     return "\n".join(lines)
 
 
@@ -198,62 +191,62 @@ def build_tl_chat_message(db: Session, team: Team, user_message: str) -> str:
 
 def build_member_task_message(db: Session, team: Team, task: TeamTask, *, rework: bool) -> str:
     """Build the member's user turn from task context without changing its normal prompt."""
-    lines = ["请完成以下任务。"]
-    lines.append(f"任务标题:{task.title}")
+    lines = ["Please complete the following tasks."]
+    lines.append(f"Task title: {task.title}")
     if task.description:
-        lines.append(f"任务描述:{task.description}")
+        lines.append(f"Task description: {task.description}")
     dependencies = list(task.depends_on_task_ids_json or [])
     if dependencies:
-        lines.append("已完成的前置任务结果:")
+        lines.append("Results from prerequisite tasks:")
         for dependency_id in dependencies:
             dependency = db.get(TeamTask, dependency_id)
             if dependency is None:
                 continue
             report = dependency.report_json if isinstance(dependency.report_json, dict) else {}
             summary = str(report.get("full_reply") or report.get("summary") or "").strip()
-            lines.append(f"- {dependency.title}({dependency.id}):{summary or '(无可用报告)'}")
+            lines.append(f"- {dependency.title} ({dependency.id}): {summary or '(No report available)'}")
             citations = report.get("citations")
             if isinstance(citations, list) and citations:
-                lines.append(f"  引用:{citations}")
+                lines.append(f"  Citations: {citations}")
             artifacts = report.get("artifacts")
             if isinstance(artifacts, list) and artifacts:
-                lines.append(f"  交付物:{artifacts}")
+                lines.append(f"  Deliverables: {artifacts}")
     if rework:
         review = dict(task.review_json or {})
         comment = str(review.get("comment") or "").strip()
         if review.get("input_provided_at"):
             lines.append(
-                "用户已回答你上一次提出的补充问题,请沿用原任务继续执行。"
-                + (f"用户补充:{comment}" if comment else "")
+                "The user has answered your questions. Continue the original task."
+                + (f"\nUser response: {comment}" if comment else "")
             )
         else:
-            lines.append("该任务已被退回重做。" + (f"退回意见:{comment}" if comment else ""))
+            lines.append("The task was returned for revision. " + (f"Reviewer feedback: {comment}" if comment else ""))
     query_text = f"{task.title}\n{task.description or ''}"
     blackboard = blackboard_context_lines(db, team, query_text)
     if blackboard:
-        lines.append("团队黑板(相关工作记忆):")
+        lines.append("Team notes relevant to this request:")
         lines.extend(blackboard)
     return "\n".join(lines)
 
 
 def build_tl_review_message(db: Session, team: Team, task: TeamTask) -> str:
-    """TL 验收上下文注入:任务描述 + 成员报告 + 黑板 + 验收输出格式(+ 黑板裁决)。"""
+    """Prepare the task, report and proposed shared notes for the team leader to review."""
     report = task.report_json if isinstance(task.report_json, dict) else {}
-    report_text = str(report.get("full_reply") or report.get("summary") or "(成员未提交报告内容)")
-    lines = [f"你是团队「{team.name}」的 TL,请验收成员提交的任务报告。"]
-    lines.append(f"任务标题:{task.title}")
+    report_text = str(report.get("full_reply") or report.get("summary") or "(No report submitted)")
+    lines = [f"You lead the team “{team.name}”. Review the member’s task report."]
+    lines.append(f"Task title: {task.title}")
     if task.description:
-        lines.append(f"任务描述:{task.description}")
+        lines.append(f"Task description: {task.description}")
     query_text = f"{task.title}\n{task.description or ''}"
     blackboard = blackboard_context_lines(db, team, query_text)
     if blackboard:
-        lines.append("团队黑板(相关工作记忆):")
+        lines.append("Team notes relevant to this request:")
         lines.extend(blackboard)
-    lines.append(f"成员报告:{report_text}")
+    lines.append(f"Member report: {report_text}")
     lines.append(TL_REVIEW_INSTRUCTION)
     suggestions = report.get("blackboard_suggestions")
     if isinstance(suggestions, list) and suggestions:
-        lines.append("成员随报告提交了以下黑板建议(认为值得全团队记住的信息):")
+        lines.append("The member proposed the following shared team notes:")
         for index, item in enumerate(suggestions, 1):
             if not isinstance(item, dict):
                 continue
@@ -261,12 +254,12 @@ def build_tl_review_message(db: Session, team: Team, task: TeamTask) -> str:
             tags_text = ",".join(str(tag) for tag in tags) if isinstance(tags, list) else ""
             line = f"{index}. {item.get('content') or ''}"
             if tags_text:
-                line += f"(标签: {tags_text})"
+                line += f"(Label: {tags_text})"
             lines.append(line)
         lines.append(
-            "请逐条裁决:认可的条目(可修改措辞后)放进同一个 ```json 块的 team_review 里,"
-            '增加可选字段 "blackboard_writes": [{"content": "...", "tags": ["..."]}];'
-            "未写入 blackboard_writes 的建议即视为拒绝。"
+            "Review each suggestion. Include approved notes, edited if needed, in team_review in the same JSON block. "
+            'Use the optional field "blackboard_writes": [{"content": "...", "tags": ["..."]}];'
+            " suggestions omitted from blackboard_writes are rejected."
         )
     return "\n".join(lines)
 
@@ -274,37 +267,37 @@ def build_tl_review_message(db: Session, team: Team, task: TeamTask) -> str:
 def build_bid_request_message(
     db: Session, team: Team, task: TeamTask, agent: StaffProfile, *, round_: int
 ) -> str:
-    """竞标上下文注入:任务描述 + 黑板 + 竞标指令;反驳轮附各候选血条与上一轮其他存活候选的发言。"""
-    lines = [f"你是团队「{team.name}」的成员,以下团队任务正在任务池中开放竞标。"]
-    lines.append(f"任务标题:{task.title}")
+    """Include prior bids and remaining HP only for rebuttals."""
+    lines = [f"You are on the team “{team.name}”. Submit a bid for the following open task."]
+    lines.append(f"Task title: {task.title}")
     if task.description:
-        lines.append(f"任务描述:{task.description}")
+        lines.append(f"Task description: {task.description}")
     query_text = f"{task.title}\n{task.description or ''}"
     blackboard = blackboard_context_lines(db, team, query_text)
     if blackboard:
-        lines.append("团队黑板(相关工作记忆):")
+        lines.append("Team notes relevant to this request:")
         lines.extend(blackboard)
     if round_ >= 2:
         bids = list(db.exec(select(TeamTaskBid).where(TeamTaskBid.task_id == task.id)).all())
         hp = candidate_hp(bids)
         candidate_ids = [bid.agent_id for bid in bids if bid.round == 1]
         if candidate_ids:
-            lines.append("各候选当前血条(HP,初始 100,归零淘汰):")
+            lines.append("Candidate HP (starts at 100, eliminated at zero):")
             for candidate_id in dict.fromkeys(candidate_ids):
                 other = optional_staff_profile(db, team.tenant_id, candidate_id)
                 name = other.name if other else candidate_id
-                lines.append(f"- {name}(agent_id={candidate_id}):HP={hp.get(candidate_id, BID_HP_INITIAL)}")
+                lines.append(f"- {name} (agent_id={candidate_id}): HP={hp.get(candidate_id, BID_HP_INITIAL)}")
         others = [
             bid
             for bid in bids
             if bid.round == round_ - 1 and bid.agent_id != agent.id
         ]
         if others:
-            lines.append(f"第 {round_ - 1} 轮其他候选的发言:")
+            lines.append(f"Other bids from round {round_ - 1}:")
             for bid in others:
                 other = optional_staff_profile(db, team.tenant_id, bid.agent_id)
                 name = other.name if other else bid.agent_id
-                lines.append(f"- {name}:{bid.content}")
+                lines.append(f"- {name}: {bid.content}")
             lines.append(BID_REBUTTAL_NOTE)
     lines.append(BID_INSTRUCTION)
     return "\n".join(lines)
@@ -313,16 +306,16 @@ def build_bid_request_message(
 def build_bid_score_message(
     db: Session, team: Team, task: TeamTask, bids: list[TeamTaskBid], *, round_: int
 ) -> str:
-    """TL 每轮打分上下文注入:任务描述 + 本轮各候选发言(标注名称与 agent_id)+ 打分指令。"""
-    lines = [f"你是团队「{team.name}」的 TL,以下任务竞标的第 {round_} 轮已结束,请为本轮候选打分。"]
-    lines.append(f"任务标题:{task.title}")
+    """Ask the project lead to score this round using each candidate's agent ID."""
+    lines = [f"You lead the team “{team.name}”. Score the bids from round {round_}."]
+    lines.append(f"Task title: {task.title}")
     if task.description:
-        lines.append(f"任务描述:{task.description}")
-    lines.append(f"第 {round_} 轮候选发言:")
+        lines.append(f"Task description: {task.description}")
+    lines.append(f"Candidates in round {round_}:")
     for bid in bids:
         agent = optional_staff_profile(db, team.tenant_id, bid.agent_id)
         name = agent.name if agent else bid.agent_id
-        lines.append(f"- {name}(agent_id={bid.agent_id}):{bid.content}")
+        lines.append(f"- {name} (agent_id={bid.agent_id}): {bid.content}")
     lines.append(TL_BID_SCORE_INSTRUCTION)
     return "\n".join(lines)
 
@@ -334,25 +327,25 @@ def build_bid_judge_message(
     bids: list[TeamTaskBid],
     alive_candidate_ids: list[str],
 ) -> str:
-    """TL 竞标裁决上下文注入:任务描述 + 各候选发言(标注名称与 agent_id)+ 血条 + 裁决指令。"""
-    lines = [f"你是团队「{team.name}」的 TL,以下任务的竞标已结束,请裁决中标者。"]
-    lines.append(f"任务标题:{task.title}")
+    """Present the full bid history and remaining candidates for a final decision."""
+    lines = [f"You lead the team “{team.name}”. Bidding is complete. Choose the winning bid for this task."]
+    lines.append(f"Task title: {task.title}")
     if task.description:
-        lines.append(f"任务描述:{task.description}")
+        lines.append(f"Task description: {task.description}")
     hp = candidate_hp(bids)
     if alive_candidate_ids:
-        lines.append("各候选当前血条(HP,初始 100,归零淘汰):")
+        lines.append("Candidate HP (starts at 100, eliminated at zero):")
         for candidate_id in alive_candidate_ids:
             agent = optional_staff_profile(db, team.tenant_id, candidate_id)
             name = agent.name if agent else candidate_id
-            lines.append(f"- {name}(agent_id={candidate_id}):HP={hp.get(candidate_id, BID_HP_INITIAL)}")
-    lines.append("候选竞标记录:")
+            lines.append(f"- {name} (agent_id={candidate_id}): HP={hp.get(candidate_id, BID_HP_INITIAL)}")
+    lines.append("Bid history:")
     for bid in bids:
         agent = optional_staff_profile(db, team.tenant_id, bid.agent_id)
         name = agent.name if agent else bid.agent_id
-        round_text = "陈述" if bid.kind == "statement" else "反驳"
-        score_text = f"(第 {bid.round} 轮得分 {bid.score})" if bid.score is not None else ""
-        lines.append(f"- {name}(agent_id={bid.agent_id})的{round_text}{score_text}:{bid.content}")
+        round_text = "Statement" if bid.kind == "statement" else "Rebuttal"
+        score_text = f" (round {bid.round}, score {bid.score})" if bid.score is not None else ""
+        lines.append(f"- {name} (agent_id={bid.agent_id}) - {round_text}{score_text}: {bid.content}")
     lines.append(TL_BID_JUDGE_INSTRUCTION)
     return "\n".join(lines)
 
@@ -393,7 +386,7 @@ def _stamp_team_session(db, session):
         event = db.get(ChannelInboundEvent, scope.inbound_event_id)
         receipt = (event.payload_json or {}).get("_staffdeck_actor") if event else None
         if not receipt or session.user_id != scope.actor_id:
-            raise RuntimeError("团队子任务缺少原渠道身份回执")
+            raise RuntimeError("The team task has no matching channel identity.")
         child_scope = replace(scope, session_id=session.id, agent_id=session.agent_id)
         session.context_state_json = {**(session.context_state_json or {}),
             "channel_origin_session_id": receipt["session_id"], "channel_execution_scope": asdict(child_scope)}
@@ -426,7 +419,7 @@ def enqueue_wake_event(
 
 
 def claim_wake_event(db: Session, wake_event_id: str) -> bool:
-    """原子认领 pending 唤醒事件;并发/重复触发下只生效一次。"""
+    """Claim one pending event atomically, even if multiple workers try to handle it."""
     result = db.exec(
         update(TeamWakeEvent)
         .where(TeamWakeEvent.id == wake_event_id, TeamWakeEvent.status == "pending")
@@ -446,7 +439,7 @@ def start_wakeup_async(wake_event_id: str, *, db: Session) -> bool:
         enqueue_runtime_job(f"team-wake-{wake_event_id}", _execute_wakeup_in_background,
             wake_event_id, data_services=services, registry=getattr(services, "registry", None))
     except RuntimeError:
-        logger.exception("团队唤醒线程启动失败: wake_event_id=%s", wake_event_id)
+        logger.exception("Team worker thread failed: wake_event_id=%s", wake_event_id)
         return False
     return True
 
@@ -490,7 +483,7 @@ def _wake_heartbeat(wake_event_id: str, stop_event: threading.Event, data_servic
                 )
                 heartbeat_db.commit()
         except Exception:
-            logger.exception("团队唤醒租约续期失败: wake_event_id=%s", wake_event_id)
+            logger.exception("Could not renew the team worker lease: wake_event_id=%s", wake_event_id)
 
 
 def _execute_wakeup_in_background(wake_event_id: str, *, data_services) -> None:
@@ -538,7 +531,7 @@ def recover_orphaned_wake_events(
     now: datetime | None = None,
     lease_timeout_seconds: float = WAKE_LEASE_TIMEOUT_SECONDS,
 ) -> list[str]:
-    """回收超过租约且无心跳的 claimed 事件，供重启和协程丢失后恢复。"""
+    """Reclaim abandoned events after their leases expire."""
     if not team_module_enabled(db):
         return []
     now = now or utc_now()
@@ -581,7 +574,7 @@ def dispatch_pending_wake_events(
     grace_seconds: float = PENDING_DISPATCH_GRACE_SECONDS,
     limit: int = 50,
 ) -> list[str]:
-    """补派未启动的持久化事件；claim 的原子更新保证多进程下只执行一次。"""
+    """Schedule pending events after a restart. The atomic claim prevents duplicate execution."""
     if not team_module_enabled(db):
         return []
     now = now or utc_now()
@@ -602,16 +595,16 @@ def dispatch_pending_wake_events(
 def _ensure_wake_target_agent(db: Session, event: TeamWakeEvent) -> StaffProfile:
     agent = optional_staff_profile(db, event.tenant_id, event.target_agent_id)
     if agent is None or agent.tenant_id != event.tenant_id or agent.status != "active":
-        raise RuntimeError("唤醒目标员工已不可用;请检查团队配置。")
+        raise RuntimeError("The assigned employee is no longer available. Check the team configuration.")
     return agent
 
 
-# ---------- 成员执行串行排队 ----------
+# Member execution queue
 
-# 执行类唤醒:占用成员执行额度;竞标/裁决属轻量 turn,直接放行不占额度
+# Only task execution and rework occupy a member slot. Bids and reviews run directly.
 EXECUTION_WAKE_TYPES = {"task_assigned", "task_rework"}
 
-# 进程内成员执行额度计数:与 DB in_progress 计数互补,覆盖落库前的并发窗口
+# In-process counts cover the window before the database records in_progress.
 _member_slot_counts: dict[tuple[str, str], int] = {}
 _member_slot_guard = threading.Lock()
 
@@ -654,7 +647,7 @@ def _member_in_progress_count(
 def _record_wake_queued(
     db: Session, event: TeamWakeEvent, team: Team, agent: StaffProfile
 ) -> None:
-    """执行类唤醒排队审计:关联任务存在才记任务事件。"""
+    """Record the queue event only if its task still exists."""
     task_id = str(event.payload_json.get("task_id") or "")
     if not task_id or db.get(TeamTask, task_id) is None:
         return
@@ -670,7 +663,7 @@ def _record_wake_queued(
 
 
 def _drain_member_queue(db: Session, team: Team, agent_id: str) -> None:
-    """成员任务终态后出队:有空闲额度时拉起该成员本团队最老的 pending 执行类唤醒。"""
+    """Dispatch the oldest pending execution event when the member has capacity."""
     if _member_in_progress_count(db, team, agent_id) >= member_concurrency(team):
         return
     wake = db.exec(
@@ -694,11 +687,7 @@ def _team_harness_outcome(
     session_id: str,
     client_turn_id: str,
 ) -> str:
-    """按 Harness v2 持久记录判定唤醒 turn 结果(仿定时任务)。
-
-    返回 "completed" / "needs_input"(成员在等补充信息,合法状态);
-    其余未完成形态(失败/取消等)抛异常。
-    """
+    """Return completed or needs_input from stored task frames. Reject other outcomes."""
     receipt = db.exec(
         select(HarnessTurnRecord).where(
             HarnessTurnRecord.tenant_id == tenant_id,
@@ -707,7 +696,7 @@ def _team_harness_outcome(
         )
     ).first()
     if receipt is None or not receipt.user_message_id:
-        raise RuntimeError("团队任务未进入 Harness v2,已拒绝按旧链路判定成功。")
+        raise RuntimeError("The team task has no Harness turn. A legacy result cannot establish success.")
     frames = db.exec(
         select(HarnessTaskFrameRecord).where(
             HarnessTaskFrameRecord.tenant_id == tenant_id,
@@ -716,7 +705,7 @@ def _team_harness_outcome(
         )
     ).all()
     if not frames:
-        raise RuntimeError("Harness v2 未生成 TaskFrame,团队任务不能判定为成功。")
+        raise RuntimeError("The team task cannot be marked successful without a saved task frame.")
     statuses: list[str] = []
     for frame in frames:
         result = frame.result_json if isinstance(frame.result_json, dict) else {}
@@ -725,7 +714,7 @@ def _team_harness_outcome(
         return "completed"
     if any(status in {"awaiting_user", "needs_input"} for status in statuses):
         return "needs_input"
-    raise RuntimeError("一个或多个 TaskFrame 未完成,团队任务执行失败。")
+    raise RuntimeError("The team task failed because one or more task frames did not finish.")
 
 
 def collect_turn_reply_fragments(
@@ -735,11 +724,7 @@ def collect_turn_reply_fragments(
     session_id: str,
     client_turn_id: str,
 ) -> list[str]:
-    """取一次 harness turn 内各 TaskFrame 的 reply_fragment。
-
-    最终回复由 ResponseGenerator 面向用户改写,可能丢失围栏 JSON 块;
-    frame 级 reply_fragment 保留原始输出,TL 的 JSON 块协议以两者并集为准。
-    """
+    """Recover structured replies from task frames when the final response omits JSON blocks."""
     receipt = db.exec(
         select(HarnessTurnRecord).where(
             HarnessTurnRecord.tenant_id == tenant_id,
@@ -800,11 +785,7 @@ def run_agent_turn(
     allow_needs_input: bool = False,
     message_visibility: Literal["visible", "internal"] = "visible",
 ) -> TeamAgentTurnResult:
-    """在独立会话里执行一轮 agent turn，并复用单聊落库消息作为结果源。
-
-    allow_needs_input=True 时,turn 落在 awaiting_user/needs_input 不抛异常,
-    由调用方决定如何安置(如成员任务转人工补充信息)。
-    """
+    """Run one isolated turn and read its saved reply. The caller handles allowed input pauses."""
     turn_id = client_turn_id or wake_event_id
     request = ChatTurnRequest(
         tenant_id=team.tenant_id,
@@ -822,7 +803,7 @@ def run_agent_turn(
         if item.get("event") in {"complete", "done"} and isinstance(item.get("data"), dict):
             result = ChatTurnResponse.model_validate(item["data"])
     if result is None:
-        raise RuntimeError("团队唤醒执行未返回完整结果")
+        raise RuntimeError("The team worker did not return a complete result.")
     outcome = _team_harness_outcome(
         db,
         tenant_id=team.tenant_id,
@@ -830,7 +811,7 @@ def run_agent_turn(
         client_turn_id=turn_id,
     )
     if outcome == "needs_input" and not allow_needs_input:
-        raise RuntimeError("agent 需要补充信息才能继续,当前场景不支持挂起等待。")
+        raise RuntimeError("The employee needs more information, but this task cannot pause for input.")
     assistant_message = db.exec(
         select(Message)
         .where(Message.session_id == session_id, Message.role == "assistant")
@@ -849,12 +830,7 @@ def run_agent_turn(
 
 
 def execute_wake_event(db: Session, event: TeamWakeEvent) -> TeamWakeEvent:
-    """唤醒执行体;任务执行/验收失败会把关联任务置为 escalated,不静默丢任务。
-
-    竞标(bid_request)失败例外:只记 bid_failed 审计并尝试推进竞标,不升级任务。
-    执行类唤醒(task_assigned/task_rework)受成员串行约束:占不到执行额度时
-    事件保持 pending 直接返回(记 wake_queued 审计),由终态出队重新拉起。
-    """
+    """Handle one wake event, enforcing member concurrency and escalating task or review failures."""
     if not team_module_enabled(db):
         # Direct/custom executors may already have claimed the event. Return it
         # to the durable queue rather than escalating the business task.
@@ -870,11 +846,10 @@ def execute_wake_event(db: Session, event: TeamWakeEvent) -> TeamWakeEvent:
     try:
         team = db.get(Team, event.team_id)
         if team is None:
-            raise RuntimeError("唤醒事件所属团队不存在")
+            raise RuntimeError("The team for this wake event was not found.")
         agent = _ensure_wake_target_agent(db, event)
         if event.trigger_type in EXECUTION_WAKE_TYPES:
-            # 成员串行排队:进程内额度 + DB in_progress 计数双重判定,
-            # 覆盖落库前的并发窗口与进程重启后的存量执行中任务
+            # Combine local reservations with persisted running tasks left by other workers.
             limit = member_concurrency(team)
             slot_acquired = _try_acquire_member_slot(team.id, agent.id, limit)
             if not slot_acquired or _member_in_progress_count(
@@ -899,7 +874,7 @@ def execute_wake_event(db: Session, event: TeamWakeEvent) -> TeamWakeEvent:
         elif event.trigger_type == "team_synthesis":
             _execute_team_synthesis(db, event, team, agent)
         else:
-            raise RuntimeError(f"未知唤醒触发类型: {event.trigger_type}")
+            raise RuntimeError(f"Unknown wake event trigger: {event.trigger_type}")
         event.status = "done"
         _record_wake_lifecycle(
             db,
@@ -947,10 +922,10 @@ def execute_wake_event(db: Session, event: TeamWakeEvent) -> TeamWakeEvent:
         db.refresh(event)
         if slot_acquired and team is not None and agent is not None:
             _release_member_slot(team.id, agent.id)
-            # 执行额度随终态释放,出队拉起该成员最老的排队唤醒
+            # Release the member slot before dispatching the next queued task.
             _drain_member_queue(db, team, agent.id)
         if team is not None:
-            # 任一唤醒都可能让前置任务进入成功、失败或恢复等待状态；统一重算依赖图。
+            # Recompute dependencies after every outcome, including a new wait for input.
             activate_ready_tasks(db, team)
             run_id = str(event.payload_json.get("team_run_id") or "")
             if not run_id:
@@ -988,9 +963,9 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
     task_id = str(event.payload_json.get("task_id") or "")
     task = db.get(TeamTask, task_id)
     if task is None or task.team_id != team.id:
-        raise RuntimeError("唤醒事件关联的团队任务不存在")
+        raise RuntimeError("The task for this wake event was not found.")
     if task.assignee_agent_id and task.assignee_agent_id != agent.id:
-        raise RuntimeError("唤醒目标与任务指派成员不一致")
+        raise RuntimeError("The target employee does not match the task assignee.")
     if task.status in {"review", "done", "escalated"}:
         _record_wake_lifecycle(
             db,
@@ -1007,7 +982,8 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
             tenant_id=team.tenant_id,
             user_id=_team_actor_id(db, team),
             agent_id=agent.id,
-            title=f"团队任务:{task.title}",
+            title=f"Team task: {task.title}",
+            team_conversation_kind="member_task",
             status="active",
             team_id=team.id,
         )
@@ -1015,8 +991,7 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
         db.add(session)
         db.flush()
         task.session_id = session.id
-    # 恢复 claimed 孤儿事件时任务通常已经是 in_progress；复用原会话和
-    # client_turn_id，避免重复创建会话、重复状态迁移或丢失 Harness 幂等语义。
+    # Reuse the original session and turn ID when recovering an in-progress task.
     if task.status != "in_progress":
         apply_task_transition(
             db,
@@ -1064,8 +1039,7 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
         "finished_at": utc_now().isoformat(),
     }
     if outcome == "needs_input":
-        # 成员需要补充信息(如索要合同文本):保留提问,升级给人;
-        # 人可通过改判/退回重做把补充信息带回给成员(rework 通道即答复通道)
+        # Keep the question for a human. A rework event carries the answer back to the member.
         task.report_json["needs_input"] = True
         db.add(task)
         apply_task_transition(
@@ -1079,7 +1053,7 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
         )
         db.commit()
         return
-    # 成员黑板建议:最终回复 + frame 级 reply_fragment 并集解析;裁决权在 TL,此处只暂存
+    # Collect suggestions from the reply and raw frames. Only the lead can publish them.
     suggestions = parse_blackboard_suggestions(reply)
     if not suggestions:
         for fragment in collect_turn_reply_fragments(
@@ -1125,7 +1099,7 @@ def _execute_member_task(db: Session, event: TeamWakeEvent, team: Team, agent: S
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "团队缺少 TL,无法验收"},
+            payload={"reason": "No project lead is available to review the task."},
         )
         db.commit()
         return
@@ -1214,50 +1188,43 @@ def build_team_synthesis_message(
     source = db.get(Message, run.source_turn_id)
     citations, relabeled_results = _team_synthesis_evidence(tasks)
     lines = [
-        f"你是团队「{team.name}」的 TL。所有可执行的团队任务已经结束，请汇总成对人的最终回答。",
-        f"人的原始需求:{source.content if source is not None else '(原始需求不可用)'}",
-        "团队任务结果:",
+        f"You lead the team “{team.name}”. All runnable tasks are finished. Combine their results into a final answer for the user.",
+        f"Original request: {source.content if source is not None else '(Original request unavailable)'}",
+        "Team results:",
     ]
     for index, task in enumerate(tasks, 1):
         report = task.report_json if isinstance(task.report_json, dict) else {}
         result = relabeled_results.get(task.id, "")
         lines.append(
-            f"{index}. {task.title} | assignee={task.assignee_agent_id or '未指派'} "
+            f"{index}. {task.title} | assignee={task.assignee_agent_id or 'Not Assigned'} "
             f"| status={task.status}"
         )
-        lines.append(f"   结果:{result or '(无结果)'}")
+        lines.append(f"   Result: {result or '(No result)'}")
         artifacts = report.get("artifacts")
         if isinstance(artifacts, list) and artifacts:
-            lines.append(f"   交付物:{artifacts}")
+            lines.append(f"   Deliverables: {artifacts}")
         if task.status == "escalated":
-            lines.append(f"   未完成原因:{task.review_json or report.get('error') or '任务已升级'}")
+            lines.append(f"   Reason for escalation: {task.review_json or report.get('error') or 'Task escalated'}")
     if citations:
-        lines.append("团队任务引用（编号已经全局统一，最终回答须保留相应编号）:")
+        lines.append("Team citations (use these global numbers in the final answer):")
         lines.extend(
             f"- {citation.get('label')}: {_compact_citation_for_synthesis(citation)}"
             for citation in citations
         )
     lines.append(
-        "请直接回答人的原始需求：合并重复结论，保留关键依据和交付物；"
-        "对失败或缺失部分明确说明，不要声称未完成的工作已经完成。"
-        "引用编号必须沿用上面的全局编号，不要从每个任务重新从 [1] 开始。"
+        "Answer the original request. Combine findings without repetition and preserve important "
+        "evidence and deliverables. Identify missing results or failures honestly. Use the global "
+        "citation numbers above; do not restart numbering at [1] for each task."
     )
-    lines.extend(
-        [
-            "最终回答必须严格使用以下 Markdown 版式：",
-            "- 首行用一到两句直接给出整体答案或建议，不添加报告类标题。",
-            "- 每个团队任务方向使用 `## <方向名称>` 单独成节，节与节之间保留空行；"
-            "方向名称优先沿用上面的任务标题。",
-            "- 每节先给该方向的结论，再用项目符号或有序列表展开规则、条件、步骤和关键依据；"
-            "每一项独立成行，不得把多级编号和多个方向压进同一个长段落。",
-            "- 引用 `[n]` 只紧跟其支撑的事实；不要输出单独的“参考来源”“参考资料”"
-            "“引用来源”或“资料来源”标题、列表或页脚，界面会统一展示知识来源。",
-            "- 仅在确有失败、缺失或风险时使用 `> 注意：...` 单独说明。不要输出 assignee、"
-            "status、工具名、内部执行过程或思考链路。",
-            "- 禁止出现“结构化完成报告”“完成报告”“总结报告”等标题，也不要套用固定的"
-            "“结论 / 过程要点 / 交付物”三段式。",
-        ]
-    )
+    lines.extend([
+        "Format the final answer in Markdown:",
+        "- Open with the answer or recommendation in one or two sentences, without a report title.",
+        "- Give each workstream a separate ## heading, preferably its task title. Leave a blank line between sections.",
+        "- Lead each section with its conclusion. List conditions, steps and key evidence separately.",
+        "- Put [n] immediately after the fact it supports. The interface displays the sources; omit a references section.",
+        "- Use a separate > Attention: note only for failures, gaps or risks. Omit assignee, status, tool names, internal execution details and reasoning.",
+        "- Avoid generic report headings and fixed conclusion, process and deliverable templates.",
+    ])
     return "\n".join(lines)
 
 
@@ -1310,19 +1277,22 @@ def _update_team_run_progress_message(
 
     if resolved_phase == "collecting":
         if completed:
-            content = f"已收到 {completed}/{total} 项成员回复。"
-            status_text = "正在等待其他成员完成"
+            content = f"Received {completed}/{total} member replies."
+            status_text = "Waiting for other members to complete"
         else:
-            content = f"已完成 {total} 个团队任务的拆分与派发。"
-            status_text = "正在等待成员回复"
+            content = f"Team tasks created and dispatched: {total}."
+            status_text = "Pending response from member"
     elif resolved_phase == "synthesizing":
-        content = f"已收到全部 {total} 项成员回复。"
-        status_text = "正在整理答案"
+        content = "Received the member's reply." if total == 1 else f"Received all {total} member replies."
+        status_text = "Preparing the answer"
     elif resolved_phase == "completed":
-        content = f"已收到全部 {total} 项成员回复，汇总已完成。"
+        content = (
+            "Received the member's reply. Summary complete."
+            if total == 1 else f"Received all {total} member replies. Summary complete."
+        )
         status_text = ""
     else:
-        content = "成员回复已经收齐，但整理答案时遇到问题。"
+        content = "A reply was received but could not be processed."
         status_text = ""
 
     metadata = dict(message.metadata_json or {})
@@ -1345,7 +1315,7 @@ def _update_team_run_progress_message(
     db.add(message)
     session = db.get(ChatSession, run.tl_session_id)
     if session is not None:
-        session.summary = f"最近回复：{content[:120]}"
+        session.summary = f"Latest reply: {content[:120]}"
         session.updated_at = utc_now()
         db.add(session)
     return message
@@ -1406,7 +1376,7 @@ def maybe_enqueue_team_synthesis(db: Session, team: Team, run_id: str) -> str | 
     leader = get_team_leader(db, team.id)
     if leader is None:
         run.status = "failed"
-        run.error = "团队缺少 TL，无法汇总团队结果。"
+        run.error = "Assign a project lead to summarize the team results."
         run.updated_at = utc_now()
         db.add(run)
         _update_team_run_progress_message(db, run, tasks, phase="failed")
@@ -1433,7 +1403,7 @@ def _execute_team_synthesis(
     run_id = str(event.payload_json.get("team_run_id") or "")
     run = db.get(TeamRun, run_id)
     if run is None or run.team_id != team.id:
-        raise RuntimeError("团队汇总运行不存在")
+        raise RuntimeError("The team run for this summary was not found.")
     if run.status == "completed":
         return
     tasks = list(
@@ -1444,7 +1414,7 @@ def _execute_team_synthesis(
         ).all()
     )
     if not tasks or any(task.status not in {"done", "escalated"} for task in tasks):
-        raise RuntimeError("团队任务尚未全部结束，不能开始最终汇总")
+        raise RuntimeError("Wait for the team to finish before starting the final summary.")
     _update_team_run_progress_message(db, run, tasks, phase="synthesizing")
     db.commit()
     synthesis_session = (
@@ -1456,7 +1426,8 @@ def _execute_team_synthesis(
             tenant_id=team.tenant_id,
             user_id=_team_actor_id(db, team),
             agent_id=agent.id,
-            title=f"团队结果汇总:{team.name}",
+            title=f"Team summary: {team.name}",
+            team_conversation_kind="tl_review",
             status="active",
             team_id=team.id,
         )
@@ -1483,7 +1454,7 @@ def _execute_team_synthesis(
     reply = result.reply.rstrip()
     tl_session = db.get(ChatSession, run.tl_session_id)
     if tl_session is None or tl_session.team_id != team.id:
-        raise RuntimeError("团队 TL 原始会话不存在，无法发布最终汇总")
+        raise RuntimeError("The original project lead conversation was not found. The summary could not be posted.")
     loop = AgentLoop(db)
     loop._finalize_turn(
         tl_session,
@@ -1518,9 +1489,9 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
     task_id = str(event.payload_json.get("task_id") or "")
     task = db.get(TeamTask, task_id)
     if task is None or task.team_id != team.id:
-        raise RuntimeError("唤醒事件关联的团队任务不存在")
+        raise RuntimeError("The task for this wake event was not found.")
     if task.status != "review":
-        # 任务可能已被人改判或退回,迟到/重复的验收唤醒直接跳过
+        # Skip late reviews after reassignment or revision.
         record_task_event(
             db,
             team_id=team.id,
@@ -1537,7 +1508,8 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
         tenant_id=team.tenant_id,
         user_id=_team_actor_id(db, team),
         agent_id=agent.id,
-        title=f"团队任务验收:{task.title}",
+        title=f"Team task review: {task.title}",
+        team_conversation_kind="tl_review",
         status="active",
         team_id=team.id,
     )
@@ -1556,7 +1528,7 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
     )).reply
     verdict = parse_tl_review(reply)
     if verdict is None:
-        # 最终回复被 ResponseGenerator 改写时,JSON 块可能只存在于 frame 级输出
+        # The final response may omit the structured review contained in the task frame.
         for fragment in collect_turn_reply_fragments(
             db,
             tenant_id=team.tenant_id,
@@ -1568,7 +1540,7 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
                 reply = fragment
                 break
     if verdict is None:
-        # TL 未输出验收代码块:在原会话内补跑一次格式纠错 turn,再解析一次
+        # Request one correction in the same session before escalating an invalid review.
         record_task_event(
             db,
             team_id=team.id,
@@ -1604,7 +1576,7 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
         if verdict is not None:
             reply = repair_reply
     if verdict is None:
-        # 纠错后仍无结论:不改状态,等待人介入
+        # Leave the task unchanged for a human decision.
         record_task_event(
             db,
             team_id=team.id,
@@ -1632,7 +1604,7 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
         event_type=f"tl_review_{verdict['verdict']}",
         payload={"comment": verdict["comment"], "wake_event_id": event.id},
     )
-    # TL 裁决认可的黑板条目并入本次验收落库,零额外唤醒;未认可的建议即视为拒绝
+    # Persist only the notes approved during this review.
     blackboard_writes = verdict.get("blackboard_writes") or []
     if blackboard_writes:
         written, skipped = write_blackboard_entries(
@@ -1671,14 +1643,11 @@ def _execute_tl_review(db: Session, event: TeamWakeEvent, team: Team, agent: Sta
         start_wakeup_async(wake.id, db=db)
 
 
-# ---------- 任务池竞标 ----------
+# ---------- Task pool bidding ----------
 
 
 def start_bidding(db: Session, team: Team, task: TeamTask) -> None:
-    """开启任务池竞标:选候选 -> 置 bidding -> 为每个候选入队 round=1 竞标唤醒。
-
-    无候选时任务直接升级给人,不入队任何唤醒。
-    """
+    """Start a bidding round and send a wake event to each eligible candidate."""
     candidates = select_bid_candidates(db, team, task)
     if not candidates:
         apply_task_transition(
@@ -1688,7 +1657,7 @@ def start_bidding(db: Session, team: Team, task: TeamTask) -> None:
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "任务池竞标无候选成员"},
+            payload={"reason": "No candidates are available to bid on this task."},
         )
         db.commit()
         return
@@ -1718,7 +1687,7 @@ def start_bidding(db: Session, team: Team, task: TeamTask) -> None:
 
 
 def _bidding_candidates(db: Session, task: TeamTask) -> list[str]:
-    """从 task_bidding_started 审计 payload 取候选列表(推进/裁决的候选集依据)。"""
+    """Read the candidate list from the original task_bidding_started audit event."""
     rows = db.exec(
         select(TeamTaskEvent)
         .where(
@@ -1734,7 +1703,7 @@ def _bidding_candidates(db: Session, task: TeamTask) -> list[str]:
 
 
 def _bid_failed_agents(db: Session, task: TeamTask, round_: int) -> set[str]:
-    """指定轮次竞标执行失败的候选集合(以 bid_failed 审计为准)。"""
+    """Return candidates whose bids failed in the specified round."""
     rows = db.exec(
         select(TeamTaskEvent).where(
             TeamTaskEvent.task_id == task.id, TeamTaskEvent.event_type == "bid_failed"
@@ -1756,7 +1725,7 @@ def _wake_pending_for_task(
     round_: int | None = None,
     mode: str | None = None,
 ) -> bool:
-    """同类唤醒是否已入队(pending/claimed);竞标推进的幂等护栏,防并发重复入队。"""
+    """Check for pending or claimed wake events to avoid duplicate work."""
     rows = db.exec(
         select(TeamWakeEvent).where(
             TeamWakeEvent.team_id == team.id, TeamWakeEvent.trigger_type == trigger_type
@@ -1778,7 +1747,7 @@ def _wake_pending_for_task(
 def _enqueue_bid_judge(
     db: Session, team: Team, task: TeamTask, *, mode: str, round_: int | None = None
 ) -> None:
-    """入队 TL 裁决唤醒:mode=score(第 round_ 轮打分)/ award(最终裁决);幂等护栏防重复。"""
+    """Schedule one scoring or final award event for the lead."""
     if _wake_pending_for_task(db, team, task.id, "bid_judge", round_=round_, mode=mode):
         return
     leader = get_team_leader(db, team.id)
@@ -1790,7 +1759,7 @@ def _enqueue_bid_judge(
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "团队缺少 TL,无法裁决竞标"},
+            payload={"reason": "Assign a project lead to award the bid."},
         )
         db.commit()
         return
@@ -1809,7 +1778,7 @@ def _enqueue_bid_judge(
 
 
 def _alive_bid_candidates(candidates: list[str], bids: list[TeamTaskBid]) -> list[str]:
-    """存活候选:陈述轮已应标且血条未归零(HP>0)。"""
+    """Keep first-round respondents whose remaining HP is positive."""
     stated = {bid.agent_id for bid in bids if bid.round == 1}
     hp = candidate_hp(bids)
     return [
@@ -1820,11 +1789,7 @@ def _alive_bid_candidates(candidates: list[str], bids: list[TeamTaskBid]) -> lis
 
 
 def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
-    """竞标推进检查:每轮存活候选全部应答(或失败)后,TL 打分(非末轮)/裁决(末轮)。
-
-    轮次语义:round 1 = 陈述,round 2..N = 反驳(N=bid_rebuttal_rounds);
-    每轮打分扣减血条,存活 ≤1 人时直接进裁决;无人应标则升级给人。
-    """
+    """Advance after all active candidates have responded or failed in the current round."""
     if task.status != "bidding":
         return
     candidates = _bidding_candidates(db, task)
@@ -1835,7 +1800,7 @@ def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
     stated = {bid.agent_id for bid in bids if bid.round == 1}
     failed_r1 = _bid_failed_agents(db, task, 1)
     if not all(agent_id in stated or agent_id in failed_r1 for agent_id in candidates):
-        return  # 陈述轮未齐,继续等待其余候选
+        return  # Wait for all candidates to respond or fail.
     valid = [agent_id for agent_id in candidates if agent_id in stated]
     if not valid:
         apply_task_transition(
@@ -1845,13 +1810,13 @@ def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "任务池竞标无人应标"},
+            payload={"reason": "No valid bids were submitted."},
         )
         db.commit()
         return
     total_rounds = bid_rebuttal_rounds(team)
     alive = _alive_bid_candidates(candidates, bids)
-    # 辩论关闭(0/1 轮)或有效应标不足两人:陈述后直接裁决(兼容旧行为)
+    # Skip rebuttals if disabled or fewer than two candidates remain.
     if total_rounds <= 1 or len(valid) < 2:
         _enqueue_bid_judge(db, team, task, mode="award")
         return
@@ -1860,7 +1825,7 @@ def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
             answered = {bid.agent_id for bid in bids if bid.round == round_}
             failed = _bid_failed_agents(db, task, round_)
             if not all(agent_id in answered or agent_id in failed for agent_id in alive):
-                # 本轮未齐:首次集齐上轮打分后为存活候选入队本轮竞标
+                # Invite the surviving first-round candidates to submit a rebuttal.
                 if not _wake_pending_for_task(db, team, task.id, "bid_request", round_=round_):
                     wakes = [
                         enqueue_wake_event(
@@ -1878,17 +1843,16 @@ def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
                         start_wakeup_async(wake.id, db=db)
                 return
         if round_ == total_rounds:
-            # 末轮已齐:直接裁决
             _enqueue_bid_judge(db, team, task, mode="award")
             return
         round_bids = [
             bid for bid in bids if bid.round == round_ and bid.agent_id in set(alive)
         ]
         if round_bids and not all(bid.score is not None for bid in round_bids):
-            # 非末轮已齐未打分:先入队 TL 打分,打分落库后由打分执行体再次推进
+            # Scoring will invoke this check again after the scores are saved.
             _enqueue_bid_judge(db, team, task, mode="score", round_=round_)
             return
-        # 本轮打分完成:重算血条,存活 ≤1 人提前进裁决
+        # A single remaining candidate can proceed directly to the award.
         alive = _alive_bid_candidates(candidates, bids)
         if len(alive) <= 1:
             _enqueue_bid_judge(db, team, task, mode="award")
@@ -1896,7 +1860,7 @@ def _maybe_advance_bidding(db: Session, team: Team, task: TeamTask) -> None:
 
 
 def _handle_bid_failure(db: Session, event: TeamWakeEvent, exc: Exception) -> None:
-    """竞标候选执行失败:记 bid_failed 审计并尝试推进竞标,不升级任务。"""
+    """Record a failed bid and try to advance without escalating the entire task."""
     task_id = str(event.payload_json.get("task_id") or "")
     if not task_id:
         return
@@ -1905,7 +1869,7 @@ def _handle_bid_failure(db: Session, event: TeamWakeEvent, exc: Exception) -> No
     if task is None or team is None:
         return
     if task.status != "bidding":
-        # 竞标期间已被人改判/裁决,迟到的失败只留跳过审计
+        # Audit late failures without changing a reassigned or awarded task.
         record_task_event(
             db,
             team_id=team.id,
@@ -1940,15 +1904,15 @@ def _handle_bid_failure(db: Session, event: TeamWakeEvent, exc: Exception) -> No
 def _execute_bid_request(
     db: Session, event: TeamWakeEvent, team: Team, agent: StaffProfile
 ) -> None:
-    """候选竞标执行体:独立会话输出竞标块,落 team_task_bids 并推进竞标。"""
+    """Run a candidate turn in isolation, store its bid and check for round completion."""
     task_id = str(event.payload_json.get("task_id") or "")
     round_ = int(event.payload_json.get("round") or 1)
     kind = "statement" if round_ <= 1 else "rebuttal"
     task = db.get(TeamTask, task_id)
     if task is None or task.team_id != team.id:
-        raise RuntimeError("唤醒事件关联的团队任务不存在")
+        raise RuntimeError("The task for this wake event was not found.")
     if task.status != "bidding":
-        # 任务已被人改判或已完成裁决,迟到的竞标唤醒直接跳过
+        # Ignore bids after reassignment or award.
         record_task_event(
             db,
             team_id=team.id,
@@ -1969,7 +1933,7 @@ def _execute_bid_request(
         )
     ).first()
     if duplicate is not None:
-        # 重复触发:同轮同类型竞标已落库,直接跳过
+        # Skip an already recorded bid for this candidate and round.
         record_task_event(
             db,
             team_id=team.id,
@@ -1986,7 +1950,8 @@ def _execute_bid_request(
         tenant_id=team.tenant_id,
         user_id=_team_actor_id(db, team),
         agent_id=agent.id,
-        title=f"团队竞标:{task.title}",
+        title=f"Team bidding: {task.title}",
+        team_conversation_kind="member_bid",
         status="active",
         team_id=team.id,
     )
@@ -2005,7 +1970,7 @@ def _execute_bid_request(
     )).reply
     bid = parse_bid(reply)
     if bid is None:
-        # 最终回复被 ResponseGenerator 改写时,竞标块可能只存在于 frame 级输出
+        # The response generator may have omitted the original bid block.
         for fragment in collect_turn_reply_fragments(
             db,
             tenant_id=team.tenant_id,
@@ -2017,7 +1982,7 @@ def _execute_bid_request(
                 break
     content = bid["plan"] if bid else reply.strip()
     if not content:
-        raise RuntimeError("候选未给出任何竞标内容")
+        raise RuntimeError("The candidate did not submit a bid.")
     db.add(
         TeamTaskBid(
             task_id=task.id,
@@ -2051,7 +2016,7 @@ def _parse_bid_award_with_fragments(
     reply: str,
     candidate_ids: set[str],
 ) -> dict | None:
-    """裁决块解析:最终回复优先,缺失时回退 frame 级 reply_fragment 并集。"""
+    """Parse the final award, falling back to raw task replies."""
     award = parse_bid_award(reply, candidate_ids)
     if award is not None:
         return award
@@ -2076,7 +2041,7 @@ def _parse_bid_scores_with_fragments(
     reply: str,
     candidate_ids: set[str],
 ) -> dict | None:
-    """打分块解析:最终回复优先,缺失时回退 frame 级 reply_fragment 并集。"""
+    """Parse round scores, falling back to raw task replies."""
     scores = parse_bid_scores(reply, candidate_ids)
     if scores is not None:
         return scores
@@ -2095,13 +2060,13 @@ def _parse_bid_scores_with_fragments(
 def _execute_bid_judge(
     db: Session, event: TeamWakeEvent, team: Team, agent: StaffProfile
 ) -> None:
-    """TL 竞标裁决入口:按 payload.mode 分发——score(每轮打分)/ award(最终裁决)。"""
+    """Dispatch a project lead event to scoring or final selection."""
     task_id = str(event.payload_json.get("task_id") or "")
     task = db.get(TeamTask, task_id)
     if task is None or task.team_id != team.id:
-        raise RuntimeError("唤醒事件关联的团队任务不存在")
+        raise RuntimeError("The task for this wake event was not found.")
     if task.status != "bidding":
-        # 任务已被人改判,迟到的裁决唤醒直接跳过
+        # Ignore decisions for tasks that have left bidding.
         record_task_event(
             db,
             team_id=team.id,
@@ -2123,11 +2088,7 @@ def _execute_bid_judge(
 def _execute_bid_score(
     db: Session, event: TeamWakeEvent, team: Team, agent: StaffProfile, task: TeamTask
 ) -> None:
-    """TL 每轮打分执行体:分数写回该轮 bid,血条归零审计淘汰,再推进竞标。
-
-    打分解析失败补一次格式纠错 turn;再失败全员记兜底分(5 分)并审计
-    bid_score_fallback,不阻塞流程。
-    """
+    """Save the round scores, audit eliminations and advance the remaining candidates."""
     round_ = int(event.payload_json.get("round") or 1)
     round_bids = list(
         db.exec(
@@ -2137,11 +2098,9 @@ def _execute_bid_score(
         ).all()
     )
     if not round_bids:
-        # 本轮无人应标(全部失败):无分可打,直接推进
         _maybe_advance_bidding(db, team, task)
         return
     if all(bid.score is not None for bid in round_bids):
-        # 重复触发:本轮已打分,直接跳过
         record_task_event(
             db,
             team_id=team.id,
@@ -2159,7 +2118,8 @@ def _execute_bid_score(
         tenant_id=team.tenant_id,
         user_id=_team_actor_id(db, team),
         agent_id=agent.id,
-        title=f"团队竞标打分:{task.title}",
+        title=f"Team bid scores: {task.title}",
+        team_conversation_kind="member_bid",
         status="active",
         team_id=team.id,
     )
@@ -2185,7 +2145,7 @@ def _execute_bid_score(
         candidate_ids=candidate_ids,
     )
     if scores is None:
-        # 未输出有效打分块:带完整上下文补一次格式纠错 turn
+        # Retry once with the full context when the response contains no usable scores.
         record_task_event(
             db,
             team_id=team.id,
@@ -2215,7 +2175,7 @@ def _execute_bid_score(
             candidate_ids=candidate_ids,
         )
     if scores is None:
-        # 纠错后仍无有效打分:全员记兜底分,审计兜底,不阻塞竞标流程
+        # Apply the fallback score and record it so invalid output cannot stall the round.
         scores = {}
         record_task_event(
             db,
@@ -2244,7 +2204,7 @@ def _execute_bid_score(
             "scores": {bid.agent_id: bid.score for bid in round_bids},
         },
     )
-    # 血条归零淘汰审计(同一候选只记一次)
+    # Record at most one elimination per candidate.
     all_bids = list(db.exec(select(TeamTaskBid).where(TeamTaskBid.task_id == task.id)).all())
     hp = candidate_hp(all_bids)
     eliminated_rows = db.exec(
@@ -2272,7 +2232,7 @@ def _execute_bid_score(
 def _execute_bid_award(
     db: Session, event: TeamWakeEvent, team: Team, agent: StaffProfile, task: TeamTask
 ) -> None:
-    """TL 最终裁决执行体:末轮打分写回,中标者(须在存活候选中)走 task_assigned 链路。"""
+    """Update final scores and assign the task to the selected surviving candidate."""
     candidates = _bidding_candidates(db, task)
     bids = list(
         db.exec(
@@ -2283,7 +2243,7 @@ def _execute_bid_award(
     )
     alive = _alive_bid_candidates(candidates, bids)
     if not alive:
-        # 存活候选为空(全部淘汰/无人应标):升级给人,不静默丢任务
+        # Escalate if no viable candidate remains.
         apply_task_transition(
             db,
             task,
@@ -2291,7 +2251,7 @@ def _execute_bid_award(
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "竞标无存活候选,无法裁决", "wake_event_id": event.id},
+            payload={"reason": "No eligible candidates remain. The task is unassigned.", "wake_event_id": event.id},
         )
         db.commit()
         return
@@ -2300,7 +2260,8 @@ def _execute_bid_award(
         tenant_id=team.tenant_id,
         user_id=_team_actor_id(db, team),
         agent_id=agent.id,
-        title=f"团队竞标裁决:{task.title}",
+        title=f"Team bid award: {task.title}",
+        team_conversation_kind="member_bid",
         status="active",
         team_id=team.id,
     )
@@ -2326,7 +2287,7 @@ def _execute_bid_award(
         candidate_ids=set(alive),
     )
     if award is None:
-        # 未输出有效裁决块(含 winner 不在存活候选):带完整上下文补一次格式纠错 turn
+        # Ask for one correction if the award is absent or the winner was eliminated.
         record_task_event(
             db,
             team_id=team.id,
@@ -2356,7 +2317,7 @@ def _execute_bid_award(
             candidate_ids=set(alive),
         )
     if award is None:
-        # 纠错后仍无有效裁决:升级给人,不静默丢任务
+        # Escalate for human selection if the correction also fails.
         apply_task_transition(
             db,
             task,
@@ -2364,13 +2325,13 @@ def _execute_bid_award(
             actor_type="system",
             actor_id=None,
             event_type="task_escalated",
-            payload={"reason": "TL 竞标裁决失败", "wake_event_id": event.id},
+            payload={"reason": "The project lead could not select a valid winner.", "wake_event_id": event.id},
         )
         db.commit()
         return
     winner = award["winner_agent_id"]
     for bid in bids:
-        # 各轮打分已在 score 模式写回,裁决分数只补未打分的 bid(通常是末轮)
+        # Preserve round scores. Fill only the bids that have not yet been scored.
         if bid.score is not None:
             continue
         scored = award["scores"].get(bid.agent_id)
@@ -2406,7 +2367,7 @@ def _execute_bid_award(
     start_wakeup_async(wake.id, db=db)
 
 
-# ---------- TL 对话轮次后处理(tl_chat 端点与主聊天端共用) ----------
+# Postprocessing shared by team and workspace leader chats
 
 
 @dataclass(frozen=True)
@@ -2518,7 +2479,7 @@ def publish_team_planner_frames(
         title = str(frame.user_intent or "").strip()
         if not title and frame.requirements:
             title = str(frame.requirements[0]).strip()
-        title = title or "团队任务"
+        title = title or "Team task"
         description = "\n".join(
             item for item in (str(value).strip() for value in frame.requirements) if item
         )
@@ -2599,12 +2560,7 @@ def process_tl_reply(
     reply: str,
     client_turn_id: str | None,
 ) -> list[TeamTask]:
-    """TL 对话轮次后处理:解析派任务块并创建任务(直派唤醒/投池竞标)。
-
-    最终回复被 ResponseGenerator 改写时回退 frame 级 reply_fragment。
-    只有模型显式输出任务 JSON 才创建任务;自然语言不会触发隐藏补写或成员唤醒。
-    返回本次创建的任务列表(纯对话时为空)。
-    """
+    """Create assignments or bids only from explicit task JSON. Ordinary replies create no tasks."""
     leader = get_team_leader(db, team.id)
     if leader is None:
         return []
@@ -2636,7 +2592,7 @@ def process_tl_reply(
                 )
     assignments = parse_tl_task_assignments(reply)
     if not assignments:
-        # 最终回复被 ResponseGenerator 改写时,JSON 块可能只存在于 frame 级输出
+        # Check frame replies when the final answer omits the original task block.
         for fragment in collect_turn_reply_fragments(
             db,
             tenant_id=team.tenant_id,
@@ -2791,14 +2747,12 @@ def process_tl_reply(
             )
             wake_ids.append(wake.id)
         else:
-            # 未指定负责人:投入任务池,走竞标流程
             bidding_tasks.append(task)
         created.append(task)
     db.commit()
     for task in created:
         db.refresh(task)
-    # 依赖也可以引用此前已经完成的任务；建图后立即求一次 ready 集合，
-    # 不能要求等到下一次无关唤醒才解除阻塞。
+    # Dependencies may already be satisfied, so activate ready tasks immediately.
     activate_ready_tasks(db, team)
     for wake_id in wake_ids:
         start_wakeup_async(wake_id, db=db)
@@ -2808,7 +2762,7 @@ def process_tl_reply(
 
 
 def activate_ready_tasks(db: Session, team: Team) -> list[TeamTask]:
-    """按固定点求值激活依赖图中的 ready 集合，并传播不可满足状态。"""
+    """Propagate readiness and unsatisfied dependencies until the task graph stabilizes."""
     activated: list[TeamTask] = []
     wake_ids: list[str] = []
     bidding_tasks: list[TeamTask] = []

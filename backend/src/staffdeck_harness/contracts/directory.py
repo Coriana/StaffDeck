@@ -36,17 +36,17 @@ def select_directory(snapshot: DirectorySnapshot, *, tenant_id: str, user_id: st
                      scope: DirectoryScope) -> list[DirectoryEntry]:
     from .errors import ModuleSdkError
     if (snapshot.tenant_id, snapshot.subject_user_id) != (tenant_id, user_id):
-        raise ModuleSdkError('员工目录身份不匹配', code='DIRECTORY_CONTRACT_INVALID')
+        raise ModuleSdkError('The employee directory ID does not match', code='DIRECTORY_CONTRACT_INVALID')
     seen = {}
     for entry in snapshot.entries:
         row = entry.profile
         identifier = row.get('id')
         if not isinstance(identifier, str) or not identifier or row.get('tenant_id') != tenant_id:
-            raise ModuleSdkError('员工目录包含错误的资源归属', code='DIRECTORY_CONTRACT_INVALID')
+            raise ModuleSdkError('Invalid employee ID or tenant in the directory.', code='DIRECTORY_CONTRACT_INVALID')
         if not isinstance(row.get('is_overall'), bool) or not isinstance(row.get('status'), str):
-            raise ModuleSdkError('员工目录状态字段类型不正确', code='DIRECTORY_CONTRACT_INVALID')
+            raise ModuleSdkError('The employee directory status field type is incorrect', code='DIRECTORY_CONTRACT_INVALID')
         if identifier in seen and seen[identifier] != entry:
-            raise ModuleSdkError('员工目录包含相互冲突的重复记录', code='DIRECTORY_CONTRACT_INVALID')
+            raise ModuleSdkError('The employee directory contains conflicting duplicate records', code='DIRECTORY_CONTRACT_INVALID')
         seen[identifier] = entry
     result = []
     for entry in seen.values():

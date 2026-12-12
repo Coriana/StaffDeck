@@ -17,7 +17,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import { notify } from '@/components/ui/app-toast';
-import { cn } from '@/lib/utils';
+import { cn, parseTags } from '@/lib/utils';
 
 import { api, TENANT_ID } from '../api/client';
 import type { EnterpriseAuthUser } from '../auth';
@@ -42,34 +42,34 @@ import type {
 import { relativeTimeLabel, teamStatusLabel } from './TeamsPage';
 
 const TEAM_EVENT_TYPE_LABELS: Record<string, string> = {
-  task_created: '任务创建',
-  task_started: '任务开始',
-  task_rework_started: '退回重做',
-  task_reported: '提交报告',
-  task_escalated: '任务升级',
-  task_needs_input: '需要补充信息',
-  task_bidding_started: '竞标开始',
-  task_awarded: '竞标定标',
-  bid_submitted: '提交竞标',
-  bid_skipped: '跳过竞标',
-  bid_failed: '竞标失败',
-  bid_award_unparsed: '定标解析失败',
-  tl_review_skipped: '项目领导免验收',
-  tl_review_unparsed: '项目领导验收解析失败',
-  tl_review_repair_failed: '项目领导验收修复失败',
-  tl_review_approve: '项目领导验收通过',
-  tl_review_rework: '项目领导退回重做',
-  tl_review_escalate: '项目领导升级',
-  review_override_approve: '人工改判通过',
-  review_override_rework: '人工改判退回',
-  review_override_escalate: '人工改判升级',
-  blackboard_written: '写入黑板',
-  wake_claimed: '任务唤醒已认领',
-  wake_completed: '任务唤醒已完成',
-  wake_failed: '任务唤醒失败',
-  wake_recovered: '恢复中断的任务唤醒',
-  member_execution_resumed: '恢复成员执行',
-  member_execution_skipped: '跳过重复成员执行',
+  task_created: 'Task created',
+  task_started: 'Task started',
+  task_rework_started: 'Send Back for Rework',
+  task_reported: 'Report submitted',
+  task_escalated: 'Task escalated',
+  task_needs_input: 'More info needed',
+  task_bidding_started: 'Bidding started',
+  task_awarded: 'Bid awarded',
+  bid_submitted: 'Bid submitted',
+  bid_skipped: 'Bid skipped',
+  bid_failed: 'Bid failed',
+  bid_award_unparsed: 'Failed to parse award result',
+  tl_review_skipped: 'Project lead skipped review',
+  tl_review_unparsed: 'Failed to parse project-lead review',
+  tl_review_repair_failed: 'Project-lead review repair failed',
+  tl_review_approve: 'Project-lead review approved',
+  tl_review_rework: 'Project lead requested rework',
+  tl_review_escalate: 'Project lead escalated',
+  review_override_approve: 'Manual override: approved',
+  review_override_rework: 'Manual override: rework',
+  review_override_escalate: 'Manual override: escalated',
+  blackboard_written: 'Blackboard entry written',
+  wake_claimed: 'Task wake-up claimed',
+  wake_completed: 'Task wake-up completed',
+  wake_failed: 'Task wake-up failed',
+  wake_recovered: 'Recover interrupted task wake-up',
+  member_execution_resumed: 'Resume member execution',
+  member_execution_skipped: 'Skip duplicate member execution',
 };
 
 export function teamEventTypeLabel(eventType: string): string {
@@ -77,13 +77,13 @@ export function teamEventTypeLabel(eventType: string): string {
 }
 
 const TASK_STATUS_COLUMNS: { status: string; label: string }[] = [
-  { status: 'bidding', label: '竞标中' },
-  { status: 'pending', label: '待认领' },
-  { status: 'in_progress', label: '进行中' },
-  { status: 'review', label: '待验收' },
-  { status: 'done', label: '已完成' },
-  { status: 'rework', label: '已退回' },
-  { status: 'escalated', label: '已升级' },
+  { status: 'bidding', label: 'Bidding' },
+  { status: 'pending', label: 'To Claim' },
+  { status: 'in_progress', label: 'In Progress' },
+  { status: 'review', label: 'In Review' },
+  { status: 'done', label: 'Completed' },
+  { status: 'rework', label: 'Rework' },
+  { status: 'escalated', label: 'Escalated' },
 ];
 
 const OVERRIDABLE_STATUSES = new Set(['review', 'escalated']);
@@ -125,25 +125,25 @@ type TeamLogPayload = {
 };
 
 export function taskPriorityLabel(priority: string): string {
-  if (priority === 'high' || priority === 'urgent') return '高';
-  if (priority === 'medium' || priority === 'normal') return '中';
-  if (priority === 'low') return '低';
+  if (priority === 'high' || priority === 'urgent') return 'High';
+  if (priority === 'medium' || priority === 'normal') return 'Medium';
+  if (priority === 'low') return 'Low';
   return priority;
 }
 
 const REVIEW_BANNERS: Record<string, { label: string; bannerClass: string; quoteClass: string }> = {
   approve: {
-    label: '验收通过',
+    label: 'Review Approved',
     bannerClass: 'border-[#bfe6cf] bg-[#eefaf3] text-[#1e7a4c]',
     quoteClass: 'border-[#35b26f]',
   },
   rework: {
-    label: '退回重做',
+    label: 'Send Back for Rework',
     bannerClass: 'border-[#f5ddba] bg-[#fdf6ea] text-[#a3620a]',
     quoteClass: 'border-[#f5a83b]',
   },
   escalate: {
-    label: '已升级',
+    label: 'Escalated',
     bannerClass: 'border-[#f6c8c4] bg-[#fdeeec] text-[#c0342b]',
     quoteClass: 'border-[#f5483b]',
   },
@@ -158,13 +158,6 @@ const DEFAULT_REVIEW_BANNER = {
 function textField(source: Record<string, unknown> | undefined, key: string): string {
   const value = source?.[key];
   return typeof value === 'string' ? value : '';
-}
-
-function parseTags(raw: string): string[] {
-  return raw
-    .split(/[,，]/)
-    .map((tag) => tag.trim())
-    .filter(Boolean);
 }
 
 export default function TeamDetailPage({
@@ -285,7 +278,7 @@ export default function TeamDetailPage({
       const detail = await api.get<TeamRead>(`/api/enterprise/teams/${teamId}?tenant_id=${TENANT_ID}`);
       setTeam(detail);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载团队详情失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load team details');
     }
   }, [teamId]);
 
@@ -294,7 +287,7 @@ export default function TeamDetailPage({
       const rows = await api.get<TeamTaskRead[]>(`/api/enterprise/teams/${teamId}/tasks?tenant_id=${TENANT_ID}`);
       setTasks(rows);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load tasks');
     }
   }, [teamId]);
 
@@ -305,7 +298,7 @@ export default function TeamDetailPage({
       );
       setBoardEntries(rows);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载黑板失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load blackboard');
     }
   }, [teamId]);
 
@@ -362,7 +355,7 @@ export default function TeamDetailPage({
   }, [team, agents]);
 
   function assigneeName(task: TeamTaskRead): string {
-    if (!task.assignee_agent_id) return '未分配';
+    if (!task.assignee_agent_id) return 'Unassigned';
     return memberNameByAgentId.get(task.assignee_agent_id) || task.assignee_agent_id;
   }
 
@@ -373,7 +366,7 @@ export default function TeamDetailPage({
 
   async function addMember() {
     if (!addAgentId) {
-      notify.error('请选择要添加的员工');
+      notify.error('Select an employee to add');
       return;
     }
     setAddingMember(true);
@@ -382,11 +375,11 @@ export default function TeamDetailPage({
         tenant_id: TENANT_ID,
         agent_id: addAgentId,
       });
-      notify.success('成员已添加');
+      notify.success('Member added');
       setAddAgentId('');
       await loadTeam();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '添加成员失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to add member');
     } finally {
       setAddingMember(false);
     }
@@ -395,10 +388,10 @@ export default function TeamDetailPage({
   async function removeMember(agentId: string) {
     try {
       await api.delete(`/api/enterprise/teams/${teamId}/members/${agentId}?tenant_id=${TENANT_ID}`);
-      notify.success('成员已移除');
+      notify.success('Member removed');
       await loadTeam();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '移除成员失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to remove member');
     }
   }
 
@@ -408,17 +401,17 @@ export default function TeamDetailPage({
         tenant_id: TENANT_ID,
         agent_id: agentId,
       });
-      notify.success('已更换项目领导');
+      notify.success('Project lead updated');
       await loadTeam();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更换项目领导失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to change project lead');
     }
   }
 
   async function createTask() {
     const title = newTaskTitle.trim();
     if (!title) {
-      notify.error('请输入任务标题');
+      notify.error('Enter a task title');
       return;
     }
     if (creatingTask) return;
@@ -431,7 +424,7 @@ export default function TeamDetailPage({
         priority: newTaskPriority,
         assignee_agent_id: newTaskAssignee === POOL_ASSIGNEE_VALUE ? undefined : newTaskAssignee,
       });
-      notify.success('任务已创建');
+      notify.success('Task created');
       setTaskDialogOpen(false);
       setNewTaskTitle('');
       setNewTaskDescription('');
@@ -439,7 +432,7 @@ export default function TeamDetailPage({
       setNewTaskAssignee(POOL_ASSIGNEE_VALUE);
       await loadTasks();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '创建任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to create task');
     } finally {
       setCreatingTask(false);
     }
@@ -453,10 +446,10 @@ export default function TeamDetailPage({
         `/api/enterprise/teams/${teamId}/tl/session`,
         { tenant_id: TENANT_ID },
       );
-      if (!result.session_id) throw new Error('未返回团队群聊');
+      if (!result.session_id) throw new Error('No team group chat was returned');
       navigate(`${EnterpriseRoute.Chat}/${result.session_id}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '开始团队对话失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to start the team conversation');
     } finally {
       setStartingChat(false);
     }
@@ -473,7 +466,7 @@ export default function TeamDetailPage({
       setTeamLog(payload);
     } catch (error) {
       setTeamLogOpen(false);
-      notify.error(error instanceof Error ? error.message : '加载完整日志失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load complete log');
     } finally {
       setLoadingTeamLog(false);
     }
@@ -484,20 +477,20 @@ export default function TeamDetailPage({
     const blob = new Blob([JSON.stringify(teamLog, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
-    const safeName = (team?.name || teamId).replace(/[^\w\-\u4e00-\u9fff]+/g, '-');
+    const safeName = (team?.name || teamId).replace(/[^\p{L}\p{N}_-]+/gu, '-');
     anchor.href = url;
     anchor.download = `staffdeck-team-log-${safeName || teamId}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    notify.success('群聊完整日志已下载');
+    notify.success('Complete group-chat log downloaded');
   }
 
   async function addBoardEntry() {
     const content = boardContent.trim();
     if (!content) {
-      notify.error('请输入黑板内容');
+      notify.error('Enter blackboard content');
       return;
     }
     if (postingEntry) return;
@@ -508,12 +501,12 @@ export default function TeamDetailPage({
         content,
         tags: parseTags(boardTags),
       });
-      notify.success('黑板条目已添加');
+      notify.success('Blackboard entry added');
       setBoardContent('');
       setBoardTags('');
       await loadBoard();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '添加黑板条目失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to add blackboard entry');
     } finally {
       setPostingEntry(false);
     }
@@ -525,10 +518,10 @@ export default function TeamDetailPage({
         tenant_id: TENANT_ID,
         pinned: !entry.pinned,
       });
-      notify.success(entry.pinned ? '已取消置顶' : '已置顶');
+      notify.success(entry.pinned ? 'Unpinned' : 'Pinned');
       await loadBoard();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新黑板条目失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update blackboard entry');
     }
   }
 
@@ -543,7 +536,7 @@ export default function TeamDetailPage({
     if (!entry || savingEntry) return;
     const content = editContent.trim();
     if (!content) {
-      notify.error('请输入黑板内容');
+      notify.error('Enter blackboard content');
       return;
     }
     setSavingEntry(true);
@@ -553,36 +546,36 @@ export default function TeamDetailPage({
         content,
         tags: parseTags(editTags),
       });
-      notify.success('黑板条目已保存');
+      notify.success('Blackboard entry saved');
       setEditingEntry(null);
       await loadBoard();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存黑板条目失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save blackboard entry');
     } finally {
       setSavingEntry(false);
     }
   }
 
   async function archiveBoardEntry(entry: TeamBlackboardEntryRead) {
-    if (!window.confirm('确认归档该黑板条目？归档后不再展示。')) return;
+    if (!window.confirm('Archive this blackboard entry? It will no longer be shown.')) return;
     try {
       await api.post(`/api/enterprise/teams/${teamId}/blackboard/${entry.id}/archive`, {
         tenant_id: TENANT_ID,
       });
-      notify.success('黑板条目已归档');
+      notify.success('Blackboard entry archived');
       await loadBoard();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '归档黑板条目失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to archive blackboard entry');
     }
   }
 
   function boardSourceLabel(entry: TeamBlackboardEntryRead): string {
-    if (entry.source_type === 'human') return '人';
-    if (entry.source_type === 'leader') return '项目领导';
+    if (entry.source_type === 'human') return 'H';
+    if (entry.source_type === 'leader') return 'Project Lead';
     if (entry.source_agent_id) {
       return memberNameByAgentId.get(entry.source_agent_id) || entry.source_agent_id;
     }
-    return '成员';
+    return 'Member';
   }
 
   async function choosePublicationTarget(entry: TeamBlackboardEntryRead) {
@@ -602,7 +595,7 @@ export default function TeamDetailPage({
       setPublicationTarget(options.targets.some((target) => target.id === options.default_id)
         ? `resource:${options.default_id}` : options.can_use_default ? 'default' : '');
     } catch (error) {
-      if (ticket === publicationRequest.current) notify.error(error instanceof Error ? error.message : '无法读取知识发布目标');
+      if (ticket === publicationRequest.current) notify.error(error instanceof Error ? error.message : 'Unable to load publication targets');
     } finally {
       if (ticket === publicationRequest.current) setLoadingPublicationTargets(false);
     }
@@ -618,11 +611,11 @@ export default function TeamDetailPage({
         ...(targetId !== 'default' ? { knowledge_base_id: targetId.slice('resource:'.length) } : {}),
       });
       if (ticket !== publicationRequest.current) return;
-      notify.success('已提交入库');
+      notify.success('Submitted for ingestion');
       setPublicationEntry(null);
       await loadBoard();
     } catch (error) {
-      if (ticket === publicationRequest.current) notify.error(error instanceof Error ? error.message : '沉淀到知识库失败');
+      if (ticket === publicationRequest.current) notify.error(error instanceof Error ? error.message : 'Failed to promote to knowledge base');
     } finally {
       if (ticket === publicationRequest.current) setPromotingEntryId(null);
     }
@@ -633,9 +626,9 @@ export default function TeamDetailPage({
       const name = memberNameByAgentId.get(event.actor_id);
       if (name) return name;
     }
-    if (event.actor_type === 'user') return '用户';
-    if (event.actor_type === 'system') return '系统';
-    if (event.actor_type === 'tl') return '项目领导';
+    if (event.actor_type === 'user') return 'User';
+    if (event.actor_type === 'system') return 'System';
+    if (event.actor_type === 'tl') return 'Project Lead';
     return event.actor_type;
   }
 
@@ -649,7 +642,7 @@ export default function TeamDetailPage({
       Number.isInteger(timeoutMinutes) && timeoutMinutes >= 1 &&
       Number.isInteger(rebuttalRounds) && rebuttalRounds >= 0;
     if (!valid) {
-      notify.error('请输入有效的数字');
+      notify.error('Please enter valid numbers');
       return;
     }
     setSavingConfig(true);
@@ -663,10 +656,10 @@ export default function TeamDetailPage({
           bid_rebuttal_rounds: rebuttalRounds,
         },
       });
-      notify.success('团队设置已保存');
+      notify.success('Team settings saved');
       await loadTeam();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存团队设置失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save team settings');
     } finally {
       setSavingConfig(false);
     }
@@ -683,7 +676,7 @@ export default function TeamDetailPage({
       );
       setActiveTask(detail);
     } catch {
-      // 详情加载失败时保留列表中的概要数据
+      // Keep the list summary if details cannot load.
     }
   }
 
@@ -691,7 +684,7 @@ export default function TeamDetailPage({
     const task = activeTask;
     if (!task || awarding) return;
     if (!awardAgentId) {
-      notify.error('请选择执行者');
+      notify.error('Select an assignee first');
       return;
     }
     setAwarding(true);
@@ -704,11 +697,11 @@ export default function TeamDetailPage({
           comment: awardComment.trim() || undefined,
         },
       );
-      notify.success('已提交改判');
+      notify.success('Override submitted');
       setActiveTask(null);
       await loadTasks();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '改判失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to submit override');
     } finally {
       setAwarding(false);
     }
@@ -727,11 +720,11 @@ export default function TeamDetailPage({
           comment: overrideComment.trim() || undefined,
         },
       );
-      notify.success('已提交改判');
+      notify.success('Override submitted');
       setActiveTask(null);
       await loadTasks();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '改判失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to submit override');
     } finally {
       setOverriding(false);
     }
@@ -777,7 +770,7 @@ export default function TeamDetailPage({
         group = {
           key,
           task,
-          title: event.task_id ? event.task_title || task?.title || '未命名任务' : '其他',
+          title: event.task_id ? event.task_title || task?.title || 'Untitled Task' : 'Other',
           events: [],
           latest: 0,
         };
@@ -812,7 +805,7 @@ export default function TeamDetailPage({
     return [...grouped.entries()].sort((a, b) => a[0] - b[0]);
   }, [activeTask]);
 
-  // 已裁决：存在竞标记录且已有负责人（竞标中状态视为未裁决）
+  // A bid is decided when a bid exists, bidding has ended and an owner is assigned.
   const biddingWinnerId =
     activeTask && activeTask.status !== 'bidding' && bidRounds.length > 0
       ? activeTask.assignee_agent_id || null
@@ -836,7 +829,7 @@ export default function TeamDetailPage({
       <AppHeader
         onLogout={onLogout}
         userName={currentUser?.username}
-        title={team?.name || '团队详情'}
+        title={team?.name || 'Team Details'}
         description={team?.description || undefined}
       />
 
@@ -847,7 +840,7 @@ export default function TeamDetailPage({
           onClick={() => navigate(EnterpriseRoute.Teams)}
           className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[12px] text-[12px] font-normal text-[#464c5e]"
         >
-          返回团队列表
+          Back to team list
         </Button>
         <div className="flex items-center gap-[8px]">
           <Button
@@ -858,7 +851,7 @@ export default function TeamDetailPage({
             className="h-[34px] gap-[6px] rounded-[10px] border-[#e3e7f1] px-[14px] text-[12px] font-normal text-[#464c5e]"
           >
             {loadingTeamLog ? <LoaderCircle className="size-[14px] animate-spin" /> : <Eye className="size-[14px]" />}
-            {loadingTeamLog ? '加载中…' : '查看完整日志'}
+            {loadingTeamLog ? 'Loading…' : 'View Complete Log'}
           </Button>
           <Button
             type="button"
@@ -867,15 +860,15 @@ export default function TeamDetailPage({
             className="h-[34px] gap-[6px] rounded-[10px] bg-[#18181a] px-[14px] text-[12px] font-normal text-white hover:bg-[#303030]"
           >
             <MessageCircle className="size-[14px]" />
-            {startingChat ? '进入中…' : '开始对话'}
+            {startingChat ? 'Opening…' : 'Start Chatting'}
           </Button>
         </div>
       </div>
 
       <div className="mt-[16px] grid grid-cols-1 gap-[20px] lg:grid-cols-2">
-        <section aria-label="成员管理" className="rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+        <section aria-label="Members" className="rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
           <div className="mb-[12px] flex items-center justify-between">
-            <h2 className="text-[16px] font-medium text-[#18181a]">成员管理</h2>
+            <h2 className="text-[16px] font-medium text-[#18181a]">Members</h2>
             <Badge variant="secondary" className="rounded-full bg-[#f2f3f7] text-[12px] font-normal text-[#464c5e]">
               {team ? teamStatusLabel(team.status) : ''}
             </Badge>
@@ -895,7 +888,7 @@ export default function TeamDetailPage({
                     {isLeader && (
                       <span className="absolute -top-[12px] inline-flex h-[24px] items-center gap-[4px] rounded-full border border-[#cfe0ff] bg-[#f2f6ff] px-[9px] text-[11px] font-medium text-[#1a71ff] shadow-[0_2px_7px_rgba(26,113,255,0.12)]">
                         <Crown className="size-[12px]" />
-                        项目领导
+                        Project Lead
                       </span>
                     )}
                     <EmployeeAvatar agent={agentById.get(member.agent_id)} size={48} radius={14} />
@@ -910,7 +903,7 @@ export default function TeamDetailPage({
                         variant="secondary"
                         className="shrink-0 rounded-full bg-[#f2f3f7] text-[12px] font-normal text-[#858b9c]"
                       >
-                        成员
+                        Member
                       </Badge>
                     )}
                     <div className="flex min-h-[28px] w-full items-center justify-center gap-[4px]">
@@ -920,16 +913,16 @@ export default function TeamDetailPage({
                           onClick={() => void promoteLeader(member.agent_id)}
                           className="shrink-0 whitespace-nowrap rounded-[8px] px-[6px] py-[4px] text-[12px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6]"
                         >
-                          设为项目领导
+                          Make project lead
                         </button>
                       )}
                       <button
                         type="button"
-                        aria-label={`移除成员 ${member.agent_name || member.agent_id}`}
+                        aria-label={`Remove member ${member.agent_name || member.agent_id}`}
                         onClick={() => void removeMember(member.agent_id)}
                         className="shrink-0 whitespace-nowrap rounded-[8px] px-[6px] py-[4px] text-[12px] text-[#858b9c] transition-colors hover:bg-[#fce7e7] hover:text-[#f5483b]"
                       >
-                        移除
+                        Remove
                       </button>
                     </div>
                   </div>
@@ -959,7 +952,7 @@ export default function TeamDetailPage({
                       <div
                         ref={memberScrollRef}
                         role="region"
-                        aria-label="团队成员列表"
+                        aria-label="Team Member List"
                         aria-describedby={memberScrollEdges.overflow ? 'team-member-scroll-hint' : undefined}
                         tabIndex={0}
                         className="max-w-full overflow-x-auto overscroll-x-contain pb-[8px] outline-none [scrollbar-color:#cfd5e2_transparent] [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-[#a9c7ff] focus-visible:ring-offset-2 [&::-webkit-scrollbar]:h-[6px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#cfd5e2] [&::-webkit-scrollbar-track]:bg-transparent"
@@ -997,14 +990,14 @@ export default function TeamDetailPage({
                           className="mt-[5px] flex items-center justify-center gap-[5px] text-[11px] text-[#858b9c]"
                         >
                           <ChevronLeft className="size-[12px]" aria-hidden="true" />
-                          横向滑动查看更多成员
+                          Scroll horizontally to view more members
                           <ChevronRight className="size-[12px]" aria-hidden="true" />
                         </p>
                       )}
                     </div>
                   )}
                   {team && members.length === 0 && (
-                    <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">暂无成员</p>
+                    <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">No members yet</p>
                   )}
                 </div>
               );
@@ -1012,8 +1005,8 @@ export default function TeamDetailPage({
           </div>
           <div className="mt-[12px] flex items-center gap-[8px]">
             <Select value={addAgentId} onValueChange={setAddAgentId}>
-              <SelectTrigger aria-label="选择员工" className="h-[36px] flex-1 rounded-[10px] border-[#e3e7f1] text-[14px]">
-                <SelectValue placeholder="选择员工" />
+              <SelectTrigger aria-label="Select employee" className="h-[36px] flex-1 rounded-[10px] border-[#e3e7f1] text-[14px]">
+                <SelectValue placeholder="Select employee" />
               </SelectTrigger>
               <SelectContent>
                 {candidateAgents.map((agent) => (
@@ -1029,47 +1022,47 @@ export default function TeamDetailPage({
               onClick={() => void addMember()}
               className="h-[36px] shrink-0 rounded-[10px] bg-[#18181a] px-[16px] text-[14px] font-normal text-white hover:bg-[#303030]"
             >
-              添加成员
+              Add Member
             </Button>
           </div>
         </section>
 
-        <section aria-label="团队设置" className="rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
-          <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">团队设置</h2>
+        <section aria-label="Team Settings" className="rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+          <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">Team Settings</h2>
           <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-3">
             <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-              成员并发上限
+              Member Concurrency Limit
               <Input
                 type="number"
                 min={1}
                 step={1}
                 value={configConcurrency}
                 onChange={(event) => setConfigConcurrency(event.target.value)}
-                aria-label="成员并发上限"
+                aria-label="Member Concurrency Limit"
                 className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]"
               />
             </label>
             <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-              任务超时分钟
+              Task Timeout (minutes)
               <Input
                 type="number"
                 min={1}
                 step={1}
                 value={configTaskTimeout}
                 onChange={(event) => setConfigTaskTimeout(event.target.value)}
-                aria-label="任务超时分钟"
+                aria-label="Task Timeout (minutes)"
                 className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]"
               />
             </label>
             <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-              竞标反驳轮数
+              Bid Rebuttal Rounds
               <Input
                 type="number"
                 min={0}
                 step={1}
                 value={configBidRounds}
                 onChange={(event) => setConfigBidRounds(event.target.value)}
-                aria-label="竞标反驳轮数"
+                aria-label="Bid Rebuttal Rounds"
                 className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]"
               />
             </label>
@@ -1081,14 +1074,14 @@ export default function TeamDetailPage({
               onClick={() => void saveTeamConfig()}
               className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
             >
-              {savingConfig ? '保存中…' : '保存设置'}
+              {savingConfig ? 'Saving…' : 'Save Settings'}
             </Button>
           </div>
         </section>
       </div>
 
-      <section aria-label="团队黑板" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
-        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">团队黑板</h2>
+      <section aria-label="Team Blackboard" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">Team Blackboard</h2>
         <div className="flex flex-col gap-[8px]">
           {sortedBoardEntries.map((entry) => {
             const taskTitle = textField(entry.citation, 'task_title');
@@ -1104,7 +1097,7 @@ export default function TeamDetailPage({
                   </p>
                   {entry.pinned && (
                     <Badge variant="secondary" className="shrink-0 rounded-full bg-[#e8f0ff] text-[12px] font-normal text-[#1a71ff]">
-                      置顶
+                      Pin
                     </Badge>
                   )}
                 </div>
@@ -1124,7 +1117,7 @@ export default function TeamDetailPage({
                 <div className="mt-[8px] flex flex-wrap items-center justify-between gap-[8px]">
                   <span className="text-[12px] text-[#a7adbb]">
                     {boardSourceLabel(entry)}
-                    {taskTitle ? ` · 关联任务：${taskTitle}` : ''}
+                    {taskTitle ? ` · Linked task: ${taskTitle}` : ''}
                     {` · ${formatClientDateTime(entry.updated_at)}`}
                   </span>
                   <span className="flex items-center gap-[4px]">
@@ -1134,28 +1127,28 @@ export default function TeamDetailPage({
                       onClick={() => void choosePublicationTarget(entry)}
                       className="rounded-[8px] px-[8px] py-[4px] text-[12px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6] disabled:cursor-not-allowed disabled:text-[#a7adbb]"
                     >
-                      {promoted ? '已沉淀' : promotingEntryId === entry.id ? '沉淀中…' : '沉淀到知识库'}
+                      {promoted ? 'Promoted' : promotingEntryId === entry.id ? 'Promoting…' : 'Promote to Knowledge Base'}
                     </button>
                     <button
                       type="button"
                       onClick={() => void togglePinEntry(entry)}
                       className="rounded-[8px] px-[8px] py-[4px] text-[12px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6]"
                     >
-                      {entry.pinned ? '取消置顶' : '置顶'}
+                      {entry.pinned ? 'Unpin' : 'Pin'}
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditEntry(entry)}
                       className="rounded-[8px] px-[8px] py-[4px] text-[12px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6]"
                     >
-                      编辑
+                      Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => void archiveBoardEntry(entry)}
                       className="rounded-[8px] px-[8px] py-[4px] text-[12px] text-[#858b9c] transition-colors hover:bg-[#fce7e7] hover:text-[#f5483b]"
                     >
-                      归档
+                      Archive
                     </button>
                   </span>
                 </div>
@@ -1163,23 +1156,23 @@ export default function TeamDetailPage({
             );
           })}
           {sortedBoardEntries.length === 0 && (
-            <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">暂无黑板条目</p>
+            <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">No blackboard entries yet</p>
           )}
         </div>
         <div className="mt-[12px] flex items-center gap-[8px]">
           <Input
             value={boardContent}
             onChange={(event) => setBoardContent(event.target.value)}
-            placeholder="输入黑板内容"
-            aria-label="输入黑板内容"
+            placeholder="Enter blackboard content"
+            aria-label="Enter blackboard content"
             disabled={postingEntry}
             className="h-[36px] flex-1 rounded-[10px] border-[#e3e7f1] text-[14px]"
           />
           <Input
             value={boardTags}
             onChange={(event) => setBoardTags(event.target.value)}
-            placeholder="标签（逗号分隔，可选）"
-            aria-label="标签（逗号分隔，可选）"
+            placeholder="Tags (comma-separated, optional)"
+            aria-label="Tags (comma-separated, optional)"
             disabled={postingEntry}
             className="h-[36px] w-[200px] shrink-0 rounded-[10px] border-[#e3e7f1] text-[14px]"
           />
@@ -1189,20 +1182,20 @@ export default function TeamDetailPage({
             onClick={() => void addBoardEntry()}
             className="h-[36px] shrink-0 rounded-[10px] bg-[#18181a] px-[16px] text-[14px] font-normal text-white hover:bg-[#303030]"
           >
-            {postingEntry ? '添加中…' : '添加'}
+            {postingEntry ? 'Adding…' : 'Add'}
           </Button>
         </div>
       </section>
 
-      <section aria-label="任务看板" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+      <section aria-label="Task Board" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
         <div className="mb-[12px] flex items-center justify-between">
-          <h2 className="text-[16px] font-medium text-[#18181a]">任务看板</h2>
+          <h2 className="text-[16px] font-medium text-[#18181a]">Task Board</h2>
           <Button
             type="button"
             onClick={() => setTaskDialogOpen(true)}
             className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
           >
-            新建任务
+            New Task
           </Button>
         </div>
         <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-7">
@@ -1228,11 +1221,11 @@ export default function TeamDetailPage({
                         {taskPriorityLabel(task.priority)}
                       </Badge>
                     </span>
-                    <span className="text-[10px] text-[#a7adbb]">{`创建于 ${relativeTimeLabel(task.created_at)}`}</span>
+                    <span className="text-[10px] text-[#a7adbb]">{`Created ${relativeTimeLabel(task.created_at)}`}</span>
                   </button>
                 ))}
                 {columnTasks.length === 0 && (
-                  <p className="py-[12px] text-center text-[11px] text-[#c3c8d4]">暂无任务</p>
+                  <p className="py-[12px] text-center text-[11px] text-[#c3c8d4]">No tasks</p>
                 )}
               </div>
             );
@@ -1240,10 +1233,10 @@ export default function TeamDetailPage({
         </div>
       </section>
 
-      <section aria-label="团队动态" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
-        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">团队动态</h2>
+      <section aria-label="Team Activity" className="mt-[20px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">Team Activity</h2>
         {teamEvents.length === 0 ? (
-          <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">暂无团队动态</p>
+          <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">No team activity yet</p>
         ) : (
           <div className="flex flex-col gap-[10px]">
             {eventGroups.map((group) => (
@@ -1291,7 +1284,7 @@ export default function TeamDetailPage({
       >
         <DialogContent className="flex max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[16px] p-0 sm:max-w-[640px]">
           <DialogTitle className="shrink-0 px-[24px] py-[16px] text-[16px] font-semibold text-foreground">
-            {activeTask?.title || '任务详情'}
+            {activeTask?.title || 'Task Details'}
           </DialogTitle>
           {activeTask && (
             <div className="flex min-h-0 flex-1 flex-col gap-[16px] overflow-y-auto px-[24px] pb-[16px]">
@@ -1299,30 +1292,30 @@ export default function TeamDetailPage({
                 <Badge variant="secondary" className="rounded-full bg-[#f2f3f7] font-normal text-[#464c5e]">
                   {TASK_STATUS_COLUMNS.find((column) => column.status === activeTask.status)?.label || activeTask.status}
                 </Badge>
-                <span>{`负责人：${assigneeName(activeTask)}`}</span>
+                <span>{`Assignee: ${assigneeName(activeTask)}`}</span>
                 {biddingWinnerId && (
                   <Badge variant="secondary" className="rounded-full bg-[#e8f0ff] font-normal text-[#1a71ff]">
-                    竞标胜出
+                    Winning Bid
                   </Badge>
                 )}
-                <span>{`优先级：${taskPriorityLabel(activeTask.priority)}`}</span>
+                <span>{`Priority: ${taskPriorityLabel(activeTask.priority)}`}</span>
                 {activeTask.session_id && (
                   <span className="rounded-full bg-[#f2f3f7] px-[8px] py-[3px] text-[11px] text-[#646b7c]">
-                    内部执行记录已归档
+                    Internal execution records archived
                   </span>
                 )}
               </div>
 
               {activeTask.description && (
-                <section aria-label="任务描述">
-                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">描述</h3>
+                <section aria-label="Task Description">
+                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">Description</h3>
                   <p className="text-[13px] leading-[20px] whitespace-pre-wrap text-[#18181a]">{activeTask.description}</p>
                 </section>
               )}
 
               {(reportSummary || reportFullReply) && (
-                <section aria-label="执行报告">
-                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">执行报告</h3>
+                <section aria-label="Execution Report">
+                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">Execution Report</h3>
                   {reportSummary && (
                     <p className="text-[13px] leading-[20px] whitespace-pre-wrap text-[#18181a]">{reportSummary}</p>
                   )}
@@ -1340,7 +1333,7 @@ export default function TeamDetailPage({
                   label: reviewVerdict,
                 };
                 return (
-                  <section aria-label="验收结论">
+                  <section aria-label="Review Verdict">
                     <div className={cn('rounded-[12px] border px-[14px] py-[12px]', banner.bannerClass)}>
                       <p className="text-[15px] font-semibold">{banner.label}</p>
                       {reviewComment && (
@@ -1359,8 +1352,8 @@ export default function TeamDetailPage({
               })()}
 
               {bidRounds.length > 0 && (
-                <section aria-label="竞标竞技场">
-                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">竞标竞技场</h3>
+                <section aria-label="Bidding Arena">
+                  <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">Bidding Arena</h3>
                   <BiddingArena
                     bids={activeTask.bids || []}
                     winnerId={biddingWinnerId}
@@ -1371,15 +1364,15 @@ export default function TeamDetailPage({
               )}
 
               {AWARD_OVERRIDABLE_STATUSES.has(activeTask.status) && (
-                <section aria-label="改判执行者" className="rounded-[12px] border border-[#eef1f6] p-[12px]">
-                  <h3 className="mb-[8px] text-[13px] font-medium text-[#464c5e]">改判执行者</h3>
+                <section aria-label="Override Assignee" className="rounded-[12px] border border-[#eef1f6] p-[12px]">
+                  <h3 className="mb-[8px] text-[13px] font-medium text-[#464c5e]">Override Assignee</h3>
                   <div className="flex flex-col gap-[8px]">
                     <Select value={awardAgentId} onValueChange={setAwardAgentId}>
                       <SelectTrigger
-                        aria-label="选择执行者"
+                        aria-label="Select an assignee"
                         className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[13px]"
                       >
-                        <SelectValue placeholder="选择执行者" />
+                        <SelectValue placeholder="Select an assignee" />
                       </SelectTrigger>
                       <SelectContent>
                         {awardCandidates.map((member) => (
@@ -1392,8 +1385,8 @@ export default function TeamDetailPage({
                     <Textarea
                       value={awardComment}
                       onChange={(event) => setAwardComment(event.target.value)}
-                      placeholder="改判说明（可选）"
-                      aria-label="改判说明（可选）"
+                      placeholder="Override note (optional)"
+                      aria-label="Override note (optional)"
                       rows={2}
                       className="text-[13px]"
                     />
@@ -1404,17 +1397,17 @@ export default function TeamDetailPage({
                         onClick={() => void awardOverride()}
                         className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
                       >
-                        {awarding ? '提交中…' : '确认改判'}
+                        {awarding ? 'Submitting…' : 'Confirm Override'}
                       </Button>
                     </div>
                   </div>
                 </section>
               )}
 
-              <section aria-label="事件时间线">
-                <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">事件时间线</h3>
+              <section aria-label="Event Timeline">
+                <h3 className="mb-[4px] text-[13px] font-medium text-[#464c5e]">Event Timeline</h3>
                 {(activeTask.events || []).length === 0 ? (
-                  <p className="text-[12px] text-[#a7adbb]">暂无事件</p>
+                  <p className="text-[12px] text-[#a7adbb]">No events</p>
                 ) : (
                   <ol className="flex flex-col gap-[6px]">
                     {(activeTask.events || []).map((event) => (
@@ -1431,13 +1424,13 @@ export default function TeamDetailPage({
               </section>
 
               {OVERRIDABLE_STATUSES.has(activeTask.status) && (
-                <section aria-label="人工改判" className="rounded-[12px] border border-[#eef1f6] p-[12px]">
-                  <h3 className="mb-[8px] text-[13px] font-medium text-[#464c5e]">人工改判</h3>
+                <section aria-label="Manual Override" className="rounded-[12px] border border-[#eef1f6] p-[12px]">
+                  <h3 className="mb-[8px] text-[13px] font-medium text-[#464c5e]">Manual Override</h3>
                   <Textarea
                     value={overrideComment}
                     onChange={(event) => setOverrideComment(event.target.value)}
-                    placeholder="改判意见（可选）"
-                    aria-label="改判意见（可选）"
+                    placeholder="Override comment (optional)"
+                    aria-label="Override comment (optional)"
                     rows={2}
                     className="mb-[8px] text-[13px]"
                   />
@@ -1448,7 +1441,7 @@ export default function TeamDetailPage({
                       onClick={() => void overrideTask('approve')}
                       className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
                     >
-                      通过
+                      Approve
                     </Button>
                     <Button
                       type="button"
@@ -1457,7 +1450,7 @@ export default function TeamDetailPage({
                       onClick={() => void overrideTask('rework')}
                       className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[16px] text-[13px] font-normal text-[#464c5e]"
                     >
-                      退回重做
+                      Send Back for Rework
                     </Button>
                     <Button
                       type="button"
@@ -1466,7 +1459,7 @@ export default function TeamDetailPage({
                       onClick={() => void overrideTask('escalate')}
                       className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[16px] text-[13px] font-normal text-[#464c5e]"
                     >
-                      升级
+                      Escalate
                     </Button>
                   </div>
                 </section>
@@ -1480,27 +1473,27 @@ export default function TeamDetailPage({
         if (!open && !promotingEntryId) { publicationRequest.current += 1; setPublicationEntry(null); }
       }}>
         <DialogContent className="w-[calc(100%-32px)] rounded-[16px] sm:max-w-[480px]">
-          <DialogTitle className="text-[16px] font-semibold text-foreground">沉淀到知识库</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold text-foreground">Promote to Knowledge Base</DialogTitle>
           <p className="line-clamp-2 rounded-[10px] bg-muted px-[14px] py-[12px] text-[13px] leading-6 text-muted-foreground">
             {publicationEntry?.content}
           </p>
           <div className="space-y-[8px]">
-            <label className="text-[13px] font-medium text-foreground" htmlFor="publication-target">目标知识库</label>
+            <label className="text-[13px] font-medium text-foreground" htmlFor="publication-target">Target knowledge base</label>
             <Select value={publicationTarget} onValueChange={setPublicationTarget} disabled={loadingPublicationTargets || Boolean(promotingEntryId)}>
-              <SelectTrigger id="publication-target" aria-label="目标知识库"><SelectValue placeholder={loadingPublicationTargets ? '正在读取…' : '选择知识库'} /></SelectTrigger>
+              <SelectTrigger id="publication-target" aria-label="Target knowledge base"><SelectValue placeholder={loadingPublicationTargets ? 'Loading…' : 'Select Knowledge Base'} /></SelectTrigger>
               <SelectContent>
-                {publicationDefault && <SelectItem value="default">平台默认知识库</SelectItem>}
+                {publicationDefault && <SelectItem value="default">Default knowledge base</SelectItem>}
                 {publicationTargets.map((target) => <SelectItem key={target.id} value={`resource:${target.id}`}>{target.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            <p className="text-[12px] leading-5 text-muted-foreground">提交后由当前知识模块处理，可在知识库中查看入库进度。</p>
-            {!loadingPublicationTargets && !publicationDefault && publicationTargets.length === 0 && <p className="text-[12px] text-muted-foreground">暂无可写入的知识库，请先创建或获取写入权限。</p>}
+            <p className="text-[12px] leading-5 text-muted-foreground">The selected knowledge module will process the submission. Track progress in the knowledge base.</p>
+            {!loadingPublicationTargets && !publicationDefault && publicationTargets.length === 0 && <p className="text-[12px] text-muted-foreground">No writable knowledge bases are available. Create one or request write access first.</p>}
           </div>
           <div className="flex justify-end gap-[8px] pt-[8px]">
-            <Button variant="outline" disabled={Boolean(promotingEntryId)} onClick={() => { publicationRequest.current += 1; setPublicationEntry(null); }}>取消</Button>
+            <Button variant="outline" disabled={Boolean(promotingEntryId)} onClick={() => { publicationRequest.current += 1; setPublicationEntry(null); }}>Cancel</Button>
             <Button disabled={!publicationTarget || loadingPublicationTargets || Boolean(promotingEntryId)} onClick={() => {
               if (publicationEntry) void promoteBoardEntry(publicationEntry, publicationTarget);
-            }}>{promotingEntryId ? '提交中…' : '确认提交'}</Button>
+            }}>{promotingEntryId ? 'Submitting…' : 'Confirm submission'}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -1520,39 +1513,39 @@ export default function TeamDetailPage({
         }}
       >
         <DialogContent className="w-[calc(100%-32px)] rounded-[16px] sm:max-w-[480px]">
-          <DialogTitle className="text-[16px] font-semibold text-foreground">新建任务</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold text-foreground">New Task</DialogTitle>
           <div className="flex flex-col gap-[12px]">
             <Input
               value={newTaskTitle}
               onChange={(event) => setNewTaskTitle(event.target.value)}
-              placeholder="任务标题"
-              aria-label="任务标题"
+              placeholder="Task title"
+              aria-label="Task title"
               className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]"
             />
             <Textarea
               value={newTaskDescription}
               onChange={(event) => setNewTaskDescription(event.target.value)}
-              placeholder="任务描述（可选）"
-              aria-label="任务描述（可选）"
+              placeholder="Task description (optional)"
+              aria-label="Task description (optional)"
               rows={3}
               className="text-[14px]"
             />
             <Select value={newTaskPriority} onValueChange={setNewTaskPriority}>
-              <SelectTrigger aria-label="优先级" className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]">
-                <SelectValue placeholder="优先级" />
+              <SelectTrigger aria-label="Priority" className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]">
+                <SelectValue placeholder="Priority" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="high">高</SelectItem>
-                <SelectItem value="medium">中</SelectItem>
-                <SelectItem value="low">低</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
               </SelectContent>
             </Select>
             <Select value={newTaskAssignee} onValueChange={setNewTaskAssignee}>
-              <SelectTrigger aria-label="执行者" className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]">
-                <SelectValue placeholder="执行者" />
+              <SelectTrigger aria-label="Assignee" className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]">
+                <SelectValue placeholder="Assignee" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={POOL_ASSIGNEE_VALUE}>投入任务池竞标</SelectItem>
+                <SelectItem value={POOL_ASSIGNEE_VALUE}>Submit to task pool for bidding</SelectItem>
                 {(team?.members || []).map((member) => (
                   <SelectItem key={member.agent_id} value={member.agent_id}>
                     {member.agent_name || member.agent_id}
@@ -1568,7 +1561,7 @@ export default function TeamDetailPage({
                 onClick={() => setTaskDialogOpen(false)}
                 className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[16px] text-[13px] font-normal text-[#464c5e]"
               >
-                取消
+                Cancel
               </Button>
               <Button
                 type="button"
@@ -1576,7 +1569,7 @@ export default function TeamDetailPage({
                 onClick={() => void createTask()}
                 className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
               >
-                {creatingTask ? '创建中…' : '创建'}
+                {creatingTask ? 'Creating…' : 'Create'}
               </Button>
             </div>
           </div>
@@ -1590,21 +1583,21 @@ export default function TeamDetailPage({
         }}
       >
         <DialogContent className="w-[calc(100%-32px)] rounded-[16px] sm:max-w-[480px]">
-          <DialogTitle className="text-[16px] font-semibold text-foreground">编辑黑板条目</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold text-foreground">Edit Blackboard Entry</DialogTitle>
           <div className="flex flex-col gap-[12px]">
             <Textarea
               value={editContent}
               onChange={(event) => setEditContent(event.target.value)}
-              placeholder="黑板内容"
-              aria-label="黑板内容"
+              placeholder="Blackboard content"
+              aria-label="Blackboard content"
               rows={3}
               className="text-[14px]"
             />
             <Input
               value={editTags}
               onChange={(event) => setEditTags(event.target.value)}
-              placeholder="标签（逗号分隔，可选）"
-              aria-label="编辑标签（逗号分隔，可选）"
+              placeholder="Tags (comma-separated, optional)"
+              aria-label="Edit tags (comma-separated, optional)"
               className="h-[36px] rounded-[10px] border-[#e3e7f1] text-[14px]"
             />
             <div className="flex items-center justify-end gap-[8px]">
@@ -1615,7 +1608,7 @@ export default function TeamDetailPage({
                 onClick={() => setEditingEntry(null)}
                 className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[16px] text-[13px] font-normal text-[#464c5e]"
               >
-                取消
+                Cancel
               </Button>
               <Button
                 type="button"
@@ -1623,7 +1616,7 @@ export default function TeamDetailPage({
                 onClick={() => void saveEditEntry()}
                 className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[13px] font-normal text-white hover:bg-[#303030]"
               >
-                {savingEntry ? '保存中…' : '保存'}
+                {savingEntry ? 'Saving…' : 'Save'}
               </Button>
             </div>
           </div>
@@ -1664,10 +1657,10 @@ function TeamLogDialog({
             </span>
             <div className="min-w-0">
               <DialogTitle className="truncate text-[15px] font-semibold text-[#18181a]">
-                团队完整日志
+                Complete Team Log
               </DialogTitle>
               <p className="mt-[2px] truncate text-[11px] text-[#858b9c]">
-                {teamName || '团队'} · 在线查看任务调度、成员会话、模型事件和工具调用
+                {teamName || 'Teams'}  · View task scheduling, member conversations, model events, and tool calls online
               </p>
             </div>
           </div>
@@ -1679,23 +1672,23 @@ function TeamLogDialog({
             className="h-[32px] shrink-0 gap-[6px] rounded-[9px] border-[#e3e7f1] px-[12px] text-[12px] font-normal text-[#464c5e]"
           >
             <Download className="size-[13px]" />
-            下载 JSON
+            Download JSON
           </Button>
         </div>
 
         {loading ? (
           <div className="flex min-h-[360px] flex-1 items-center justify-center gap-[8px] text-[13px] text-[#858b9c]">
             <LoaderCircle className="size-[18px] animate-spin text-[#1a71ff]" />
-            正在加载完整日志…
+            Loading complete log…
           </div>
         ) : log ? (
           <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafbfc] px-[24px] py-[20px]">
             <div className="grid grid-cols-2 gap-[10px] sm:grid-cols-4">
               {[
-                ['任务数', summary.task_count ?? log.tasks?.length ?? 0],
-                ['唤醒事件', summary.wake_event_count ?? log.wake_events?.length ?? 0],
-                ['黑板条目', summary.blackboard_entry_count ?? log.blackboard_entries?.length ?? 0],
-                ['成员会话', summary.session_count ?? sessions.length],
+                ['Tasks', summary.task_count ?? log.tasks?.length ?? 0],
+                ['Wake Events', summary.wake_event_count ?? log.wake_events?.length ?? 0],
+                ['Blackboard Entries', summary.blackboard_entry_count ?? log.blackboard_entries?.length ?? 0],
+                ['Member Conversations', summary.session_count ?? sessions.length],
               ].map(([label, value]) => (
                 <div key={String(label)} className="rounded-[12px] border border-[#e7eaf0] bg-white px-[14px] py-[12px]">
                   <p className="text-[11px] text-[#858b9c]">{label}</p>
@@ -1707,8 +1700,8 @@ function TeamLogDialog({
             <section className="mt-[16px] rounded-[14px] border border-[#e3e7f1] bg-white p-[14px]">
               <div className="mb-[10px] flex items-center justify-between gap-[8px]">
                 <div>
-                  <h3 className="text-[13px] font-semibold text-[#18181a]">成员会话</h3>
-                  <p className="mt-[2px] text-[11px] text-[#858b9c]">逐个查看成员消息、模型事件和工具调用</p>
+                  <h3 className="text-[13px] font-semibold text-[#18181a]">Member Conversations</h3>
+                  <p className="mt-[2px] text-[11px] text-[#858b9c]">View member messages, model events, and tool calls one by one</p>
                 </div>
                 <span className="rounded-full bg-[#eef4ff] px-[9px] py-[3px] text-[11px] text-[#1a71ff]">
                   {sessions.length}
@@ -1744,14 +1737,14 @@ function TeamLogDialog({
                                 {String(session.title || sessionId)}
                               </p>
                               <p className="mt-[2px] truncate text-[11px] text-[#858b9c]">
-                                {String(session.agent_name || session.agent_id || '未指定员工')}
+                                {String(session.agent_name || session.agent_id || 'Unassigned employee')}
                                 {session.status ? ` · ${String(session.status)}` : ''}
                               </p>
                             </div>
                             <div className="flex shrink-0 flex-wrap justify-end gap-[5px] text-[10px] text-[#697086]">
-                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">消息 {messages.length}</span>
-                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">事件 {events.length}</span>
-                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">工具调用 {invocations.length}</span>
+                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">Messages {messages.length}</span>
+                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">Events {events.length}</span>
+                              <span className="rounded-full bg-[#f1f3f7] px-[7px] py-[3px]">Tool Call {invocations.length}</span>
                             </div>
                           </div>
                         </summary>
@@ -1776,7 +1769,7 @@ function TeamLogDialog({
                                     )}
                                   >
                                     <div className="mb-[4px] text-[10px] font-medium text-[#858b9c]">
-                                      {role === 'user' ? '用户' : role === 'assistant' ? '数字员工' : role}
+                                      {role === 'user' ? 'User' : role === 'assistant' ? 'Digital Employee' : role}
                                     </div>
                                     {role === 'assistant'
                                       ? <MarkdownMessage content={content} />
@@ -1786,13 +1779,13 @@ function TeamLogDialog({
                               );
                             })}
                             {messages.length === 0 && (
-                              <p className="py-[12px] text-center text-[11px] text-[#a7adbb]">暂无消息</p>
+                              <p className="py-[12px] text-center text-[11px] text-[#a7adbb]">No messages</p>
                             )}
                           </div>
 
                           {(events.length > 0 || invocations.length > 0) && (
                             <details className="mt-[10px] rounded-[9px] border border-[#e7eaf0] bg-[#fafbfc] px-[11px] py-[8px]">
-                              <summary className="cursor-pointer text-[11px] font-medium text-[#60677a]">原始事件与工具调用</summary>
+                              <summary className="cursor-pointer text-[11px] font-medium text-[#60677a]">Raw Events and Tool Calls</summary>
                               <pre className="mt-[8px] max-h-[420px] overflow-auto rounded-[8px] bg-[#18181a] p-[11px] text-[10px] leading-[1.55] text-[#d8e2f0]">
                                 {JSON.stringify({
                                   traces: sessionLog.traces || [],
@@ -1809,19 +1802,19 @@ function TeamLogDialog({
                   })}
                 </div>
               ) : (
-                <p className="py-[24px] text-center text-[12px] text-[#a7adbb]">暂无成员会话</p>
+                <p className="py-[24px] text-center text-[12px] text-[#a7adbb]">No member conversations</p>
               )}
             </section>
 
             <details className="mt-[12px] rounded-[12px] border border-[#e3e7f1] bg-white px-[14px] py-[11px]">
-              <summary className="cursor-pointer text-[12px] font-medium text-[#464c5e]">查看调度、黑板与完整原始 JSON</summary>
+              <summary className="cursor-pointer text-[12px] font-medium text-[#464c5e]">View scheduling, blackboard, and complete raw JSON</summary>
               <pre className="mt-[10px] max-h-[560px] overflow-auto rounded-[8px] bg-[#18181a] p-[12px] text-[10px] leading-[1.55] text-[#d8e2f0]">
                 {JSON.stringify(log, null, 2)}
               </pre>
             </details>
 
             <p className="mt-[10px] text-right text-[10px] text-[#a7adbb]">
-              导出时间：{log.exported_at ? formatClientDateTime(log.exported_at) : '-'}
+              Exported at: {log.exported_at ? formatClientDateTime(log.exported_at) : '-'}
             </p>
           </div>
         ) : null}

@@ -16,7 +16,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "staff.model_route"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -43,8 +43,8 @@ def test_manifest_staff_model_route(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == ["model.use/v1"]
     assert d["hooks"] == []
-    assert d["name"] == "模型分配"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Model routing"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True

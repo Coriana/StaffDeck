@@ -33,7 +33,8 @@ def _load_applied_assembly():
                 return None
             old = peek_registry()
             if old is not None and old.live_turns:
-                return {"code": "CHANNEL_SCOPE_DRAINING", "message": "渠道范围校验服务正在等待现有请求结束，请稍后重试"}
+                return {"code": "CHANNEL_SCOPE_DRAINING",
+                        "message": "The channel scope service is finishing active requests. Try again later."}
             install_connector_assembly(fingerprint)
             _fingerprint = fingerprint
             if old is not None:
@@ -50,7 +51,7 @@ def _load_applied_assembly():
         frames = [(frame.filename, frame.lineno, frame.name) for frame in traceback.extract_tb(exc.__traceback__)]
         logger.error('Channel scope assembly load failed error_id=%s cause=%s frames=%s', error_id, cause_code, frames)
         return {'code': 'CHANNEL_SCOPE_ASSEMBLY_UNAVAILABLE',
-                'message': '渠道范围校验服务无法加载当前装配，请检查配套进程版本及配置',
+                'message': 'The channel scope service could not load the current assembly. Check the service version and configuration.',
                 'cause_code': cause_code, 'error_id': error_id}
     return None
 

@@ -50,14 +50,14 @@ def test_async_unknown_stays_stopped_after_manual_reply(db, monkeypatch):
     assert task.status == "outcome_unknown" and task.external_task_id == "original-receipt"
 
     monkeypatch.setattr("staffdeck_harness.handoff.core.authorize_reply", lambda db, row, text, **kw: text)
-    apply_handoff_reply(db, handoff, "外部已核对", answered_by_user_id="owner",
+    apply_handoff_reply(db, handoff, "Externally reconciled", answered_by_user_id="owner",
         resume=lambda _: pytest.fail("reconciliation must not rerun the business operation"))
     assert handoff.status == "answered" and frame.status == "cancelled"
     assert db.get(ChatSession, "chat").active_skill_id is None
     with pytest.raises(HTTPException) as duplicate:
-        apply_handoff_reply(db, handoff, "重复回复", answered_by_user_id="owner")
+        apply_handoff_reply(db, handoff, "Repeat Reply", answered_by_user_id="owner")
     assert duplicate.value.status_code == 409
-    assert db.exec(select(Message)).one().content == "外部已核对"
+    assert db.exec(select(Message)).one().content == "Externally reconciled"
     assert task.status == "outcome_unknown" and task.external_task_id == "original-receipt"
 
 

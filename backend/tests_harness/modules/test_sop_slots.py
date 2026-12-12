@@ -1,4 +1,4 @@
-"""Module tests for ``sop.slots`` (流程能力关联, kind K, slot sop.slot.control).
+"""Module tests for ``sop.slots`` (Process capacity linkages, kind K, slot sop.slot.control).
 
 Provider: ``staffdeck_harness.modules.kernel.SopSlotResolverModule`` — binds the
 logical slots a SOP declares to the concrete resources one Staff has bound.
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "sop.slots"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -71,8 +71,8 @@ def test_manifest_sop_slots(registry, module):
     assert item.provider.module_id == MODULE_ID
 
     d = _described(registry)
-    assert d["name"] == "流程能力关联"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Workflow resources"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True

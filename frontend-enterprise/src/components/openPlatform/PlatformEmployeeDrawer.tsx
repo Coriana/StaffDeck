@@ -63,7 +63,7 @@ function NavChevron({
 }
 
 /**
- * SD1 数字员工广场详情侧拉（Figma 298:1416）。
+ * SD1 The details of Digital Staff Square are drawn (Figma 298:1416).
  */
 export default function PlatformEmployeeDrawer({
   open,
@@ -103,12 +103,12 @@ export default function PlatformEmployeeDrawer({
               <span className="text-[12px] font-medium capitalize text-[#464c5e]">
                 {platformTitle}
               </span>
-              <NavChevron direction="prev" disabled={!hasPrev} onClick={onPrev} label="上一位员工" />
-              <NavChevron direction="next" disabled={!hasNext} onClick={onNext} label="下一位员工" />
+              <NavChevron direction="prev" disabled={!hasPrev} onClick={onPrev} label="Previous Employee" />
+              <NavChevron direction="next" disabled={!hasNext} onClick={onNext} label="Next Employee" />
             </div>
             <button
               type="button"
-              aria-label="关闭"
+              aria-label="Close"
               onClick={onClose}
               className="grid size-[14px] place-items-center text-[#757f9c] transition-colors hover:text-[#18181a]"
             >
@@ -151,7 +151,7 @@ export default function PlatformEmployeeDrawer({
                   className={cn('size-[4px] shrink-0 rounded-full shadow-[inset_1px_1px_2px_0.5px_rgba(0,0,0,0.05)]', online ? 'bg-[#22c55e]' : 'bg-[#9ca3af]')}
                   aria-hidden="true"
                 />
-                <span className="text-[10px] capitalize">{online ? '在线' : '下线'}</span>
+                <span className="text-[10px] capitalize">{online ? 'Online' : 'Offline'}</span>
               </span>
             </div>
           </div>
@@ -175,17 +175,17 @@ export default function PlatformEmployeeDrawer({
 
           <div className="grid grid-cols-2 gap-[10px]">
             <div className="flex min-h-[60px] flex-col justify-center gap-[4px] rounded-[14px] border-[0.5px] border-[#e3e7f1] px-[16px] py-[8px]">
-              <span className="text-[10px] leading-[13px] text-[#464c5e]">分类</span>
+              <span className="text-[10px] leading-[13px] text-[#464c5e]">Category</span>
               <strong className="truncate text-[12px] leading-[16px] font-medium text-[#18181a]">{platformTitle}</strong>
             </div>
             <div className="flex min-h-[60px] flex-col justify-center gap-[4px] rounded-[14px] border-[0.5px] border-[#e3e7f1] px-[16px] py-[8px]">
-              <span className="text-[10px] leading-[13px] text-[#464c5e]">分类</span>
+              <span className="text-[10px] leading-[13px] text-[#464c5e]">Category</span>
               <strong className="truncate text-[12px] leading-[16px] font-medium text-[#18181a]">{role}</strong>
             </div>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-[8px]">
-            <span className="text-[12px] capitalize text-[#464c5e]">说明</span>
+            <span className="text-[12px] capitalize text-[#464c5e]">Description</span>
             <div className="flex min-h-0 flex-1 flex-col gap-[10px]">
               {workStyles.length > 0 && (
                 <div className="flex flex-wrap gap-[10px]">
@@ -217,7 +217,7 @@ export default function PlatformEmployeeDrawer({
               className="inline-flex h-[34px] w-[112px] items-center justify-center gap-[4px] rounded-[10px] border-[0.5px] border-[#efc2c2] bg-white text-[12px] text-[#b42318] transition-colors hover:border-[#d20b0b] hover:bg-[#fff7f7] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Ban className="size-[14px]" strokeWidth={1.8} />
-              从广场下线
+              Unpublish from Marketplace
             </button>
           )}
           <button
@@ -225,7 +225,7 @@ export default function PlatformEmployeeDrawer({
             onClick={onUse}
             className="inline-flex h-[34px] w-[80px] items-center justify-center rounded-[10px] bg-[#18181a] text-[12px] text-white transition-colors hover:bg-[#2a2a2e]"
           >
-            使用员工
+            Use Employee
           </button>
         </div>
       </SheetContent>

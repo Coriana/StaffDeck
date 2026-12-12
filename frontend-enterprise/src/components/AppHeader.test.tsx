@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 
-import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import { ENTERPRISE_AUTH_STORAGE_KEY } from '@/auth';
 
 import AppHeader from './AppHeader';
@@ -18,15 +16,7 @@ describe('AppHeader', () => {
 
   it('allows simple page titles to opt into centered controls', () => {
     const { container } = render(
-      createElement(
-        I18nProvider,
-        null,
-        createElement(AppHeader, {
-          title: '模型',
-          right: createElement('span', null, 'controls'),
-          className: 'items-center',
-        }),
-      ),
+      <AppHeader title="Model" right={<span>controls</span>} className="items-center" />,
     );
     const header = container.querySelector('header');
 
@@ -41,22 +31,16 @@ describe('AppHeader', () => {
         id: 'user_member',
         tenant_id: 'tenant_demo',
         username: 'member',
-        display_name: '普通成员',
+        display_name: 'Avery',
         role: 'member',
       },
     }));
     const user = userEvent.setup();
-    render(
-      createElement(
-        I18nProvider,
-        null,
-        createElement(AppHeader, { title: '账号管理' }),
-      ),
-    );
+    render(<AppHeader title="Accounts" />);
 
-    await user.click(screen.getByRole('button', { name: '账户菜单' }));
+    await user.click(screen.getByRole('button', { name: 'Account menu' }));
 
-    expect(await screen.findByText('API 全量密钥')).toBeTruthy();
-    expect(screen.getByText('普通成员')).toBeTruthy();
+    expect(await screen.findByText('Full-access API Key')).toBeTruthy();
+    expect(screen.getByText('Avery')).toBeTruthy();
   });
 });

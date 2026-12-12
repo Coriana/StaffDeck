@@ -1,4 +1,4 @@
-"""Per-module tests for ``security.business_base`` — 企业版 · 统一权限中心 (kernel, slot security.pep).
+"""Per-module tests for ``security.business_base`` — Enterprise authorization (kernel, slot security.pep).
 
 Offline and deterministic: the permission centre is an ``httpx.MockTransport``
 handler; the profile must fail closed whenever that handler misbehaves.
@@ -25,7 +25,7 @@ from staffdeck_harness.security.profile import Guard, get_profile
 from .conftest import FakeSettings
 
 MODULE_ID = "security.business_base"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -82,11 +82,11 @@ def test_manifest_security_business_base(registry, module, settings):
     assert item.enabled is False  # FakeSettings.security_profile == OSS_LOCAL → installed, inactive
 
     d = _describe(registry)
-    assert d["name"] == "企业版权限（统一权限中心）"
+    assert d["name"] == "Enterprise authorization"
     assert d["kind"] == "K" and d["slot"] == "security.pep" and d["enabled"] is False
     assert d["provides"] == [] and d["requires"] == [] and d["policy_actions"] == [] and d["hooks"] == []
-    assert d["summary"] and CJK.search(d["summary"]) and d["summary"].endswith("。")
-    assert "拒绝" in d["summary"]  # user-facing copy states the fail-closed behaviour
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"]) and d["summary"].endswith(".")
+    assert "Reject" in d["summary"]  # user-facing copy states the fail-closed behaviour
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1" and d["source"] == "builtin"
 
@@ -122,9 +122,9 @@ def test_manifest_security_business_base_is_active_only_under_its_profile():
 def test_placement_security_business_base(registry):
     nodes = tree(registry.describe())
     big = next(b for b in nodes if b["id"] == "permission")
-    assert big["name"] == "统一权限" and big["pep"] is False and big["order"] == 8
+    assert big["name"] == "Authorization" and big["pep"] is False and big["order"] == 8
     sub = next(s for s in big["subs"] if s["id"] == "permission.business_base")
-    assert sub["kind"] == "K" and sub["name"] == "企业版 · 统一权限中心"
+    assert sub["kind"] == "K" and sub["name"] == "Enterprise authorization"
     mods = [m for m in sub["modules"] if m["module_id"] == MODULE_ID]
     assert len(mods) == 1
     m = mods[0]
@@ -147,7 +147,7 @@ def test_placement_security_business_base(registry):
 def test_disable_security_business_base_is_not_switchable(registry):
     d = _describe(registry)
     assert d["kind"] == "K" and d["switchable"] is False
-    # api/admin.py refuses: fixed slot ("通过选择引擎 / 权限模式切换") and non-switchable ("平台核心组成部分")
+    # The admin API cannot disable fixed-slot or non-switchable modules.
     assert d["slot"] in {"runtime.engine", "security.pep"}
     assert not d["switchable"]
 

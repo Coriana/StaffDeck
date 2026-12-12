@@ -43,12 +43,12 @@ describe('ApiError', () => {
     const error = new ApiError(404, JSON.stringify({
       detail: {
         code: 'EVOLUTION_FEEDBACK_NOT_FOUND',
-        message: '未找到可用于改进的 Skill 或 SOP 反馈',
+        message: 'No evolvable Skill or SOP feedback was found',
       },
     }), 'Not Found');
 
     expect(error.code).toBe('EVOLUTION_FEEDBACK_NOT_FOUND');
-    expect(error.message).toBe('未找到可用于改进的 Skill 或 SOP 反馈');
+    expect(error.message).toBe('No evolvable Skill or SOP feedback was found');
   });
 
   it('keeps validation detail formatting compatible', () => {

@@ -5,7 +5,7 @@ import EmployeeAvatar from './EmployeeAvatar';
 
 export type TeamCardProps = {
   team: TeamRead;
-  /** 画廊已加载的员工列表，用于把成员 agent_id 映射到头像。 */
+  /** Profiles already fetched by the gallery, indexed by agent_id for member avatars. */
   agents: AgentProfileRead[];
   busy?: boolean;
   onOpen: () => void;
@@ -47,18 +47,18 @@ export default function TeamCard({ team, agents, busy = false, onOpen }: TeamCar
           variant="secondary"
           className="shrink-0 rounded-full bg-[#f2f3f7] text-[12px] font-normal text-[#464c5e]"
         >
-          {`${members.length} 名成员`}
+          {`${members.length} members`}
         </Badge>
       </div>
       <p className="line-clamp-2 min-h-[34px] text-[12px] leading-[17px] text-[#757f9c]">
-        {team.description || '暂无描述'}
+        {team.description || 'No description'}
       </p>
       <div className="flex items-center justify-between gap-[8px]">
         <span className="flex min-w-0 items-center gap-[6px] text-[12px] text-[#757f9c]">
           {leader && (
             <EmployeeAvatar agent={agentById(leader.agent_id)} size={20} className="shrink-0" />
           )}
-          <span className="truncate">{`项目领导：${leader?.agent_name || '未设置'}`}</span>
+          <span className="truncate">{`Project Lead: ${leader?.agent_name || 'Not set'}`}</span>
         </span>
         <span className="flex shrink-0 items-center">
           {stacked.map((member) => (

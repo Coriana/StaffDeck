@@ -31,7 +31,7 @@ CONVO = [
                                  {"type": "image_url", "image_url": {"url": PNG}}]},
     {"role": "assistant", "content": None, "tool_calls": [
         {"id": "call_1", "type": "function",
-         "function": {"name": "knowledge_search", "arguments": "{\"query\": \"年假\"}"}}]},
+         "function": {"name": "knowledge_search", "arguments": "{\"query\": \"Annual leave\"}"}}]},
     {"role": "tool", "tool_call_id": "call_1", "content": "{\"hits\": 2}"},
 ]
 
@@ -122,7 +122,7 @@ def test_anthropic_request_translation():
             {"type": "text", "text": "find leave policy"},
             {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}]},
         {"role": "assistant", "content": [
-            {"type": "tool_use", "id": "call_1", "name": "knowledge_search", "input": {"query": "年假"}}]},
+            {"type": "tool_use", "id": "call_1", "name": "knowledge_search", "input": {"query": "Annual leave"}}]},
         {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "call_1", "content": "{\"hits\": 2}"}]},
     ]
@@ -162,7 +162,7 @@ def test_anthropic_streamed_tool_call_round_trips():
         NS(type="content_block_stop", index=0),
         NS(type="content_block_start", index=1, content_block=NS(type="tool_use", id="toolu_9", name="knowledge_search")),
         NS(type="content_block_delta", index=1, delta=NS(type="input_json_delta", partial_json="{\"que")),
-        NS(type="content_block_delta", index=1, delta=NS(type="input_json_delta", partial_json="ry\": \"年假\"}")),
+        NS(type="content_block_delta", index=1, delta=NS(type="input_json_delta", partial_json="ry\": \"Annual leave\"}")),
         NS(type="content_block_stop", index=1),
         NS(type="message_delta", delta=NS(stop_reason="tool_use"), usage=NS(output_tokens=30)),
         NS(type="message_stop"),
@@ -171,7 +171,7 @@ def test_anthropic_streamed_tool_call_round_trips():
     assert out.chunks[0]["id"] == "msg_1" and out.chunks[0]["choices"][0]["delta"]["role"] == "assistant"
     assert out.text == "Let me look."
     assert out.calls == {0: ("toolu_9", "knowledge_search")}
-    assert json.loads(out.args[0]) == {"query": "年假"}
+    assert json.loads(out.args[0]) == {"query": "Annual leave"}
     assert out.finish == "tool_calls"
     assert out.usage == {"prompt_tokens": 12, "completion_tokens": 30, "total_tokens": 42}
     assert any(c["choices"][0]["delta"].get("reasoning_content") == "hmm" for c in out.chunks)
@@ -231,7 +231,7 @@ def test_responses_request_translation():
         {"role": "system", "content": [{"type": "input_text", "text": "be terse"}]},
         {"role": "user", "content": [{"type": "input_text", "text": "find leave policy"},
                                      {"type": "input_image", "image_url": PNG}]},
-        {"type": "function_call", "call_id": "call_1", "name": "knowledge_search", "arguments": "{\"query\": \"年假\"}"},
+        {"type": "function_call", "call_id": "call_1", "name": "knowledge_search", "arguments": "{\"query\": \"Annual leave\"}"},
         {"type": "function_call_output", "call_id": "call_1", "output": "{\"hits\": 2}"},
     ]
     assert payload["tools"] == [{"type": "function", "name": "knowledge_search", "description": "search",
@@ -258,14 +258,14 @@ def test_responses_streamed_tool_call_round_trips():
         NS(type="response.output_item.added", output_index=1,
            item=NS(type="function_call", id="fc_1", call_id="call_9", name="knowledge_search")),
         NS(type="response.function_call_arguments.delta", item_id="fc_1", output_index=1, delta="{\"query\":"),
-        NS(type="response.function_call_arguments.delta", item_id="fc_1", output_index=1, delta=" \"年假\"}"),
-        NS(type="response.function_call_arguments.done", item_id="fc_1", output_index=1, arguments="{\"query\": \"年假\"}"),
+        NS(type="response.function_call_arguments.delta", item_id="fc_1", output_index=1, delta=" \"Annual leave\"}"),
+        NS(type="response.function_call_arguments.done", item_id="fc_1", output_index=1, arguments="{\"query\": \"Annual leave\"}"),
         NS(type="response.completed", response=NS(id="resp_1", status="completed",
                                                     usage=NS(input_tokens=10, output_tokens=4, total_tokens=14))),
     ])
     out = _collect(OpenAIResponsesAdapter(_client("openai_responses", sdk)).stream(_wire()))
     assert out.chunks[0]["id"] == "resp_1"
-    assert out.calls == {0: ("call_9", "knowledge_search")} and json.loads(out.args[0]) == {"query": "年假"}
+    assert out.calls == {0: ("call_9", "knowledge_search")} and json.loads(out.args[0]) == {"query": "Annual leave"}
     assert out.finish == "tool_calls"
     assert out.usage == {"prompt_tokens": 10, "completion_tokens": 4, "total_tokens": 14}
     assert any(c["choices"][0]["delta"].get("reasoning_content") == "thinking" for c in out.chunks)
@@ -369,7 +369,7 @@ def test_gemini_request_translation_and_endpoint():
     assert payload["contents"] == [
         {"role": "user", "parts": [{"text": "find leave policy"},
                                    {"inlineData": {"mimeType": "image/png", "data": "iVBORw0KGgo="}}]},
-        {"role": "model", "parts": [{"functionCall": {"name": "knowledge_search", "args": {"query": "年假"}}}]},
+        {"role": "model", "parts": [{"functionCall": {"name": "knowledge_search", "args": {"query": "Annual leave"}}}]},
         {"role": "user", "parts": [{"functionResponse": {"name": "knowledge_search", "response": {"result": {"hits": 2}}}}]},
     ]
     assert payload["tools"] == [{"functionDeclarations": [{
@@ -387,7 +387,7 @@ def test_gemini_streamed_function_call_round_trips_and_echoes_signature():
     http = _HTTP(lines=_sse(
         {"responseId": "g1", "candidates": [{"content": {"role": "model", "parts": [{"text": "plan", "thought": True}, {"text": "Searching"}]}}]},
         {"responseId": "g1", "candidates": [{"content": {"role": "model", "parts": [
-            {"functionCall": {"name": "knowledge_search", "args": {"query": "年假"}}, "thoughtSignature": "sig-abc"}]},
+            {"functionCall": {"name": "knowledge_search", "args": {"query": "Annual leave"}}, "thoughtSignature": "sig-abc"}]},
             "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 8, "candidatesTokenCount": 6, "totalTokenCount": 14}},
     ))
     adapter = GeminiAdapter(_client("gemini_generate_content", http))
@@ -398,7 +398,7 @@ def test_gemini_streamed_function_call_round_trips_and_echoes_signature():
     assert any(c["choices"][0]["delta"].get("reasoning_content") == "plan" for c in out.chunks)
     assert list(out.calls.values()) == [(out.calls[0][0], "knowledge_search")]
     call_id = out.calls[0][0]
-    assert call_id.startswith("call_") and json.loads(out.args[0]) == {"query": "年假"}
+    assert call_id.startswith("call_") and json.loads(out.args[0]) == {"query": "Annual leave"}
     assert out.finish == "tool_calls" and out.usage == {"prompt_tokens": 8, "completion_tokens": 6, "total_tokens": 14}
     assert http.log == ["closed"]
     # next turn: the engine echoes the tool call back; the cached thoughtSignature rides along

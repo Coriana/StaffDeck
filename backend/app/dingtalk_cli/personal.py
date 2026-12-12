@@ -24,27 +24,27 @@ _LOGIN_TIMEOUT = 930
 _DEVICE_POLL_LIMIT = 600
 _CONFIRM_WAIT = 6
 _LOGIN_RESULT_TTL = 300
-_LOGIN_EXPIRY = re.compile(r"授权码将在\s*(\d+)\s*秒后过期")
+_LOGIN_EXPIRY = re.compile(r"expires? in\s*(\d+)\s*(?:seconds?|s)\b", re.IGNORECASE)
 _LOGIN_FAILURES = (
-    (("用户拒绝了授权请求",), "DINGTALK_LOGIN_REJECTED"),
-    (("设备授权码已过期",), "DINGTALK_LOGIN_EXPIRED"),
-    (("暂无 CLI 数据访问权限", "未授权您通过 CLI 访问个人数据", "尚未开启CLI数据访问权限",
-      "未获得该组织授权", "当前组织已开启渠道管控", "未通过企业安全认证",
-      "不在该组织的 CLI 授权人员范围内"), "DINGTALK_ORG_ACCESS_REQUIRED"),
-    (("无法检查 CLI 数据访问权限", "检查 CLI 授权状态失败"),
+    (("authorization request denied", "user denied", "access_denied"), "DINGTALK_LOGIN_REJECTED"),
+    (("code expired", "code has expired", "expired_token"), "DINGTALK_LOGIN_EXPIRED"),
+    (("no CLI data access", "not authorized to access personal data", "CLI access not enabled",
+      "not authorized by this organization", "channel control enabled", "security check failed",
+      "not authorized to use the CLI"), "DINGTALK_ORG_ACCESS_REQUIRED"),
+    (("cannot check CLI data access", "failed to check CLI authorization"),
      "DINGTALK_ORG_CHECK_FAILED"),
-    (("本地登录态无法安全更新", "保存 token 失败"), "DINGTALK_LOGIN_SAVE_FAILED"),
-    (("换取 token 失败",), "DINGTALK_LOGIN_EXCHANGE_FAILED"),
+    (("cannot update local login", "failed to save token"), "DINGTALK_LOGIN_SAVE_FAILED"),
+    (("failed to exchange token",), "DINGTALK_LOGIN_EXCHANGE_FAILED"),
 )
 _LOGIN_ERRORS = {
-    "DINGTALK_LOGIN_REJECTED": "这次钉钉授权已被拒绝，可以重新连接。",
-    "DINGTALK_LOGIN_EXPIRED": "钉钉授权链接已过期，请重新连接获取新链接。",
-    "DINGTALK_ORG_ACCESS_REQUIRED": "当前组织未开放钉钉 CLI 访问。请联系组织管理员开通，或重新连接并选择已开通的组织。",
-    "DINGTALK_ORG_CHECK_FAILED": "钉钉已确认授权，但组织权限检查暂时失败。请稍后重新连接。",
-    "DINGTALK_LOGIN_SAVE_FAILED": "钉钉已确认授权，但未能保存登录状态。请检查本机凭据存储后重试。",
-    "DINGTALK_LOGIN_EXCHANGE_FAILED": "钉钉已确认授权，但连接未完成。请稍后重新连接。",
-    "DINGTALK_LOGIN_POST_AUTH_FAILED": "钉钉已确认授权，但连接未能完成。请重新连接。",
-    "DINGTALK_LOGIN_FAILED": "钉钉授权流程中断，请重新连接。",
+    "DINGTALK_LOGIN_REJECTED": "DingTalk authorization was declined. Reconnect to try again.",
+    "DINGTALK_LOGIN_EXPIRED": "The DingTalk authorization link expired. Reconnect for a new link.",
+    "DINGTALK_ORG_ACCESS_REQUIRED": "This organization does not allow DingTalk CLI access. Contact an administrator or reconnect with another organization.",
+    "DINGTALK_ORG_CHECK_FAILED": "DingTalk authorized the connection, but we could not verify organization access. Try again later.",
+    "DINGTALK_LOGIN_SAVE_FAILED": "DingTalk authorized the connection, but we could not save it. Check local credential storage and try again.",
+    "DINGTALK_LOGIN_EXCHANGE_FAILED": "DingTalk authorization succeeded, but the connection could not be completed. Try again later.",
+    "DINGTALK_LOGIN_POST_AUTH_FAILED": "DingTalk authorization succeeded, but setup failed. Reconnect to try again.",
+    "DINGTALK_LOGIN_FAILED": "DingTalk authorization was interrupted. Please reconnect.",
 }
 _MAX_OUTPUT = 2 * 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9_.@-]{1,160}")
@@ -101,10 +101,10 @@ def profile_home(tenant_id: str, user_id: str) -> Path:
 
 def personal_dws(tenant_id: str, user_id: str, *, create: bool = False) -> DwsProfile:
     if not get_settings().dingtalk_cli_enabled:
-        raise DingTalkCliError("DINGTALK_DISABLED", "当前部署未启用钉钉文档读取。")
+        raise DingTalkCliError("DINGTALK_DISABLED", "DingTalk document access is disabled for this deployment.")
     home = profile_home(tenant_id, user_id)
     if not create and not home.is_dir():
-        raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "请先连接个人钉钉账号。")
+        raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "Connect your personal DingTalk account.")
     try:
         binary = ensure_dws()
         if create:
@@ -112,7 +112,7 @@ def personal_dws(tenant_id: str, user_id: str, *, create: bool = False) -> DwsPr
             home.chmod(0o700)
     except (NativeCliArchiveError, OSError) as exc:
         raise DingTalkCliError(
-            "DINGTALK_CLI_UNAVAILABLE", "无法准备钉钉命令行工具。请检查部署网络或管理员配置。",
+            "DINGTALK_CLI_UNAVAILABLE", "Cannot start the DingTalk CLI. Check the deployment configuration.",
         ) from exc
     return DwsProfile(binary, home)
 
@@ -134,7 +134,7 @@ def _environment(home: Path) -> dict[str, str]:
         "DWS_CONFIG_DIR": str(home / "config"),
         "DINGTALK_DWS_AGENTCODE": "staffdeck-personal-twin",
         "DWS_AGENT_PRODUCT": "staffdeck",
-        "DWS_LANG": "zh",
+        "DWS_LANG": "en",
         "NO_COLOR": "1",
         "CI": "1",
     }
@@ -188,11 +188,12 @@ def _monitor_login(login: _DeviceLogin) -> None:
                         if login.expires_at is None:
                             login.expires_at = time.time() + _DEVICE_POLL_LIMIT
                     login.ready.set()
-                if "授权成功!" in line or "检查组织 CLI 授权状态" in line:
+                normalized = line.casefold()
+                if "authorization granted" in normalized or "checking cli authorization" in normalized:
                     with _login_lock:
                         login.approved = True
                 for markers, failure in _LOGIN_FAILURES:
-                    if any(marker in line for marker in markers):
+                    if any(marker.casefold() in normalized for marker in markers):
                         last_failure = failure
                         break
     finally:
@@ -245,7 +246,7 @@ def start_dingtalk_login(tenant_id: str, user_id: str) -> dict:
                 )
             except OSError as exc:
                 raise DingTalkCliError(
-                    "DINGTALK_CLI_UNAVAILABLE", "无法启动钉钉命令行工具，请检查部署配置。",
+                    "DINGTALK_CLI_UNAVAILABLE", "Cannot start the DingTalk CLI. Check the deployment configuration.",
                 ) from exc
             login = _DeviceLogin(process)
             _logins[profile.home] = login
@@ -285,13 +286,13 @@ def run_dws(profile: DwsProfile, args: list[str], *, identity: DingTalkIdentity 
             capture_output=True, encoding="utf-8", errors="replace", timeout=30, check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise DingTalkCliError("DINGTALK_TIMEOUT", "钉钉响应超时，请稍后重试。") from exc
+        raise DingTalkCliError("DINGTALK_TIMEOUT", "DingTalk timed out. Please try again later.") from exc
     except OSError as exc:
         raise DingTalkCliError(
-            "DINGTALK_CLI_UNAVAILABLE", "无法启动钉钉命令行工具，请检查部署配置。",
+            "DINGTALK_CLI_UNAVAILABLE", "Cannot start the DingTalk CLI. Check the deployment configuration.",
         ) from exc
     if len(result.stdout) > _MAX_OUTPUT or len(result.stderr) > _MAX_OUTPUT:
-        raise DingTalkCliError("DINGTALK_RESPONSE_TOO_LARGE", "钉钉返回的资料过长，暂时无法读取。")
+        raise DingTalkCliError("DINGTALK_RESPONSE_TOO_LARGE", "The DingTalk response exceeds the size limit.")
     value = _json_value(result.stdout)
     if not result.returncode and value is not None and value.get("success") is not False:
         return value
@@ -300,11 +301,11 @@ def run_dws(profile: DwsProfile, args: list[str], *, identity: DingTalkIdentity 
     authorization = _oauth_url(data.get("uri")) if isinstance(data, dict) else None
     if result.returncode == 4 or error.get("code") in ("PAT_SCOPE_AUTH_REQUIRED", "PAT_AUTH_CHECK"):
         raise DingTalkCliError(
-            "DINGTALK_DOCUMENT_AUTH_REQUIRED", "请在钉钉授权查找和读取云文档。", authorization,
+            "DINGTALK_DOCUMENT_AUTH_REQUIRED", "Authorize DingTalk to search and read cloud documents.", authorization,
         )
     if error.get("code") in ("AUTH_REQUIRED", "AUTH_MISSING", "AUTH_NOT_CONFIGURED", "AUTH_TOKEN_EXPIRED"):
-        raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "钉钉连接已失效，请重新授权。")
-    raise DingTalkCliError("DINGTALK_REQUEST_FAILED", "暂时无法从钉钉读取资料，请稍后重试。")
+        raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "The DingTalk connection expired. Reconnect to authorize access.")
+    raise DingTalkCliError("DINGTALK_REQUEST_FAILED", "Could not read from DingTalk. Please try again later.")
 
 
 def personal_dingtalk_identity(

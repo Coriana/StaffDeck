@@ -256,15 +256,15 @@ class HarnessTaskAgent:
                                     **payload,
                                     "protocol_repair": {
                                         "message": (
-                                            "上一次输出不符合 HarnessAction Schema。请只修正动作"
-                                            "协议，不要改变任务意图。"
+                                            "The previous output did not match the HarnessAction schema. Correct only the actions "
+                                            "without changing the intent of the task."
                                         ),
                                         "invalid_output": raw,
                                         "validation_error": str(exc),
                                         "required_tool_envelope": {
                                             "action": "tool",
                                             "tool_name": (
-                                                "capability_manifest 中的已授权能力名称"
+                                                "authorized capability name from capability_manifest"
                                             ),
                                             "arguments": {},
                                         },
@@ -312,8 +312,8 @@ class HarnessTaskAgent:
                 return finish(TaskExecutionResult(
                     task_frame_id=requirement.task_frame_id,
                     status="failed",
-                    reply_fragment="当前任务的执行模型没有返回有效动作。",
-                    task_summary="Harness 动作解析失败。",
+                    reply_fragment="The execution model returned no valid action for this task.",
+                    task_summary="Could not parse the Harness action.",
                     capability_results=capability_results,
                     action_count=iteration,
                     error={"code": "HARNESS_ACTION_INVALID", "message": str(exc)},
@@ -362,8 +362,8 @@ class HarnessTaskAgent:
                                     "error": {
                                         "code": "REQUIRED_CAPABILITY_NOT_INVOKED",
                                         "message": (
-                                            "当前 SOP 节点尚未成功执行强制能力："
-                                            + "、".join(missing_capabilities)
+                                            "This SOP step has not successfully invoked the required capability: "
+                                            + ", ".join(missing_capabilities)
                                         ),
                                     },
                                 },
@@ -397,8 +397,8 @@ class HarnessTaskAgent:
                 error = {"code": "CAPABILITY_NOT_ACTIVATED" if known else "TOOL_NOT_AVAILABLE",
                          "retryable": False, "executed": False,
                          "next_action": "capability_describe" if known else "capability_search",
-                         "message": ("该能力尚未展开，本次未执行业务操作。先调用 capability_describe 获取 schema，再构造参数。"
-                                     if known else "当前可见清单中未找到该能力，本次未执行业务操作。先用 capability_search 核对准确名称与绑定，不要原样重试。")}
+                         "message": ("Capability not activated. No action was taken. Call capability_describe first."
+                                     if known else "Capability unavailable. No action was taken. Check the name with capability_search.")}
                 error = description_errors.get(tool_name, error)
                 if (tool_name in catalog_names or tool_name in requirement.required_capability_names) and (
                     tool_name not in auto_described and len(auto_described) < 2 and "capability_describe" in allowed_names
@@ -419,12 +419,12 @@ class HarnessTaskAgent:
                         trace_sink("harness_tool_completed", {"iteration": iteration, "tool_name": "capability_describe",
                                    "success": bool(described.get("success")), "error": described.get("error"), "automatic": True})
                     if tool_name in activated:
-                        error = {"code": "CAPABILITY_SCHEMA_LOADED", "message": "已通过权限校验展开该能力。本次尚未执行业务调用，请依据返回的 schema 和当前 known_slots 构造真实参数后再调用。"}
+                        error = {"code": "CAPABILITY_SCHEMA_LOADED", "message": "Permission verified. The full schema is available. Review it and resubmit the call with valid arguments."}
                     elif described.get("success") is not True and isinstance(described.get("error"), dict):
                         error = {**described["error"], "executed": False}
                     elif described.get("success") is True:
                         error = {"code": "CAPABILITY_SNAPSHOT_CHANGED", "retryable": False, "executed": False,
-                                 "next_action": "replan", "message": "能力描述与当前快照或请求名称不一致，本次未执行业务操作。请重新装配当前步骤，不在旧快照中重复尝试。"}
+                                 "next_action": "replan", "message": "The description does not match the current snapshot or the requested capability. Replan."}
                     if tool_name not in activated:
                         # Keep the authoritative denial/revision error on later attempts. Do not
                         # downgrade it to "not loaded", or reset the repeated-failure counter.
@@ -445,7 +445,7 @@ class HarnessTaskAgent:
                 if blocked:
                     return finish(TaskExecutionResult(task_frame_id=requirement.task_frame_id, status="awaiting_user",
                                   reply_fragment=blocked["message"], error=blocked, action_count=iteration,
-                                  task_summary="能力调用前置条件未满足，暂停当前步骤"))
+                                  task_summary="Capability prerequisites are missing. The current step is paused."))
                 continue
 
             if (
@@ -458,8 +458,8 @@ class HarnessTaskAgent:
                     "error": {
                         "code": "KNOWLEDGE_SEARCH_BUDGET_EXHAUSTED",
                         "message": (
-                            "当前 TaskFrame 已完成两次有效知识检索。请使用已有证据完成"
-                            "原始需求；不要扩展相邻主题或继续改写同义查询。"
+                            "Two successful knowledge searches have already completed. Answer the original request from the evidence. "
+                            "Do not expand the topic or repeat the search with synonyms."
                         ),
                     },
                 }
@@ -474,8 +474,8 @@ class HarnessTaskAgent:
                         "error": {
                             "code": "NON_RETRYABLE_ACTION_REPEATED",
                             "message": (
-                                "相同工具与参数此前已失败且不可重试，本次未再次执行。"
-                                "请根据前一次错误更换工具或参数，或结束当前任务。"
+                                "The same tool and arguments already failed with a non-retryable error. The call was skipped. "
+                                "Use the previous error to change the tool or arguments, or finish the task."
                             ),
                             "retryable": False,
                         },
@@ -489,8 +489,8 @@ class HarnessTaskAgent:
                                 "error": {
                                     "code": "NON_RETRYABLE_ACTION_REPEATED",
                                     "message": (
-                                        "模型重复提交了已标记为不可重试的相同工具调用；"
-                                        "调用未执行，AgentLoop 将继续重新规划。"
+                                        "The model repeated a non-retryable tool call. "
+                                        "The call was skipped and the agent will replan."
                                     ),
                                     "retryable": False,
                                 },
@@ -539,7 +539,7 @@ class HarnessTaskAgent:
                               reply_fragment=blocked["message"], error=blocked, action_count=iteration,
                               capability_results=capability_results, citations=citations,
                               evidence_results=evidence_results, artifacts=artifacts,
-                              task_summary="能力调用未取得进展，暂停当前步骤"))
+                              task_summary="The call made no progress. This step is paused."))
             if tool_name not in {"capability_search", "capability_describe"}:
                 capability_results.append(bounded_result)
             if _deadline_expired(step_deadline_monotonic):
@@ -595,12 +595,12 @@ class HarnessTaskAgent:
         return finish(TaskExecutionResult(
             task_frame_id=requirement.task_frame_id,
             status="action_budget",
-            reply_fragment="当前任务已达到本轮自动执行上限，需要下一轮继续。",
+            reply_fragment="This turn reached its automatic action limit. Continue in the next turn.",
             citations=citations,
             evidence_results=evidence_results,
             capability_results=capability_results,
             artifacts=artifacts,
-            task_summary="Harness 达到 action budget。",
+            task_summary="The action limit for this run was reached.",
             action_count=max_actions,
             error={"code": "ACTION_BUDGET_EXHAUSTED"},
         ))
@@ -751,7 +751,7 @@ def _adapt_general_skill_structured_result(
         status="completed",
         reply_fragment=reply_fragment,
         task_summary=(
-            f"{loaded_general_skill_names[-1]} 已生成结构化业务结果。"
+            f"{loaded_general_skill_names[-1]} returned structured results."
         ),
         structured_result=raw,
     )
@@ -879,10 +879,10 @@ def _step_timeout_result(
     artifacts: list[dict[str, Any]],
     trace_sink: TraceSink | None,
 ) -> TaskExecutionResult:
-    limit_text = f"{timeout_seconds} 秒" if timeout_seconds else "配置的时间"
+    limit_text = f"{timeout_seconds} seconds" if timeout_seconds else "the configured time limit"
     error = {
         "code": "SOP_STEP_TIMEOUT",
-        "message": f"当前 SOP 单步运行超过 {limit_text}，已停止继续执行。",
+        "message": f"The current SOP step exceeded {limit_text}. Execution stopped.",
         "timeout_seconds": timeout_seconds,
     }
     if trace_sink:
@@ -902,7 +902,7 @@ def _step_timeout_result(
         evidence_results=evidence_results,
         capability_results=capability_results,
         artifacts=artifacts,
-        task_summary="SOP 单步运行超时。",
+        task_summary="The SOP step timed out.",
         action_count=max(0, action_count),
         error=error,
     )

@@ -96,11 +96,11 @@ def test_dingtalk_device_login_retains_the_provider_rejection(tmp_path, monkeypa
 
     class Process:
         stdout = StringIO(
-            "  授权码将在 900 秒后过期。\n"
+            "  The authorization code expires in 900 seconds.\n"
             "https://login.dingtalk.com/oauth2/device/verify.htm?user_code=TEST\n"
-            "● 授权成功!\n"
-            "● Step 4: 检查组织 CLI 授权状态...\n"
-            "⚠️  您暂无 CLI 数据访问权限\n"
+            "● Authorization granted!\n"
+            "● Step 4: Checking CLI authorization for this organization...\n"
+            "⚠️  You have no CLI data access\n"
         )
 
         def kill(self):

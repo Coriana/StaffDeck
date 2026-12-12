@@ -29,11 +29,11 @@ def download_verified_archive(url: str, archive: Path, expected: str) -> None:
         for chunk in response.iter_content(chunk_size=1024 * 1024):
             size += len(chunk)
             if size > _MAX_ARCHIVE_BYTES:
-                raise NativeCliArchiveError("命令行工具 安装包大小超过限制。")
+                raise NativeCliArchiveError("The CLI installation package exceeds the size limit.")
             sha256.update(chunk)
             output.write(chunk)
     if sha256.hexdigest() != expected:
-        raise NativeCliArchiveError("命令行工具 安装包校验失败。")
+        raise NativeCliArchiveError("CLI package verification failed.")
 
 
 def extract_binary(archive: Path, destination: Path, binary_name: str) -> None:
@@ -44,7 +44,7 @@ def extract_binary(archive: Path, destination: Path, binary_name: str) -> None:
                 if not member.is_dir() and PurePosixPath(member.filename).name == binary_name
             ]
             if len(members) != 1:
-                raise NativeCliArchiveError("官方安装包中没有唯一的 命令行工具 可执行文件。")
+                raise NativeCliArchiveError("The official package does not contain a CLI executable.")
             with bundle.open(members[0]) as source, destination.open("wb") as output:
                 shutil.copyfileobj(source, output)
         return
@@ -55,7 +55,7 @@ def extract_binary(archive: Path, destination: Path, binary_name: str) -> None:
         ]
         source = bundle.extractfile(members[0]) if len(members) == 1 else None
         if source is None:
-            raise NativeCliArchiveError("官方安装包中没有唯一的 命令行工具 可执行文件。")
+            raise NativeCliArchiveError("The official package does not contain a CLI executable.")
         with source, destination.open("wb") as output:
             shutil.copyfileobj(source, output)
 

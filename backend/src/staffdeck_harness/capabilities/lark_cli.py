@@ -12,7 +12,7 @@ from staffdeck_harness.contracts.sources import ResourceDescriptor
 def descriptor(context):
     from app.lark_cli.service import LARK_CLI_DESCRIPTION, LARK_CLI_INPUT_SCHEMA
     if not get_settings().lark_cli_enabled:
-        raise ModuleSdkError('飞书 CLI 已禁用', code='RESOURCE_UNAVAILABLE')
+        raise ModuleSdkError('Feishu CLI is disabled.', code='RESOURCE_UNAVAILABLE')
     return ResourceDescriptor(
         ref=ResourceRef(type='tool', id='lark_cli', tenant_id=context.tenant_id,
                         attributes={'binding_status':'active', 'private_to_agent':True}),
@@ -30,10 +30,10 @@ def invoke(host, inv):
     ctx=inv.context
     session=host.db.get(ChatSession,ctx.session_id)
     if session is None or (session.tenant_id,session.user_id)!=(ctx.tenant_id,ctx.user_id):
-        raise PermissionDenied('不能使用其他用户会话的飞书身份')
+        raise PermissionDenied('Cannot use the Feishu identity of another user or tenant.')
     capability=_lark_cli_descriptor(host.db,ctx.tenant_id,ctx.agent_id)
     if capability is None:
-        return ModuleResult.fail('LARK_CLI_DISABLED','飞书 CLI 已禁用')
+        return ModuleResult.fail('LARK_CLI_DISABLED','Feishu CLI is disabled.')
     plan=host.slot.snapshot.sop(host.slot.active_sop_id) if host.slot.active_sop_id else None
     skill=Skill(tenant_id=ctx.tenant_id,skill_id=plan.skill_id,name=plan.name,
                 content_json=dict(plan.content),status='published') if plan else None

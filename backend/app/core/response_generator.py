@@ -21,12 +21,12 @@ from staffdeck_harness.public_output import staffdeck_output_text
 
 
 PROMPT_PATH = paths.resource_dir() / "app" / "llm" / "prompts" / "response_generator_prompt.md"
-FALLBACK_REPLY = "抱歉，我暂时无法处理这个问题。您可以换个说法，或者我可以帮您转人工。"
-MODEL_FAILURE_SUGGESTION = "请检查模型配置、API Key、网络或模型服务状态后重试。"
-TOOL_FAILURE_SUGGESTION = "请检查工具配置、调用参数或外部服务状态后重试。"
+FALLBACK_REPLY = "I could not complete that request. Please rephrase it or ask to speak to a person."
+MODEL_FAILURE_SUGGESTION = "Check the model settings, API key, network connection and service status before retrying."
+TOOL_FAILURE_SUGGESTION = "Check the tool configuration, arguments and external service status before retrying."
 
 
-def public_error_detail(value: object, fallback: str = "未知原因") -> str:
+def public_error_detail(value: object, fallback: str = "Unknown cause") -> str:
     detail = re.sub(r"\s+", " ", str(value or "")).strip()
     detail = re.sub(r"\bsk-[A-Za-z0-9_-]{8,}\b", "sk-***", detail)
     detail = re.sub(r"\bpt-[A-Za-z0-9_-]{8,}\b", "pt-***", detail)
@@ -43,10 +43,10 @@ def format_runtime_failure_reply(
 ) -> str:
     normalized_detail = public_error_detail(detail)
     normalized_code = public_error_detail(code, "").strip()
-    code_part = f"（{normalized_code}）" if normalized_code else ""
+    code_part = f" ({normalized_code})" if normalized_code else ""
     normalized_detail = normalized_detail.rstrip("。.!！")
-    suffix = (suggestion or "请稍后重试，或联系管理员查看执行记录。").strip()
-    return f"{title}{code_part}：{normalized_detail}。{suffix}"
+    suffix = (suggestion or "Try again later or ask an administrator to review the run log.").strip()
+    return f"{title}{code_part}: {normalized_detail}. {suffix}"
 
 
 def model_failure_suggestion(detail: object) -> str:
@@ -56,9 +56,9 @@ def model_failure_suggestion(detail: object) -> str:
 def tool_failure_reply(tool_result: ToolResult) -> str:
     error = tool_result.error
     code = error.code if error else None
-    detail = error.message if error else "工具未返回可用结果"
+    detail = error.message if error else "The tool returned no usable result."
     return format_runtime_failure_reply(
-        f"工具调用失败：{tool_result.tool_name}",
+        f"Tool Call Failed: {tool_result.tool_name}",
         detail,
         code,
         TOOL_FAILURE_SUGGESTION,
@@ -125,7 +125,7 @@ class ResponseGenerator:
                 reply, session, router_decision, step_result, tool_result, skill
             )
         except Exception as exc:
-            return format_runtime_failure_reply("模型调用失败", exc, "LLM_ERROR", model_failure_suggestion(exc))
+            return format_runtime_failure_reply("Model Call Failed", exc, "LLM_ERROR", model_failure_suggestion(exc))
 
     def generate_stream(
         self,
@@ -193,7 +193,7 @@ class ResponseGenerator:
             return
         except Exception as exc:
             yield from self.chunk_text(
-                format_runtime_failure_reply("模型调用失败", exc, "LLM_ERROR", model_failure_suggestion(exc))
+                format_runtime_failure_reply("Model Call Failed", exc, "LLM_ERROR", model_failure_suggestion(exc))
             )
 
     def chunk_text(self, text: str, chunk_size: int = 8) -> Iterator[str]:
@@ -289,7 +289,7 @@ class ResponseGenerator:
             )
             projected.append(
                 {
-                    "task": item.get("task") or "当前任务",
+                    "task": item.get("task") or "Current task",
                     "task_frame_id": item.get("task_frame_id"),
                     "status": item.get("status"),
                     "task_summary": item.get("task_summary"),
@@ -463,10 +463,10 @@ class ResponseGenerator:
         return value is not None and value != ""
 
     def _completion_fallback(self) -> str:
-        return "已记录完整信息。请问还有其他需要帮助的吗？"
+        return "I saved the information. Is there anything else I can help with?"
 
     def _minimal_fallback_for_session(self, session: ChatSession) -> str:
-        return "请您再补充一下具体诉求，我会继续帮您处理。"
+        return "What would you like me to do next?"
 
     def _minimal_fallback(self, router_decision: RouterDecision) -> str:
         if router_decision.decision == "clarify" and router_decision.clarification_question:
@@ -496,7 +496,7 @@ class ResponseGenerator:
             instructions=PROMPT_PATH.read_text(encoding="utf-8"),
             stage_data=stage_data,
             output_contract=(
-                "只输出最终用户可见的 Markdown 正文，不输出 JSON 外壳、分析过程或内部状态；"
-                "除非用户明确请求代码，否则不要使用 Markdown 代码围栏。"
+                "Return only user-facing Markdown. Omit JSON wrappers, reasoning and internal state. "
+                "Use fenced code blocks only if the user requests code."
             ),
         )

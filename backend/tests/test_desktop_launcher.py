@@ -120,7 +120,7 @@ def test_public_mode_requires_public_url_when_inference_fails(monkeypatch, tmp_p
     monkeypatch.setattr(desktop_launcher, "_infer_public_url", lambda _port: "")
     monkeypatch.setattr(desktop_launcher.sys.stdin, "isatty", lambda: False)
 
-    with pytest.raises(SystemExit, match="公网模式必须提供 --public-url"):
+    with pytest.raises(SystemExit, match="Public mode requires --public-url"):
         desktop_launcher._setup_network(["--mode", "public", "--port", "5173"])
 
 
@@ -563,15 +563,15 @@ def test_macos_main_menu_routes_edit_shortcuts_through_responder_chain() -> None
     delegate = object()
     main_menu = desktop_launcher._create_macos_main_menu(FakeAppKit, delegate)
 
-    assert [item.title for item in main_menu.items] == ["StaffDeck", "编辑"]
+    assert [item.title for item in main_menu.items] == ["StaffDeck", "Edit"]
 
     app_items = [item for item in main_menu.items[0].submenu.items if not item.separator]
     assert [(item.title, item.action, item.key) for item in app_items] == [
-        ("关于 StaffDeck", "showAbout:", ""),
-        ("隐藏 StaffDeck", "hide:", "h"),
-        ("隐藏其他", "hideOtherApplications:", "h"),
-        ("全部显示", "unhideAllApplications:", ""),
-        ("退出 StaffDeck", "quitStaffDeck:", "q"),
+       ("About StaffDeck", "showAbout:", ""),
+       ("Hide StaffDeck", "hide:", "h"),
+       ("Hide Other", "hideOtherApplications:", "h"),
+       ("Show All", "unhideAllApplications:", ""),
+       ("Exit StaffDeck", "quitStaffDeck:", "q"),
     ]
     assert app_items[0].target is delegate
     assert app_items[2].modifiers == command | option
@@ -700,15 +700,15 @@ def test_macos_js_confirm_panel_reports_confirm_click(monkeypatch) -> None:
     answers: list[object] = []
     delegate.webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(
         None,
-        "确认归档该黑板条目？归档后不再展示。",
+        "Confirm archive of the blackboard entry? Do not display after archiving.",
         None,
         answers.append,
     )
 
     assert answers == [True]
-    assert events["alerts"][0].buttons == ["确定", "取消"]
+    assert events["alerts"][0].buttons == ["Confirm", "Cancel"]
     assert events["alerts"][0].message == "StaffDeck"
-    assert events["alerts"][0].informative == "确认归档该黑板条目？归档后不再展示。"
+    assert events["alerts"][0].informative == "Confirm archive of the blackboard entry? Do not display after archiving."
 
 
 def test_macos_js_confirm_panel_reports_cancel_click(monkeypatch) -> None:
@@ -718,7 +718,7 @@ def test_macos_js_confirm_panel_reports_cancel_click(monkeypatch) -> None:
     answers: list[object] = []
     delegate.webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(
         None,
-        "确认？",
+        "Confirm?",
         None,
         answers.append,
     )
@@ -733,13 +733,13 @@ def test_macos_js_alert_panel_completes_without_arguments(monkeypatch) -> None:
     calls: list[tuple] = []
     delegate.webView_runJavaScriptAlertPanelWithMessage_initiatedByFrame_completionHandler_(
         None,
-        "注意：服务即将重启",
+        "Attention: The service is about to restart",
         None,
         lambda *args: calls.append(args),
     )
 
     assert calls == [()]
-    assert events["alerts"][0].buttons == ["好"]
+    assert events["alerts"][0].buttons == ["OK"]
 
 
 def test_macos_js_prompt_panel_returns_text_and_cancellation(monkeypatch) -> None:
@@ -749,22 +749,22 @@ def test_macos_js_prompt_panel_returns_text_and_cancellation(monkeypatch) -> Non
     answers: list[object] = []
     delegate.webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler_(
         None,
-        "请输入名称",
-        "默认值",
+        "Please enter a name",
+        "Default value",
         None,
         answers.append,
     )
 
     alert = events["alerts"][0]
-    assert answers == ["默认值"]
-    assert alert.accessory.stringValue() == "默认值"
+    assert answers == ["Default value"]
+    assert alert.accessory.stringValue() == "Default value"
     assert alert.first_responder is alert.accessory
 
     events["modal_result"] = 1001
     answers.clear()
     delegate.webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler_(
         None,
-        "请输入名称",
+        "Please enter a name",
         "",
         None,
         answers.append,
@@ -791,17 +791,17 @@ def test_macos_js_panels_tolerate_missing_completion_handler(monkeypatch) -> Non
     _appkit, delegate = _build_macos_ui_delegate(monkeypatch, events)
 
     delegate.webView_runJavaScriptConfirmPanelWithMessage_initiatedByFrame_completionHandler_(
-        None, "确认？", None, None
+        None, "Confirm?", None, None
     )
     delegate.webView_runJavaScriptTextInputPanelWithPrompt_defaultText_initiatedByFrame_completionHandler_(
-        None, "名称", None, None, None
+        None, "Name", None, None, None
     )
 
     assert len(events["alerts"]) == 2
 
 
 def test_macos_ui_delegate_registers_webkit_panel_selectors() -> None:
-    """PyObjC 只把能解析成 selector 的方法名注册给 ObjC，名字写错等于没修。"""
+    """PyObjC maps Python method names to Objective-C selectors. Check the exact spelling."""
     pytest.importorskip("AppKit")
     pytest.importorskip("WebKit")
     import AppKit

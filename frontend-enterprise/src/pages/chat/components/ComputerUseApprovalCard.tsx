@@ -2,7 +2,6 @@ import { ShieldCheck } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { useI18n } from '@/i18n';
 
 export default function ComputerUseApprovalCard({
   message,
@@ -11,7 +10,6 @@ export default function ComputerUseApprovalCard({
   message: string;
   onAnswer: (allow: boolean) => Promise<void>;
 }) {
-  const { t } = useI18n();
   const titleId = useId();
   const [answering, setAnswering] = useState(false);
 
@@ -34,7 +32,7 @@ export default function ComputerUseApprovalCard({
         <ShieldCheck size={18} />
       </span>
       <div className="min-w-0 flex-1" role="status">
-        <h2 id={titleId} className="text-sm font-semibold text-[#30261c]">{t('允许访问这个应用？')}</h2>
+        <h2 id={titleId} className="text-sm font-semibold text-[#30261c]">Allow access to this app?</h2>
         <p className="mt-1 break-words whitespace-pre-wrap text-xs leading-relaxed text-[#5f5344]">{message}</p>
       </div>
       <div className="ml-auto flex shrink-0 gap-2 sm:self-center">
@@ -45,7 +43,7 @@ export default function ComputerUseApprovalCard({
           onClick={() => void answer(false)}
           className="min-h-8 border-[#dfc9ac] bg-white px-3 text-xs text-[#493521] hover:bg-[#fbefd9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#80532d]"
         >
-          {t('拒绝')}
+          Reject
         </Button>
         <Button
           type="button"
@@ -53,7 +51,7 @@ export default function ComputerUseApprovalCard({
           onClick={() => void answer(true)}
           className="min-h-8 bg-[#172538] px-3 text-xs text-white hover:bg-[#2a405d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#385d88]"
         >
-          {t('允许访问')}
+          Allow access
         </Button>
       </div>
     </section>

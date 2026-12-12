@@ -166,7 +166,7 @@ def test_synced_mcp_app_renders_and_calls_read_only_tool() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -246,7 +246,7 @@ def test_mcp_app_side_effect_call_requires_confirmation() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -315,7 +315,7 @@ def test_mcp_app_sop_specific_call_requires_active_sop() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -382,14 +382,14 @@ def test_mcp_app_sop_specific_call_requires_active_sop() -> None:
 def test_sync_mcp_tools_imports_tools_and_executes() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True))
         db.commit()
 
         server = create_mcp_server(
             MCPServerCreateRequest(
                 tenant_id="tenant_demo",
                 name="builtin_demo",
-                display_name="内置 Demo MCP",
+                display_name="Internal Demo MCP",
                 connection=MCPServerConnection(transport="builtin"),
             ),
             db,
@@ -413,10 +413,10 @@ def test_sync_mcp_tools_imports_tools_and_executes() -> None:
         assert imported.tool_type == "mcp"
         assert imported.config_json == {"tool": "echo"}
         assert imported.input_schema["properties"]["text"]["type"] == "string"
-        # display_name 应为工具名（leaf），不能是描述文本（否则列表里名字/描述会叠加）。
+        # Use the leaf tool name for display_name so the list does not repeat the description.
         assert imported.display_name == "echo"
         assert imported.description and imported.description != imported.display_name
-        # 同步的工具应建立 open gallery 绑定，才能在工具广场列表中可见。
+        # Create a public binding so synchronized tools appear in the Marketplace.
         binding = db.exec(
             select(AgentResourceBinding).where(
                 AgentResourceBinding.tenant_id == "tenant_demo",
@@ -425,7 +425,7 @@ def test_sync_mcp_tools_imports_tools_and_executes() -> None:
             )
         ).first()
         assert binding is not None
-        # 端到端：工具广场列表应能查到这个同步进来的工具。
+        # Verify the synchronized tool through the Marketplace listing.
         listed = list_tools(tenant_id="tenant_demo", bucket=None, agent_id="agent_overall", db=db)
         assert any(item.name == "builtin_demo.echo" for item in listed)
 
@@ -515,8 +515,8 @@ def test_sync_mcp_tools_preserves_execution_policy() -> None:
 def test_sync_mcp_tools_scoped_to_employee_binds_privately() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True))
-        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="数字员工", is_overall=False))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True))
+        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="Digital employee", is_overall=False))
         db.commit()
 
         server = create_mcp_server(
@@ -542,7 +542,7 @@ def test_sync_mcp_tools_scoped_to_employee_binds_privately() -> None:
         imported = db.exec(select(Tool).where(Tool.mcp_server_id == server.id)).first()
         assert imported is not None
 
-        # 员工范围内同步应建立私有绑定，工具只对该员工可见，不出现在工具广场。
+        # An employee-scoped sync creates a private binding and no Marketplace entry.
         employee_tools = list_tools(tenant_id="tenant_demo", bucket=None, agent_id="agent_employee", db=db)
         assert any(item.id == imported.id for item in employee_tools)
 
@@ -595,7 +595,7 @@ def test_discover_saved_server_marks_imported() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -632,14 +632,14 @@ def test_discover_saved_server_marks_imported() -> None:
 
 
 def test_discover_saved_server_marks_imported_in_current_employee_scope() -> None:
-    """全局存在不等于员工已导入；员工同步后才应出现在 SOP 能力目录。"""
+    """A global tool only appears in the employee's SOP capability list after a local sync."""
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
                 id="agent_employee",
                 tenant_id="tenant_demo",
-                name="数字员工",
+                name="Digital employee",
                 is_overall=False,
             )
         )
@@ -739,8 +739,8 @@ def test_delete_mcp_server_removes_tools() -> None:
 def test_delete_mcp_server_in_employee_scope_only_unbinds() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True))
-        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="数字员工", is_overall=False))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True))
+        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="Digital employee", is_overall=False))
         db.commit()
 
         server = create_mcp_server(
@@ -770,18 +770,18 @@ def test_delete_mcp_server_in_employee_scope_only_unbinds() -> None:
         )
 
         assert result == {"status": "hidden"}
-        # 工具集与工具行都是租户级资产,员工范围内的"移除"不得删除它们
+        # Removing a tool from an employee must preserve the tenant's tool and tool set.
         assert db.get(MCPServer, server.id) is not None
         assert len(db.exec(select(Tool).where(Tool.mcp_server_id == server.id)).all()) == 1
         assert list_tools(tenant_id="tenant_demo", bucket=None, agent_id="agent_employee", db=db) == []
 
 
 def test_resync_restores_tools_removed_from_employee() -> None:
-    """移除是可逆的:再次同步必须把工具装回来,否则私有同步的工具会永久失联。"""
+    """Allow reimport after removal so a private tool cannot become permanently inaccessible."""
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True))
-        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="数字员工", is_overall=False))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True))
+        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="Digital employee", is_overall=False))
         db.commit()
 
         server = create_mcp_server(
@@ -814,7 +814,7 @@ def test_resync_restores_tools_removed_from_employee() -> None:
 def test_delete_mcp_server_in_employee_scope_without_tools_returns_404() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="数字员工", is_overall=False))
+        db.add(AgentProfile(id="agent_employee", tenant_id="tenant_demo", name="Digital employee", is_overall=False))
         db.commit()
 
         server = create_mcp_server(

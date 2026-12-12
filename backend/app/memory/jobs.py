@@ -59,7 +59,7 @@ def run_memory_capture_job(payload: dict[str, Any], *, data_services=None, model
                 session_id,
                 "memory_error",
                 {
-                    "message": "后台 Memory 任务缺少 session 或 model_config。",
+                    "message": "The background memory job is missing its session or model configuration.",
                     "missing_session": not bool(chat_session),
                     "missing_model_config": not bool(model_config),
                 },
@@ -101,7 +101,7 @@ def run_memory_capture_job(payload: dict[str, Any], *, data_services=None, model
                 request.tenant_id,
                 session_id,
                 "memory_error",
-                {"message": "后台 Memory 任务未找到本轮已落库的完整消息历史。"},
+                {"message": "No complete saved message history was found for this memory job."},
             )
             db.commit()
             return

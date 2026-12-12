@@ -58,7 +58,7 @@ def test_run_skill_script_uses_typed_argv_for_materialized_python(
             name="run_skill_script",
             arguments={
                 "script_path": script.relative_to(tmp_path).as_posix(),
-                "argv": ["--city", "北京"],
+                "argv": ["--city", "Beijing"],
                 "stdin": "input",
             },
         ),
@@ -67,7 +67,7 @@ def test_run_skill_script_uses_typed_argv_for_materialized_python(
     assert result.success is True
     assert result.data is not None
     assert result.data["ok"] is True
-    assert captured["argv"] == ["python-runtime", str(script), "--city", "北京"]
+    assert captured["argv"] == ["python-runtime", str(script), "--city", "Beijing"]
     assert captured["stdin_bytes"] == b"input"
 
 

@@ -53,11 +53,10 @@ class SkillGraphNode(BaseModel):
     retry_policy: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
     sub_sop_id: Optional[str] = None
-    # 人工节点指定处理人(handoff / handoff_human 节点)。None 表示未指定,
-    # 运行时回退到渠道默认处理人 → 数字员工负责人 → 租户管理员。
+    # Unassigned handoffs fall back to the channel assignee, employee owner, then tenant admin.
     assignee_user_id: Optional[str] = None
-    # 处理人通知渠道:None=按默认(能达则通知);"web"=仅网页端收件箱;
-    # "feishu" 等=已绑定渠道身份的成员按该渠道转接。需配合 assignee_user_id 使用。
+    # None uses the default. "web" limits notifications to the inbox. A channel such as
+    # "feishu" requires an assignee with a linked identity on that channel.
     assignee_notify_channel: Optional[str] = None
 
 
@@ -178,7 +177,7 @@ class ToolSuggestion(BaseModel):
     name: str
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = "技能自发现工具"
+    bucket: str = "Tools Discovered by the Skill"
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "POST"
     url: str = ""
     input_schema: dict[str, Any] = Field(default_factory=dict)

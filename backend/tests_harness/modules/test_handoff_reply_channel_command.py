@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.reply.channel_command`` (渠道内回复) — ChannelCommandReplyResolver."""
+"""Module tests: ``handoff.reply.channel_command`` (Reply within channel) — ChannelCommandReplyResolver."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from staffdeck_harness.modules.taxonomy import tree
 from .conftest import FakeSettings
 
 MODULE_ID = "handoff.reply.channel_command"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -36,7 +36,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned", notify_message_id="om_notice_1")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned", notify_message_id="om_notice_1")
     db.add(row)
     # a same-id notice in another tenant must never be correlated
     db.add(HumanHandoffRequest(id="h2", tenant_id="t2", session_id="s2", status="assigned", notify_message_id="om_notice_2"))
@@ -61,8 +61,8 @@ def test_manifest_handoff_reply_channel_command(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.reply_endpoint" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "渠道内回复"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Channel replies"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.reply/v1"] and d["requires"] == [] and d["hooks"] == []
     assert d["policy_actions"] == ["handoff.reply/v1"]
@@ -102,7 +102,7 @@ def test_provider_handoff_reply_channel_command_quoted_reply(module, db, handoff
     assert resolver.name == "channel_command" and resolver.slot == "handoff.reply_endpoint"
     assert isinstance(resolver, ReplyResolver)
     # quoting the notice message correlates through notify_message_id
-    assert resolver.resolve(db, "t1", {"quoted_message_id": "om_notice_1", "text": " 已处理，可以退款 "}) == ("h1", "已处理，可以退款")
+    assert resolver.resolve(db, "t1", {"quoted_message_id": "om_notice_1", "text": " Checked. Eligible for a refund. "}) == ("h1", "Checked. Eligible for a refund.")
     # quoted notice of another tenant is invisible
     assert resolver.resolve(db, "t1", {"quoted_message_id": "om_notice_2", "text": "x"}) is None
     # unknown quote and no command → nothing
@@ -113,18 +113,18 @@ def test_provider_handoff_reply_channel_command_quoted_reply(module, db, handoff
 
 def test_provider_handoff_reply_channel_command_slash_command(module, db, handoff):
     resolver = module(MODULE_ID).provider
-    assert resolver.resolve(db, "t1", {"text": "/回复反馈 h1 已处理，可以退款"}) == ("h1", "已处理，可以退款")
-    assert resolver.resolve(db, "t1", {"text": "  /回复反馈 h1   多个空格  "}) == ("h1", "多个空格")
+    assert resolver.resolve(db, "t1", {"text": "/handoff_reply h1 Checked. Eligible for a refund."}) == ("h1", "Checked. Eligible for a refund.")
+    assert resolver.resolve(db, "t1", {"text": "  /handoff_reply h1   Multiple Spaces  "}) == ("h1", "Multiple Spaces")
     # english alias understood by the legacy command parser
     assert resolver.resolve(db, "t1", {"text": "/handoff_reply h1 done"}) == ("h1", "done")
     # id without body, body without id, other commands, plain chat → None
-    assert resolver.resolve(db, "t1", {"text": "/回复反馈 h1"}) is None
-    assert resolver.resolve(db, "t1", {"text": "/回复反馈"}) is None
-    assert resolver.resolve(db, "t1", {"text": "/员工"}) is None
-    assert resolver.resolve(db, "t1", {"text": "你好"}) is None
+    assert resolver.resolve(db, "t1", {"text": "/handoff_reply h1"}) is None
+    assert resolver.resolve(db, "t1", {"text": "/handoff_reply"}) is None
+    assert resolver.resolve(db, "t1", {"text": "/list"}) is None
+    assert resolver.resolve(db, "t1", {"text": "Hello"}) is None
     assert resolver.resolve(db, "t1", {}) is None
     # the resolver only parses; it does not verify the id exists (the Core does)
-    assert resolver.resolve(db, "t1", {"text": "/回复反馈 nope hi"}) == ("nope", "hi")
+    assert resolver.resolve(db, "t1", {"text": "/handoff_reply nope hi"}) == ("nope", "hi")
 
 
 def test_provider_handoff_reply_channel_command_drives_core_reply(module, db, guard, security_ctx, handoff):
@@ -140,12 +140,12 @@ def test_provider_handoff_reply_channel_command_drives_core_reply(module, db, gu
     core = HandoffCore(db=db, guard=guard("handoff"), assignment=None, notifiers={}, resolvers={"channel_command": module(MODULE_ID).provider}, apply_reply=fake_apply)
     admin = security_ctx(principal_id="admin", tenant_role="admin", channel="feishu", provider="channel")
     # unknown handoff id parsed from the command → None (row missing)
-    assert core.reply(admin, "channel_command", {"text": "/回复反馈 nope hi"}, source="feishu") is None
+    assert core.reply(admin, "channel_command", {"text": "/handoff_reply nope hi"}, source="feishu") is None
     with pytest.raises(PermissionDenied):
         core.reply(security_ctx(principal_id="stranger"), "channel_command", {"quoted_message_id": "om_notice_1", "text": "x"}, source="feishu")
-    out = core.reply(admin, "channel_command", {"quoted_message_id": "om_notice_1", "text": "已处理"}, source="feishu")
+    out = core.reply(admin, "channel_command", {"quoted_message_id": "om_notice_1", "text": "Processed"}, source="feishu")
     assert out is not None and out.id == "h1" and out.status == "answered"
-    assert applied == [("h1", "已处理", "admin", "feishu")]
+    assert applied == [("h1", "Processed", "admin", "feishu")]
 
 
 # --------------------------------------------------------------------------- 5. events / pep

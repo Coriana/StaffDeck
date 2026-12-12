@@ -837,15 +837,7 @@ def _raise_if_cancelled(request: dict[str, Any]) -> None:
 
 
 def _tool_arguments_state(value: Any) -> str:
-    """判定 assistant tool_calls 里的 arguments 能否直接发给 provider。
-
-    DashScope/Qwen 的 chat.completions 要求 `function.arguments` 是 **JSON 字符串**
-    （实测报错：The "function.arguments" parameter of the code model must be in JSON format）。
-    模型偶发写出畸形 JSON，引擎把它原样存进会话历史，于是**之后每一步**都在重放同一个畸形
-    请求、每次都被 400 拒掉——表现为 "Harness stream ended without a complete response"，
-    看上去像上游不稳定，实际是历史被一次性污染。
-    返回 ok / dict / empty / salvageable / invalid。
-    """
+    """Classify tool arguments before replay. Providers such as DashScope require valid JSON strings on every turn, including history."""
     if isinstance(value, dict):
         return "dict"
     if value is None or value == "":
@@ -867,7 +859,7 @@ def _tool_arguments_state(value: Any) -> str:
 
 
 def count_invalid_tool_call_arguments(messages: Any) -> int:
-    """只数不改，供调用前观测（畸形 arguments 出现在第几次工具调用、有没有变多）。"""
+    """Count malformed arguments before attempting repairs for request diagnostics."""
     if not isinstance(messages, list):
         return 0
     n = 0
@@ -887,11 +879,7 @@ def count_invalid_tool_call_arguments(messages: Any) -> int:
 
 
 def repair_tool_call_arguments(messages: Any) -> Any:
-    """把 assistant tool_calls 的 arguments 归一成合法 JSON 字符串（幂等）。
-
-    畸形且无法从头解析出完整对象时退化为 "{}"：宁可丢掉一次未完成的调用意图，
-    也不让整段历史此后每次请求都被拒。工具结果消息保持原样，模型仍能看到该步发生了什么。
-    """
+    """Normalize arguments to JSON strings. Use an empty object when recovery fails so the rest of the conversation can still be replayed."""
     if not isinstance(messages, list):
         return messages
     out = []
@@ -940,7 +928,7 @@ def repair_tool_call_arguments(messages: Any) -> Any:
 
 def _wire_request(request: dict[str, Any]) -> dict[str, Any]:
     payload = {key: value for key, value in request.items() if not key.startswith("_")}
-    # 出口统一净化：任何 chat.completions 调用方都不会再因一条畸形历史而全程 400。
+    # Apply the same history repair to all chat completions requests.
     if "messages" in payload:
         payload["messages"] = repair_tool_call_arguments(payload["messages"])
     return payload

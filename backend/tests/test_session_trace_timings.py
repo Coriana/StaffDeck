@@ -23,7 +23,7 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
             tenant_id="tenant_demo",
             session_id="session_demo",
             role="user",
-            content="查询制度",
+            content="Query system",
             created_at=started_at,
         ),
         Message(
@@ -31,7 +31,7 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
             tenant_id="tenant_demo",
             session_id="session_demo",
             role="assistant",
-            content="查询完成",
+            content="Query complete",
             created_at=started_at + timedelta(milliseconds=8100),
         ),
     ]
@@ -39,7 +39,7 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
         _event(
             "user_message_received",
             started_at,
-            {**turn_payload, "message_id": "msg_user", "message": "查询制度"},
+            {**turn_payload, "message_id": "msg_user", "message": "Query system"},
         ),
         _model_span(
             started_at,
@@ -51,7 +51,7 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
         _event(
             "router_decision_created",
             started_at + timedelta(milliseconds=2050),
-            {**turn_payload, "decision": "start_new_task", "user_intent": "查询制度"},
+            {**turn_payload, "decision": "start_new_task", "user_intent": "Query system"},
         ),
         _event(
             "task_frame_started",
@@ -127,7 +127,7 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
             {
                 **turn_payload,
                 "message_id": "msg_assistant",
-                "reply": "查询完成",
+                "reply": "Query complete",
             },
         ),
     ]
@@ -162,8 +162,8 @@ def test_enterprise_trace_timings_include_each_step_and_model_time() -> None:
     assert [line["model_duration_ms"] for line in harness_model_lines] == [900, 800]
     assert [line["model_call_count"] for line in harness_model_lines] == [1, 1]
     assert [line["text"] for line in harness_model_lines] == [
-        "第 1 轮决定调用能力",
-        "第 2 轮决定完成任务",
+        "Turn 1: Call a capability",
+        "Turn 2: Complete the task",
     ]
     assert all(line["depth"] == 1 for line in harness_model_lines)
     assert lines["response_generation"]["duration_ms"] == 1800
@@ -179,7 +179,7 @@ def test_enterprise_trace_timings_merge_overlapping_model_spans() -> None:
             tenant_id="tenant_demo",
             session_id="session_overlap",
             role="user",
-            content="继续",
+            content="Continue",
             created_at=started_at,
         ),
         Message(
@@ -187,7 +187,7 @@ def test_enterprise_trace_timings_merge_overlapping_model_spans() -> None:
             tenant_id="tenant_demo",
             session_id="session_overlap",
             role="assistant",
-            content="已完成",
+            content="Completed",
             created_at=started_at + timedelta(milliseconds=1000),
         ),
     ]
@@ -195,7 +195,7 @@ def test_enterprise_trace_timings_merge_overlapping_model_spans() -> None:
         _event(
             "user_message_received",
             started_at,
-            {**turn_payload, "message_id": "msg_overlap", "message": "继续"},
+            {**turn_payload, "message_id": "msg_overlap", "message": "Continue"},
             session_id="session_overlap",
         ),
         _event(
@@ -225,13 +225,13 @@ def test_enterprise_trace_timings_merge_overlapping_model_spans() -> None:
         _event(
             "step_result",
             started_at + timedelta(milliseconds=900),
-            {**turn_payload, "reply": "已完成"},
+            {**turn_payload, "reply": "Completed"},
             session_id="session_overlap",
         ),
         _event(
             "assistant_message_created",
             started_at + timedelta(milliseconds=1000),
-            {**turn_payload, "message_id": "msg_overlap_assistant", "reply": "已完成"},
+            {**turn_payload, "message_id": "msg_overlap_assistant", "reply": "Completed"},
             session_id="session_overlap",
         ),
     ]
@@ -261,7 +261,7 @@ def test_enterprise_trace_without_model_spans_does_not_report_fake_zero() -> Non
             tenant_id="tenant_demo",
             session_id="session_channel",
             role="user",
-            content="你可以做什么",
+            content="What can you do",
             created_at=started_at,
         ),
         Message(
@@ -269,7 +269,7 @@ def test_enterprise_trace_without_model_spans_does_not_report_fake_zero() -> Non
             tenant_id="tenant_demo",
             session_id="session_channel",
             role="assistant",
-            content="我可以查询制度。",
+            content="I can check the system.",
             created_at=started_at + timedelta(seconds=2),
         ),
     ]
@@ -283,7 +283,7 @@ def test_enterprise_trace_without_model_spans_does_not_report_fake_zero() -> Non
         _event(
             "router_decision_created",
             started_at + timedelta(seconds=1),
-            {**payload, "decision": "answer_only", "user_intent": "询问能力"},
+            {**payload, "decision": "answer_only", "user_intent": "Query Capability"},
             session_id="session_channel",
         ),
         _event(
@@ -320,7 +320,7 @@ def test_enterprise_trace_does_not_time_instantaneous_skill_transition() -> None
             tenant_id="tenant_demo",
             session_id="session_skill",
             role="user",
-            content="申请营业执照",
+            content="Applying for a business licence",
             created_at=started_at,
         ),
         Message(
@@ -328,7 +328,7 @@ def test_enterprise_trace_does_not_time_instantaneous_skill_transition() -> None
             tenant_id="tenant_demo",
             session_id="session_skill",
             role="assistant",
-            content="请提供公司名称。",
+            content="Please provide the name of the company.",
             created_at=started_at + timedelta(seconds=4),
         ),
     ]
@@ -347,7 +347,7 @@ def test_enterprise_trace_does_not_time_instantaneous_skill_transition() -> None
                 "decision": "start_new_task",
                 "target_skill_id": "cert_guide",
                 "target_step_id": "collect_info",
-                "user_intent": "申请营业执照",
+                "user_intent": "Applying for a business licence",
             },
             session_id="session_skill",
         ),
@@ -370,7 +370,7 @@ def test_enterprise_trace_does_not_time_instantaneous_skill_transition() -> None
     ]
 
     trace = enrich_turn_traces_with_timings(
-        _build_turn_traces(messages, events, {"cert_guide": "资质证照指引"}),
+        _build_turn_traces(messages, events, {"cert_guide": "Qualifications Guide"}),
         events,
     )[0]
 

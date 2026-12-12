@@ -35,7 +35,7 @@ def test_channel_columns_migration_is_idempotent(monkeypatch, tmp_path) -> None:
     columns = {column["name"] for column in inspect(engine).get_columns("sessions")}
     assert {"channel", "external_conv_id", "channel_target_json"} <= columns
 
-    # 重复执行不炸(列已存在、索引已存在)
+    # Rerunning the migration must tolerate existing columns and indexes.
     database._migrate_sqlite_skill_schema()
 
     index_names = {index["name"] for index in inspect(engine).get_indexes("sessions")}
@@ -45,18 +45,18 @@ def test_channel_columns_migration_is_idempotent(monkeypatch, tmp_path) -> None:
         for index in inspect(engine).get_indexes("sessions")
         if index["name"] == "uq_sessions_agent_channel_extconv"
     )
-    # 索引已重建为四列:agent/channel/channel_binding_id/external_conv_id(binding 隔离)
+    # Include channel_binding_id in the unique index to isolate bindings.
     assert index_columns == ["agent_id", "channel", "channel_binding_id", "external_conv_id"]
 
     with engine.begin() as conn:
         conn.execute(text("INSERT INTO sessions (id, tenant_id) VALUES ('s1', 't')"))
         conn.execute(text("INSERT INTO sessions (id, tenant_id) VALUES ('s2', 't')"))
-    # NULL channel 的 web 会话不受唯一索引约束
+    # The index permits multiple web sessions with a NULL channel.
     with engine.begin() as conn:
         count = conn.execute(text("SELECT COUNT(*) FROM sessions")).scalar_one()
         assert count == 2
 
-        # 同 (agent, channel, binding, conv) 重复则违反唯一索引;binding 不同则放行
+        # Reject duplicate conversations on one binding but permit them on separate bindings.
         conn.execute(
             text(
                 "INSERT INTO sessions (id, tenant_id, agent_id, channel, channel_binding_id, external_conv_id) "

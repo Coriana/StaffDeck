@@ -46,6 +46,7 @@ function useSidebar() {
 
 function SidebarProvider({
   defaultOpen = true,
+  compactOnMobile = false,
   open: openProp,
   onOpenChange: setOpenProp,
   className,
@@ -54,6 +55,7 @@ function SidebarProvider({
   ...props
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean
+  compactOnMobile?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -63,10 +65,17 @@ function SidebarProvider({
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
   const [_open, _setOpen] = React.useState(defaultOpen)
-  const open = openProp ?? _open
+  // On narrow chat screens, the icon rail leaves room for the greeting and controls.
+  // Expanding it temporarily must not overwrite the user's desktop preference.
+  const compact = compactOnMobile && isMobile
+  const open = compact ? openMobile : (openProp ?? _open)
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value
+      if (compact) {
+        setOpenMobile(openState)
+        return
+      }
       if (setOpenProp) {
         setOpenProp(openState)
       } else {
@@ -76,11 +85,10 @@ function SidebarProvider({
       // This sets the cookie to keep the sidebar state.
       document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
-    [setOpenProp, open]
+    [compact, setOpenProp, open]
   )
 
-  // Helper to toggle the sidebar. Always drive the desktop open state so the
-  // sidebar stays a visible (icon) rail on small screens instead of an off-canvas sheet.
+  // Keep the icon rail visible when the sidebar is collapsed.
   const toggleSidebar = React.useCallback(() => {
     return setOpen((open) => !open)
   }, [setOpen])
@@ -131,6 +139,7 @@ function SidebarProvider({
         }
         className={cn(
           "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
+          compactOnMobile && "max-md:[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
           className
         )}
         {...props}

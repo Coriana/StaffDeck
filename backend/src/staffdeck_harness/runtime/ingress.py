@@ -37,7 +37,7 @@ def accept(registry: Any, request: Any) -> Any:
         if i.manifest.metadata.get("ingress", i.manifest.module_id.removeprefix("ingress.")) == name
     ]
     if len(items) != 1:
-        raise ModuleSdkError(f"入口 {name} 未启用或装配冲突", code="INGRESS_UNAVAILABLE")
+        raise ModuleSdkError(f"Enable exactly one ingress provider for {name}.", code="INGRESS_UNAVAILABLE")
     result = items[0].provider.accept(request)
     for key in ("tenant_id", "user_id", "agent_id", "session_id", "channel", "client_turn_id"):
         if getattr(result, key, None) != getattr(request, key, None):

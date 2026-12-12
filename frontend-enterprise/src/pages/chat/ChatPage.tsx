@@ -17,6 +17,7 @@ export default function ChatPage() {
 
   return (
     <SidebarProvider
+      compactOnMobile
       open={!chat.sidebarCollapsed}
       onOpenChange={(open) => {
         if (open === chat.sidebarCollapsed) chat.toggleSidebar();

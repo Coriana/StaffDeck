@@ -19,54 +19,54 @@ def test_initial_prompt_teaches_actual_system_tools_before_user_input():
     for name in names:
         assert f"mcp__staffdeck__{name}" in guide
     assert "mcp__staffdeck__capability_search" not in guide
-    assert "capabilities" not in guide.split("## 可调用接口")[1].split("## 报错后的处理")[0]
+    assert "capabilities" not in guide.split("## Available functions")[1].split("## Error handling")[0]
     assert '"tool_id"' in guide and '"resource_id"' in guide
-    assert "不会扩大授权" in guide and "不重新提交" in guide
+    assert "does not grant access" in guide and "do not resubmit" in guide
     prompt = _step_prompt(TaskRequirement(task_frame_id="t", kind="conversation", goal="test",
         current_user_message="USER-MARKER"), PipelineState(CompositionCompiler(hooks=()).compile(_staff())), [], "", system_tools=names)
-    assert prompt.index("# 平台系统工具") < prompt.index("USER-MARKER")
+    assert prompt.index("# StaffDeck system tools") < prompt.index("USER-MARKER")
     assert "mcp__staffdeck__submit_step_result" not in guide
 
 
 def test_guide_does_not_advertise_unavailable_tool_proxies_and_sop_control_is_explicit():
     guide = system_tool_guide("sop", {"capability_describe", "capability_invoke", "submit_step_result"})
-    advertised = set(re.findall(r"^- mcp__staffdeck__(\w+)：", guide, re.M))
+    advertised = set(re.findall(r"^- mcp__staffdeck__(\w+):", guide, re.M))
     assert advertised == {"capability_describe", "capability_invoke"}
     assert "mcp__staffdeck__submit_step_result" in guide
 
 
 def test_stage_prompt_keeps_summary_and_prior_turn_but_projects_current_input_once():
-    current_text = "确认任务的当前指令"
+    current_text = "Confirm the task owner."
     context = {"messages": [
-        {"role": "user", "content": "历史的信息可以被总结为：用户要求先确认负责人。"},
+        {"role": "user", "content": "Earlier context: The user wants to confirm the owner first."},
         {"role": "user", "content": current_text},
-        {"role": "assistant", "content": "已确认项目一的负责人。"},
+        {"role": "assistant", "content": "Confirmed the owner of project one."},
         {"role": "user", "content": current_text},
     ]}
     prompt = stage_prompt_text(stage_payload(
         phase="TurnPlanner", user_message=current_text, conversation_context=context,
-        memory_context=None, instructions="识别当前任务", stage_data={}, output_contract="JSON",
+        memory_context=None, instructions="Do not repeat the user message.", stage_data={}, output_contract="JSON",
     ))
-    assert "用户要求先确认负责人" in prompt
-    assert f"[用户] {current_text}" in prompt
-    assert "已确认项目一的负责人" in prompt
+    assert "The user wants to confirm the owner first" in prompt
+    assert f"[User] {current_text}" in prompt
+    assert "Confirmed the owner of project one" in prompt
     assert prompt.count(current_text) == 2
     assert len(context["messages"]) == 4
 
 
 @pytest.mark.parametrize("same_message", [False, True])
 def test_execution_prompt_keeps_distinct_original_input(same_message):
-    current_text = "收到，按方案执行"
-    source = current_text if same_message else "请整理项目的负责人"
+    current_text = "Understood. Proceed as planned."
+    source = current_text if same_message else "Find out who manages this project."
     requirement = TaskRequirement(
-        task_frame_id="frame", kind="conversation", goal="整理任务",
+        task_frame_id="frame", kind="conversation", goal="Organisation",
         source_user_message=source, current_user_message=current_text,
     )
     state = PipelineState(CompositionCompiler(hooks=()).compile(_staff()))
     prompt = _step_prompt(requirement, state, [], "")
     assert prompt.count(current_text) == 1
     if not same_message:
-        assert f"# 用户原话\n{source}" in prompt
+        assert f"# Original user request\n{source}" in prompt
 
 
 @pytest.mark.parametrize("name,args,code,action", [

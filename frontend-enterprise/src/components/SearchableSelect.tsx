@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 export type SearchableSelectOption = {
   value: string;
   label: string;
-  /** 参与过滤的补充关键字(如用户名),命中任一即展示。 */
+  /** Any matching keyword, including the username, can reveal this option. */
   keywords?: string[];
 };
 
@@ -20,11 +20,11 @@ type Props = {
   value: string;
   onValueChange: (value: string) => void;
   options: SearchableSelectOption[];
-  /** 未选中时触发器展示的占位文案。 */
+  /** Placeholder when nothing is selected. */
   placeholder?: string;
-  /** 搜索框占位文案。 */
+  /** Search placeholder. */
   searchPlaceholder?: string;
-  /** 搜索无结果的提示文案。 */
+  /** Empty search results. */
   emptyText?: string;
   className?: string;
   disabled?: boolean;
@@ -34,9 +34,9 @@ export default function SearchableSelect({
   value,
   onValueChange,
   options,
-  placeholder = '请选择',
-  searchPlaceholder = '搜索',
-  emptyText = '无匹配项',
+  placeholder = 'Please select',
+  searchPlaceholder = 'Search',
+  emptyText = 'No matches',
   className,
   disabled = false,
 }: Props) {

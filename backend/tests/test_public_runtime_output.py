@@ -6,7 +6,7 @@ from staffdeck_harness.public_output import EXECUTION_START_FAILED, START_FAILUR
 
 
 _LEGACY_ERROR = (
-    "Harness v3 执行出错（HARNESS_V3_ERROR）：Harness v3 engine initialize failed: "
+    "Harness v3 execution error (HARNESS_V3_ERROR): Harness v3 engine initialize failed: "
     "DeepSeek Harness runtime stdout closed exit code: -5"
 )
 
@@ -33,9 +33,9 @@ def test_saved_startup_failure_is_projected_in_history_and_trace():
 
 
 def test_execution_error_preserves_completed_work_in_a_partial_reply():
-    reply = f"已整理第一份资料。\n\n本次执行未完成（HARNESS_V3_ERROR）：{_LEGACY_ERROR}"
+    reply = f"The first document is ready.\n\nExecution did not finish (HARNESS_V3_ERROR): {_LEGACY_ERROR}"
     assert assistant_output(reply, "HARNESS_V3_ERROR") == (
-        f"已整理第一份资料。\n\n本次执行未完成。{START_FAILURE}"
+        f"The first document is ready.\n\nExecution did not finish. {START_FAILURE}"
     )
 
 
@@ -49,4 +49,4 @@ def test_user_text_is_preserved_and_streaming_keeps_runtime_identity_out():
         stream.on_delta(chunk)
     stream.finish()
     assert all(event == "stream_delta" for event, _ in emitted)
-    assert "".join(text for _, text in emitted) == "Loaded StaffDeck 执行服务 with deepseek-v4-pro."
+    assert "".join(text for _, text in emitted) == "Loaded StaffDeck execution service with deepseek-v4-pro."

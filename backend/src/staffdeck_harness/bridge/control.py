@@ -12,15 +12,15 @@ from staffdeck_harness.sop.submission import SopResultValidator, STEP_RESULT_SCH
 CONTROL_TOOLS = {
     "external_task_status": {
         "operation": "task.status/v1",
-        "description": "查询先前异步工具回执中的 StaffDeck 任务号。只能查询当前用户的任务；accepted/working 不是完成，不要重新提交原工具。",
+        "description": "Check the StaffDeck task ID returned by a previous tool call. Only query your own tasks. The accepted and working states are not final. Do not resubmit the original call.",
         "parameters": {"type": "object", "properties": {"task_id": {"type": "string"}},
                        "required": ["task_id"], "additionalProperties": False},
     },
     "submit_step_result": {
         "operation": "step.submit/v1",
         "description": (
-            "向 StaffDeck 运行控制层提交当前 SOP 步骤的结构化结果。完成本步骤、需要用户补充信息、"
-            "需要转人工或任务失败时都必须调用一次本工具，然后停止。"
+            "Submit the structured result of the current SOP step to StaffDeck. Call this tool exactly once "
+            "on completion, when user input or human handoff is needed, or on failure. Then stop."
         ),
         "parameters": STEP_RESULT_SCHEMA,
     },
@@ -63,7 +63,7 @@ class StepCompletionPort:
         host.fence.check(slot)
         from staffdeck_harness.runtime.structured_output import validate_result
         from staffdeck_harness.sop.submission import illegal_transition_error, infer_step_status
-        # 顺序：非法转移 -> 补可无歧义推出的 status -> schema 必填。
+        # Validate transitions before inferring status and checking required schema fields.
         bad = illegal_transition_error(arguments, slot.allowed_next_steps)
         if bad is not None:
             return bad
@@ -91,7 +91,7 @@ class StepCompletionPort:
         slot.closed = True
         host._emit('harness_v3_task_finished', {'status':slot.finish['status'],
             'next_step_id':slot.finish['next_step_id'], 'control':'submit_step_result'})
-        return ModuleResult.ok({'accepted':True, 'notice':'SOP 步骤结果已提交，请停止生成。'})
+        return ModuleResult.ok({'accepted':True, 'notice':'SOP step result submitted. Stop generating.'})
 
     def submit(self, arguments):
         result = self.validate(arguments)
@@ -155,7 +155,7 @@ class ExecutionHost:
                         call.get('arguments'), {'success': False, 'error': error})
                     if blocked:
                         self.engine_failure = {**blocked,
-                            'message': '工具解析连续失败（UNKNOWN_TOOL），已停止自动重试；这些调用没有执行业务操作。'}
+                            'message': 'Repeated unknown tool requests (UNKNOWN_TOOL). Retries stopped. None of these calls ran.'}
             self.exhausted = self.total_actions >= self.max_actions and self.capabilities.slot.finish is None
 
     def tool_schemas(self):
@@ -187,14 +187,14 @@ class ExecutionHost:
             try:
                 host.fence.check(host.slot)
                 if self.repair_only:
-                    return ModuleResult.fail('RESULT_REPAIR_ONLY', '当前仅修正结果，不允许调用业务能力。'), None
+                    return ModuleResult.fail('RESULT_REPAIR_ONLY', 'Only result repair is allowed. Do not invoke capabilities.'), None
                 if self.control_blocked:
                     return ModuleResult.fail(self.control_blocked['code'],self.control_blocked['message']), None
                 if self.waiting_external_task:
-                    return ModuleResult.fail("EXTERNAL_TASK_PENDING", "异步请求已受理，本轮停止执行，请勿重复提交。"), None
+                    return ModuleResult.fail("EXTERNAL_TASK_PENDING", "The external task was accepted. End this turn without resubmitting it."), None
                 if self.exhausted:
                     return ModuleResult.fail(
-                        "ACTION_BUDGET_EXCEEDED", "本次动作预算耗尽，等待下一次推进。"
+                        "ACTION_BUDGET_EXCEEDED", "The action budget for this turn is exhausted. Wait for the next turn."
                     ), None
                 if self.recovery_blocked:
                     return ModuleResult.fail(self.recovery_blocked["code"], self.recovery_blocked["message"]), None
@@ -202,7 +202,7 @@ class ExecutionHost:
                     from app.db.models import ExternalBusinessTask
                     task = host.db.get(ExternalBusinessTask, str(arguments.get("task_id") or ""))
                     if task is None or (task.tenant_id, task.user_id) != (ctx.tenant_id, ctx.user_id):
-                        result = ModuleResult.fail("NOT_FOUND", "任务不存在或无权查看")
+                        result = ModuleResult.fail("NOT_FOUND", "Task not found or access denied")
                     else:
                         result = ModuleResult.ok({"task_id": task.id, "status": task.status,
                             "provider_task_id": task.external_task_id,
@@ -249,7 +249,7 @@ class ExecutionHost:
                 if host.slot.closed and host.slot.finish is not None:
                     return ModuleResult(success=False, error={
                         "code": exc.code,
-                        "message": "步骤结果已验收。结束当前步骤，后续由流程推进。",
+                        "message": "Step result accepted. The workflow will select the next step.",
                         "retryable": False,
                         "executed": False,
                         "next_action": "finish_step",

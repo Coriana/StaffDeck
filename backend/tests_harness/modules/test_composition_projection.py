@@ -16,7 +16,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "composition.projection"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -48,8 +48,8 @@ def test_manifest_composition_projection(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == []
     assert d["hooks"] == []
-    assert d["name"] == "员工配置汇总"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Employee configuration"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True

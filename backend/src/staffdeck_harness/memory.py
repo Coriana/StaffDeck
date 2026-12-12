@@ -59,7 +59,7 @@ class ProviderMemoryFacade:
             from staffdeck_harness.composition.sources import resolve_source
             from staffdeck_harness.runtime.staff_directory import directory_context
 
-            # 业务来源要求带上 Staff 与已验证的 subject；只给 tenant/user 会被判为缺身份。
+            # External identity sources require a verified subject, not just tenant and user IDs.
             context = self.source_context or directory_context(self.db, tenant_id, staff_id, user=user)
             if (context.tenant_id, context.user_id) != (tenant_id, user_id):
                 raise PermissionDenied("memory source identity mismatch")
@@ -215,7 +215,7 @@ def memory_config(registry: ModuleRegistry, snapshot: Any = None, sop_id: str | 
 
 def install(registry: ModuleRegistry, settings: Any = None, *, enabled: bool = True) -> None:
     registry.install(
-        _manifest(summary="内置记忆：按用户与员工召回已有记忆，对话后由后台任务提炼并写入；关闭则本轮既不带记忆也不写入。", enabled=enabled),
+        _manifest(summary="Recall memory by user and employee. A background task saves relevant details after each conversation. Disabling memory stops both reads and writes.", enabled=enabled),
         MemoryDefaultModule(),
         slot=SlotName.RUNTIME_MEMORY,
         enabled=enabled,
@@ -226,7 +226,7 @@ def _manifest(*, summary: str, enabled: bool = True):
     from staffdeck_harness.contracts.manifest import ModuleKind, ModuleManifest
 
     return ModuleManifest(
-        module_id="memory.default", name="内置记忆", version="1.0.0", kind=ModuleKind.TRUSTED,
+        module_id="memory.default", name="Inline Memory", version="1.0.0", kind=ModuleKind.TRUSTED,
         contract_version="v1", attaches_to=(SlotName.RUNTIME_MEMORY,),
         provides_operations=("memory.read/v1", "memory.write/v1"),
         policy_actions=("memory.read/v1", "memory.write/v1"),

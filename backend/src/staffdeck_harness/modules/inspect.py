@@ -84,17 +84,17 @@ def inspect_spec(settings: Any, spec: str, *, live_ids: set[str] | None = None) 
         m["placement"] = {"big_id": hit[0].id, "sub_id": hit[1].id, "source": hit[2]} if hit else {"big_id": "unplaced", "sub_id": "unplaced.all", "source": "none"}
         m["already_installed"] = m["module_id"] in (live_ids or set())
         if m.get("category") and not (hit and hit[2] == "manifest") and m["placement"]["source"] in ("none", "slot"):
-            result["warnings"].append({"code": "UNKNOWN_CATEGORY", "module_id": m["module_id"], "message": f"模块声明的类目 {m['category']!r} 不存在，将按接入点归类"})
+            result["warnings"].append({"code": "UNKNOWN_CATEGORY", "module_id": m["module_id"], "message": f"Unknown category {m['category']!r}. The slot determines placement."})
         for op in m["provides"]:
             if op in ops_before and m["enabled"] and m["slot"] not in FANOUT_SLOTS:
-                result["warnings"].append({"code": "OPERATION_SHADOWED", "module_id": m["module_id"], "message": f"{op} 已由 {ops_before[op]} 提供；运行时按先安装者优先，此模块不会被选中（可先停用 {ops_before[op]}）"})
+                result["warnings"].append({"code": "OPERATION_SHADOWED", "module_id": m["module_id"], "message": f"{ops_before[op]} already provides {op} and takes precedence while enabled."})
         if not m["enabled"]:
-            result["warnings"].append({"code": "DISABLED_BY_CONFIG", "module_id": m["module_id"], "message": "该模块在保存的装配里被停用"})
+            result["warnings"].append({"code": "DISABLED_BY_CONFIG", "module_id": m["module_id"], "message": "The module is disabled in a stored assembly"})
         result["modules"].append(m)
     if set(reg._guarded_slots) - guarded_before:
-        result["warnings"].append({"code": "GUARD_SELF_DECLARED", "message": "模块自行把接入点标记为受权限保护，请确认宿主确实做了权限检查"})
+        result["warnings"].append({"code": "GUARD_SELF_DECLARED", "message": "The module marks its own slot as protected. Verify that the host checks permissions."})
     if not result["modules"] and not result["errors"]:
-        result["warnings"].append({"code": "NO_MODULES", "message": "注册入口执行成功，但没有安装任何模块"})
+        result["warnings"].append({"code": "NO_MODULES", "message": "The entry point ran without installing any modules."})
 
     if not result["errors"]:
         try:

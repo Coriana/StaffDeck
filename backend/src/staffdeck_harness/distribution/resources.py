@@ -32,12 +32,12 @@ def export_local(db, tenant_id, employee_ids):
 
     def add(row):
         if row is None or row.tenant_id != tenant_id:
-            raise ModuleSdkError('默认员工引用了不存在或不属于当前租户的资源', code='PACKAGE_RESOURCE_MISSING')
+            raise ModuleSdkError('A starter resource is missing or belongs to another tenant.', code='PACKAGE_RESOURCE_MISSING')
         if row.__class__.__name__ not in RESOURCE_MODELS:
             raise ValueError('unsupported resource model')
         collected.setdefault(row.__class__.__name__, {})[row.id] = row
         if sum(len(items) for items in collected.values()) > 20000:
-            raise ModuleSdkError('员工资源超过单包记录限制，请拆分打包', code='PACKAGE_TOO_LARGE')
+            raise ModuleSdkError('More than 20,000 resource records. Split this package.', code='PACKAGE_TOO_LARGE')
 
     def selected(model, **conditions):
         return db.exec(select(model).where(model.tenant_id == tenant_id,
@@ -47,7 +47,7 @@ def export_local(db, tenant_id, employee_ids):
         row = db.get(M.AgentProfile, employee_id)
         add(row)
         if row.is_overall:
-            raise ModuleSdkError('不能将全局资源池当作默认员工', code='PACKAGE_STAFF_INVALID')
+            raise ModuleSdkError('The shared resource pool cannot be a starter employee.', code='PACKAGE_STAFF_INVALID')
     for model in (M.AgentResourceBinding, M.AgentModelBinding, M.AgentSkillBranch,
                   M.AgentSkillBranchVersion, M.AgentKnowledgeBranch):
         for row in selected(model, agent_id=employee_ids):
@@ -70,7 +70,7 @@ def export_local(db, tenant_id, employee_ids):
         found = [exact] if exact and exact.tenant_id == tenant_id else db.exec(
             select(model).where(model.tenant_id == tenant_id, or_(*keys))).all()
         if len(found) != 1:
-            raise ModuleSdkError(f'资源标识缺失或存在歧义：{kind}', code='PACKAGE_RESOURCE_MISSING')
+            raise ModuleSdkError(f'Missing or ambiguous resource identification: {kind}', code='PACKAGE_RESOURCE_MISSING')
         row = found[0]
         add(row)
         if kind == 'tool' and row.mcp_server_id:
@@ -97,7 +97,7 @@ def export_local(db, tenant_id, employee_ids):
 
     for binding in list(collected.get('AgentResourceBinding', {}).values()):
         if binding.resource_type not in KINDS:
-            raise ModuleSdkError('员工含未提供打包契约的资源类型', code='PACKAGE_RESOURCE_UNSUPPORTED')
+            raise ModuleSdkError('This employee has a resource type that cannot be packaged.', code='PACKAGE_RESOURCE_UNSUPPORTED')
         resource(binding.resource_type, binding.resource_id)
     for binding in list(collected.get('AgentModelBinding', {}).values()):
         add(db.get(M.ModelConfig, binding.model_config_id))
@@ -139,6 +139,6 @@ def export_staff(db, tenant_id, employee_ids, registry):
     if source is not None and source.manifest.module_id != 'source.staff.local':
         export = getattr(source.provider, 'export_distribution_staff', None)
         if not callable(export):
-            raise ModuleSdkError('当前员工来源没有提供员工及资源导出契约，不能改读本地表', code='PACKAGE_EXPORT_ADAPTER_REQUIRED')
+            raise ModuleSdkError('The employee source does not support exporting employees and resources. Local tables cannot be substituted.', code='PACKAGE_EXPORT_ADAPTER_REQUIRED')
         return export(db, tenant_id=tenant_id, employee_ids=employee_ids)
     return export_local(db, tenant_id, employee_ids)

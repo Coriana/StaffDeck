@@ -53,7 +53,7 @@ class FeishuTransientError(FeishuSendError):
 class FeishuCredentialError(FeishuPermanentError):
     def __init__(self, message: str, *, code: str, stage: str, provider_code: int | None = None):
         # Never include provider message/body: it may echo submitted credentials.
-        super().__init__(message + (f"（飞书错误码 {provider_code}）" if provider_code is not None else ""))
+        super().__init__(message + (f" (Feishu Error Code {provider_code})" if provider_code is not None else ""))
         self.code, self.stage, self.provider_code = code, stage, provider_code
 
 
@@ -106,7 +106,7 @@ class FeishuTokenProvider:
             config = dict(binding.config_json or {})
             app_id = str(config.get("app_id") or "").strip()
             if not app_id or not binding.credentials_enc:
-                raise FeishuPermanentError("飞书绑定缺少应用凭证")
+                raise FeishuPermanentError("Feishu binding has no application credentials.")
             app_secret = decrypt_channel_secret(binding.credentials_enc)
             try:
                 with self._client_factory() as client:
@@ -115,19 +115,19 @@ class FeishuTokenProvider:
                         json={"app_id": app_id, "app_secret": app_secret},
                     )
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise FeishuTransientError("飞书 token 请求暂时失败") from exc
+                raise FeishuTransientError("Feishu token request temporarily failed.") from exc
             try:
                 data = response.json()
             except ValueError as exc:
-                raise FeishuTransientError("飞书 token 响应格式无效") from exc
+                raise FeishuTransientError("Feishu token endpoint returned an invalid response.") from exc
             if response.status_code >= 500 or response.status_code == 429:
-                raise FeishuTransientError("飞书 token 服务暂时不可用")
+                raise FeishuTransientError("Feishu token service is temporarily unavailable.")
             if response.status_code >= 400 or int(data.get("code", -1)) != 0:
-                raise FeishuPermanentError("飞书应用凭证无效或无权限")
+                raise FeishuPermanentError("Feishu application credentials are invalid or access was denied.")
             token = str(data.get("tenant_access_token") or "").strip()
             expires_in = int(data.get("expire") or 0)
             if not token or expires_in <= 0:
-                raise FeishuTransientError("飞书 token 响应缺少必要字段")
+                raise FeishuTransientError("Feishu token response is missing required fields.")
             valid_for = max(1, expires_in - TOKEN_REFRESH_SKEW_SECONDS)
             with self._lock:
                 self._cache[key] = (token, time.monotonic() + valid_for)
@@ -143,11 +143,11 @@ def validate_feishu_credentials(
     factory = client_factory or (lambda: httpx.Client(timeout=10.0))
     def response_code(data):
         if not isinstance(data, dict):
-            raise FeishuTransientError("飞书凭证校验响应格式异常")
+            raise FeishuTransientError("Invalid Feishu credential verification response")
         try:
             return int(data.get('code', -1))
         except (TypeError, ValueError):
-            raise FeishuTransientError("飞书凭证校验响应格式异常") from None
+            raise FeishuTransientError("Invalid Feishu credential verification response") from None
     try:
         with factory() as client:
             token_response = client.post(
@@ -158,15 +158,15 @@ def validate_feishu_credentials(
             token_code = response_code(token_data)
             token = str(token_data.get("tenant_access_token") or "").strip()
             if token_response.status_code == 429 or token_response.status_code >= 500:
-                raise FeishuTransientError("飞书 token 服务暂时不可用")
+                raise FeishuTransientError("Feishu token service is temporarily unavailable.")
             if (
                 token_response.status_code >= 400
                 or token_code != 0
             ):
-                raise FeishuCredentialError("飞书拒绝应用凭证校验，请核对同一应用的 App ID 与 App Secret",
+                raise FeishuCredentialError("Feishu rejected the credentials. Check that the App ID and App Secret belong to the same app.",
                     code="FEISHU_CREDENTIALS_REJECTED", stage="tenant_token", provider_code=token_code)
             if not token:
-                raise FeishuTransientError("飞书 token 响应缺少必要字段")
+                raise FeishuTransientError("Feishu token response is missing required fields.")
             bot_response = client.get(
                 f"{FEISHU_API_BASE}/bot/v3/info/",
                 headers={"Authorization": f"Bearer {token}"},
@@ -175,30 +175,29 @@ def validate_feishu_credentials(
     except FeishuSendError:
         raise
     except (httpx.HTTPError, ValueError) as exc:
-        raise FeishuTransientError("无法验证飞书应用凭证") from exc
+        raise FeishuTransientError("Could not verify the Feishu application.") from exc
     if bot_response.status_code == 429 or bot_response.status_code >= 500:
-        raise FeishuTransientError("飞书机器人信息服务暂时不可用")
+        raise FeishuTransientError("The Feishu bot service is temporarily unavailable.")
     bot_code = response_code(bot_data)
     if bot_response.status_code >= 400 or bot_code != 0:
-        raise FeishuCredentialError("飞书拒绝读取机器人信息，请检查应用的机器人配置和权限",
+        raise FeishuCredentialError("Feishu denied access to bot information. Check the bot settings and permissions.",
             code="FEISHU_BOT_INFO_REJECTED", stage="bot_info", provider_code=bot_code)
     bot = bot_data.get("bot") or {}
     open_id = str(bot.get("open_id") or "").strip()
     if not open_id:
-        raise FeishuCredentialError("飞书机器人信息缺少 open_id，请检查应用的机器人配置",
+        raise FeishuCredentialError("Feishu did not return the bot open_id. Check the bot settings.",
             code="FEISHU_BOT_ID_MISSING", stage="bot_info")
     return {"bot_open_id": open_id, "bot_name": str(bot.get("app_name") or "").strip()}
 
 
 class FeishuAdapter(ManagedIngressLifecycle):
-    handoff_reply_hint = "如需答复，请直接回复本条消息（引用后输入答复内容）；也可发送 /回复反馈 <答复内容>。"
+    handoff_reply_hint = "Reply directly to this message or send /handoff_reply <message>."
 
     @staticmethod
     def handoff_target(external_user_id: str, handoff_id: str) -> dict[str, Any]:
         return {"receive_id_type": "open_id", "receive_id": external_user_id, "handoff_id": handoff_id}
 
-    # 飞书 reaction 会返回远端 reaction_id，重复挂会产生第二个表情，因此重试前必须
-    # 先用 find_own_reaction() 回查，不能直接重发。
+    # Check for an existing reaction before retrying. Feishu gives each one a unique ID.
     reaction_attach_idempotent = False
     reaction_token = FEISHU_REACTION_TOKEN
 
@@ -248,34 +247,34 @@ class FeishuAdapter(ManagedIngressLifecycle):
                     else:
                         response = client.delete(url, **request_kwargs)
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise FeishuTransientError("飞书消息发送暂时失败") from exc
+                raise FeishuTransientError("Feishu message delivery temporarily failed.") from exc
             if response.status_code == 401 and attempt == 0:
                 force_refresh = self._tokens.invalidate(binding, expected_token=token)
                 continue
             if response.status_code == 429 or response.status_code >= 500:
-                raise FeishuTransientError("飞书消息服务暂时不可用")
+                raise FeishuTransientError("The Feishu messaging service is temporarily unavailable.")
             if method == "DELETE" and response.status_code == 404:
                 return {}
             try:
                 data = response.json()
             except ValueError as exc:
-                raise FeishuTransientError("飞书消息响应格式无效") from exc
+                raise FeishuTransientError("Invalid Feishu message response") from exc
             if response.status_code >= 400:
-                raise FeishuPermanentError(f"飞书拒绝消息请求 HTTP {response.status_code}")
+                raise FeishuPermanentError(f"Feishu rejected the request. HTTP {response.status_code}")
             code = int(data.get("code", -1))
             if code in _TOKEN_INVALID_CODES and attempt == 0:
                 force_refresh = self._tokens.invalidate(binding, expected_token=token)
                 continue
             if code in _TOKEN_INVALID_CODES:
-                raise FeishuPermanentError("飞书 token 刷新后仍无效")
+                raise FeishuPermanentError("Feishu token is still invalid after refresh.")
             if code in _PERMANENT_MESSAGE_CODES:
                 raise FeishuPermanentError(
-                    f"飞书拒绝消息请求 code={code}"
+                    f"Feishu rejected the request. Error code: {code}"
                 )
             if code != 0:
-                raise FeishuTransientError(f"飞书消息服务返回错误 code={code}")
+                raise FeishuTransientError(f"Feishu messaging returned error code {code}.")
             return data
-        raise FeishuPermanentError("飞书 token 刷新后仍无效")
+        raise FeishuPermanentError("Feishu token is still invalid after refresh.")
 
     def _post(
         self,
@@ -296,7 +295,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         message_id = str((target or {}).get("message_id") or "").strip()
         emoji_type = str(emoji_type or "").strip()
         if not message_id or not emoji_type:
-            raise FeishuPermanentError("飞书 reaction 参数无效")
+            raise FeishuPermanentError("Invalid Feishu reaction parameters")
         data = self._post(
             binding,
             f"{FEISHU_API_BASE}/im/v1/messages/{message_id}/reactions",
@@ -305,7 +304,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         )
         reaction_id = str((data.get("data") or {}).get("reaction_id") or "").strip()
         if not reaction_id:
-            raise FeishuTransientError("飞书 reaction 响应缺少 reaction_id")
+            raise FeishuTransientError("Feishu did not return a reaction_id.")
         return reaction_id
 
     def find_own_reaction(
@@ -318,7 +317,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         emoji_type = str(emoji_type or "").strip()
         app_id = str((binding.config_json or {}).get("app_id") or "").strip()
         if not message_id or not emoji_type or not app_id:
-            raise FeishuPermanentError("飞书 reaction 查询参数无效")
+            raise FeishuPermanentError("Invalid Feishu reaction query")
         page_token = ""
         for _ in range(20):
             params = {"reaction_type": emoji_type, "page_size": "50"}
@@ -347,8 +346,8 @@ class FeishuAdapter(ManagedIngressLifecycle):
                 return None
             page_token = str(payload.get("page_token") or "").strip()
             if not page_token:
-                raise FeishuTransientError("飞书 reaction 分页响应无效")
-        raise FeishuTransientError("飞书 reaction 分页数量异常")
+                raise FeishuTransientError("Invalid pagination response for Feishu reactions")
+        raise FeishuTransientError("Feishu reaction lookup exceeded the page limit.")
 
     def remove_reaction(
         self,
@@ -359,7 +358,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         message_id = str(target.get("message_id") or "").strip()
         reaction_id = str(reaction_id or "").strip()
         if not message_id or not reaction_id:
-            raise FeishuPermanentError("飞书 reaction 清理参数无效")
+            raise FeishuPermanentError("Invalid parameters for removing a Feishu reaction")
         self._request(
             binding,
             "DELETE",
@@ -375,19 +374,13 @@ class FeishuAdapter(ManagedIngressLifecycle):
         *,
         max_bytes: int = 0,
     ) -> bytes:
-        """飞书附件下载:im/v1/messages/{message_id}/resources/{file_key}?type=image|file。
-
-        download_params 中需含 file_key / type / message_id。
-        下载返回二进制流,不走 _request(那个解析 JSON),直接使用 response.content。
-        复用 FeishuTokenProvider 的 token 刷新重试模式(401 -> invalidate -> 重试一次)。
-        max_bytes > 0 时流式读取,超过上限立即中止并抛 ValueError。
-        """
+        """Download the image or file referenced by the original message ID and resource key."""
         file_key = str(attachment.download_params.get("file_key") or attachment.media_id)
         media_type = str(attachment.download_params.get("type") or "").strip()
         message_id = str(attachment.download_params.get("message_id") or "").strip()
         if not file_key or not media_type or not message_id:
             raise FeishuPermanentError(
-                f"飞书附件下载参数缺失: file_key={file_key} type={media_type} message_id={message_id}"
+                f"Missing Feishu attachment parameters: file_key={file_key} type={media_type} message_id={message_id}"
             )
         url = f"{FEISHU_API_BASE}/im/v1/messages/{message_id}/resources/{file_key}"
         force_refresh = False
@@ -407,9 +400,9 @@ class FeishuAdapter(ManagedIngressLifecycle):
                             force_refresh = self._tokens.invalidate(binding, expected_token=token)
                             continue
                         if status == 429 or status >= 500:
-                            raise FeishuTransientError("飞书附件下载服务暂时不可用")
+                            raise FeishuTransientError("Feishu attachment service is temporarily unavailable.")
                         if status >= 400:
-                            raise FeishuPermanentError(f"飞书拒绝附件下载 HTTP {status}")
+                            raise FeishuPermanentError(f"Feishu denied the attachment download. HTTP {status}")
                         return data
                     response = client.get(
                         url,
@@ -419,16 +412,16 @@ class FeishuAdapter(ManagedIngressLifecycle):
             except ValueError:
                 raise
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise FeishuTransientError("飞书附件下载暂时失败") from exc
+                raise FeishuTransientError("Feishu attachment download temporarily failed.") from exc
             if response.status_code == 401 and attempt == 0:
                 force_refresh = self._tokens.invalidate(binding, expected_token=token)
                 continue
             if response.status_code == 429 or response.status_code >= 500:
-                raise FeishuTransientError("飞书附件下载服务暂时不可用")
+                raise FeishuTransientError("Feishu attachment service is temporarily unavailable.")
             if response.status_code >= 400:
-                raise FeishuPermanentError(f"飞书拒绝附件下载 HTTP {response.status_code}")
+                raise FeishuPermanentError(f"Feishu denied the attachment download. HTTP {response.status_code}")
             return response.content
-        raise FeishuPermanentError("飞书 token 刷新后仍无法下载附件")
+        raise FeishuPermanentError("Feishu attachment download failed after refreshing the token.")
 
     def create_card(
         self,
@@ -438,19 +431,15 @@ class FeishuAdapter(ManagedIngressLifecycle):
         *,
         idempotency_key: str,
     ) -> str:
-        """发送一张交互式卡片，返回 message_id。
-
-        复用 send() 的目标解析逻辑：有 message_id 走 reply，否则按 receive_id 投递。
-        idempotency_key 生成稳定 uuid，保证重试不重复发卡。
-        """
+        """Create an interactive card and return its message_id."""
         key = str(idempotency_key or "").strip()
         if not key:
-            raise FeishuPermanentError("飞书卡片创建缺少幂等键")
+            raise FeishuPermanentError("An idempotency key is required to create a Feishu card.")
         message_id = str(target.get("message_id") or "").strip()
         receive_id = str(target.get("receive_id") or "").strip()
         receive_id_type = str(target.get("receive_id_type") or "").strip()
         if not message_id and (not receive_id or not receive_id_type):
-            raise FeishuPermanentError("飞书卡片投递目标无效")
+            raise FeishuPermanentError("Invalid Feishu card recipient")
         body: dict[str, Any] = {
             "msg_type": "interactive",
             "content": json.dumps(card_json, ensure_ascii=False),
@@ -474,7 +463,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
             )
         created_id = str((data.get("data") or {}).get("message_id") or "").strip()
         if not created_id:
-            raise FeishuTransientError("飞书卡片创建响应缺少 message_id")
+            raise FeishuTransientError("Feishu did not return a message_id for the new card.")
         return created_id
 
     def update_card(
@@ -483,10 +472,10 @@ class FeishuAdapter(ManagedIngressLifecycle):
         message_id: str,
         card_json: dict[str, Any],
     ) -> None:
-        """PATCH 更新已发送卡片的 content。"""
+        """Update the content of an existing card."""
         message_id = str(message_id or "").strip()
         if not message_id:
-            raise FeishuPermanentError("飞书卡片更新缺少 message_id")
+            raise FeishuPermanentError("A message_id is required to update a Feishu card.")
         self._request(
             binding,
             "PATCH",
@@ -502,11 +491,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         mobile: str | None = None,
         email: str | None = None,
     ) -> str | None:
-        """飞书通讯录反查 open_id(方案 B):POST /contactv3/users/batch_get_id。
-
-        需要应用具备 contact:user.id:readonly 或 contact:user.base:readonly 权限。
-        传入手机号或邮箱,返回首个命中用户的 open_id;未命中或无权限返回 None。
-        """
+        """Return the first open_id matching a phone number or email, or None if unavailable."""
         mobiles = [str(mobile).strip()] if mobile and str(mobile).strip() else []
         emails = [str(email).strip()] if email and str(email).strip() else []
         if not mobiles and not emails:
@@ -538,11 +523,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
         binding: ChannelBinding,
         open_id: str,
     ) -> str | None:
-        """通过 open_id 查询飞书用户真实姓名: GET /contact/v3/users/{open_id}。
-
-        需要应用具备 contact:user.base:readonly 权限。
-        返回 name 字段;无权限或未命中返回 None。
-        """
+        """Look up the display name for an open_id, returning None if access is unavailable."""
         open_id = str(open_id or "").strip()
         if not open_id or open_id.startswith("group:"):
             return None
@@ -570,14 +551,14 @@ class FeishuAdapter(ManagedIngressLifecycle):
     ) -> str | None:
         key = str(idempotency_key or "").strip()
         if not str(text or "").strip():
-            raise FeishuPermanentError("飞书投递文本不能为空")
+            raise FeishuPermanentError("Feishu message text cannot be empty.")
         if not key:
-            raise FeishuPermanentError("飞书投递缺少幂等键")
+            raise FeishuPermanentError("An idempotency key is required to send a Feishu message.")
         message_id = str(target.get("message_id") or "").strip()
         receive_id = str(target.get("receive_id") or "").strip()
         receive_id_type = str(target.get("receive_id_type") or "").strip()
         if not message_id and (not receive_id or not receive_id_type):
-            raise FeishuPermanentError("飞书投递目标无效")
+            raise FeishuPermanentError("Feishu delivery target is invalid")
         rich_enabled = bool(get_settings().channel_rich_render_enabled)
         use_rich = rich_enabled and has_markdown(text)
         if use_rich:
@@ -586,8 +567,7 @@ class FeishuAdapter(ManagedIngressLifecycle):
                 chunks = [text]
         else:
             chunks = split_channel_text(text)
-        # 透传 _post 返回的飞书 message_id,供 outbox 回写 handoff.notify_message_id
-        # (阶段 4 关联回复)。多 chunk 时取最后一条(即完整消息的末段)的 message_id。
+        # The final chunk ID links subsequent replies to the handoff notification.
         created_message_id: str | None = None
         for index, chunk in enumerate(chunks):
             if use_rich:

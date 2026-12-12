@@ -34,8 +34,7 @@ logger = logging.getLogger(__name__)
 
 _DELIVERY_BATCH_SIZE = 20
 _REACTION_KINDS = {"reaction_add", "reaction_remove"}
-# 启动重置卡死投递的阈值:仅重置 sending_since 为空或早于此秒数的 sending 行,
-# 阈值内的视为仍被在飞 daemon 持有(避免交错启动重复投递)
+# Only reclaim sending rows older than the lease, so overlapping startups cannot resend a live delivery.
 SENDING_STALE_SECONDS = 120
 STUCK_RESET_INTERVAL_SECONDS = 60
 _delivery_thread: threading.Thread | None = None
@@ -47,7 +46,7 @@ _NON_DELIVERY_CHANNELS = {
     PILOTDECK_GROUP_CHAT_CHANNEL,
     "skill_test",
 }
-# handoff 问题描述里要过滤掉的内部 slot 键。
+# Keep internal fields out of handoff notices.
 _INTERNAL_SLOT_KEYS = frozenset(
     {"handoff_confirmed", "message_content", "_tool_results"}
 )
@@ -132,7 +131,7 @@ def _immutable_delivery_target(
 
 
 def _find_active_binding_for_agent(db: Session, chat_session: ChatSession) -> ChannelBinding | None:
-    """仅为无 binding_id 的 legacy 会话按稳定账号键恢复 active binding。"""
+    """Find an active binding for a legacy session by its stable account key."""
     account_key = str(chat_session.channel_account_key or "").strip()
     if not account_key:
         return None
@@ -163,15 +162,12 @@ def _find_active_binding_for_agent(db: Session, chat_session: ChatSession) -> Ch
 
 
 def stage_channel_delivery(db: Session, chat_session: ChatSession, message: Message) -> None:
-    """把 assistant 回复登记为渠道 outbox 投递（随主事务提交，不单独 commit）。
-
-    Web 会话不受渠道 staging 影响；渠道会话必须留下 delivery 或让事务失败。
-    """
+    """Stage the reply in the same database transaction as the conversation update."""
     try:
         channel = str(getattr(chat_session, "channel", None) or "").strip()
         if not channel or channel in _NON_DELIVERY_CHANNELS:
             return
-        # 已锚定会话绝不跨 binding 回退，避免携带旧 target/context_token 串 Bot。
+        # Never fall back to another binding with a different destination or context token.
         binding = None
         binding_id = getattr(chat_session, "channel_binding_id", None)
         if binding_id:
@@ -187,21 +183,21 @@ def stage_channel_delivery(db: Session, chat_session: ChatSession, message: Mess
                 )
                 return
             if binding.tenant_id != chat_session.tenant_id or binding.channel != chat_session.channel:
-                raise RuntimeError("渠道会话与绑定租户或渠道不一致")
+                raise RuntimeError("The channel session and binding must use the same tenant and channel.")
             if (
                 not chat_session.channel_account_key
                 or chat_session.channel_account_key != binding.external_account_key
             ):
-                raise RuntimeError("渠道会话与绑定账号不一致")
+                raise RuntimeError("Channel session and binding accounts do not match.")
         else:
             binding = _find_active_binding_for_agent(db, chat_session)
         if not binding:
-            raise RuntimeError("渠道会话无法定位有效绑定")
+            raise RuntimeError("No valid binding was found for the channel session.")
         from staffdeck_harness.channels.host import authorize_send
 
         authorize_send(binding)
         if not binding_id:
-            # 精确恢复成功后持久化归属，后续 staging/delivery 不再走 legacy 分支。
+            # Persist the resolved binding so future deliveries can use it directly.
             conflicting_session = db.exec(
                 select(ChatSession).where(
                     ChatSession.id != chat_session.id,
@@ -213,12 +209,12 @@ def stage_channel_delivery(db: Session, chat_session: ChatSession, message: Mess
             ).first()
             if conflicting_session:
                 logger.warning(
-                    "legacy 渠道会话认领冲突，跳过投递 session=%s existing=%s binding=%s",
+                    "Conflicting legacy channel binding. Skipping delivery session=%s existing=%s binding=%s",
                     chat_session.id,
                     conflicting_session.id,
                     binding.id,
                 )
-                raise RuntimeError("legacy 渠道会话认领冲突")
+                raise RuntimeError("Conflicting legacy channel binding")
             chat_session.channel_binding_id = binding.id
             db.add(chat_session)
             db.flush()
@@ -263,7 +259,7 @@ def stage_channel_delivery(db: Session, chat_session: ChatSession, message: Mess
             )
         )
     except Exception:
-        logger.exception("渠道投递登记失败 session=%s", getattr(chat_session, "id", None))
+        logger.exception("Channel delivery registration failed session=%s", getattr(chat_session, "id", None))
         if getattr(chat_session, "channel", None):
             raise
 
@@ -313,7 +309,7 @@ def _claim_delivery(
             status="sending",
             attempts=ChannelDelivery.attempts + 1,
             first_attempt_at=func.coalesce(ChannelDelivery.first_attempt_at, now),
-            # 标记领取时刻:_reset_stuck_deliveries 据此区分在飞与卡死(120s 阈值)
+            # Record the claim time for the stale delivery sweep.
             sending_since=now,
             delivery_owner=owner,
             delivery_generation=ChannelDelivery.delivery_generation + 1,
@@ -412,7 +408,7 @@ def _stage_reaction_removal(
     if existing:
         return
     token = channel_reaction_token(event.channel) or ""
-    # 撤回接口没有 token 参数,渠道若需要标记名(如钉钉 emotion)只能从目标里读。
+    # Providers that need a reaction token get it from their own adapter.
     removal_target = {**reaction_target(event), "reaction_id": reaction_id}
     if token:
         removal_target["reaction_token"] = token
@@ -470,7 +466,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
 
     settings = get_settings()
     binding = db.get(ChannelBinding, delivery.binding_id)
-    # 绑定停用后仍要允许收尾:撤回残留标记,以及重试可能已挂上的标记。
+    # Allow cleanup of any remaining reactions after a binding has been disabled.
     allow_inactive_reaction = bool(
         binding
         and channel_reaction_token(binding.channel)
@@ -490,7 +486,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
             db,
             delivery,
             status="failed",
-            last_error="渠道绑定不存在或已停用",
+            last_error="Channel binding does not exist or is disabled",
         )
         return
     reaction_event = None
@@ -500,7 +496,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
                 db,
                 delivery,
                 status="failed",
-                last_error="reaction 渠道无效",
+                last_error="This channel does not support reactions.",
             )
             return
         reaction_event = _reaction_event_for_delivery(db, delivery, binding.channel)
@@ -509,7 +505,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
                 db,
                 delivery,
                 status="failed",
-                last_error="reaction 事件边界无效",
+                last_error="Invalid reaction event scope.",
             )
             return
     if (
@@ -543,7 +539,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
                 db,
                 delivery,
                 status="failed",
-                last_error="渠道会话与绑定账号不一致",
+                last_error="Channel session and binding accounts do not match.",
             )
             return
     try:
@@ -556,15 +552,15 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
         if delivery.kind == "reaction_add":
             add_reaction = getattr(adapter, "add_reaction", None)
             if not callable(add_reaction):
-                raise RuntimeError("渠道适配器不支持 reaction")
+                raise RuntimeError("This channel adapter does not support reactions.")
             reaction_id = None
-            # 重挂会产生第二个标记的渠道必须先回查;声明重挂幂等的渠道直接重发。
+            # Non-idempotent adapters must check for an existing reaction before retrying.
             if delivery.attempts > 1 and not getattr(
                 adapter, "reaction_attach_idempotent", False
             ):
                 find_reaction = getattr(adapter, "find_own_reaction", None)
                 if not callable(find_reaction):
-                    raise RuntimeError("渠道适配器不支持 reaction 恢复")
+                    raise RuntimeError("This channel adapter cannot recover reactions.")
                 reaction_id = find_reaction(binding, target, delivery.text)
             if not reaction_id and binding.status == "active":
                 reaction_id = add_reaction(binding, target, delivery.text)
@@ -579,7 +575,7 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
         elif delivery.kind == "reaction_remove":
             remove_reaction = getattr(adapter, "remove_reaction", None)
             if not callable(remove_reaction):
-                raise RuntimeError("渠道适配器不支持 reaction 清理")
+                raise RuntimeError("This channel adapter cannot remove reactions.")
             remove_reaction(binding, target, str(target.get("reaction_id") or ""))
             if reaction_event.reaction_id == str(target.get("reaction_id") or ""):
                 reaction_event.reaction_id = None
@@ -609,11 +605,9 @@ def _deliver_one_locked(db: Session, delivery: ChannelDelivery) -> None:
             last_error=last_error,
             next_attempt_at=next_attempt_at,
         )
-        logger.warning("渠道投递失败(第 %s 次) delivery=%s: %s", delivery.attempts, delivery.id, exc)
+        logger.warning("Channel delivery failed on attempt %s delivery=%s: %s", delivery.attempts, delivery.id, exc)
         return
-    # handoff_notice/handoff_ack 投递成功后,把飞书返回的 message_id 回写到 delivery;
-    # handoff_notice 额外同步到 HumanHandoffRequest.notify_message_id。阶段 4 据此
-    # 关联处理人的飞书引用回复(含对确认消息的再次回复)。
+    # Record notification and receipt IDs so Feishu replies can be linked to the correct request.
     if delivery.kind in {"handoff_notice", "handoff_ack"} and sent_message_id:
         delivery.message_id = sent_message_id
         if delivery.kind == "handoff_notice":
@@ -657,12 +651,12 @@ def cleanup_channel_reactions_before_binding_delete(
     adapter = get_channel_adapter(binding.channel)
     remove_reaction = getattr(adapter, "remove_reaction", None)
     if not callable(remove_reaction):
-        raise RuntimeError("渠道适配器不支持 reaction 清理")
-    # 重挂幂等的渠道(钉钉)没有回查接口,但撤回参数与挂上完全对称,可以无条件撤回。
+        raise RuntimeError("This channel adapter cannot remove reactions.")
+    # Idempotent adapters can remove the reaction using the original parameters.
     attach_idempotent = bool(getattr(adapter, "reaction_attach_idempotent", False))
     find_reaction = getattr(adapter, "find_own_reaction", None)
     if not attach_idempotent and not callable(find_reaction):
-        raise RuntimeError("渠道适配器不支持 reaction 恢复")
+        raise RuntimeError("This channel adapter cannot recover reactions.")
     event_by_id = {
         event.id: event
         for event in db.exec(
@@ -676,12 +670,12 @@ def cleanup_channel_reactions_before_binding_delete(
     for delivery in uncertain_adds:
         event = event_by_id.get(str((delivery.target_json or {}).get("event_pk") or ""))
         if not event:
-            raise RuntimeError("reaction 事件边界无效")
+            raise RuntimeError("Invalid reaction event scope.")
         if event.reaction_id:
             continue
         message_id = str((delivery.target_json or {}).get("message_id") or "").strip()
         if not message_id or message_id != event.event_id:
-            raise RuntimeError("reaction 事件边界无效")
+            raise RuntimeError("Invalid reaction event scope.")
         target = reaction_target(event)
         if attach_idempotent:
             remove_reaction(binding, target, "")
@@ -791,14 +785,13 @@ def _run_delivery_lane(
     while True:
         try:
             with channel_session(use_engine) as db:
-                # 本 lane 的投递都在这个线程里同步做完，两批之间没有在飞的行；
-                # 此时仍卡在 sending 的是崩溃或 connector 交接遗留的，定期重置而不只在启动时。
+                # No other delivery in this lane is in flight. Reconcile abandoned claims.
                 if time.monotonic() - last_reset >= STUCK_RESET_INTERVAL_SECONDS:
                     last_reset = time.monotonic()
                     _reset_stuck_deliveries(db, reaction_lane=reaction_lane)
                 _deliver_due(db, reaction_lane=reaction_lane)
         except Exception:
-            logger.exception("渠道投递守护轮询失败")
+            logger.exception("Channel delivery worker iteration failed")
         if once or _delivery_stop.is_set():
             return
         if _delivery_stop.wait(max(0.2, interval)):
@@ -843,13 +836,7 @@ def stop_delivery_daemon(timeout_seconds: float = 5.0) -> bool:
 
 
 def notify_binding_creator(db: Session, binding: ChannelBinding, text: str) -> None:
-    """渠道异常主动告警:给绑定创建者发一条 kind=admin_alert 的渠道消息。
-
-    创建者在该渠道且与本 binding 同 scope(external_account_scope)下已有身份时才
-    投递——多企业身份不跨 scope 发送;优先取其最近私聊会话的 channel_target_json
-    (含有效 context_token);无会话则按身份基本信息构造(微信侧缺 context_token
-    时投递会重试后失败,仅记日志可接受)。任何异常仅记日志。
-    """
+    """Queue an alert for the binding creator using their identity on this channel."""
     try:
         if not binding.created_by_user_id:
             return
@@ -864,7 +851,7 @@ def notify_binding_creator(db: Session, binding: ChannelBinding, text: str) -> N
         ).first()
         if not identity:
             logger.info(
-                "渠道告警跳过:创建者在该渠道同 scope 下无身份 binding=%s scope=%s",
+                "No channel identity found for the binding creator binding=%s scope=%s",
                 binding.id,
                 scope,
             )
@@ -874,7 +861,7 @@ def notify_binding_creator(db: Session, binding: ChannelBinding, text: str) -> N
             .where(
                 ChatSession.tenant_id == binding.tenant_id,
                 ChatSession.channel == binding.channel,
-                # 限定本绑定:同一用户多账号时不得拿 A 账号的目标经 B 账号发送
+                # Never use a target from another account, even if the creator is the same.
                 ChatSession.channel_binding_id == binding.id,
                 ChatSession.user_id == binding.created_by_user_id,
                 ChatSession.external_conv_id.is_not(None),
@@ -904,7 +891,7 @@ def notify_binding_creator(db: Session, binding: ChannelBinding, text: str) -> N
         )
         db.commit()
     except Exception:
-        logger.exception("渠道告警投递登记失败 binding=%s", binding.id)
+        logger.exception("Could not queue the channel alert binding=%s", binding.id)
 
 
 def _resolve_assignee_feishu_open_id(
@@ -912,15 +899,7 @@ def _resolve_assignee_feishu_open_id(
     binding: ChannelBinding,
     assignee_user_id: str | None,
 ) -> str | None:
-    """确定 handoff assignee 的飞书 open_id。
-
-    主链路:用当前 binding 的 external_account_scope 查 ChannelIdentity
-    (staffdeck_user_id → external_user_id),保证跨 binding/scope 隔离。
-    未命中返回 None(由调用方兜底,网页收件箱仍可用)。
-
-    注:手机号/邮箱反查需要 User 表存储手机号/邮箱,当前 User 模型无此字段,
-    故反查 fallback 暂不启用;待前端用户档案补齐后可在此接入。
-    """
+    """Look up the assignee's Feishu open_id in the current account scope."""
     scope = external_account_scope(db, binding)
     if assignee_user_id:
         identity = db.exec(
@@ -941,12 +920,7 @@ def resolve_assignee_channel_identity(
     binding: ChannelBinding,
     assignee_user_id: str | None,
 ) -> ChannelIdentity | None:
-    """按当前 binding 渠道与 scope 解析 assignee 的非群聊渠道身份。
-
-    与 _resolve_assignee_feishu_open_id 同一套 scope 隔离逻辑,
-    但渠道随 binding 走,供通用 handoff 通知投递使用(飞书/企微等)。
-    未命中返回 None(网页收件箱兜底)。
-    """
+    """Resolve the assignee's direct identity for this channel and binding scope."""
     scope = external_account_scope(db, binding)
     if not assignee_user_id:
         return None
@@ -962,15 +936,12 @@ def resolve_assignee_channel_identity(
     return identity or None
 
 
-# 支持 handoff 通知私聊投递的渠道:适配器具备"指定用户主动私聊"能力。
-# 钉钉/微信适配器只能回会话内消息(依赖 session_webhook/context_token),
-# 无法主动私聊处理人,故不在集合内。
+# Only adapters that can initiate a private conversation can deliver handoff notices.
 HANDOFF_NOTIFY_CHANNELS = frozenset({"feishu", "wecom"})
-# 用户重复触发同一个 pending handoff 时,避免短时间内刷屏,但允许长期未处理的
-# 请求重新通知处理人。
+# Suppress rapid repeats but allow a reminder for a long-running request.
 HANDOFF_NOTIFY_RETRY_SECONDS = 300
 
-# 各渠道 handoff 通知的投递 target 构造。
+# Build the delivery target for the selected notification channel.
 _HANDOFF_NOTIFY_TARGET_BUILDERS = {
     "feishu": lambda external_user_id, handoff_id: {
         "receive_id_type": "open_id",
@@ -989,11 +960,7 @@ def resolve_handoff_notify_binding(
     tenant_id: str,
     notify_channel: str,
 ) -> ChannelBinding | None:
-    """按通知渠道偏好解析可达的投递 binding。
-
-    notify_channel 为具体渠道(如 feishu)时,在租户内找该渠道的 active binding
-    (排除团队绑定与非交付渠道);找不到返回 None。
-    """
+    """Choose a binding that supports the assignee's notification preference."""
     notify_channel = str(notify_channel or "").strip()
     if not notify_channel or notify_channel == "web":
         return None
@@ -1012,10 +979,7 @@ def _write_handoff_notify_message_id(
     delivery: ChannelDelivery,
     message_id: str,
 ) -> None:
-    """handoff_notice 投递成功后,把飞书 message_id 回写到关联的 HumanHandoffRequest。
-
-    delivery.target_json.handoff_id 指向待更新的 handoff;阶段 4 据此关联处理人回复。
-    """
+    """Store the provider's message ID on the handoff after notification delivery."""
     target = delivery.target_json or {}
     handoff_id = str(target.get("handoff_id") or "").strip()
     if not handoff_id:
@@ -1033,7 +997,7 @@ def _resolve_inquirer_display_name(
     session: ChatSession,
     binding: ChannelBinding,
 ) -> str:
-    """查找提问人显示名:优先 ChannelIdentity.display_name,回退 User.display_name。"""
+    """Prefer the requester's channel display name, falling back to their StaffDeck profile."""
     if not session.user_id:
         return ""
     scope = external_account_scope(db, binding)
@@ -1057,24 +1021,21 @@ def _build_handoff_problem_description(
     handoff: HumanHandoffRequest,
     binding: ChannelBinding,
 ) -> str:
-    """构造给处理人看的问题描述:提问人 + 用户原始消息 + 已收集 slots + step 名称。
-
-    找不到 session/message 时回退到 handoff.pending_question。
-    """
+    """Summarize the question and collected information for the assigned reviewer."""
     parts: list[str] = []
-    # step name
+    # Identify the workflow step.
     metadata = handoff.metadata_json or {}
     step = metadata.get("step") if isinstance(metadata, dict) else None
     if isinstance(step, dict):
         step_name = str(step.get("name") or "").strip()
         if step_name:
             parts.append(f"[{step_name}]")
-    # 提问人 + 用户最后一条消息 + slots
+    # Include the requester, latest message and collected field values.
     session = db.get(ChatSession, handoff.session_id)
     if session:
         inquirer = _resolve_inquirer_display_name(db, session, binding)
         if inquirer:
-            parts.append(f"提问人:{inquirer}")
+            parts.append(f"Requester: {inquirer}")
         user_msg = db.exec(
             select(Message)
             .where(
@@ -1093,14 +1054,13 @@ def _build_handoff_problem_description(
                 if v and k not in _INTERNAL_SLOT_KEYS
             ]
             if slot_lines:
-                parts.append("已收集信息:\n" + "\n".join(slot_lines))
+                parts.append("Information collected:\n" + "\n".join(slot_lines))
     if not parts:
         fallback = (handoff.pending_question or "").strip()
         if fallback:
             return fallback[:600]
-        return "当前 SOP 需要人工确认后继续执行。"
-    # 截断保证整条通知(含上下文摘要)不超过渠道单条消息上限:超限会拆分多条,
-    # 处理人引用回复时只有末条消息 id 可关联,拆分会破坏引用回复匹配。
+        return "This SOP needs human confirmation to continue."
+    # Keep the notice in one message so the reply references the correct notification ID.
     return "\n".join(parts)[:600]
 
 
@@ -1111,13 +1071,7 @@ def notify_handoff_assignee(
     pending_question: str,
     context_summary: str,
 ) -> None:
-    """转人工时给 assignee 发渠道私聊通知(kind=handoff_notice)。
-
-    通用链路:assignee_user_id → 当前 binding scope 下的非群聊 ChannelIdentity
-    → 外部用户 id(open_id/chat_id)。按 binding.channel 构造各渠道投递 target,
-    经 outbox worker 用对应渠道 adapter 投递。无可用身份时跳过(网页收件箱兜底)。
-    任何异常仅记日志,不影响 handoff 主流程。
-    """
+    """Queue a private notice for the assignee using the selected channel's target format."""
     try:
         from app.channels.adapters import get_channel_adapter
 
@@ -1125,7 +1079,7 @@ def notify_handoff_assignee(
         build_target = getattr(adapter, "handoff_target", None)
         if not callable(build_target):
             logger.info(
-                "handoff 通知跳过:渠道暂不支持私聊通知 handoff=%s binding=%s channel=%s",
+                "Skipping handoff notification: channel does not support direct messages handoff=%s binding=%s channel=%s",
                 handoff.id,
                 binding.id,
                 binding.channel,
@@ -1152,7 +1106,7 @@ def notify_handoff_assignee(
         external_user_id = identity.external_user_id if identity else None
         if not external_user_id:
             logger.info(
-                "handoff 通知跳过:assignee 在当前绑定作用域无可私聊身份 handoff=%s binding=%s assignee=%s",
+                "Skipping handoff notification: no direct identity for this assignee in the binding scope handoff=%s binding=%s assignee=%s",
                 handoff.id,
                 binding.id,
                 handoff.assignee_user_id,
@@ -1162,16 +1116,19 @@ def notify_handoff_assignee(
         name = user_names(db, binding.tenant_id, [handoff.assignee_user_id]).get(handoff.assignee_user_id, '') if handoff.assignee_user_id else ''
         problem_description = _build_handoff_problem_description(db, handoff, binding)
         text_parts = [
-            f"【人工介入转接】{'已转接给真人员工 ' + name if name else '有一条人工介入待处理'}",
+            f"[Handoff] Assigned to {name}" if name else "[Handoff] A request needs your attention.",
             "",
-            "问题:" + problem_description,
+            "Problem: " + problem_description,
         ]
         if context_summary:
             text_parts.append("")
-            text_parts.append("上下文:")
+            text_parts.append("Context:")
             text_parts.append(context_summary[:800])
         text_parts.append("")
-        text_parts.append(getattr(adapter, "handoff_reply_hint", None) or f"请发送 /回复反馈 {handoff.id} <答复内容> 精确回复此请求。")
+        text_parts.append(
+            getattr(adapter, "handoff_reply_hint", None)
+            or f"Send /handoff_reply {handoff.id} <message> to reply to this request."
+        )
         text = "\n".join(text_parts)
         target = build_target(external_user_id, handoff.id)
         target["handoff_id"] = handoff.id
@@ -1192,4 +1149,4 @@ def notify_handoff_assignee(
         db.commit()
     except Exception:
         db.rollback()
-        logger.exception("handoff 通知登记失败 handoff=%s binding=%s", handoff.id, binding.id)
+        logger.exception("Could not queue handoff notification handoff=%s binding=%s", handoff.id, binding.id)

@@ -56,7 +56,7 @@ export default function MCPAppView({ descriptor }: { descriptor: MCPAppViewDescr
         if (active) setResource(next);
       })
       .catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'MCP App 资源加载失败');
+        if (active) setError(reason instanceof Error ? reason.message : 'Failed to load MCP App resource');
       });
     return () => {
       active = false;
@@ -105,9 +105,9 @@ export default function MCPAppView({ descriptor }: { descriptor: MCPAppViewDescr
           payload,
         );
         if (response.requires_confirmation) {
-          const confirmed = window.confirm(`MCP App 请求执行可能产生副作用的工具“${toolName}”，是否继续？`);
+          const confirmed = window.confirm(`The MCP App is requesting to run the potentially side-effecting tool “${toolName}”. Continue?`);
           if (!confirmed) {
-            postRpcError(request.id, -32001, '用户取消了工具调用。');
+            postRpcError(request.id, -32001, 'The user cancelled the tool call.');
             return;
           }
           response = await api.post<AppCallResponse>(
@@ -116,12 +116,12 @@ export default function MCPAppView({ descriptor }: { descriptor: MCPAppViewDescr
           );
         }
         if (!response.success) {
-          postRpcError(request.id, -32000, response.error?.message || 'MCP App 工具调用失败。');
+          postRpcError(request.id, -32000, response.error?.message || 'The MCP App tool call failed.');
           return;
         }
         postRpcResult(request.id, response.result ?? null);
       } catch (reason) {
-        postRpcError(request.id, -32000, reason instanceof Error ? reason.message : 'MCP App 工具调用失败。');
+        postRpcError(request.id, -32000, reason instanceof Error ? reason.message : 'The MCP App tool call failed.');
       }
     };
 
@@ -150,18 +150,18 @@ export default function MCPAppView({ descriptor }: { descriptor: MCPAppViewDescr
     return (
       <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#eceef1] bg-[#fafbfc] px-3 py-2 text-xs text-[#858b9c]">
         <StaffdeckIcon name="warning" size={14} />
-        <span>MCP App 无法展示，已保留上方文本结果。{error}</span>
+        <span>The MCP App could not be displayed. The text result above has been retained.{error}</span>
       </div>
     );
   }
   if (!resource) {
-    return <div className="mt-2 text-xs text-[#858b9c]">正在加载 MCP App…</div>;
+    return <div className="mt-2 text-xs text-[#858b9c]">Loading MCP App…</div>;
   }
   return (
     <section className="mt-2 overflow-hidden rounded-xl border border-[#dfe5e2] bg-white" aria-label="MCP App">
       <div className="flex items-center justify-between border-b border-[#eceef1] bg-[#fafbfc] px-3 py-2 text-xs text-[#5f6675]">
         <span className="font-medium">MCP App · {descriptor.tool_name}</span>
-        <span>隔离视图</span>
+        <span>Isolated view</span>
       </div>
       <iframe
         ref={iframeRef}

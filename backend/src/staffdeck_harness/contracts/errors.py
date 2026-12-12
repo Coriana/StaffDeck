@@ -87,4 +87,4 @@ class EngineStoragePermissionDenied(ModuleSdkError):
     code = "ENGINE_STORAGE_PERMISSION_DENIED"
 
     def __init__(self):
-        super().__init__("引擎会话存储权限异常，请管理员检查运行用户与会话目录归属；无需修改模型或 API Key。")
+        super().__init__("Cannot access engine session storage. Ask an administrator to check the service account and directory permissions. The model and API key do not need to change.")

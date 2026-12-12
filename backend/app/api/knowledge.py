@@ -140,7 +140,7 @@ def import_feishu_document(
 ) -> KnowledgeIngestJobRead:
     agent = ensure_agent_scope_manager(db, request.tenant_id, agent_id, current_user)
     if agent is None or not agent.is_personal_twin or agent.status != "active":
-        raise HTTPException(400, "请先选择自己的个人分身。")
+        raise HTTPException(400, "Select your own personal twin.")
     try:
         document = read_feishu_document(
             db, tenant_id=request.tenant_id, user_id=current_user.id, agent_id=agent_id,
@@ -220,7 +220,7 @@ def import_okf_bundle(
                 "title": Path(request.filename).stem or request.filename,
                 "filename": request.filename,
                 "file_type": "okf",
-                "summary": f"从 OKF bundle 导入 {len(parsed_docs)} 个概念页。",
+                "summary": f"Concept pages imported from the OKF bundle: {len(parsed_docs)}.",
                 "outline": [
                     {
                         "section_id": item.concept_id,
@@ -231,7 +231,7 @@ def import_okf_bundle(
                     }
                     for item in parsed_docs[:80]
                 ],
-                "applicable_scenarios": ["OKF Wiki", "业务知识检索"],
+                "applicable_scenarios": ["OKF Wiki", "Operational knowledge retrieval"],
                 "key_entities": sorted(
                     {str(item.frontmatter.get("type") or "Topic") for item in parsed_docs}
                 ),
@@ -303,7 +303,7 @@ def _resolve_upload_knowledge_base(
     knowledge_base = KnowledgeBase(
         tenant_id=request.tenant_id,
         name=name,
-        description=f"由文档 {request.filename} 创建",
+        description=f"Created from {request.filename}",
         status="active",
         capability_scope=request.capability_scope,
         metadata_json={
@@ -342,11 +342,11 @@ def _knowledge_base_name_from_upload(request: KnowledgeDocumentUploadRequest) ->
     if title:
         return title
     stem = Path(request.filename).stem.strip()
-    return stem or request.filename.strip() or "未命名知识库"
+    return stem or request.filename.strip() or "Untitled knowledge base"
 
 
 def _unique_knowledge_base_name(db: Session, tenant_id: str, base_name: str) -> str:
-    normalized_base = base_name.strip() or "未命名知识库"
+    normalized_base = base_name.strip() or "Untitled knowledge base"
     existing_names = set(
         db.exec(select(KnowledgeBase.name).where(KnowledgeBase.tenant_id == tenant_id)).all()
     )
@@ -500,7 +500,7 @@ def update_document(
     if request.expected_updated_at and source_row.updated_at.isoformat() != request.expected_updated_at:
         raise HTTPException(
             status_code=409,
-            detail="文档已被其他人修改，请刷新后再保存。",
+            detail="Someone else updated the document. Refresh it before saving.",
         )
     resolved_agent_id = agent_id if isinstance(agent_id, str) and agent_id else None
     agent = (
@@ -748,7 +748,7 @@ def search_knowledge(
         if requested_versions else permitted_versions
     )
     if not visible_version_ids:
-        trace = [{"phase": "no_visible_knowledge", "message": "当前范围没有可见知识"}]
+        trace = [{"phase": "no_visible_knowledge", "message": "No knowledge bases are available in this scope."}]
         return KnowledgeSearchResponse(trace=trace, route_trace=trace)
     request.knowledge_base_version_ids = visible_version_ids
     return KnowledgeService(db).search(request, model_config)
@@ -1043,7 +1043,7 @@ def _bucket_read_mapping_with_stats(
         knowledge_base_id=_safe_text(row.get("knowledge_base_id")),
         document_id=_safe_text(row.get("document_id")),
         bucket_key=_safe_text(row.get("bucket_key")),
-        title=_safe_text(row.get("title"), "未命名片段"),
+        title=_safe_text(row.get("title"), "Unnamed Snippet"),
         summary=summary,
         token_estimate=_safe_int(row.get("token_estimate")),
         chunk_count=chunk_count

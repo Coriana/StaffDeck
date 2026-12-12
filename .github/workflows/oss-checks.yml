@@ -17,6 +17,8 @@ jobs:
           python-version: '3.11'
       - name: Validate public product boundary
         run: python packaging/source_release.py --check
+      - name: Check English distribution sources
+        run: npm --prefix frontend-enterprise run i18n:check
       - name: Build a clean OSS checkout
         run: |
           npm install --global pnpm@11.7.0
@@ -35,6 +37,7 @@ jobs:
           backend/.venv/bin/python -m pytest -q
           backend/tests/test_cli_console.py backend/tests/test_framework_cli.py
           backend/tests/test_oss_storage_upgrade.py backend/tests/test_oss_install_defaults.py
+          backend/tests/test_translate_starters.py
           backend/tests/test_public_api_v1.py backend/tests/test_agent_permissions.py
           backend/tests/test_database_config.py backend/tests/test_desktop_launcher.py
           backend/tests/test_computer_use.py backend/tests/test_public_runtime_output.py

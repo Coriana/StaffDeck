@@ -170,7 +170,7 @@ class _Response:
 
 
 class _RoutingClient:
-    """按 URL 片段路由的假 httpx client；每个队列的最后一项会被重复返回。"""
+    """Route fake HTTP requests by URL fragment. Repeat the last response in each queue."""
 
     def __init__(self, routes):
         self.routes = routes
@@ -187,7 +187,7 @@ class _RoutingClient:
         for fragment, queue in self.routes.items():
             if fragment in url:
                 return queue.pop(0) if len(queue) > 1 else queue[0]
-        raise AssertionError(f"未预期的请求地址 {url}")
+        raise AssertionError(f"Unexpected address of request {url}")
 
     def post(self, url, json=None, headers=None, **_kwargs):
         return self._route(url, json, headers, "POST")
@@ -260,7 +260,7 @@ def test_dingtalk_remove_reaction_recalls_with_symmetric_body():
     adapter.remove_reaction(binding, target, DINGTALK_REACTION_HANDLE)
     recall_call = client.calls_to("robot/emotion")[0]
     assert recall_call["url"].endswith("/robot/emotion/recall")
-    # recall 不依赖远端表情 ID，body 必须与 reply 完全一致，重复调用才安全。
+    # Reuse the original reaction parameters for recall. No remote reaction ID is needed.
     adapter_reply, reply_client = _reaction_adapter(
         {"oauth2/accessToken": _token_route("token-1"), "robot/emotion": [_Response(200)]}
     )
@@ -332,7 +332,7 @@ def test_dingtalk_token_is_cached_until_config_revision_changes():
 
 
 def test_channel_reaction_token_gates_by_adapter_capability():
-    # 钉钉与飞书都声明了 reaction 能力；微信没有，intake 据此跳过登记。
+    # Both DingTalk and Feishu advertise reactions. Intake skips registration otherwise.
     assert channel_reaction_token("dingtalk") == DINGTALK_ACK_EMOTION_NAME
     assert channel_reaction_token("wechat") is None
     assert channel_reaction_token("unregistered-channel") is None
@@ -372,7 +372,7 @@ def _seed_reaction_binding_and_event(db) -> tuple[ChannelBinding, ChannelInbound
 
 
 def test_dingtalk_reaction_staging_is_off_until_verified():
-    # 默认关闭：emotion 常量与权限真机验证通过前不得给每条消息登记投递。
+    # Until reactions are enabled, the presence of a token must not queue a delivery.
     db_engine = _engine()
     with Session(db_engine) as db:
         binding, event = _seed_reaction_binding_and_event(db)
@@ -395,14 +395,14 @@ def test_dingtalk_inbound_event_stages_reaction_add(monkeypatch):
         ).one()
         assert delivery.idempotency_key == f"dingtalk-reaction-add:{binding.id}:msg-1"
         assert delivery.text == DINGTALK_ACK_EMOTION_NAME
-        # conversation_id 必须从入站事件继承，emotion 接口需要 openConversationId。
+        # Preserve the inbound conversation_id. The reaction API requires openConversationId.
         assert delivery.target_json == {
             "message_id": "msg-1",
             "event_pk": event.id,
             "conversation_id": "conv-1",
         }
 
-        # 同一事件重复登记不得产生第二条投递。
+        # Registering the same event twice must not create a second delivery.
         _stage_received_reaction(db, binding, event)
         db.commit()
         assert len(db.exec(select(ChannelDelivery)).all()) == 1
@@ -438,15 +438,15 @@ def test_normalize_dingtalk_picture_message_extracts_attachment() -> None:
     )
     inbound = normalize_dingtalk_message(raw)
     assert inbound is not None
-    # 图片消息无文本,但附件存在所以不再被丢弃
+    # Keep image messages even when they have no text.
     assert inbound.text == ""
     assert len(inbound.attachments) == 1
     att = inbound.attachments[0]
     assert isinstance(att, ChannelInboundAttachment)
     assert att.media_id == "dc_001"
     assert att.kind == "image"
-    assert att.filename == "dc_001"  # 不在 normalize 阶段硬编码扩展名
-    assert att.content_type == ""  # 下载后由 _resolve_content_type 推断
+    assert att.filename == "dc_001"  # Do not guess a filename extension during normalization.
+    assert att.content_type == ""  # Infer it after download using _resolve_content_type.
     assert att.download_params == {"download_code": "dc_001", "type": "picture"}
 
 
@@ -468,7 +468,7 @@ def test_normalize_dingtalk_file_message_extracts_attachment_with_filename() -> 
 
 
 def test_normalize_dingtalk_text_message_has_empty_attachments() -> None:
-    """纯文本消息仍正常工作,attachments 为空列表。"""
+    """Plain text messages have no attachments."""
     inbound = normalize_dingtalk_message(_raw())
     assert inbound is not None
     assert inbound.text == "hello"
@@ -476,13 +476,13 @@ def test_normalize_dingtalk_text_message_has_empty_attachments() -> None:
 
 
 def test_normalize_dingtalk_picture_without_download_code_returns_none() -> None:
-    """picture 消息但缺 downloadCode 时返回 None(无文本也无附件)。"""
+    """Drop a picture message without a downloadCode if it has no text."""
     raw = _raw(msgtype="picture", content={})
     assert normalize_dingtalk_message(raw) is None
 
 
 def test_normalize_dingtalk_picture_in_group_requires_at() -> None:
-    """群聊 picture 消息仍需 isInAtList=True 才通过。"""
+    """A group picture message still requires isInAtList=True."""
     raw = _raw(
         msgtype="picture",
         conversationType="2",
@@ -505,7 +505,7 @@ def test_normalize_dingtalk_picture_in_group_requires_at() -> None:
 
 
 def test_normalize_dingtalk_richtext_extracts_attachment_and_text() -> None:
-    """richtext 消息提取图片附件和文本。"""
+    """Extract both images and text from a rich text message."""
     from app.channels.adapters.base import ChannelInboundAttachment
 
     raw = _raw(
@@ -516,7 +516,7 @@ def test_normalize_dingtalk_richtext_extracts_attachment_and_text() -> None:
             "richText": [
                 {"type": "picture", "downloadCode": "dc_rt_1", "pictureDownloadCode": "dc_rt_1"},
                 {"text": "\n"},
-                {"text": "@staffdeck渠道接入测试机器人"},
+                {"text": "@staffdeck Channel access test robots"},
             ]
         },
     )
@@ -529,12 +529,12 @@ def test_normalize_dingtalk_richtext_extracts_attachment_and_text() -> None:
     assert att.media_id == "dc_rt_1"
     assert att.kind == "image"
     assert att.download_params == {"download_code": "dc_rt_1", "type": "picture"}
-    # richtext 文本被拼接,@mention 被 strip
+    # Join the text and strip the bot mention.
     assert inbound.text == ""
 
 
 def test_normalize_dingtalk_richtext_without_download_code_returns_none() -> None:
-    """richtext 消息但无 picture downloadCode 且无文本时返回 None。"""
+    """Return None when a rich text message has neither text nor a usable image downloadCode."""
     raw = _raw(
         msgtype="richText",
         content={"richText": [{"type": "picture"}, {"text": "\n"}]},
@@ -544,11 +544,8 @@ def test_normalize_dingtalk_richtext_without_download_code_returns_none() -> Non
 
 def _download_media_adapter(*, token_responses=None, download_responses=None,
                             file_response=None):
-    """构造用于 download_media 测试的 adapter + client。
-
-    token_responses: oauth2/accessToken 队列
-    download_responses: messageFiles/download 队列(返回 downloadUrl JSON)
-    file_response: 第二步 GET downloadUrl 的 _Response
+    """Build an adapter and client for download_media. Queue token responses for oauth2/accessToken
+    and download responses for messageFiles/download, followed by the file bytes.
     """
     routes = {
         "oauth2/accessToken": token_responses or _token_route("token-1"),
@@ -575,14 +572,14 @@ def test_download_media_calls_two_step_download() -> None:
     data = adapter.download_media(_reaction_binding(), att)
     assert data == b"FILE-BYTES"
 
-    # 第一步: POST messageFiles/download
+    # Step one: POST messageFiles/download
     download_call = client.calls_to("robot/messageFiles/download")[0]
     assert download_call["method"] == "POST"
     assert download_call["body"] == {"downloadCode": "dc_001", "robotCode": "client-1"}
     assert download_call["headers"]["x-acs-dingtalk-access-token"] == "token-1"
     assert download_call["headers"]["Content-Type"] == "application/json"
 
-    # 第二步: GET downloadUrl
+    # Step two: GET downloadUrl
     file_call = client.calls_to("download.example")[0]
     assert file_call["method"] == "GET"
     assert file_call["url"] == "https://download.example/file.bin"
@@ -597,14 +594,14 @@ def test_download_media_missing_download_code_is_permanent_error() -> None:
         kind="file",
         download_params={"download_code": "", "type": "file"},
     )
-    with pytest.raises(DingTalkPermanentError, match="缺少 downloadCode"):
+    with pytest.raises(DingTalkPermanentError, match="missing downloadCode"):
         adapter.download_media(_reaction_binding(), att)
 
 
 def test_download_media_missing_download_url_is_permanent_error() -> None:
     from app.channels.adapters.base import ChannelInboundAttachment
 
-    # 响应 200 但缺 downloadUrl
+    # HTTP 200 alone is insufficient without a downloadUrl.
     adapter, _client = _download_media_adapter(
         download_responses=[_Response(200, {})],
     )
@@ -613,7 +610,7 @@ def test_download_media_missing_download_url_is_permanent_error() -> None:
         kind="file",
         download_params={"download_code": "dc_x", "type": "file"},
     )
-    with pytest.raises(DingTalkPermanentError, match="缺少 downloadUrl"):
+    with pytest.raises(DingTalkPermanentError, match="did not return a downloadUrl"):
         adapter.download_media(_reaction_binding(), att)
 
 
@@ -623,7 +620,7 @@ def test_download_media_refreshes_token_on_401() -> None:
     adapter, client = _download_media_adapter(
         token_responses=_token_route("stale-token", "fresh-token"),
         download_responses=[
-            _Response(401),  # 第一次 401
+            _Response(401),  # The first attempt returns HTTP 401.
             _Response(200, {"downloadUrl": "https://download.example/file.bin"}),
         ],
         file_response=_Response(200, content=b"OK"),
@@ -640,7 +637,7 @@ def test_download_media_refreshes_token_on_401() -> None:
     assert len(download_calls) == 2
     tokens_used = [c["headers"]["x-acs-dingtalk-access-token"] for c in download_calls]
     assert tokens_used == ["stale-token", "fresh-token"]
-    # token 刷新两次
+    # Fetch a new token after the initial request.
     assert len(client.calls_to("oauth2/accessToken")) == 2
 
 
@@ -655,7 +652,7 @@ def test_download_media_5xx_on_first_step_is_transient() -> None:
         kind="file",
         download_params={"download_code": "dc_001", "type": "file"},
     )
-    with pytest.raises(DingTalkTransientError, match="暂时不可用"):
+    with pytest.raises(DingTalkTransientError, match="temporarily unavailable"):
         adapter.download_media(_reaction_binding(), att)
 
 
@@ -717,12 +714,12 @@ def test_envelope_round_trips_attachments_as_dataclass() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 富文本（markdown）渲染 — channel-render-plan §5.3
+# Rendering Markdown (channel rendering plan, section 5.3)
 # ---------------------------------------------------------------------------
 
 
 class _WebhookClient:
-    """记录所有 webhook POST 请求的假 client。"""
+    """Record all webhook POST requests."""
 
     def __init__(self, response=None):
         self.calls = []
@@ -756,30 +753,30 @@ def _send_target():
 def test_dingtalk_markdown_render_uses_markdown_msgtype():
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
-    adapter.send(_send_binding(), _send_target(), "**粗体** 列表", idempotency_key="d1")
+    adapter.send(_send_binding(), _send_target(), "**Bold** List", idempotency_key="d1")
     assert len(client.calls) == 1
     body = client.calls[0]["body"]
     assert body["msgtype"] == "markdown"
-    assert body["markdown"]["text"] == "**粗体** 列表"
+    assert body["markdown"]["text"] == "**Bold** List"
     assert body["markdown"]["title"]
 
 
 def test_dingtalk_markdown_title_from_heading():
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
-    adapter.send(_send_binding(), _send_target(), "# 周报\n正文", idempotency_key="d2")
+    adapter.send(_send_binding(), _send_target(), "# Weekly Report\nBody", idempotency_key="d2")
     body = client.calls[0]["body"]
-    assert body["markdown"]["title"] == "周报"
+    assert body["markdown"]["title"] == "Weekly Report"
 
 
 def test_dingtalk_markdown_title_from_first_line_when_no_heading():
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
-    # 含 markdown 语法（粗体）但无标题，title 取首行截断
-    adapter.send(_send_binding(), _send_target(), "**首行**\n第二行", idempotency_key="d3")
+    # For bold text without a heading, derive the title from the first line.
+    adapter.send(_send_binding(), _send_target(), "**First row**\nSecond line", idempotency_key="d3")
     body = client.calls[0]["body"]
     assert body["msgtype"] == "markdown"
-    assert body["markdown"]["title"] == "**首行**"
+    assert body["markdown"]["title"] == "**First row**"
 
 
 def test_dingtalk_plain_text_still_uses_text_msgtype():
@@ -796,16 +793,16 @@ def test_dingtalk_rich_render_disabled_falls_back_to_text(monkeypatch):
     monkeypatch.setattr("app.channels.adapters.dingtalk.get_settings", lambda: settings)
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
-    adapter.send(_send_binding(), _send_target(), "**粗体**", idempotency_key="d5")
+    adapter.send(_send_binding(), _send_target(), "**Bold**", idempotency_key="d5")
     body = client.calls[0]["body"]
     assert body["msgtype"] == "text"
-    assert body["text"]["content"] == "**粗体**"
+    assert body["text"]["content"] == "**Bold**"
 
 
 def test_dingtalk_markdown_long_text_chunked_with_titles():
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
-    long_md = "\n".join(f"# 标题{i}\n内容{i}" for i in range(800))
+    long_md = "\n".join(f"# Title {i}\nContent {i}" for i in range(800))
     adapter.send(_send_binding(), _send_target(), long_md, idempotency_key="d6")
     assert len(client.calls) >= 2
     for call in client.calls:
@@ -834,7 +831,7 @@ def test_dingtalk_markdown_rejects_expired_webhook():
         "session_webhook": "https://oapi.dingtalk.com/robot/send?session=x",
         "session_webhook_expired_time": 1,
     }
-    with pytest.raises(DingTalkPermanentError, match="过期"):
+    with pytest.raises(DingTalkPermanentError, match="has expired"):
         adapter.send(_send_binding(), target, "**x**", idempotency_key="d8")
     assert client.calls == []
 
@@ -854,7 +851,7 @@ def test_dingtalk_markdown_5xx_is_transient():
 
 
 def test_dingtalk_overlong_fenced_code_block_chunks_are_balanced():
-    """回归 P1：超长围栏代码块切分后，每个发送 chunk 必须围栏平衡（合法 Markdown）。"""
+    """When splitting a long fenced code block, balance the fences in every outgoing chunk."""
     client = _WebhookClient()
     adapter = DingTalkAdapter(client_factory=lambda: client)
     code_lines = [f"line_{i} = {i}" for i in range(300)]

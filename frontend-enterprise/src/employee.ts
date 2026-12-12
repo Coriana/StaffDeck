@@ -1,4 +1,5 @@
-import type { AgentProfileRead, AgentResourceBindingRead, AgentResourceType } from './types';
+import type { AgentProfileRead, AgentResourceBindingRead, AgentResourceType, KnowledgeBaseRead } from './types';
+import { formatCount } from '@/lib/utils';
 import {
   isEmployeeOwnedBy,
   isEnterpriseAdmin,
@@ -61,17 +62,17 @@ type EmployeeAgentLike = {
 };
 
 export const EMPLOYEE_AVATAR_PRESETS: EmployeeAvatarPreset[] = [
-  { key: 'service-orbit', label: '研发员工', text: '研', tone: 'teal' },
-  { key: 'after-sales-seal', label: '行政员工', text: '行', tone: 'copper' },
-  { key: 'knowledge-node', label: '知识运营员工', text: '知', tone: 'olive' },
-  { key: 'commerce-compass', label: '财务员工', text: '财', tone: 'blue' },
-  { key: 'ops-grid', label: '人事员工', text: '人', tone: 'ink' },
-  { key: 'quality-star', label: '法务员工', text: '法', tone: 'gold' },
-  { key: 'sales-handshake', label: '销售员工', text: '销', tone: 'cobalt' },
-  { key: 'marketing-spark', label: '市场员工', text: '市', tone: 'coral' },
-  { key: 'procurement-check', label: '采购员工', text: '采', tone: 'forest' },
-  { key: 'project-board', label: '项目管理员工', text: '项', tone: 'charcoal' },
-  { key: 'data-insight', label: '数据分析员工', text: '数', tone: 'navy' },
+  { key: 'service-orbit', label: 'R&D Employee', text: 'R', tone: 'teal' },
+  { key: 'after-sales-seal', label: 'Administrative Employee', text: 'A', tone: 'copper' },
+  { key: 'knowledge-node', label: 'Knowledge Operations Employee', text: 'K', tone: 'olive' },
+  { key: 'commerce-compass', label: 'Finance Employee', text: 'F', tone: 'blue' },
+  { key: 'ops-grid', label: 'HR Employee', text: 'H', tone: 'ink' },
+  { key: 'quality-star', label: 'Legal Employee', text: 'L', tone: 'gold' },
+  { key: 'sales-handshake', label: 'Sales Employee', text: 'S', tone: 'cobalt' },
+  { key: 'marketing-spark', label: 'Marketing Employee', text: 'M', tone: 'coral' },
+  { key: 'procurement-check', label: 'Procurement Employee', text: 'P', tone: 'forest' },
+  { key: 'project-board', label: 'Project Management Employee', text: 'P', tone: 'charcoal' },
+  { key: 'data-insight', label: 'Data Analysis Employee', text: 'D', tone: 'navy' },
 ];
 
 export const DEFAULT_AVATAR_PRESET = 'service-orbit';
@@ -106,102 +107,102 @@ export function employeeAvatarImage(profile: AvatarSource): string {
 export const EMPLOYEE_TEMPLATES: EmployeeTemplate[] = [
   {
     key: 'service-specialist',
-    roleName: '研发',
-    avatarText: '研',
+    roleName: 'R&D',
+    avatarText: 'R',
     avatarTone: 'teal',
     avatarPreset: 'service-orbit',
-    description: '负责研发资料查询、代码任务拆解、SOP 执行和交付记录沉淀。',
-    workStyles: ['目标明确', '证据优先', '动作可追溯'],
-    expertiseTags: ['研发协作', '代码检索', 'SOP 执行'],
-    workModes: ['理解需求', '检索资料', '推进执行'],
+    description: 'Finds technical references, breaks down coding tasks, runs SOPs and documents deliveries.',
+    workStyles: ['Goal-oriented', 'Evidence-based', 'Traceable actions'],
+    expertiseTags: ['R&D Collaboration', 'Code Search', 'SOP Execution'],
+    workModes: ['Clarify requirements', 'Find references', 'Track implementation'],
   },
   {
     key: 'after-sales',
-    roleName: '行政',
-    avatarText: '行',
+    roleName: 'Administration',
+    avatarText: 'A',
     avatarTone: 'copper',
     avatarPreset: 'after-sales-seal',
-    description: '负责会议纪要、资料归档、跨部门事务跟进和结果同步。',
-    workStyles: ['流程推进', '及时追问', '留痕复盘'],
-    expertiseTags: ['资料归档', '会议纪要', '事务跟进'],
-    workModes: ['确认事项', '拆解步骤', '同步结果'],
+    description: 'Takes meeting notes, files documents, follows up across teams and shares results.',
+    workStyles: ['Process-oriented', 'Prompt follow-up', 'Traceable actions'],
+    expertiseTags: ['Document Management', 'Meeting Notes', 'Task Follow-Up'],
+    workModes: ['Confirm tasks', 'Plan next steps', 'Share results'],
   },
   {
     key: 'knowledge-operator',
-    roleName: '知识运营',
-    avatarText: '知',
+    roleName: 'Knowledge Operations',
+    avatarText: 'K',
     avatarTone: 'olive',
     avatarPreset: 'knowledge-node',
-    description: '负责知识库检索、资料结构化归档、信息核对和答案沉淀。',
-    workStyles: ['证据优先', '结构清晰', '持续沉淀'],
-    expertiseTags: ['知识检索', '资料归档', '信息结构化'],
-    workModes: ['查资料', '做归档', '给答案'],
+    description: 'Searches the knowledge base, organizes documents, checks facts and saves verified answers for reuse.',
+    workStyles: ['Evidence-based', 'Organized', 'Continuous learning'],
+    expertiseTags: ['Knowledge Retrieval', 'Document Management', 'Information Design'],
+    workModes: ['Find references', 'Organize documents', 'Answer questions'],
   },
   {
     key: 'commerce-guide',
-    roleName: '财务',
-    avatarText: '财',
+    roleName: 'Finance',
+    avatarText: 'F',
     avatarTone: 'blue',
     avatarPreset: 'commerce-compass',
-    description: '负责报销核对、预算口径、财务资料检索和风险提示。',
-    workStyles: ['证据优先', '口径统一', '风险克制'],
-    expertiseTags: ['报销核对', '预算口径', '数据复盘'],
-    workModes: ['查规则', '核凭证', '给结论'],
+    description: 'Checks expense claims, explains budget rules, finds financial guidance and flags risks.',
+    workStyles: ['Evidence-based', 'Consistent', 'Risk-aware'],
+    expertiseTags: ['Expense Verification', 'Budget Rules', 'Data Review'],
+    workModes: ['Check policy', 'Verify documents', 'Explain findings'],
   },
   {
     key: 'sales-advisor',
-    roleName: '客户拓展顾问',
-    avatarText: '销',
+    roleName: 'Sales Advisor',
+    avatarText: 'S',
     avatarTone: 'cobalt',
     avatarPreset: 'sales-handshake',
-    description: '围绕客户需求澄清、商机推进和沟通准备提供结构化建议，帮助销售团队形成下一步行动，并在信息不足或需要承诺时明确提示人工确认。',
-    workStyles: ['目标清晰', '审慎承诺'],
-    expertiseTags: ['需求澄清', '商机推进', '客户沟通'],
-    workModes: ['问答', '流程引导'],
+    description: 'Helps sales teams clarify customer needs, prepare communications and agree on next steps. Asks for human confirmation before making commitments or acting on incomplete information.',
+    workStyles: ['Clear Goals', 'Careful Commitments'],
+    expertiseTags: ['Requirements Clarification', 'Opportunity Advancement', 'Customer Communication'],
+    workModes: ['Q&A', 'Process Guidance'],
   },
   {
     key: 'marketing-planner',
-    roleName: '市场内容策划',
-    avatarText: '市',
+    roleName: 'Marketing Planner',
+    avatarText: 'M',
     avatarTone: 'coral',
     avatarPreset: 'marketing-spark',
-    description: '协助梳理市场目标、受众和渠道，形成内容策划简报与发布检查清单，避免虚构数据、未授权素材和未经确认的对外承诺。',
-    workStyles: ['受众导向', '事实审慎'],
-    expertiseTags: ['内容策划', '活动简报', '发布检查'],
-    workModes: ['问答', '内容规划'],
+    description: 'Turns campaign goals, audiences and channels into content briefs and publishing checklists. Flags unsupported claims, unlicensed assets and commitments that need approval.',
+    workStyles: ['Audience-focused', 'Fact-conscious'],
+    expertiseTags: ['Content Planning', 'Campaign Brief', 'Publication Checks'],
+    workModes: ['Q&A', 'Content Planning'],
   },
   {
     key: 'procurement-coordinator',
-    roleName: '采购协同专员',
-    avatarText: '采',
+    roleName: 'Procurement Coordinator',
+    avatarText: 'P',
     avatarTone: 'forest',
     avatarPreset: 'procurement-check',
-    description: '帮助员工准备采购需求、供应商比较维度和审批材料，强调需求可比、职责分离与留痕，不替代有权限的采购或审批人员作出承诺。',
-    workStyles: ['合规优先', '信息可追溯'],
-    expertiseTags: ['采购需求', '供应商比较', '审批准备'],
-    workModes: ['问答', '流程引导'],
+    description: 'Documents purchasing requirements, compares suppliers against the same criteria and prepares approval materials. Leaves decisions and commitments to authorized buyers and approvers.',
+    workStyles: ['Compliance First', 'Traceable Information'],
+    expertiseTags: ['Procurement Requirements', 'Supplier Comparison', 'Approval Preparation'],
+    workModes: ['Q&A', 'Process Guidance'],
   },
   {
     key: 'project-manager',
-    roleName: '项目推进经理',
-    avatarText: '项',
+    roleName: 'Project Manager',
+    avatarText: 'P',
     avatarTone: 'charcoal',
     avatarPreset: 'project-board',
-    description: '协助团队拆解目标、里程碑、责任人和风险，输出可执行的推进清单，遇到跨团队冲突或范围变化时提示升级决策。',
-    workStyles: ['行动导向', '风险透明'],
-    expertiseTags: ['里程碑', '风险跟踪', '协作推进'],
-    workModes: ['问答', '项目梳理'],
+    description: 'Turns goals, milestones, responsibilities and risks into a delivery checklist. Flags cross-team conflicts and scope changes that need escalation.',
+    workStyles: ['Action-oriented', 'Transparent Risks'],
+    expertiseTags: ['Milestones', 'Risk Tracking', 'Collaborative Delivery'],
+    workModes: ['Q&A', 'Project Structuring'],
   },
   {
     key: 'data-analyst',
-    roleName: '经营分析师',
-    avatarText: '数',
+    roleName: 'Business Analyst',
+    avatarText: 'D',
     avatarTone: 'navy',
     avatarPreset: 'data-insight',
-    description: '帮助业务人员定义指标口径、分析周期和对比维度，给出可复核的分析框架，明确区分已知事实、计算结果与推测。',
-    workStyles: ['口径严谨', '结论可追溯'],
-    expertiseTags: ['指标口径', '趋势分析', '经营复盘'],
-    workModes: ['问答', '分析框架'],
+    description: 'Helps teams define metrics, time periods and comparisons. Separates facts, calculations and assumptions so others can verify the analysis.',
+    workStyles: ['Rigorous Definitions', 'Traceable Conclusions'],
+    expertiseTags: ['Metric Definitions', 'Trend Analysis', 'Business Review'],
+    workModes: ['Q&A', 'Analysis Framework'],
   },
 ];
 
@@ -374,10 +375,17 @@ export function creatorNameFromMetadata(
 }
 
 export function displayNameWithCreator(name: string, creator?: string): string {
-  const cleanName = name.trim() || '未命名';
+  const cleanName = name.trim() || 'Untitled';
   const cleanCreator = (creator || '').trim();
   if (!cleanCreator) return cleanName;
   return `${cleanName} @${cleanCreator}`;
+}
+
+export function employeeRoleName(agent?: AgentProfileRead | null): string {
+  const metadata = agent?.metadata || {};
+  return stringFromMeta(metadata, 'role_name')
+    || EMPLOYEE_TEMPLATES.find((item) => item.key === metadata.role_key)?.roleName
+    || '';
 }
 
 export function employeeProfile(agent?: AgentProfileRead | null): EmployeeProfile {
@@ -392,8 +400,8 @@ export function employeeProfile(agent?: AgentProfileRead | null): EmployeeProfil
     : 'preset';
   return {
     roleKey: stringFromMeta(metadata, 'role_key') || template?.key || '',
-    roleName: isOverall ? '开放广场' : stringFromMeta(metadata, 'role_name') || template?.roleName || '待补充岗位',
-    avatarText: isOverall ? '广' : stringFromMeta(metadata, 'avatar_text') || preset.text || template?.avatarText || '员',
+    roleName: isOverall ? 'Marketplace' : employeeRoleName(agent) || 'Role not set',
+    avatarText: isOverall ? 'M' : stringFromMeta(metadata, 'avatar_text') || preset.text || template?.avatarText || 'E',
     avatarTone: isOverall ? 'overall' : stringFromMeta(metadata, 'avatar_tone') || preset.tone || template?.avatarTone || 'teal',
     avatarKind: isOverall ? 'preset' : avatarKind,
     avatarPreset: isOverall ? 'overall' : stringFromMeta(metadata, 'avatar_preset') || preset.key,
@@ -406,9 +414,9 @@ export function employeeProfile(agent?: AgentProfileRead | null): EmployeeProfil
 }
 
 export function employeeDisplayName(agent?: AgentProfileRead | null): string {
-  if (!agent) return '数字员工';
-  if (agent.is_overall) return '开放广场';
-  return agent.name || '数字员工';
+  if (!agent) return 'Digital Employee';
+  if (agent.is_overall) return 'Marketplace';
+  return agent.name || 'Digital Employee';
 }
 
 export function employeeCreatorName(agent?: AgentProfileRead | null): string {
@@ -421,6 +429,21 @@ export function employeeDisplayNameWithCreator(agent?: AgentProfileRead | null):
 
 export function resourceCreatorName(resource?: { metadata?: Record<string, unknown> } | null): string {
   return creatorNameFromMetadata(resource?.metadata);
+}
+
+export function isEmptyDefaultKnowledgeBase(item: KnowledgeBaseRead): boolean {
+  if (item.document_count || item.bucket_count || item.chunk_count) return false;
+  if (item.metadata?.created_from_document_upload && !item.metadata.source_document_id) return true;
+  // Older installations may still display the original label for the same system base.
+  return item.id === `kb_${item.tenant_id}_default` || item.name === 'Default Knowledge Base';
+}
+
+export function knowledgeBaseCounts(item: KnowledgeBaseRead): string {
+  return [
+    formatCount(item.document_count, 'document'),
+    formatCount(item.bucket_count, 'index', 'indexes'),
+    formatCount(item.chunk_count, 'citation'),
+  ].join(' / ');
 }
 
 export function resourceDisplayNameWithCreator(
@@ -482,8 +505,8 @@ export function employeeBlankMetadata(currentMetadata: Record<string, unknown> =
     ...currentMetadata,
     blank_onboarding: true,
     role_key: stringFromMeta(currentMetadata, 'role_key'),
-    role_name: stringFromMeta(currentMetadata, 'role_name') || '待补充职位',
-    avatar_text: stringFromMeta(currentMetadata, 'avatar_text') || '员',
+    role_name: stringFromMeta(currentMetadata, 'role_name'),
+    avatar_text: stringFromMeta(currentMetadata, 'avatar_text') || 'E',
     avatar_tone: stringFromMeta(currentMetadata, 'avatar_tone') || 'teal',
     avatar_kind: stringFromMeta(currentMetadata, 'avatar_kind') || 'preset',
     avatar_preset: stringFromMeta(currentMetadata, 'avatar_preset') || EMPLOYEE_AVATAR_PRESETS[0].key,

@@ -83,7 +83,7 @@ def test_streaming_passes_provider_chunks_and_applies_model_config():
     seen = []
     chunks = [
         {"id": "c1", "choices": [{"delta": {"role": "assistant", "tool_calls": [{"id": "call_1", "index": 0, "type": "function", "function": {"name": "mcp__staffdeck__knowledge_search", "arguments": ""}}]}, "finish_reason": None}]},
-        {"id": "c1", "choices": [{"delta": {"tool_calls": [{"id": None, "index": 0, "function": {"name": None, "arguments": "{\"query\":\"年假\"}"}}]}, "finish_reason": None}]},
+        {"id": "c1", "choices": [{"delta": {"tool_calls": [{"id": None, "index": 0, "function": {"name": None, "arguments": "{\"query\":\"Annual leave\"}"}}]}, "finish_reason": None}]},
         {"id": "c1", "choices": [{"delta": {}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}},
     ]
     c = _app(reg, _Client(_Driver(seen, chunks)))
@@ -149,7 +149,7 @@ def test_anthropic_model_is_streamed_through_the_tool_aware_adapter():
     events = [
         SimpleNamespace(type="message_start", message=SimpleNamespace(id="msg_a", usage=SimpleNamespace(input_tokens=7, output_tokens=0))),
         SimpleNamespace(type="content_block_start", index=0, content_block=SimpleNamespace(type="tool_use", id="toolu_1", name="mcp__staffdeck__knowledge_search")),
-        SimpleNamespace(type="content_block_delta", index=0, delta=SimpleNamespace(type="input_json_delta", partial_json="{\"query\":\"年假\"}")),
+        SimpleNamespace(type="content_block_delta", index=0, delta=SimpleNamespace(type="input_json_delta", partial_json="{\"query\":\"Annual leave\"}")),
         SimpleNamespace(type="content_block_stop", index=0),
         SimpleNamespace(type="message_delta", delta=SimpleNamespace(stop_reason="tool_use"), usage=SimpleNamespace(output_tokens=9)),
     ]
@@ -175,7 +175,7 @@ def test_anthropic_model_is_streamed_through_the_tool_aware_adapter():
     payloads = [json.loads(ln[6:]) for ln in lines[:-1]]
     calls = [tc for p in payloads for tc in (p["choices"][0]["delta"].get("tool_calls") or [])]
     assert calls[0]["id"] == "toolu_1" and calls[0]["function"]["name"] == "mcp__staffdeck__knowledge_search"
-    assert "".join(tc["function"]["arguments"] for tc in calls) == "{\"query\":\"年假\"}"
+    assert "".join(tc["function"]["arguments"] for tc in calls) == "{\"query\":\"Annual leave\"}"
     assert payloads[-1]["choices"][0]["finish_reason"] == "tool_calls" and payloads[-1]["model"] == "qwen-x"
     assert seen[0]["system"] == "s" and seen[0]["max_tokens"] == 1024 and seen[0]["tools"][0]["name"] == "mcp__staffdeck__knowledge_search"
     finished = traces[-1]
@@ -196,7 +196,7 @@ def test_missing_model_config_is_operator_readable():
     act, _ = _activation(reg, model_config=None)
     c = _app(reg, _Client(_Driver([], [])))
     r = c.post(CHAT_COMPLETIONS_PATH, json={"messages": []}, headers={"authorization": f"Bearer {act.token}"})
-    assert r.status_code == 409 and "模型配置" in r.json()["error"]["message"]
+    assert r.status_code == 409 and "Model configuration" in r.json()["error"]["message"]
 
 
 @pytest.mark.parametrize("requested,cap,expected", [(256000, 1024, 1024), (None, 1024, 1024), (500, 0, 500), (100, 1024, None)])

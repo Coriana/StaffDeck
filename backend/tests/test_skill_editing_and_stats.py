@@ -53,80 +53,80 @@ def _owner_user() -> User:
 def test_skill_editor_only_merges_selected_step() -> None:
     current = _skill_card()
     candidate = _skill_card()
-    candidate.name = "不应修改基础信息"
-    candidate.nodes[0].instruction = "新的收集说明"
-    candidate.nodes[1].instruction = "不应修改其他步骤"
+    candidate.name = "Basic information should not be modified"
+    candidate.nodes[0].instruction = "New collection instructions"
+    candidate.nodes[1].instruction = "Other steps should not be modified"
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已改写步骤。",
+            "assistant_message": "Rewrited Steps.",
             "draft_skill": candidate.model_dump(),
             "changed_paths": ["nodes.collect_info"],
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="只优化第一步",
+            instruction="Optimizing only the first step",
             target_path="nodes.collect_info",
-            target_label="步骤 1",
+            target_label="Step 1",
         ),
     )
 
     assert response.draft_skill.name == current.name
-    assert response.draft_skill.nodes[0].instruction == "新的收集说明"
+    assert response.draft_skill.nodes[0].instruction == "New collection instructions"
     assert response.draft_skill.nodes[1].instruction == current.nodes[1].instruction
 
 
 def test_skill_editor_merges_multiple_selected_targets() -> None:
     current = _skill_card()
     candidate = _skill_card()
-    candidate.description = "新的描述"
-    candidate.nodes[0].instruction = "新的收集说明"
-    candidate.nodes[1].instruction = "不应修改第二步"
+    candidate.description = "New Description"
+    candidate.nodes[0].instruction = "New collection instructions"
+    candidate.nodes[1].instruction = "Do not edit step two."
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已改写多个区域。",
+            "assistant_message": "The changes have been saved.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="优化基础信息和第一步",
+            instruction="Optimizing basic information and first steps",
             target_path="basic",
             target_paths=["basic", "nodes.collect_info"],
-            target_label="基础信息、步骤 1",
+            target_label="Basic information, steps 1",
         ),
     )
 
-    assert response.draft_skill.description == "新的描述"
-    assert response.draft_skill.nodes[0].instruction == "新的收集说明"
+    assert response.draft_skill.description == "New Description"
+    assert response.draft_skill.nodes[0].instruction == "New collection instructions"
     assert response.draft_skill.nodes[1].instruction == current.nodes[1].instruction
 
 
 def test_skill_editor_can_target_node_by_index() -> None:
     current = _skill_card()
     candidate = _skill_card()
-    candidate.nodes[0].instruction = "不应修改第一步"
-    candidate.nodes[1].instruction = "只修改第二个节点"
+    candidate.nodes[0].instruction = "The first step should not be modified"
+    candidate.nodes[1].instruction = "Modify only the second node"
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已改写指定下标节点。",
+            "assistant_message": "Updated only the specified node.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="只改第二个节点",
+            instruction="Just change the second node",
             target_path="nodes[1]",
             target_paths=["nodes[1]"],
-            target_label="步骤 2",
+            target_label="Step 2",
         ),
     )
 
     assert response.draft_skill.nodes[0].instruction == current.nodes[0].instruction
-    assert response.draft_skill.nodes[1].instruction == "只修改第二个节点"
+    assert response.draft_skill.nodes[1].instruction == "Modify only the second node"
 
 
 def test_skill_editor_allows_selected_step_deletion() -> None:
@@ -139,16 +139,16 @@ def test_skill_editor_allows_selected_step_deletion() -> None:
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已删除反馈步骤。",
+            "assistant_message": "The feedback step was removed.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="删除第二步",
+            instruction="Delete Step two",
             target_path="nodes[1]",
             target_paths=["nodes[1]"],
-            target_label="步骤 2",
+            target_label="Step 2",
         ),
     )
 
@@ -162,8 +162,8 @@ def test_skill_editor_allows_selected_step_insertion() -> None:
         1,
         {
             "node_id": "confirm_purchase",
-            "name": "确认购买信息",
-            "instruction": "向用户确认商品和数量。",
+            "name": "Can not open message",
+            "instruction": "Confirm the products and quantities with the user.",
             "expected_user_info": ["purchase_confirmed"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
@@ -172,16 +172,16 @@ def test_skill_editor_allows_selected_step_insertion() -> None:
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已新增确认步骤。",
+            "assistant_message": "Additional confirmation step.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="在第一步后新增确认步骤",
+            instruction="Add a confirmation step after step one.",
             target_path="nodes[0]",
             target_paths=["nodes[0]"],
-            target_label="步骤 1",
+            target_label="Step 1",
         ),
     )
 
@@ -205,16 +205,16 @@ def test_skill_editor_merges_selected_step_id_change() -> None:
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已修正步骤 ID。",
+            "assistant_message": "Updated the step ID.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="把反馈订单结果的 step_id 从 create_order 改成 feedback_order_result",
+            instruction="Change the order confirmation step_id from create_order to feedback_order_result.",
             target_path="nodes[1]",
             target_paths=["nodes[1]"],
-            target_label="步骤 2：反馈结果",
+            target_label="Step 2: Feedback results",
         ),
     )
 
@@ -231,16 +231,16 @@ def test_skill_editor_applies_step_id_corrections_to_final_draft() -> None:
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已修正步骤 ID。",
+            "assistant_message": "Updated the step ID.",
             "draft_skill": candidate.model_dump(),
         },
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="把第二个节点 ID 改成 feedback_order_result",
+            instruction="Set the second node ID to feedback_order_result.",
             target_path="nodes[1]",
             target_paths=["nodes[1]"],
-            target_label="步骤 2",
+            target_label="Step 2",
         ),
     )
 
@@ -254,11 +254,11 @@ def test_skill_editor_applies_patch_response_without_full_draft() -> None:
     current = _skill_card()
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
-            "assistant_message": "已精简回复规则。",
+            "assistant_message": "The response rule has been streamlined.",
             "patches": [
                 {
                     "path": "response_rules",
-                    "value": ["信息不足时追问；工具成功后给出明确结果，不编造事实。"],
+                    "value": ["Ask for missing information. Report verified tool results and never invent facts."],
                 }
             ],
             "changed_paths": ["basic"],
@@ -266,14 +266,14 @@ def test_skill_editor_applies_patch_response_without_full_draft() -> None:
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="回复规则太长了，精简一下",
+            instruction="Shorten the reply.",
             target_path="basic",
             target_paths=["basic", "nodes[0]", "nodes[1]"],
-            target_label="全部区域",
+            target_label="All regions",
         ),
     )
 
-    assert response.draft_skill.response_rules == ["信息不足时追问；工具成功后给出明确结果，不编造事实。"]
+    assert response.draft_skill.response_rules == ["Ask for missing information. Report verified tool results and never invent facts."]
     assert response.draft_skill.nodes[0].instruction == current.nodes[0].instruction
 
 
@@ -288,9 +288,9 @@ def test_skill_editor_patches_graph_topology_and_capability_refs() -> None:
                         {
                             "source_node_id": "collect_info",
                             "next_node_id": "reply_result",
-                            "condition": "product_id 已填写",
+                            "condition": "product_id Filled",
                             "priority": 1,
-                            "label": "信息完整",
+                            "label": "Complete information",
                         }
                     ],
                 },
@@ -306,12 +306,12 @@ def test_skill_editor_patches_graph_topology_and_capability_refs() -> None:
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="商品信息完整后强制查询价格再继续",
+            instruction="Check the price before continuing once all product details are available.",
             target_paths=["nodes[0]"],
         ),
     )
 
-    assert response.draft_skill.edges[0].condition == "product_id 已填写"
+    assert response.draft_skill.edges[0].condition == "product_id Filled"
     assert response.draft_skill.nodes[0].capability_refs.required_tool_ids == [
         "product.price_query"
     ]
@@ -321,8 +321,8 @@ def test_skill_editor_patches_graph_topology_and_capability_refs() -> None:
 def test_skill_editor_does_not_apply_unreported_graph_changes() -> None:
     current = _skill_card()
     candidate = current.model_copy(deep=True)
-    candidate.nodes[0].instruction = "只修改节点说明"
-    candidate.edges[0].label = "模型顺手改了连线"
+    candidate.nodes[0].instruction = "Modify node description only"
+    candidate.edges[0].label = "The model changed the connection"
 
     response = SkillEditor()._normalize_response(  # noqa: SLF001
         {
@@ -332,13 +332,13 @@ def test_skill_editor_does_not_apply_unreported_graph_changes() -> None:
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="只修改节点说明",
+            instruction="Modify node description only",
             target_paths=["nodes[0]"],
         ),
     )
 
-    assert response.draft_skill.nodes[0].instruction == "只修改节点说明"
-    assert response.draft_skill.edges[0].label == "默认推进"
+    assert response.draft_skill.nodes[0].instruction == "Modify node description only"
+    assert response.draft_skill.edges[0].label == "Continue"
     assert "graph" not in response.changed_paths
 
 
@@ -349,7 +349,7 @@ def test_skill_editor_validates_and_normalizes_nested_sop() -> None:
         {
             "type": "subflow",
             "sub_sop_id": "child_purchase",
-            "instruction": "不应在父节点继续执行",
+            "instruction": "Should not continue at the parent point",
             "allowed_actions": ["ask_user"],
         }
     )
@@ -358,7 +358,7 @@ def test_skill_editor_validates_and_normalizes_nested_sop() -> None:
         SkillRewriteRequest(
             tenant_id="tenant_demo",
             current_skill=current,
-            instruction="第一步改为调用子 SOP",
+            instruction="The first step is changed to a call SOP",
             target_paths=["nodes[0]"],
             available_sops=[_available_sop("child_purchase")],
         ),
@@ -384,7 +384,7 @@ def test_skill_editor_rejects_unknown_or_cyclic_nested_sop() -> None:
     request = SkillRewriteRequest(
         tenant_id="tenant_demo",
         current_skill=current,
-        instruction="第一步改为调用子 SOP",
+        instruction="The first step is changed to a call SOP",
         target_paths=["nodes[0]"],
     )
 
@@ -404,7 +404,7 @@ def test_skill_editor_payload_exposes_compact_sop_catalog() -> None:
     request = SkillRewriteRequest(
         tenant_id="tenant_demo",
         current_skill=_skill_card(),
-        instruction="调用子 SOP",
+        instruction="Call sub SOP",
         available_sops=[child],
     )
 
@@ -426,7 +426,7 @@ def test_skill_editor_payload_exposes_compact_sop_catalog() -> None:
 def test_skill_editor_stream_repairs_invalid_json_once(monkeypatch) -> None:
     def fake_stream(self, _system_prompt: str, _payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
-        yield '{"assistant_message": "截断的输出", "patches": ['
+        yield '{"assistant_message": "Interrupted Output", "patches": ['
 
     def fake_text(self, _system_prompt: str, payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
@@ -435,11 +435,11 @@ def test_skill_editor_stream_repairs_invalid_json_once(monkeypatch) -> None:
         assert "previous_error" in payload
         return json.dumps(
             {
-                "assistant_message": "已精简回复规则。",
+                "assistant_message": "The response rule has been streamlined.",
                 "patches": [
                     {
                         "path": "response_rules",
-                        "value": ["信息不足时追问；工具成功后给出明确结果，不编造事实。"],
+                        "value": ["Ask for missing information. Report verified tool results and never invent facts."],
                     }
                 ],
             },
@@ -454,10 +454,10 @@ def test_skill_editor_stream_repairs_invalid_json_once(monkeypatch) -> None:
             SkillRewriteRequest(
                 tenant_id="tenant_demo",
                 current_skill=_skill_card(),
-                instruction="回复规则太长了，精简一下",
+                instruction="Shorten the reply.",
                 target_path="basic",
                 target_paths=["basic", "nodes[0]", "nodes[1]"],
-                target_label="全部区域",
+                target_label="All regions",
             ),
             _model_config(),
         )
@@ -465,12 +465,12 @@ def test_skill_editor_stream_repairs_invalid_json_once(monkeypatch) -> None:
     status_texts = [event["data"]["text"] for event in events if event["event"] == "status"]
     complete = next(event for event in events if event["event"] == "complete")
 
-    assert "模型输出需要修复，正在重试一次" in status_texts
-    assert "正在校验改写范围与工具接入" in status_texts
-    assert any(text.startswith("正在校验技能结果") for text in status_texts)
-    assert "正在整理校验后的改写结果" in status_texts
+    assert "Correcting the model output" in status_texts
+    assert "Checking the scope of changes and tool access" in status_texts
+    assert any(text.startswith("Reviewing the draft") for text in status_texts)
+    assert "Preparing the reviewed draft" in status_texts
     assert complete["data"]["draft_skill"]["response_rules"] == [
-        "信息不足时追问；工具成功后给出明确结果，不编造事实。"
+        "Ask for missing information. Report verified tool results and never invent facts."
     ]
 
 
@@ -483,7 +483,7 @@ def test_skill_stats_counts_skill_entry_and_feedback() -> None:
                 tenant_id="tenant_demo",
                 skill_id="purchase",
                 version="1.5.0",
-                name="购买商品",
+                name="Buy a product",
                 content_json=content.model_dump(),
                 status="published",
             )
@@ -549,7 +549,7 @@ def test_skill_stats_count_one_negative_feedback_per_flow() -> None:
                 tenant_id="tenant_demo",
                 skill_id="purchase",
                 version="1.5.0",
-                name="购买商品",
+                name="Buy a product",
                 content_json=content.model_dump(),
                 status="published",
             )
@@ -587,7 +587,7 @@ def test_skill_stats_count_one_negative_feedback_per_flow() -> None:
 def test_skill_versions_are_snapshotted_with_version_stats() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True))
         content = _skill_card()
         row = Skill(
             tenant_id="tenant_demo",
@@ -649,7 +649,7 @@ def test_skill_id_cannot_be_modified_after_create() -> None:
 def test_skill_can_return_to_draft_without_leaving_runtime_list() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True))
         content = _skill_card()
         row = Skill(
             tenant_id="tenant_demo",
@@ -682,7 +682,7 @@ def test_personal_created_skill_uses_agent_owner_as_creator() -> None:
         agent = AgentProfile(
             id="agent_owner",
             tenant_id="tenant_demo",
-            name="个人员工",
+            name="Personal staff",
             is_overall=False,
             metadata_json={
                 "owner_user_id": "user_owner",
@@ -715,7 +715,7 @@ def test_personal_created_skill_binds_explicit_tools_to_its_skill_id() -> None:
         agent = AgentProfile(
             id="agent_tool_owner",
             tenant_id="tenant_demo",
-            name="个人员工",
+            name="Personal staff",
             is_overall=False,
             metadata_json={
                 "owner_user_id": "user_owner",
@@ -770,7 +770,7 @@ def test_personal_created_skill_uses_current_admin_when_owner_missing() -> None:
         agent = AgentProfile(
             id="agent_legacy",
             tenant_id="tenant_demo",
-            name="旧员工",
+            name="Old employees",
             is_overall=False,
             metadata_json={},
         )
@@ -794,7 +794,7 @@ def test_personal_created_skill_uses_current_admin_when_owner_missing() -> None:
 def test_unversioned_stats_remain_aggregate_without_guessing_a_version() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True))
         content = _skill_card()
         old_content = content.model_copy(update={"version": "1.0.0"})
         new_content = content.model_copy(update={"version": "1.1.0"})
@@ -922,10 +922,10 @@ def test_rollback_skill_version_restores_content_without_copying_stats() -> None
         db.add(Tenant(id="tenant_demo", name="Demo"))
         old_content = _skill_card()
         old_content.version = "1.0.0"
-        old_content.name = "旧版购买"
+        old_content.name = "Purchase of old editions"
         new_content = _skill_card()
         new_content.version = "1.1.0"
-        new_content.name = "新版购买"
+        new_content.name = "New edition purchase"
         db.add(
             Skill(
                 tenant_id="tenant_demo",
@@ -973,10 +973,10 @@ def test_rollback_skill_version_restores_content_without_copying_stats() -> None
         ).one()
 
     assert payload.version == "1.0.0"
-    assert payload.name == "旧版购买"
+    assert payload.name == "Purchase of old editions"
     assert payload.status == "published"
     assert row.content_json["version"] == "1.0.0"
-    assert row.content_json["name"] == "旧版购买"
+    assert row.content_json["name"] == "Purchase of old editions"
 
 
 def test_skill_read_uses_current_version_stats_for_skill_list() -> None:
@@ -985,7 +985,7 @@ def test_skill_read_uses_current_version_stats_for_skill_list() -> None:
         tenant_id="tenant_demo",
         skill_id="purchase",
         version="1.5.0",
-        name="购买商品",
+        name="Buy a product",
         content_json=content.model_dump(),
         status="published",
     )
@@ -1017,7 +1017,7 @@ def test_skill_read_uses_current_version_stats_for_skill_list() -> None:
 def test_skill_read_includes_total_and_recent_version_ranking_stats() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True))
         content = _skill_card()
         current = content.model_copy(update={"version": "1.3.0"})
         skill = Skill(
@@ -1102,13 +1102,13 @@ def test_skill_read_includes_total_and_recent_version_ranking_stats() -> None:
 
 def test_message_feedback_attribution_uses_turn_active_skill() -> None:
     with _test_session() as db:
-        db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="我要退款"))
+        db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="I want a refund"))
         assistant = Message(
             id="msg_assistant",
             tenant_id="tenant_demo",
             session_id="session_1",
             role="assistant",
-            content="请提供订单号。",
+            content="Please give the order number.",
         )
         db.add(assistant)
         db.add(
@@ -1116,7 +1116,7 @@ def test_message_feedback_attribution_uses_turn_active_skill() -> None:
                 tenant_id="tenant_demo",
                 session_id="session_1",
                 event_type="user_message_received",
-                payload_json={"message_id": "msg_user", "message": "我要退款"},
+                payload_json={"message_id": "msg_user", "message": "I want a refund"},
             )
         )
         db.add(
@@ -1132,7 +1132,7 @@ def test_message_feedback_attribution_uses_turn_active_skill() -> None:
                 tenant_id="tenant_demo",
                 session_id="session_1",
                 event_type="assistant_message_created",
-                payload_json={"message_id": "msg_assistant", "reply": "请提供订单号。"},
+                payload_json={"message_id": "msg_assistant", "reply": "Please give the order number."},
             )
         )
         db.commit()
@@ -1146,13 +1146,13 @@ def test_message_feedback_attribution_uses_turn_active_skill() -> None:
 
 def test_message_feedback_attribution_uses_router_skill_hint_for_legacy_step_event() -> None:
     with _test_session() as db:
-        db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="继续下单"))
+        db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="Keep the order"))
         assistant = Message(
             id="msg_assistant",
             tenant_id="tenant_demo",
             session_id="session_1",
             role="assistant",
-            content="已为您下单。",
+            content="Ordered for you.",
         )
         db.add(assistant)
         db.add(
@@ -1160,7 +1160,7 @@ def test_message_feedback_attribution_uses_router_skill_hint_for_legacy_step_eve
                 tenant_id="tenant_demo",
                 session_id="session_1",
                 event_type="user_message_received",
-                payload_json={"message_id": "msg_user", "message": "继续下单"},
+                payload_json={"message_id": "msg_user", "message": "Keep the order"},
             )
         )
         db.add(
@@ -1188,7 +1188,7 @@ def test_message_feedback_attribution_uses_router_skill_hint_for_legacy_step_eve
                 tenant_id="tenant_demo",
                 session_id="session_1",
                 event_type="assistant_message_created",
-                payload_json={"message_id": "msg_assistant", "reply": "已为您下单。"},
+                payload_json={"message_id": "msg_assistant", "reply": "Ordered for you."},
             )
         )
         db.commit()
@@ -1235,19 +1235,19 @@ def test_skill_distiller_stream_uses_generation_status(monkeypatch) -> None:
     def fake_stream(self, _system_prompt: str, _payload: str):  # noqa: ANN001
         assert self.max_output_tokens == 8192
         assert isinstance(_payload, str)
-        assert _payload.startswith("技能标题：商品比价\n原始流程：")
+        assert _payload.startswith("SOP title: Commodity prices\nOriginal workflow:")
         assert not _payload.lstrip().startswith("{")
         yield """
         {
           "draft_skill": {
             "skill_id": "skill_compare_price",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "version": "1.0.0",
             "business_domain": "ecommerce",
-            "description": "比较两个商品价格。",
+            "description": "Comparison of two commodity prices.",
             "trigger_intents": ["compare_price"],
-            "user_utterance_examples": ["比较 A 和 B"],
-            "goal": ["收集两个商品名称", "反馈比价结果"],
+            "user_utterance_examples": ["Comparison A and B"],
+            "goal": ["Collect two product names", "Report the price comparison"],
             "required_info": ["product_name_1", "product_name_2"],
             "slot_filling_policy": {
               "enabled": true,
@@ -1259,15 +1259,15 @@ def test_skill_distiller_stream_uses_generation_status(monkeypatch) -> None:
             "nodes": [
               {
                 "node_id": "collect_names",
-                "name": "收集商品名称",
-                "instruction": "收集两个商品名称。",
+                "name": "Collect product names",
+                "instruction": "Collect two product names.",
                 "expected_user_info": ["product_name_1", "product_name_2"],
                 "allowed_actions": ["ask_user"]
               },
               {
                 "node_id": "reply_result",
-                "name": "反馈结果",
-                "instruction": "反馈明确结果。",
+                "name": "Feedback results",
+                "instruction": "Explain the results clearly.",
                 "expected_user_info": [],
                 "allowed_actions": ["answer_user"]
               }
@@ -1290,21 +1290,21 @@ def test_skill_distiller_stream_uses_generation_status(monkeypatch) -> None:
         SkillDistiller().stream_text(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="商品比价",
-                raw_content="用户提供两个商品的名称，系统根据商品价格进行比价",
+                title="Commodity prices",
+                raw_content="The user supplies two product names. Compare their prices.",
             ),
             _model_config(),
         )
     )
     status_texts = [event["data"]["text"] for event in events if event["event"] == "status"]
 
-    assert "正在改写技能" not in status_texts
-    assert "模型正在规划技能结构" in status_texts
-    assert "正在校验模型输出结构" in status_texts
-    assert "正在校验步骤闭环与工具接入" in status_texts
-    assert any(text.startswith("正在校验技能结果") for text in status_texts)
-    assert "正在整理校验后的技能草稿" in status_texts
-    assert "校验完成，已完成 Skill Card 结构化" in status_texts
+    assert "Rewriting skills" not in status_texts
+    assert "The model is planning the skill structure" in status_texts
+    assert "Validating model output" in status_texts
+    assert "Checking completion paths and tool access" in status_texts
+    assert any(text.startswith("Reviewing the draft") for text in status_texts)
+    assert "Preparing the validated skill draft" in status_texts
+    assert "Skill Card validation complete" in status_texts
 
 
 def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch) -> None:
@@ -1314,21 +1314,21 @@ def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch
             {
                 "draft_skill": {
                     "skill_id": "skill_purchase",
-                    "name": "购买流程",
+                    "name": "Purchase process",
                     "version": "1.0.0",
                     "business_domain": "ecommerce",
-                    "description": "收集商品并反馈。",
+                    "description": "Collection of commodities and feedback.",
                     "trigger_intents": ["buy_product"],
-                    "user_utterance_examples": ["我要买 A1"],
-                    "goal": ["收集商品", "创建订单"],
+                    "user_utterance_examples": ["I want to buy A1."],
+                    "goal": ["Collection of commodities", "Create an order"],
                     "required_info": ["product_id"],
                     "slot_filling_policy": {"enabled": True},
                     "response_rules": [],
                     "nodes": [
                         {
                             "node_id": "collect_product",
-                            "name": "收集商品",
-                            "instruction": "收集商品。",
+                            "name": "Collection of commodities",
+                            "instruction": "Collection of commodities.",
                             "expected_user_info": ["product_id"],
                             "allowed_actions": ["ask_user"],
                         }
@@ -1348,8 +1348,8 @@ def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch
                 *revised["nodes"],
                 {
                     "node_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "给用户明确最终回复。",
+                    "name": "Feedback results",
+                    "instruction": "Clear final response for users.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -1357,12 +1357,12 @@ def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch
             return json.dumps(
                 {
                     "passed": False,
-                    "summary": "缺少闭环回复步骤，已补充。",
+                    "summary": "Added a final reply to complete the workflow.",
                     "rubric_results": [
                         {
                             "name": "closed_loop",
                             "passed": False,
-                            "finding": "没有最终回复步骤",
+                            "finding": "No final response step",
                             "origin": "generated_skill",
                         }
                     ],
@@ -1384,8 +1384,8 @@ def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch
         SkillDistiller().stream_text(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="购买流程",
-                raw_content="用户购买商品后需要得到明确订单结果",
+                title="Purchase process",
+                raw_content="Give the user a clear order confirmation",
             ),
             _model_config(),
         )
@@ -1393,9 +1393,9 @@ def test_skill_distiller_stream_reflects_and_repairs_generated_skill(monkeypatch
     status_texts = [event["data"]["text"] for event in events if event["event"] == "status"]
     complete = next(event for event in events if event["event"] == "complete")
 
-    assert any("校验发现：闭环能力" in text for text in status_texts)
-    assert any("校验未通过，正在应用第 1 轮修正" in text for text in status_texts)
-    assert any("校验通过" in text for text in status_texts)
+    assert any("Review finding: Workflow completion" in text for text in status_texts)
+    assert any("Applying corrections from review 1" in text for text in status_texts)
+    assert any("Review passed." in text for text in status_texts)
     assert any(event["event"] == "chunk_reset" for event in events)
     assert [step["node_id"] for step in complete["data"]["draft_skill"]["nodes"]][-1] == "reply_result"
 
@@ -1407,28 +1407,28 @@ def test_skill_distiller_reflection_checks_tool_call_format_without_rule_fallbac
             {
                 "draft_skill": {
                     "skill_id": "skill_price_compare",
-                    "name": "商品比价",
+                    "name": "Commodity prices",
                     "version": "1.0.0",
                     "business_domain": "ecommerce",
-                    "description": "查询商品价格并比较。",
+                    "description": "Query and compare commodity prices.",
                     "trigger_intents": ["compare_price"],
-                    "user_utterance_examples": ["比较 A1 和 A3"],
-                    "goal": ["查询价格", "反馈比价结果"],
+                    "user_utterance_examples": ["Comparison A1 and A3"],
+                    "goal": ["Query price", "Report the price comparison"],
                     "required_info": ["product_name_1", "product_name_2"],
                     "slot_filling_policy": {"enabled": True},
                     "response_rules": [],
                     "nodes": [
                         {
                             "node_id": "query_price",
-                            "name": "查询价格",
-                            "instruction": "当商品名已满足时调用 product.price_query 工具查询价格。",
+                            "name": "Query price",
+                            "instruction": "Call product.price_query once the product name is known.",
                             "expected_user_info": ["product_name_1", "product_name_2"],
                             "allowed_actions": ["call_tool", "continue_flow"],
                         },
                         {
                             "node_id": "reply_result",
-                            "name": "反馈结果",
-                            "instruction": "基于工具结果反馈比价结果。",
+                            "name": "Feedback results",
+                            "instruction": "Compare the prices returned by the tool.",
                             "expected_user_info": [],
                             "allowed_actions": ["answer_user"],
                         },
@@ -1451,18 +1451,18 @@ def test_skill_distiller_reflection_checks_tool_call_format_without_rule_fallbac
             revised["nodes"] = [dict(step) for step in revised["nodes"]]
             revised["nodes"][0]["allowed_actions"] = ["call_tool:product.price_query", "continue_flow"]
             revised["nodes"][0]["instruction"] = (
-                "当商品名已满足时调用 product.price_query 工具查询价格；"
-                "工具成功后基于返回价格继续组织最终回复。"
+                "Call product.price_query once the product name is known. "
+                "After a successful call, answer using the returned prices."
             )
             return json.dumps(
                 {
                     "passed": False,
-                    "summary": "工具调用动作缺少具体工具名，已修正。",
+                    "summary": "Specified the missing tool name in the action.",
                     "rubric_results": [
                         {
                             "name": "tool_call_format",
                             "passed": False,
-                            "finding": "allowed_actions 中出现裸 call_tool，必须写成 call_tool:<tool_name>。",
+                            "finding": "Use call_tool:<tool_name> instead of call_tool in allowed_actions.",
                             "origin": "generated_skill",
                         }
                     ],
@@ -1484,8 +1484,8 @@ def test_skill_distiller_reflection_checks_tool_call_format_without_rule_fallbac
         SkillDistiller().stream_text(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="商品比价",
-                raw_content="用商品价格查询工具 product.price_query 查询两个商品价格后反馈比价结果。",
+                title="Commodity prices",
+                raw_content="Use product.price_query to look up both prices and report the difference.",
                 available_tools=[{"name": "product.price_query", "input_schema": {"required": ["product_name"]}}],
             ),
             _model_config(),
@@ -1494,7 +1494,7 @@ def test_skill_distiller_reflection_checks_tool_call_format_without_rule_fallbac
     status_texts = [event["data"]["text"] for event in events if event["event"] == "status"]
     complete = next(event for event in events if event["event"] == "complete")
 
-    assert any("校验发现：工具调用格式" in text for text in status_texts)
+    assert any("Review finding: Tool call format" in text for text in status_texts)
     assert complete["data"]["draft_skill"]["nodes"][0]["allowed_actions"] == [
         "call_tool:product.price_query",
         "continue_flow",
@@ -1504,21 +1504,21 @@ def test_skill_distiller_reflection_checks_tool_call_format_without_rule_fallbac
 def test_skill_reflection_prompt_keeps_new_candidate_tool_actions() -> None:
     prompt = SKILL_REFLECTION_PROMPT_PATH.read_text(encoding="utf-8")
 
-    assert RUBRIC_LABELS["tool_grounding"] == "工具依据"
-    assert "resolution_status 为 existing 或 new_candidate" in prompt
-    assert "保留该 action" in prompt
-    assert "不得仅因不在 available_tools" in prompt
-    assert "tool_suggestions(existing/new_candidate)" in prompt
-    assert RUBRIC_LABELS["graph_integrity"] == "图结构完整性"
-    assert RUBRIC_LABELS["nested_sop_grounding"] == "子 SOP 依据"
-    assert RUBRIC_LABELS["capability_policy"] == "能力可见性与强制执行"
-    assert "available_sops 中 selectable=true" in prompt
+    assert RUBRIC_LABELS["tool_grounding"] == "Tool references"
+    assert "resolution_status existing or new_candidate" in prompt
+    assert "Preserve suggested tools pending user decisions" in prompt
+    assert "Never reject them merely for absence from available_tools" in prompt
+    assert "documented tool_suggestions" in prompt
+    assert RUBRIC_LABELS["graph_integrity"] == "Graph integrity"
+    assert RUBRIC_LABELS["nested_sop_grounding"] == "Nested SOP references"
+    assert RUBRIC_LABELS["capability_policy"] == "Visibility and enforcement"
+    assert "available_sops with selectable=true" in prompt
 
 
 def test_skill_distiller_stream_repairs_invalid_json_with_model(monkeypatch) -> None:
     def fake_stream(self, _system_prompt: str, _payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
-        yield '{"draft_skill": {"name": "截断"'
+        yield '{"draft_skill": {"name": "Cut"'
 
     def fake_text(self, _system_prompt: str, payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
@@ -1529,13 +1529,13 @@ def test_skill_distiller_stream_repairs_invalid_json_with_model(monkeypatch) -> 
             {
                 "draft_skill": {
                     "skill_id": "skill_compare_price",
-                    "name": "商品比价",
+                    "name": "Commodity prices",
                     "version": "1.0.0",
                     "business_domain": "ecommerce",
-                    "description": "比较两个商品价格。",
+                    "description": "Comparison of two commodity prices.",
                     "trigger_intents": ["compare_price"],
-                    "user_utterance_examples": ["比较 A 和 B"],
-                    "goal": ["收集两个商品名称", "反馈比价结果"],
+                    "user_utterance_examples": ["Comparison A and B"],
+                    "goal": ["Collect two product names", "Report the price comparison"],
                     "required_info": ["product_name_1", "product_name_2"],
                     "slot_filling_policy": {
                         "enabled": True,
@@ -1544,19 +1544,19 @@ def test_skill_distiller_stream_repairs_invalid_json_with_model(monkeypatch) -> 
                         "skip_satisfied_steps": True,
                         "target_info": ["product_name_1", "product_name_2"],
                     },
-                    "response_rules": ["不要编造价格。"],
+                    "response_rules": ["Don’t make up the price."],
                     "nodes": [
                         {
                             "node_id": "collect_names",
-                            "name": "收集商品名称",
-                            "instruction": "收集两个商品名称。",
+                            "name": "Collect product names",
+                            "instruction": "Collect two product names.",
                             "expected_user_info": ["product_name_1", "product_name_2"],
                             "allowed_actions": ["ask_user"],
                         },
                         {
                             "node_id": "reply_result",
-                            "name": "反馈结果",
-                            "instruction": "反馈明确结果。",
+                            "name": "Feedback results",
+                            "instruction": "Explain the results clearly.",
                             "expected_user_info": [],
                             "allowed_actions": ["answer_user"],
                         },
@@ -1575,8 +1575,8 @@ def test_skill_distiller_stream_repairs_invalid_json_with_model(monkeypatch) -> 
         SkillDistiller().stream_text(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="商品比价",
-                raw_content="用户提供两个商品的名称，系统根据商品价格进行比价",
+                title="Commodity prices",
+                raw_content="The user supplies two product names. Compare their prices.",
             ),
             _model_config(),
         )
@@ -1584,15 +1584,15 @@ def test_skill_distiller_stream_repairs_invalid_json_with_model(monkeypatch) -> 
     status_texts = [event["data"]["text"] for event in events if event["event"] == "status"]
     complete = next(event for event in events if event["event"] == "complete")
 
-    assert "模型输出需要修复，正在重试" in status_texts
+    assert "Repairing model output" in status_texts
     assert any(event["event"] == "chunk_reset" for event in events)
-    assert complete["data"]["draft_skill"]["name"] == "商品比价"
+    assert complete["data"]["draft_skill"]["name"] == "Commodity prices"
 
 
 def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monkeypatch) -> None:
     def fake_stream(self, _system_prompt: str, _payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
-        yield '{"draft_skill": {"name": "截断"'
+        yield '{"draft_skill": {"name": "Cut"'
 
     def fake_text(self, _system_prompt: str, payload: dict):  # noqa: ANN001
         assert self.max_output_tokens == 8192
@@ -1606,13 +1606,13 @@ def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monk
                 {
                     "draft_skill": {
                         "skill_id": "skill_compare_price",
-                        "name": "商品比价",
+                        "name": "Commodity prices",
                         "version": "1.0.0",
                         "business_domain": "ecommerce",
-                        "description": "比较两个商品价格。",
+                        "description": "Comparison of two commodity prices.",
                         "trigger_intents": ["compare_price"],
-                        "user_utterance_examples": ["比较 A 和 B"],
-                        "goal": ["收集两个商品名称", "反馈比价结果"],
+                        "user_utterance_examples": ["Comparison A and B"],
+                        "goal": ["Collect two product names", "Report the price comparison"],
                         "required_info": ["product_name_1", "product_name_2"],
                         "slot_filling_policy": {
                             "enabled": True,
@@ -1621,19 +1621,19 @@ def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monk
                             "skip_satisfied_steps": True,
                             "target_info": ["product_name_1", "product_name_2"],
                         },
-                        "response_rules": ["不要编造价格。"],
+                        "response_rules": ["Don’t make up the price."],
                         "nodes": [
                             {
                                 "node_id": "collect_names",
-                                "name": "收集商品名称",
-                                "instruction": "收集两个商品名称。",
+                                "name": "Collect product names",
+                                "instruction": "Collect two product names.",
                                 "expected_user_info": ["product_name_1", "product_name_2"],
                                 "allowed_actions": ["ask_user"],
                             },
                             {
                                 "node_id": "reply_result",
-                                "name": "反馈结果",
-                                "instruction": "反馈结果。",
+                                "name": "Feedback results",
+                                "instruction": "Feedback results.",
                                 "expected_user_info": [],
                                 "allowed_actions": ["answer_user"],
                             },
@@ -1646,7 +1646,7 @@ def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monk
             )
         if mode == "expand_node":
             node = dict(payload["target_node"])
-            node["instruction"] = f"扩写步骤 {payload['target_node_index'] + 1}，支持自适应推进。"
+            node["instruction"] = f"Expanded step {payload['target_node_index'] + 1}, Support for self-adaptation promotion."
             return json.dumps({"node": node, "warnings": [], "tool_suggestions": []}, ensure_ascii=False)
         if mode == "final_review":
             return json.dumps({"draft_skill": payload["current_draft"], "warnings": []}, ensure_ascii=False)
@@ -1659,8 +1659,8 @@ def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monk
         SkillDistiller().stream_text(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="商品比价",
-                raw_content="用户提供两个商品的名称，系统根据商品价格进行比价",
+                title="Commodity prices",
+                raw_content="The user supplies two product names. Compare their prices.",
             ),
             _model_config(),
         )
@@ -1669,9 +1669,9 @@ def test_skill_distiller_stream_uses_staged_generation_after_repair_failure(monk
     complete = next(event for event in events if event["event"] == "complete")
     instructions = [node["instruction"] for node in complete["data"]["draft_skill"]["nodes"]]
 
-    assert "模型修复失败，改用分段生成" in status_texts
-    assert any("扩写步骤 1" in instruction for instruction in instructions)
-    assert any("扩写步骤 2" in instruction for instruction in instructions)
+    assert "Repair failed. Generating the workflow in stages." in status_texts
+    assert any("Expanded step 1" in instruction for instruction in instructions)
+    assert any("Expanded step 2" in instruction for instruction in instructions)
 
 
 def test_distill_skill_uses_selected_model_config(monkeypatch) -> None:
@@ -1689,7 +1689,7 @@ def test_distill_skill_uses_selected_model_config(monkeypatch) -> None:
             ModelConfig(
                 id="model_default",
                 tenant_id="tenant_demo",
-                name="默认模型",
+                name="Default Model",
                 api_key_encrypted="",
                 model="default-model",
                 is_default=True,
@@ -1699,7 +1699,7 @@ def test_distill_skill_uses_selected_model_config(monkeypatch) -> None:
             ModelConfig(
                 id="model_selected",
                 tenant_id="tenant_demo",
-                name="选择模型",
+                name="Select Model",
                 api_key_encrypted="",
                 model="selected-model",
             )
@@ -1709,8 +1709,8 @@ def test_distill_skill_uses_selected_model_config(monkeypatch) -> None:
         distill_skill(
             SkillDistillRequest(
                 tenant_id="tenant_demo",
-                title="测试 SOP",
-                raw_content="用户说 hello 时回复 hi",
+                title="Test SOP",
+                raw_content="Reply to the user’s greeting.",
                 model_config_id="model_selected",
             ),
             db=db,
@@ -1728,8 +1728,8 @@ def test_extract_uploaded_skill_file_reads_docx_text() -> None:
             """
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
               <w:body>
-                <w:p><w:r><w:t>标题：商品比价</w:t></w:r></w:p>
-                <w:p><w:r><w:t>用户提供两个商品名称后进行比价。</w:t></w:r></w:p>
+                <w:p><w:r><w:t>Title: Commodity prices</w:t></w:r></w:p>
+                <w:p><w:r><w:t>Compare the prices of the two products the user named.</w:t></w:r></w:p>
               </w:body>
             </w:document>
             """,
@@ -1737,33 +1737,33 @@ def test_extract_uploaded_skill_file_reads_docx_text() -> None:
 
     text = _extract_uploaded_skill_file("skill.docx", buffer.getvalue())
 
-    assert "标题：商品比价" in text
-    assert "用户提供两个商品名称后进行比价。" in text
+    assert "Title: Commodity prices" in text
+    assert "Compare the prices of the two products the user named." in text
 
 
 def _skill_card() -> SkillCard:
     return SkillCard(
         skill_id="purchase",
-        name="购买商品",
+        name="Buy a product",
         version="1.0.0",
         business_domain="commerce",
-        description="购买流程",
-        trigger_intents=["购买"],
-        user_utterance_examples=["我要买 A1"],
-        goal=["完成下单"],
+        description="Purchase process",
+        trigger_intents=["Purchase"],
+        user_utterance_examples=["I want to buy A1."],
+        goal=["Finish the order"],
         required_info=["product_id"],
         nodes=[
             {
                 "node_id": "collect_info",
-                "name": "收集信息",
-                "instruction": "收集商品信息",
+                "name": "Collect Information",
+                "instruction": "Collecting information on commodities",
                 "expected_user_info": ["product_id"],
                 "allowed_actions": ["ask_user", "continue_flow"],
             },
             {
                 "node_id": "reply_result",
-                "name": "反馈结果",
-                "instruction": "反馈订单结果",
+                "name": "Feedback results",
+                "instruction": "Feedback on order results",
                 "expected_user_info": [],
                 "allowed_actions": ["answer_user"],
             },
@@ -1773,7 +1773,7 @@ def _skill_card() -> SkillCard:
                 "source_node_id": "collect_info",
                 "next_node_id": "reply_result",
                 "priority": 0,
-                "label": "默认推进",
+                "label": "Continue",
             }
         ],
         start_node_id="collect_info",
@@ -1813,7 +1813,7 @@ def _reflection_passes_json() -> str:
     return json.dumps(
         {
             "passed": True,
-            "summary": "通过",
+            "summary": "Approve",
             "rubric_results": [
                 {"name": "source_alignment", "passed": True, "finding": "", "origin": "generated_skill"},
                 {"name": "closed_loop", "passed": True, "finding": "", "origin": "generated_skill"},
@@ -1880,7 +1880,7 @@ def test_validate_handoff_assignees_accepts_internal_and_bound_channel_variants(
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
-        # 渠道可达性要求:active 员工绑定 + 该 binding scope 下的非群聊身份
+        # Require an active employee binding and a direct identity in the same scope.
         db.add(_scope_binding(scope="app:cli_a:tenant:t_a"))
         db.add(
             ChannelIdentity(
@@ -1903,7 +1903,7 @@ def test_validate_handoff_assignees_rejects_unbound_channel_variant() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
         db.add(_scope_binding(scope="app:cli_a:tenant:t_a"))
-        # 仅群聊虚拟身份不算有效渠道绑定
+        # A virtual identity alone does not establish an active channel binding.
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
@@ -1923,17 +1923,15 @@ def test_validate_handoff_assignees_rejects_unbound_channel_variant() -> None:
 
 
 def test_validate_handoff_assignees_scope_level_reachability() -> None:
-    """scope 级可达性:身份挂在其他企业 binding 的 scope 下时不可达,应拒绝。
-
-    用户可能绑定过另一个飞书企业(不同 binding scope),但租户内当前
-    active 绑定的作用域无法触达该身份,渠道转接会静默失败,校验必须拦下。
+    """An identity from another company cannot receive notices through the current company's
+    binding, even if both companies use the same provider.
     """
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
-        # 租户内唯一 active 飞书绑定,scope 是本企业 A
+        # The only active Feishu binding in this tenant belongs to company A.
         db.add(_scope_binding(scope="app:cli_a:tenant:t_a"))
-        # 但用户身份绑定在另一个企业 B 的 scope 下(该企业无 active 绑定)
+        # The user's identity belongs to company B, which has no active binding.
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
@@ -1950,16 +1948,16 @@ def test_validate_handoff_assignees_scope_level_reachability() -> None:
                 db, _handoff_skill_card("user_owner", "feishu"), "tenant_demo"
             )
         assert exc_info.value.status_code == 400
-        assert "未绑定渠道身份" in exc_info.value.detail
+        assert "No active Feishu account" in exc_info.value.detail
 
-        # 多绑定任一可达即可:再挂一个企业 B 的 active 绑定后通过
+        # Add an active binding for company B to make the assignee reachable.
         db.add(_scope_binding(binding_id="binding_feishu_b", scope="app:cli_b:tenant:t_b"))
         db.commit()
         _validate_handoff_assignees(db, _handoff_skill_card("user_owner", "feishu"), "tenant_demo")
 
 
 def test_validate_handoff_assignees_ignores_team_and_inactive_bindings() -> None:
-    """团队绑定与停用绑定的 scope 不参与可达性计算。"""
+    """Exclude team bindings and disabled bindings from reachability checks."""
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
@@ -1988,7 +1986,7 @@ def test_validate_handoff_assignees_ignores_team_and_inactive_bindings() -> None
 
 
 def test_validate_handoff_assignees_accepts_wecom_scope_reachability() -> None:
-    """渠道已通用化:企微渠道按同样 scope 规则校验可达。"""
+    """Apply the same scope rules to WeCom when checking assignee reachability."""
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
@@ -2023,11 +2021,14 @@ def test_validate_handoff_assignees_rejects_channel_customer() -> None:
 
         with pytest.raises(HTTPException) as exc_info:
             _validate_handoff_assignees(db, _handoff_skill_card("user_channel"), "tenant_demo")
-        assert exc_info.value.status_code == 400
+        # Channel customers are not listed in the internal member directory.
+        assert exc_info.value.status_code == 404
+        assert exc_info.value.detail["code"] == "MEMBER_NOT_FOUND"
+        assert db.get(User, "user_channel").source == "feishu"
 
 
 def test_validate_handoff_assignees_rejects_unsupported_private_message_channel() -> None:
-    """钉钉/微信不支持主动私聊通知:即使身份已绑定也拒绝。"""
+    """Linking an identity does not enable private messages on an unsupported channel."""
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(User(id="user_owner", tenant_id="tenant_demo", username="owner", password_hash="x"))
@@ -2048,4 +2049,5 @@ def test_validate_handoff_assignees_rejects_unsupported_private_message_channel(
                 db, _handoff_skill_card("user_owner", "dingtalk"), "tenant_demo"
             )
         assert exc_info.value.status_code == 400
-        assert "暂不支持私聊通知" in exc_info.value.detail
+        assert "Handoff notifications support only Feishu and WeCom" in exc_info.value.detail
+        assert "dingtalk" in exc_info.value.detail

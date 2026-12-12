@@ -16,8 +16,8 @@ const validForm = {
   context_long_summary_token_budget: '4000',
   context_medium_summary_token_budget: '4000',
   context_allowed_roles: ['user', 'assistant'] as Array<'user' | 'assistant'>,
-  context_long_summary_prefix: '历史的信息可以被总结为：',
-  context_medium_summary_prefix: '近期的历史信息总结为：',
+  context_long_summary_prefix: 'Earlier context:',
+  context_medium_summary_prefix: 'Recent context:',
   sandbox_enabled: false,
   harness_storage_path: '',
   sandbox_network_mode: 'all' as const,
@@ -33,17 +33,17 @@ describe('runtime context settings validation', () => {
     expect(validateContextSettings({
       ...validForm,
       context_token_budget: '7000',
-    })).toBe('长期与近期摘要预算之和不能超过上下文预算');
+    })).toBe('The combined summary budgets cannot exceed the context budget');
   });
 
   it('requires at least one history role and both summary prefixes', () => {
     expect(validateContextSettings({
       ...validForm,
       context_allowed_roles: [],
-    })).toBe('至少保留一种历史消息角色');
+    })).toBe('Keep at least one conversation-history role');
     expect(validateContextSettings({
       ...validForm,
       context_medium_summary_prefix: '   ',
-    })).toBe('摘要前缀不能为空');
+    })).toBe('Summary prefixes cannot be empty');
   });
 });

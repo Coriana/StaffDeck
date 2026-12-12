@@ -13,7 +13,7 @@ export default function TeamChatPage() {
   useEffect(() => {
     let cancelled = false;
     if (!teamId) {
-      setError('团队不存在');
+      setError('Team not found');
       return undefined;
     }
     api
@@ -22,11 +22,11 @@ export default function TeamChatPage() {
       })
       .then((result) => {
         if (cancelled) return;
-        if (!result.session_id) throw new Error('未返回团队群聊');
+        if (!result.session_id) throw new Error('No team group chat was returned');
         navigate(`${EnterpriseRoute.Chat}/${result.session_id}`, { replace: true });
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : '打开团队群聊失败');
+        if (!cancelled) setError(reason instanceof Error ? reason.message : 'Failed to open team group chat');
       });
     return () => {
       cancelled = true;
@@ -35,7 +35,7 @@ export default function TeamChatPage() {
 
   return (
     <div className="grid min-h-[60vh] place-items-center px-[24px] text-center">
-      <p className="text-[14px] text-[#646b7c]">{error || '正在进入团队群聊…'}</p>
+      <p className="text-[14px] text-[#646b7c]">{error || 'Opening team group chat…'}</p>
     </div>
   );
 }

@@ -120,7 +120,7 @@ class SopRuntime:
             result.status = "failed"
             result.error = {
                 "code": "HANDOFF_NOT_ALLOWED",
-                "message": "当前 SOP 步骤未声明转人工能力。",
+                "message": "This SOP step does not allow a human handoff.",
             }
         elif state == "completed":
             result.status = "completed"
@@ -145,11 +145,10 @@ class SopRuntime:
     def maybe_route_to_handoff_node(
         self, chat_session: ChatSession, active_skill: Skill | None
     ) -> bool:
-        """当 step_result.handoff=True 但当前 step 不声明 handoff 时,
-        查找 SOP 中的 handoff 节点并路由到它。这使得后续的
-        _create_human_handoff_request 能从 handoff 节点读取 assignee_user_id。
+        """Route a requested handoff to a declared handoff node when necessary.
 
-        返回 True 表示已路由到 handoff 节点。
+        This lets request creation read the assigned handler from the target node.
+        Return True if the step was changed.
         """
         if not active_skill or not chat_session.active_skill_id:
             return False

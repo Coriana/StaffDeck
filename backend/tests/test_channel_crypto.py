@@ -13,7 +13,7 @@ def test_encrypt_decrypt_roundtrip() -> None:
 def test_key_derivation_stable_across_calls() -> None:
     first = encrypt_channel_secret("same-secret")
     second = encrypt_channel_secret("same-secret")
-    # Fernet 带随机 IV,密文不同但密钥派生稳定,都能解回明文
+    # Fernet uses a random IV. The same key must decrypt both distinct ciphertexts.
     assert decrypt_channel_secret(first) == "same-secret"
     assert decrypt_channel_secret(second) == "same-secret"
 

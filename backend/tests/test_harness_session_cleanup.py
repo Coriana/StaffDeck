@@ -144,7 +144,7 @@ def test_workspace_cleanup_uses_invoker_segment_and_removes_only_target(
     monkeypatch.setenv("ULTRARAG_DATA_DIR", str(tmp_path / "data"))
     segments = {
         harness_path_segment(value)
-        for value in ("tenant_demo", "session/../../target", "", "名字 with spaces")
+        for value in ("tenant_demo", "session/../../target", "", "Name with spaces")
     }
     assert len(segments) == 4
     assert "/" not in harness_path_segment("session/../../target")
@@ -265,7 +265,7 @@ def test_delete_team_cleans_team_session_harness_state_and_workspace(
         db.add(Tenant(id="tenant_demo", name="Demo"))
         team = Team(
             tenant_id="tenant_demo",
-            name="增长团队",
+            name="Growth Team",
             owner_user_id="user_demo",
             status="active",
         )
@@ -276,7 +276,7 @@ def test_delete_team_cleans_team_session_harness_state_and_workspace(
                 tenant_id="tenant_demo",
                 user_id="user_demo",
                 team_id=team.id,
-                title="团队 增长团队 · TL 对话",
+                title="Team Growth Team · TL Chat",
             )
         )
         target_ids = _add_harness_records(

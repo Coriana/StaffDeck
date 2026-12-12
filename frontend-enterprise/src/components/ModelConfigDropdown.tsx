@@ -28,7 +28,7 @@ export function ModelConfigDropdown({
   buttonClassName,
   menuClassName,
   align = 'end',
-  placeholder = '默认模型',
+  placeholder = 'Default Model',
 }: ModelConfigDropdownProps) {
   const selected = models.find((item) => item.id === value) || null;
   const label = selected?.name || selected?.model || placeholder;
@@ -49,7 +49,7 @@ export function ModelConfigDropdown({
       <DropdownMenuContent align={align} className={cn(MENU_CONTENT_CLASS, menuClassName)}>
         {models.length === 0 ? (
           <DropdownMenuItem disabled className={MENU_ITEM_CLASS}>
-            暂无可用模型
+            No available model
           </DropdownMenuItem>
         ) : (
           models.map((model) => (
@@ -61,7 +61,7 @@ export function ModelConfigDropdown({
               <span className="flex min-w-0 flex-1 flex-col">
                 <strong className="truncate text-[13px] text-foreground">{model.name || model.model}</strong>
                 <em className="truncate text-[11px] not-italic text-[#858b9c]">
-                  {model.is_default ? `${model.model} · 默认` : model.model}
+                  {model.is_default ? `${model.model} · Default` : model.model}
                 </em>
               </span>
               {value === model.id && <CheckOutlined />}

@@ -109,7 +109,7 @@ class TaskFramePolicy:
             target_step_id=frame.target_step_id,
             confidence=frame.confidence,
             user_intent=frame.user_intent,
-            reason=frame.reason or "按 Router 本轮 task_frames 顺序继续执行。",
+            reason=frame.reason or "Continue the task frames in the order selected by the router.",
             source_message=frame.source_message,
             slot_hints=dict(frame.slot_hints or {}),
             task_frames=[frame],

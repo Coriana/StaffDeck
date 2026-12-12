@@ -150,7 +150,7 @@ def _refresh_cloud_metadata(agent_id: str, lease: datetime) -> None:
         urls = list(approved_revisions)
         dingtalk = learning.get("cloud_provider") == "dingtalk"
         discover = dingtalk or learning.get("discover_feishu") is True
-        locale = "en-US" if learning.get("locale") == "en-US" else "zh-CN"
+        locale = "en-US"
         version = agent.updated_at.isoformat()
         pending = db.get(PersonalTwinCloudDraft, agent_id) if discover else None
         seen_revisions = approved_revisions

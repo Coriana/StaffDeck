@@ -12,7 +12,7 @@ const weatherCommand: ChatSlashCommand = {
   kind: 'skill',
   target: 'weather',
   label: 'weather',
-  description: '查询天气',
+  description: 'Check the weather',
   command: '/skill weather',
 };
 
@@ -53,25 +53,25 @@ function renderSlashMessage(content: string, slashCommands: ChatSlashCommand[] =
 
 describe('MessageBubble slash command card', () => {
   it('renders a sent slash command as a card beside its request text', () => {
-    renderSlashMessage('/skill weather 北京天气如何');
+    renderSlashMessage('/skill weather How is the weather in Beijing?');
 
-    expect(screen.getByRole('group', { name: '技能 weather' })).toBeTruthy();
-    expect(screen.getByText('北京天气如何')).toBeTruthy();
-    expect(screen.queryByText('/skill weather 北京天气如何')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Skills weather' })).toBeTruthy();
+    expect(screen.getByText('How is the weather in Beijing?')).toBeTruthy();
+    expect(screen.queryByText('/skill weather How is the weather in Beijing?')).toBeNull();
   });
 
   it('keeps the card when the referenced resource is no longer listed', () => {
-    renderSlashMessage('/skill archived_weather 北京天气如何', []);
+    renderSlashMessage('/skill archived_weather How is the weather in Beijing?', []);
 
-    expect(screen.getByRole('group', { name: '技能 archived_weather' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Skills archived_weather' })).toBeTruthy();
   });
 });
 
 describe('MessageBubble responsive sizing', () => {
   it('keeps a short user message out of a shrink-to-fit wrapper', () => {
-    renderSlashMessage('确认', []);
+    renderSlashMessage('Confirm', []);
 
-    const message = screen.getByText('确认');
+    const message = screen.getByText('Confirm');
     const bubble = message.parentElement?.parentElement;
     expect(bubble?.parentElement?.classList.contains('contents')).toBe(true);
   });
@@ -82,7 +82,7 @@ describe('MessageBubble team group identity', () => {
     const item: ChatMessage = {
       id: 'message-team-1',
       role: 'assistant',
-      content: '团队回复',
+      content: 'Team reply',
       created_at: '2026-08-15T00:00:00Z',
     };
     const messageRender: MessageRender = {
@@ -102,16 +102,16 @@ describe('MessageBubble team group identity', () => {
     const leader = {
       id: 'agent-leader',
       tenant_id: 'tenant_demo',
-      name: '人事',
+      name: 'HR',
       is_overall: false,
       status: 'active',
-      metadata: { employee_profile: { avatar_text: '人', avatar_preset: 'ops-grid' } },
+      metadata: { employee_profile: { avatar_text: 'H', avatar_preset: 'ops-grid' } },
       resources: [],
       created_at: '2026-08-15T00:00:00Z',
       updated_at: '2026-08-15T00:00:00Z',
     } as AgentProfileRead;
     const chat = {
-      displayedTeam: { id: 'team-1', name: '项目组' } as TeamRead,
+      displayedTeam: { id: 'team-1', name: 'Project team' } as TeamRead,
       displayedAgent: leader,
       slashCommands: [],
       toggleTrace: vi.fn(),
@@ -126,24 +126,24 @@ describe('MessageBubble team group identity', () => {
 
     render(<MessageBubble chat={chat} item={item} render={messageRender} />);
 
-    expect(screen.getByLabelText(/员工头像/)).toBeTruthy();
-    expect(screen.getByText('人事')).toBeTruthy();
-    expect(screen.getByText('项目领导')).toBeTruthy();
-    expect(screen.getByText('团队回复')).toBeTruthy();
+    expect(screen.getByLabelText(/employee avatar/)).toBeTruthy();
+    expect(screen.getByText('HR')).toBeTruthy();
+    expect(screen.getByText('Project Lead')).toBeTruthy();
+    expect(screen.getByText('Team reply')).toBeTruthy();
   });
 
   it('shows live team progress and hides feedback until synthesis finishes', () => {
     const item: ChatMessage = {
       id: 'message-team-progress',
       role: 'assistant',
-      content: '已收到全部 2 项成员回复。',
+      content: 'Received all 2 member replies.',
       metadata: {
         team_run_id: 'team-run-1',
         team_progress: {
           phase: 'synthesizing',
           completed_tasks: 2,
           total_tasks: 2,
-          status_text: '正在整理答案',
+          status_text: 'Preparing the answer',
         },
       },
       created_at: '2026-08-15T00:00:00Z',
@@ -163,7 +163,7 @@ describe('MessageBubble team group identity', () => {
       statusOnly: false,
     };
     const chat = {
-      displayedTeam: { id: 'team-1', name: '项目组' } as TeamRead,
+      displayedTeam: { id: 'team-1', name: 'Project team' } as TeamRead,
       slashCommands: [],
       toggleTrace: vi.fn(),
       rateMessage: vi.fn(),
@@ -177,8 +177,8 @@ describe('MessageBubble team group identity', () => {
 
     const { container } = render(<MessageBubble chat={chat} item={item} render={messageRender} />);
 
-    expect(screen.getByText('已收到全部 2 项成员回复。')).toBeTruthy();
-    expect(screen.getByRole('status', { name: '正在整理答案' })).toBeTruthy();
-    expect(container.querySelector('button[aria-label="点赞"]')).toBeNull();
+    expect(screen.getByText('Received all 2 member replies.')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Preparing the answer' })).toBeTruthy();
+    expect(container.querySelector('button[aria-label="Like"]')).toBeNull();
   });
 });

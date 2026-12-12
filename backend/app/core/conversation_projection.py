@@ -166,8 +166,12 @@ class ConversationProjection:
 
     @staticmethod
     def fallback_session_title(message: str) -> str:
-        title = re.sub(r"\s+", " ", message).strip().strip("。！？!?")
-        return title[:28] if title else ""
+        """Fit the English title limit without splitting words or decimal amounts."""
+        title = message.strip().strip("\"'“”‘’`")
+        title = re.sub(r"[\s:;,：；，。]+", " ", title).strip().rstrip(".!?！？")
+        if len(title) <= 64:
+            return title
+        return title[:65].rsplit(" ", 1)[0][:64]
 
     @staticmethod
     def normalize_reply_citation_labels(reply: str, citations: object) -> str:
@@ -189,7 +193,7 @@ class ConversationProjection:
     @staticmethod
     def strip_trailing_citation_summary(reply: str) -> str:
         return re.sub(
-            r"(?:\n|\s){0,3}(?:参考资料|引用来源|资料来源)\s*[:：]\s*(?:\[\d+\]\s*)+$",
+            r"(?:\n|\s){0,3}(?:Reference materials|Citation sources|Sources)\s*:\s*(?:\[\d+\]\s*)+$",
             "",
             reply.rstrip(),
         ).rstrip()

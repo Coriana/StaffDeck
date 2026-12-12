@@ -5,8 +5,6 @@ kind: "package-library"
 
 # @deepseek-ai/dsh-session-title-llm
 
-English | [中文](README.zh.md)
-
 ## Summary
 
 `dsh-session-title-llm` runs model-backed title generation through one shared policy: it resolves the auxiliary route, frames the exact selected human messages as JSON, enforces input and output budgets, composes timeout and caller cancellation, and validates the model's output before a title is accepted. It is a library, not a Cordis plugin — the shipped provider plugins call `registerSessionTitleLlmProvider()` with their cadence and message selector, and the helper validates shared config and delegates every revision to one generation path, so registration, route, prompt, cancellation, and validation behavior cannot drift between them. Deployments configure it through the provider plugins, which require every limit. The route, failure, and configuration contracts come first; the request internals live in a collapsible developer section below.
@@ -43,8 +41,8 @@ Every field is required except the paired route override; there are no library d
 
 | Key | Default | Meaning |
 |---|---|---|
-| `targetWords` | required | Target word count for non-CJK titles |
-| `targetCjkCharacters` | required | Target character count for Chinese, Japanese, or Korean titles |
+| `targetWords` | required | Target word count for English titles |
+| `targetCjkCharacters` | required | Retained for compatibility with provider configurations; unused by the English prompt |
 | `maxInputBytes` | required | UTF-8 byte ceiling for the final JSON-framed user prompt |
 | `maxOutputTokens` | required | Auxiliary generation token cap |
 | `timeoutMs` | required | End-to-end deadline within the runtime timer limit |
@@ -98,7 +96,7 @@ Read these pages when the generation policy is not enough. They move from the se
 
 #### What the model sees
 
-The title model receives a fixed system instruction to return one concise unadorned title in the input language, including the configured word and CJK-character targets. Its one user message contains a JSON array of the exact selected human messages and their seqs.
+The title model receives a system instruction to return one concise English title using the configured word target. Its one user message contains a JSON array of the exact selected human messages and their sequence numbers.
 
 #### Token effect
 

@@ -77,7 +77,7 @@ def stage_harness_session_execution_reset(
         turn.status = "cancelled"
         turn.error_json = {
             "code": "SESSION_RESET",
-            "message": "会话已重置，原 Harness turn 已取消。",
+            "message": "The session was reset and the previous turn was canceled.",
         }
         turn.finished_at = now
         turn.updated_at = now

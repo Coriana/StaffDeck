@@ -1,4 +1,4 @@
-"""用户头像上传:data_url 存库、字节头嗅探、大小限制、me/login 带出。"""
+"""Verify avatar storage, content detection, size limits and URLs returned at login and by /me."""
 
 import base64
 
@@ -46,7 +46,7 @@ def _seed_user(engine, *, password: str = "secret") -> User:
             id="user_web",
             tenant_id="tenant_demo",
             username="zhangsan",
-            display_name="张三",
+            display_name="Sam Lee",
             password_hash=hash_password(password),
         )
         db.add(user)
@@ -82,7 +82,7 @@ def test_upload_avatar_and_me_login_carry_avatar_pointer() -> None:
 
     response = _upload(client, user, _PNG_BYTES)
     assert response.status_code == 200
-    # 响应不内联二进制:avatar_url 一律为资源指针
+    # Return a resource URL rather than embedding image bytes.
     assert response.json()["avatar_url"] == "/api/auth/me/avatar"
     expected_data_url = f"data:image/png;base64,{base64.b64encode(_PNG_BYTES).decode('ascii')}"
 
@@ -99,7 +99,7 @@ def test_upload_avatar_and_me_login_carry_avatar_pointer() -> None:
 
     with Session(engine) as db:
         row = db.get(UserAvatar, user.id)
-        # 完整 data_url 只存在于库里
+        # Store the complete data URL only in the database.
         assert row is not None and row.data_url == expected_data_url
 
 
@@ -141,7 +141,7 @@ def test_upload_avatar_overwrites_existing() -> None:
 
     with Session(engine) as db:
         rows = db.exec(select(UserAvatar)).all()
-        # upsert:仍只有一行,内容为后传的 gif
+        # The upsert leaves a single row containing the latest GIF.
         assert len(rows) == 1
         assert rows[0].data_url.startswith("data:image/gif;base64,")
 
@@ -171,12 +171,12 @@ def test_delete_avatar_is_idempotent() -> None:
     assert client.get("/api/auth/me/avatar", headers=_auth(user)).status_code == 404
     with Session(engine) as db:
         assert db.exec(select(UserAvatar)).all() == []
-    # 再删一次仍 204
+    # Repeating the deletion also returns HTTP 204.
     assert client.delete("/api/auth/me/avatar", headers=_auth(user)).status_code == 204
 
 
 def test_delete_user_cascades_avatar() -> None:
-    """管理员删除用户:其头像记录一并删除,不留孤儿行。"""
+    """Deleting a user as an administrator also removes the user's avatar."""
     engine = _test_engine()
     member = _seed_user(engine)
     with Session(engine) as db:
@@ -184,7 +184,7 @@ def test_delete_user_cascades_avatar() -> None:
             id="user_admin",
             tenant_id="tenant_demo",
             username="admin2",
-            display_name="管理员",
+            display_name="Administrator",
             password_hash=hash_password("secret"),
             role="admin",
         )
@@ -226,7 +226,7 @@ def test_upload_rejects_oversize() -> None:
 
 
 def test_upload_rejects_oversize_by_content_length() -> None:
-    """请求体 Content-Length 明显超限(>2MB+multipart 开销):预检直接 413,不读完整内容。"""
+    """Reject an oversized Content-Length with HTTP 413 before reading the multipart upload."""
     engine = _test_engine()
     user = _seed_user(engine)
     client = _make_client(engine)
@@ -237,7 +237,7 @@ def test_upload_rejects_oversize_by_content_length() -> None:
 
 
 def test_upload_rejects_fake_content_type() -> None:
-    """声明 image/png 但字节头不是图片:按内容嗅探拒绝。"""
+    """Reject non-image bytes even when the client declares image/png."""
     engine = _test_engine()
     user = _seed_user(engine)
     client = _make_client(engine)

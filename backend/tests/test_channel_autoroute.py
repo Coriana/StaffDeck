@@ -45,7 +45,7 @@ def _test_engine():
 
 class FakeLLMClient:
     calls: list[dict] = []
-    script: object = json.dumps({"agent_id": "stay", "confidence": 0.9, "reason": "意图不明"})
+    script: object = json.dumps({"agent_id": "stay", "confidence": 0.9, "reason": "I don’t know"})
     error: Exception | None = None
 
     def __init__(self, model_config):
@@ -63,7 +63,7 @@ class FakeLLMClient:
 @pytest.fixture(autouse=True)
 def _fake_llm(monkeypatch):
     FakeLLMClient.calls = []
-    FakeLLMClient.script = json.dumps({"agent_id": "stay", "confidence": 0.9, "reason": "意图不明"})
+    FakeLLMClient.script = json.dumps({"agent_id": "stay", "confidence": 0.9, "reason": "I don’t know"})
     FakeLLMClient.error = None
     monkeypatch.setattr("app.llm.LLMClient", FakeLLMClient)
     monkeypatch.setattr(
@@ -77,48 +77,48 @@ def _fake_llm(monkeypatch):
 
 
 CANDIDATES = [
-    {"agent_id": "agent_xz", "name": "行政", "description": "会议室预订、差旅、行政流程"},
-    {"agent_id": "agent_cw", "name": "财务", "description": "报销、发票、付款"},
+    {"agent_id": "agent_xz", "name": "Administration", "description": "Books meeting rooms, arranges business travel and handles administrative requests"},
+    {"agent_id": "agent_cw", "name": "Finance", "description": "Claims, invoices, payments"},
 ]
 
 
-# ---------- 分类器 ----------
+# ---------- Employee catalog ----------
 
 
 def test_classify_hit_switches() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         FakeLLMClient.script = json.dumps(
-            {"agent_id": "agent_cw", "confidence": 0.92, "reason": "报销属于财务"}
+            {"agent_id": "agent_cw", "confidence": 0.92, "reason": "Reimbursements are financial"}
         )
-        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "差旅费怎么报销？")
+        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "How do you reimburse travel expenses?")
         assert decision.switched is True
         assert decision.agent_id == "agent_cw"
         assert decision.target_agent_id == "agent_cw"
         assert decision.confidence == 0.92
-        # 描述注入 prompt 载荷
+        # Include the employee description in the routing prompt.
         payload = FakeLLMClient.calls[0]["payload"]
-        assert payload["candidates"][0]["description"] == "会议室预订、差旅、行政流程"
+        assert payload["candidates"][0]["description"] == "Books meeting rooms, arranges business travel and handles administrative requests"
         assert FakeLLMClient.calls[0]["format"] == {"type": "json_object"}
 
 
 def test_classify_stay_variants() -> None:
     engine = _test_engine()
     with Session(engine) as db:
-        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "会议室还有吗")
+        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Is there any more room")
         assert decision.switched is False
         assert decision.agent_id == "agent_xz"
 
-        FakeLLMClient.script = json.dumps({"agent_id": "agent_xz", "confidence": 0.99, "reason": "行政领域"})
-        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "帮我订会议室")
+        FakeLLMClient.script = json.dumps({"agent_id": "agent_xz", "confidence": 0.99, "reason": "Administrative area"})
+        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Get me a room")
         assert decision.switched is False
 
 
 def test_classify_low_confidence_falls_back() -> None:
     engine = _test_engine()
     with Session(engine) as db:
-        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.5, "reason": "不太确定"})
-        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?")
+        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.5, "reason": "I’m not sure"})
+        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?")
         assert decision.switched is False
         assert decision.agent_id == "agent_xz"
         assert AUTO_ROUTE_CONFIDENCE_THRESHOLD == 0.75
@@ -127,17 +127,17 @@ def test_classify_low_confidence_falls_back() -> None:
 def test_classify_bad_json_and_llm_error_fall_back() -> None:
     engine = _test_engine()
     with Session(engine) as db:
-        FakeLLMClient.script = "这不是 JSON"
-        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?").switched is False
+        FakeLLMClient.script = "It’s not JSON"
+        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?").switched is False
 
         FakeLLMClient.script = json.dumps(["not", "a", "dict"])
-        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?").switched is False
+        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?").switched is False
 
-        FakeLLMClient.script = json.dumps({"agent_id": "agent_nope", "confidence": 0.99, "reason": "幻觉"})
-        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?").switched is False
+        FakeLLMClient.script = json.dumps({"agent_id": "agent_nope", "confidence": 0.99, "reason": "I’m hallucinating"})
+        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?").switched is False
 
-        FakeLLMClient.error = RuntimeError("LLM 超时")
-        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?").switched is False
+        FakeLLMClient.error = RuntimeError("LLM Timeout")
+        assert classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?").switched is False
 
 
 @pytest.mark.parametrize("invalid", [
@@ -152,10 +152,10 @@ def test_classifier_repairs_invalid_output_once(monkeypatch, invalid):
     calls = []
     def generate(self, system, payload, response_format=None):
         calls.append(payload)
-        return invalid if len(calls) == 1 else '{"agent_id":"agent_cw","confidence":0.99,"reason":"财务"}'
+        return invalid if len(calls) == 1 else '{"agent_id":"agent_cw","confidence":0.99,"reason":"Finance"}'
     monkeypatch.setattr(FakeLLMClient, "generate_text", generate)
     with Session(_test_engine()) as db:
-        result = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?")
+        result = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?")
     assert result.switched and result.agent_id == "agent_cw"
     assert len(calls) == 2
     assert "_schema_repair" not in calls[0]
@@ -166,18 +166,18 @@ def test_classifier_repairs_invalid_output_once(monkeypatch, invalid):
 def test_classifier_repair_is_bounded_and_transport_is_not_retried():
     with Session(_test_engine()) as db:
         FakeLLMClient.script = "broken"
-        result = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?")
+        result = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?")
         assert not result.switched and "repair exhausted" in result.error
         assert len(FakeLLMClient.calls) == 2
         FakeLLMClient.calls = []
         FakeLLMClient.error = TimeoutError("upstream timeout")
-        classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?")
+        classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?")
         assert len(FakeLLMClient.calls) == 1
 
 
 def test_classifier_valid_stay_is_not_retried():
     with Session(_test_engine()) as db:
-        classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "你好")
+        classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Hello")
     assert len(FakeLLMClient.calls) == 1
 
 
@@ -186,12 +186,12 @@ def test_classify_without_model_config_stays(monkeypatch) -> None:
     monkeypatch.setattr(inference_module, "resolve_model", lambda db, tenant_id, agent_id: None)
     with Session(engine) as db:
         FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.99, "reason": "x"})
-        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "报销?")
+        decision = classify_intent(db, "tenant_demo", CANDIDATES, "agent_xz", "Reimbursement?")
         assert decision.switched is False
         assert FakeLLMClient.calls == []
 
 
-# ---------- 粘性保护 ----------
+# ---------- Routing safeguards ----------
 
 
 def _seed_binding(engine, *, auto_route=None, single_mount=False) -> str:
@@ -201,8 +201,8 @@ def _seed_binding(engine, *, auto_route=None, single_mount=False) -> str:
             AgentProfile(
                 id="agent_xz",
                 tenant_id="tenant_demo",
-                name="行政",
-                description="会议室预订、差旅、行政流程",
+                name="Administration",
+                description="Books meeting rooms, arranges business travel and handles administrative requests",
                 metadata_json={},
             )
         )
@@ -210,8 +210,8 @@ def _seed_binding(engine, *, auto_route=None, single_mount=False) -> str:
             AgentProfile(
                 id="agent_cw",
                 tenant_id="tenant_demo",
-                name="财务",
-                description="报销、发票、付款",
+                name="Finance",
+                description="Claims, invoices, payments",
                 metadata_json={},
             )
         )
@@ -282,10 +282,10 @@ def test_sticky_rules_skip_classification() -> None:
         )
         db.commit()
         binding = db.get(ChannelBinding, binding_id)
-        # handoff 进行中:硬跳过
-        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗") is None
+        # Skip classification during an active handoff.
+        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing") is None
 
-        # 手动保护窗内:硬跳过
+        # Skip classification during the manual selection window.
         session = db.get(ChatSession, "s_sop")
         session.status = "active"
         db.add(session)
@@ -293,7 +293,7 @@ def test_sticky_rules_skip_classification() -> None:
         state.manual_pin_until = utc_now() + timedelta(minutes=5)
         db.add(state)
         db.commit()
-        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗") is None
+        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing") is None
 
     assert FakeLLMClient.calls == []
 
@@ -324,15 +324,15 @@ def test_sop_active_uses_higher_threshold() -> None:
         db.commit()
         binding = db.get(ChannelBinding, binding_id)
 
-        # SOP 进行中:0.85 超过常规阈值但未达 0.9,不切
-        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.85, "reason": "财务问题"})
-        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗")
+        # An active SOP raises the threshold to 0.90, so 0.85 is insufficient.
+        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.85, "reason": "Financial issues"})
+        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing")
         assert decision is not None and decision.switched is False
         assert decision.threshold == 0.9
 
-        # 0.92 达高阈值:切换,且 SOP 会话原样保留(冻结可续)
-        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.92, "reason": "明确财务"})
-        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗")
+        # Switch at 0.92 and retain the original SOP session for later resumption.
+        FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.92, "reason": "Clarifying financial matters"})
+        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing")
         assert decision is not None and decision.switched is True
         assert decision.threshold == 0.9
         sop_session = db.get(ChatSession, "s_sop")
@@ -343,11 +343,11 @@ def test_sop_active_uses_higher_threshold() -> None:
 def test_no_sop_uses_normal_threshold() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.8, "reason": "财务问题"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.8, "reason": "Financial issues"})
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
-        # 无 SOP:0.8 过常规 0.75 阈值,正常切
-        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗")
+        # Without an active SOP, 0.80 exceeds the usual threshold of 0.75.
+        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing")
         assert decision is not None and decision.switched is True
         assert decision.threshold == 0.75
 
@@ -355,8 +355,8 @@ def test_no_sop_uses_normal_threshold() -> None:
 def test_parse_command_current_alias() -> None:
     from app.channels.service_routing import parse_command
 
-    assert parse_command("/目前").kind == "current"
-    assert parse_command("/当前").kind == "current"
+    assert parse_command("/current").kind == "current"
+    assert parse_command("/current").kind == "current"
 
 
 def test_auto_route_disabled_and_single_mount_skip() -> None:
@@ -364,13 +364,13 @@ def test_auto_route_disabled_and_single_mount_skip() -> None:
     binding_id = _seed_binding(engine, auto_route=False)
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
-        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗") is None
+        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing") is None
 
     engine2 = _test_engine()
     binding_id2 = _seed_binding(engine2, single_mount=True)
     with Session(engine2) as db:
         binding = db.get(ChannelBinding, binding_id2)
-        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗") is None
+        assert maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing") is None
 
     assert FakeLLMClient.calls == []
 
@@ -378,10 +378,10 @@ def test_auto_route_disabled_and_single_mount_skip() -> None:
 def test_auto_route_hit_updates_pointer() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.9, "reason": "财务问题"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.9, "reason": "Financial issues"})
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
-        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销怎么走")
+        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Where’s the reimbursement")
         assert decision is not None and decision.switched is True
         current, _ = resolve_current_agent(db, binding, "wechat_p2p_u1")
         assert current == "agent_cw"
@@ -407,12 +407,12 @@ def test_auto_route_does_not_overwrite_manual_switch_during_classification(monke
                 agent_id="agent_cw",
                 switched=True,
                 confidence=0.99,
-                reason="财务问题",
+                reason="Financial issues",
                 target_agent_id="agent_cw",
             )
 
         monkeypatch.setattr(autoroute_module, "classify_intent", classify_after_manual_switch)
-        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "报销吗")
+        decision = maybe_auto_route(db, binding, "agent_xz", "wechat_p2p_u1", "Reimbursing")
 
         assert decision is not None
         assert decision.switched is False
@@ -421,7 +421,7 @@ def test_auto_route_does_not_overwrite_manual_switch_during_classification(monke
         assert current == "agent_xz"
 
 
-# ---------- intake 集成 ----------
+# ---------- Inbound routing ----------
 
 
 def _p2p_message(event_id: str, text: str) -> dict:
@@ -448,10 +448,10 @@ def test_channel_card_follows_runtime_outcome(monkeypatch, error_code):
         start=lambda:None, on_event=lambda *a:None, finish=lambda:state.append('completed'),
         abort=lambda reason:state.append(reason)))
     monkeypatch.setattr(RecordingAgentLoop, 'handle_turn', lambda self, req:SimpleNamespace(
-        reply='结果格式错误' if error_code else '完成', runtime_error_code=error_code))
+        reply='Result format error' if error_code else 'Complete', runtime_error_code=error_code))
     engine=_test_engine()
     binding=_load_binding(engine,_seed_binding(engine))
-    assert process_inbound(binding,_p2p_message('trace-outcome','你好'),db_engine=engine)
+    assert process_inbound(binding,_p2p_message('trace-outcome','Hello'),db_engine=engine)
     assert state==[error_code or 'completed']
 
 
@@ -478,16 +478,16 @@ def test_intake_auto_route_switches_with_notice_and_event() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.9, "reason": "财务问题"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.9, "reason": "Financial issues"})
 
-    assert process_inbound(binding, _p2p_message("evt_ar1", "报销怎么走"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar1", "Where’s the reimbursement"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_cw"
 
     with Session(engine) as db:
         notices = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "notice")
         ).all()
-        assert any("已为你转接「财务」" in n.text for n in notices)
+        assert any("Switched to Finance" in n.text for n in notices)
         events = db.exec(
             select(AgentEvent).where(AgentEvent.event_type == "auto_route_decision")
         ).all()
@@ -498,7 +498,7 @@ def test_intake_auto_route_switches_with_notice_and_event() -> None:
         assert payload["current_agent_id"] == "agent_xz"
         assert payload["confidence"] == 0.9
         assert payload["threshold"] == 0.75
-        # 会话锚定在财务名下
+        # The session belongs to Finance.
         chat_session = db.exec(select(ChatSession)).one()
         assert chat_session.agent_id == "agent_cw"
 
@@ -528,10 +528,10 @@ def test_intake_sop_event_carries_effective_threshold() -> None:
         )
         db.commit()
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.85, "reason": "财务倾向"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.85, "reason": "Financial orientation"})
 
-    # SOP 进行中:0.85 未达 0.9 不切,但分类已执行,事件带生效阈值 0.9
-    assert process_inbound(binding, _p2p_message("evt_sop1", "报销怎么走"), db_engine=engine) is True
+    # Record the 0.90 threshold even when the classifier's 0.85 score prevents a switch.
+    assert process_inbound(binding, _p2p_message("evt_sop1", "Where’s the reimbursement"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     with Session(engine) as db:
         events = db.exec(
@@ -548,7 +548,7 @@ def test_intake_auto_route_stay_no_notice() -> None:
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_ar2", "会议室还有吗"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar2", "Is there any more room"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     with Session(engine) as db:
         notices = db.exec(
@@ -566,10 +566,10 @@ def test_intake_new_conversation_initial_dispatch() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.95, "reason": "首条即财务"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.95, "reason": "First rule is finance"})
 
-    # 全新会话(无指针无历史):首条消息即可分发到非默认员工
-    assert process_inbound(binding, _p2p_message("evt_ar3", "我要报销"), db_engine=engine) is True
+    # The first message can route to a non-default employee without a pointer or history.
+    assert process_inbound(binding, _p2p_message("evt_ar3", "I’ll pay for it"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_cw"
     payload = FakeLLMClient.calls[0]["payload"]
     assert payload["recent_messages"] == []
@@ -579,28 +579,28 @@ def test_manual_switch_writes_pin_window_and_blocks_auto_route() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_xz", "confidence": 0.99, "reason": "行政问题"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_xz", "confidence": 0.99, "reason": "Administrative issues"})
 
-    # 手动切换到财务:写 10 分钟保护窗
-    assert process_inbound(binding, _p2p_message("evt_ar4", "/切换 财务"), db_engine=engine) is False
+    # Manually switching to Finance starts a ten-minute protection window.
+    assert process_inbound(binding, _p2p_message("evt_ar4", "/switch Finance"), db_engine=engine) is False
     with Session(engine) as db:
         state = db.exec(select(ChannelConvState)).one()
         assert state.current_agent_id == "agent_cw"
         assert state.manual_pin_until is not None
         assert state.manual_pin_until > utc_now() + timedelta(minutes=9)
 
-    # 保护窗内:即使分类器想切回行政也不触发(LLM 不被调用)
-    assert process_inbound(binding, _p2p_message("evt_ar5", "帮我订会议室"), db_engine=engine) is True
+    # Skip the classifier entirely during the protection window.
+    assert process_inbound(binding, _p2p_message("evt_ar5", "Get me a room"), db_engine=engine) is True
     assert FakeLLMClient.calls == []
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_cw"
 
-    # 窗外:恢复"每条都判"
+    # Resume classification on every message once the window expires.
     with Session(engine) as db:
         state = db.exec(select(ChannelConvState)).one()
         state.manual_pin_until = utc_now() - timedelta(minutes=1)
         db.add(state)
         db.commit()
-    assert process_inbound(binding, _p2p_message("evt_ar6", "帮我订会议室"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar6", "Get me a room"), db_engine=engine) is True
     assert len(FakeLLMClient.calls) == 1
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
 
@@ -609,9 +609,9 @@ def test_intake_auto_route_disabled_uses_default() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine, auto_route=False)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.99, "reason": "财务"})
+    FakeLLMClient.script = json.dumps({"agent_id": "agent_cw", "confidence": 0.99, "reason": "Finance"})
 
-    assert process_inbound(binding, _p2p_message("evt_ar7", "我要报销"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar7", "I’ll pay for it"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     assert FakeLLMClient.calls == []
     with Session(engine) as db:
@@ -625,31 +625,31 @@ def test_intake_classification_failure_still_runs_turn() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.error = RuntimeError("LLM 超时")
+    FakeLLMClient.error = RuntimeError("LLM Timeout")
 
-    # 分类异常回退当前员工,消息正常进入 AgentLoop
-    assert process_inbound(binding, _p2p_message("evt_ar8", "报销怎么走"), db_engine=engine) is True
+    # On classifier failure, send the message to the current employee's AgentLoop.
+    assert process_inbound(binding, _p2p_message("evt_ar8", "Where’s the reimbursement"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     with Session(engine) as db:
         event = db.exec(select(ChannelInboundEvent)).one()
         assert event.status == "done"
-        # 失败原因落决策事件 error 字段
+        # Include the failure reason in the decision event's error field.
         route_events = db.exec(
             select(AgentEvent).where(AgentEvent.event_type == "auto_route_decision")
         ).all()
         assert len(route_events) == 1
         payload = route_events[0].payload_json
         assert payload["switched"] is False
-        assert "LLM 超时" in payload["error"]
+        assert "LLM Timeout" in payload["error"]
 
 
 def test_intake_bad_json_error_in_decision_event() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    FakeLLMClient.script = "这不是 JSON"
+    FakeLLMClient.script = "It’s not JSON"
 
-    assert process_inbound(binding, _p2p_message("evt_ar9", "报销怎么走"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar9", "Where’s the reimbursement"), db_engine=engine) is True
     with Session(engine) as db:
         route_events = db.exec(
             select(AgentEvent).where(AgentEvent.event_type == "auto_route_decision")
@@ -657,7 +657,7 @@ def test_intake_bad_json_error_in_decision_event() -> None:
         assert len(route_events) == 1
         payload = route_events[0].payload_json
         assert payload["switched"] is False
-        # 坏 JSON 的解析失败摘要可辨
+        # The failure summary identifies invalid JSON.
         assert "Expecting value" in payload["error"]
 
 
@@ -666,7 +666,7 @@ def test_normal_decision_event_error_empty() -> None:
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_ar10", "会议室还有吗"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_ar10", "Is there any more room"), db_engine=engine) is True
     with Session(engine) as db:
         route_events = db.exec(
             select(AgentEvent).where(AgentEvent.event_type == "auto_route_decision")
@@ -675,7 +675,7 @@ def test_normal_decision_event_error_empty() -> None:
         assert route_events[0].payload_json["error"] == ""
 
 
-# ---------- PUT auto_route 读写 ----------
+# ---------- Reading and updating auto_route ----------
 
 
 def _make_api_client(engine):
@@ -705,7 +705,7 @@ def _seed_api_users(engine) -> dict[str, User]:
             AgentProfile(
                 id="agent_xz",
                 tenant_id="tenant_demo",
-                name="行政",
+                name="Administration",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -737,14 +737,14 @@ def test_put_auto_route_read_write() -> None:
         binding_id = binding.id
 
     client = _make_api_client(engine)
-    # 默认开
+    # Enabled by default.
     listed = client.get(
         "/api/enterprise/channels?tenant_id=tenant_demo&agent_id=agent_xz",
         headers=_auth(users["owner"]),
     )
     assert listed.json()[0]["auto_route"] is True
 
-    # 显式关闭
+    # Explicitly disable automatic routing.
     updated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_xz"}], "auto_route": False},
@@ -756,7 +756,7 @@ def test_put_auto_route_read_write() -> None:
         binding = db.get(ChannelBinding, binding_id)
         assert binding.config_json["auto_route"] is False
 
-    # 不传 auto_route:保持不动
+    # Omitting auto_route preserves the current value.
     updated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_xz"}]},

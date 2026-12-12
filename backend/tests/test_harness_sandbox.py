@@ -130,7 +130,7 @@ def test_diagnostics_rejects_root_before_starting_srt(monkeypatch, tmp_path: Pat
 
     assert report.status == "unavailable"
     assert report.code == "SANDBOX_ROOT_USER"
-    assert "普通服务账号" in (report.remediation or "")
+    assert "unprivileged service account" in (report.remediation or "")
 
 
 def test_diagnostics_allows_root_for_bubblewrap_when_userns_is_available(
@@ -174,7 +174,7 @@ def test_windows_diagnostics_requires_successful_srt_initialization(
     assert report.status == "degraded"
     assert report.code == "SANDBOX_UNSANDBOXED_FALLBACK"
     assert report.backend == "unsandboxed"
-    assert "高风险" in (report.remediation or "")
+    assert "High-risk deployment" in (report.remediation or "")
 
 
 def test_windows_srt_probe_uses_bundle_directory(monkeypatch, tmp_path: Path) -> None:

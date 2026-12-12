@@ -1,4 +1,4 @@
-"""Per-module tests for ``observer.feedback`` (反馈收集, kind A, slot event.observer)."""
+"""Per-module tests for ``observer.feedback`` (Feedback collection, kind A, slot event.observer)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "observer.feedback"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -52,8 +52,8 @@ def test_manifest_observer_feedback(registry, module) -> None:
 
     d = _described(registry)
     assert d["kind"] == "A" and d["slot"] == "event.observer"
-    assert d["name"] == "反馈收集"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Feedback collection"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert registry_mod.SEMVER_RE.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["provides"] == ["event.observe/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
@@ -73,7 +73,7 @@ def test_manifest_observer_feedback_unguarded_without_pep_host(settings) -> None
 
 def test_placement_observer_feedback(registry) -> None:
     big, sub, m = _placement(registry.describe())
-    assert big["id"] == "governance" and big["name"] == "运行治理"
+    assert big["id"] == "governance" and big["name"] == "Operations"
     assert sub["id"] == "governance.feedback" and sub["kind"] == "A"
     assert m["placement"] == {"big_id": "governance", "sub_id": "governance.feedback", "source": "taxonomy"}
     assert m["switchable"] is True

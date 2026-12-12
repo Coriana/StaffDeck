@@ -1,9 +1,10 @@
-# StaffDeck OSS 安装与升级
+# Install and upgrade StaffDeck OSS
 
-## 全新源码安装
+## Fresh source installation
 
-需要 Python 3.11+、Node.js 22.x ≥22.19 或 ≥24，以及 npm。
-准备流程通过 npm 缓存调用项目锁定的 pnpm，无需全局安装 pnpm 或启用 Corepack。
+Install Python 3.11 or later, npm and Node.js 22.19+ (22.x) or 24+.
+The preparation script uses npm to run the pinned pnpm version. A global
+pnpm installation and Corepack are optional.
 
 ```sh
 git clone https://github.com/OpenBMB/StaffDeck.git
@@ -12,79 +13,129 @@ python3 prepare.py
 staffdeck serve
 ```
 
-打开 `http://127.0.0.1:5173/workspace/gallery`。全新安装的账号密码均为 `admin`。
-首次初始化携带 IT、人事、行政、财务、法务五位员工及其 SOP、知识库、技能和示例连接器。
-先在网页配置模型；密钥、数据库和会话不随发行包提供。
-CLI 操作见 [CLI.md](CLI.md)。后台部署也可运行 `backend/.venv/bin/python launch.py`。
-Windows 使用 `python prepare.py` 和 `backend\.venv\Scripts\python.exe launch.py`。
+Open [the employee gallery](http://127.0.0.1:5173/workspace/gallery).
+On a fresh installation, both the username and password are `admin`.
+Configure a model in the console before chatting. The initial setup includes
+IT, HR, Administration, Finance and Legal, with workflows, knowledge bases,
+skills and sample connectors. Credentials, existing databases and chat history
+are not distributed.
 
-## 升级旧版：继续使用原数据
+See [the CLI guide](CLI.md). For a background deployment, run
+`backend/.venv/bin/python launch.py`. On Windows use `python prepare.py`
+and `backend\.venv\Scripts\python.exe launch.py`.
 
-升级会保留原账号密码、员工、资源绑定、SOP 版本、知识库、会话、定时任务和附件。
-默认员工只初始化一次，已有数据库不会重新导入示例或重置密码。
+## Upgrade an existing installation
 
-1. 先备份整个数据目录、原 `.env` 和 `APP_SECRET`。使用 `dev_up.sh` 管理的服务
-   可保持运行，脚本会在准备成功后停止原进程并启动新版。
-2. 在同一源码位置更新；原 `backend/.env` 和 `backend/skill_agent_loop.db` 会被识别，
-   SQLite 相对路径继续按旧版的 backend 目录解析，不依赖当前终端位置。
-3. 使用 `scripts/dev_up.sh --detach` 启动：缺少 Harness v3 构建产物、依赖或 Python SDK 时，
-   会自动构建前端与引擎并安装本地 SDK；已有产物时跳过引擎重建。准备失败会退出，
-   保留仍在运行的原服务。Windows 可使用 `scripts/dev_up.ps1 --detach`。
-   使用 `launch.py` 或自行管理的 uvicorn 服务时，仍需先运行 `python3 prepare.py`。
-   启动前会校验已有模型密钥能否解密，
-   并在数据目录的 `backups/pre-upgrade-*.db` 创建权限受限的 SQLite 备份。
-4. 使用原账号密码登录，核对员工、会话、知识库及定时任务；不要把原密码改成新装默认密码。
+Upgrades preserve accounts and passwords, employees, resource assignments,
+SOP versions, knowledge bases, conversations, scheduled tasks and attachments.
+Default employees are seeded once. An existing database is never reseeded.
 
-桌面版继续使用原数据目录：
+1. Back up the complete data directory, `.env` and `APP_SECRET`. Services
+   managed with `dev_up.sh` can keep running until preparation succeeds.
+2. Update the source in place. StaffDeck recognizes `backend/.env` and
+   `backend/skill_agent_loop.db`. Relative SQLite paths still resolve against
+   the original backend directory regardless of the working directory.
+3. Run `scripts/dev_up.sh --detach` (Windows: `scripts/dev_up.ps1 --detach`).
+   This builds the console and prepares missing Harness v3 artifacts,
+   dependencies and the local Python SDK. Existing engine builds are reused.
+   If preparation fails, the old service keeps running. For `launch.py` or
+   self-managed uvicorn, run `python3 prepare.py` first. Startup checks that
+   existing model keys can be decrypted and creates a restricted SQLite
+   backup under `backups/pre-upgrade-*.db` in the data directory.
+4. Sign in with your existing credentials and verify employees, conversations,
+   knowledge bases and scheduled tasks. Keep your existing password.
 
-| 系统 | 默认数据目录 |
+**First upgrade to the English edition:** `dev_up.sh` and `dev_up.ps1` reuse
+a complete engine build. After updating the source, run
+`python3 prepare.py --no-cli-link` (Windows: `python prepare.py --no-cli-link`)
+once before restarting with either script. This rebuilds the bundled English
+runtime. Updating [existing starter content](#translate-existing-starter-content)
+is a separate, optional step.
+
+Desktop installations reuse their original data directory:
+
+| Platform | Default directory |
 | --- | --- |
 | macOS | `~/Library/Application Support/StaffDeck` |
 | Windows | `%APPDATA%\StaffDeck` |
 | Linux | `~/.local/share/StaffDeck` |
 
-`ULTRARAG_DATA_DIR` 显式指定独立实例时，不会自动接管另一个源码目录的数据。
-若原数据位于其他位置，设置原 `DATABASE_URL` 和 `APP_SECRET`；附件和工作目录也需保留。
-存在多个候选数据库或密钥不匹配时，升级会停止，不会创建空库替代原数据。
-旧版从未自定义签名密钥时，保留其历史默认值以解密原凭据；全新安装仍生成随机密钥。
-不要删除、替换或公开 `.installation-seed`；旧安装的 `installation-secrets.json` 仍可读取。
-新安装不把外部 `APP_SECRET` 或初始密码复制到 JSON：原环境配置应持续保留，随机签名材料
-仅保存在本机权限受限的二进制文件中。
+Setting `ULTRARAG_DATA_DIR` explicitly isolates an instance from other
+source directories. For data elsewhere, set the original `DATABASE_URL`
+and `APP_SECRET` and keep the attachments and working directories. If the
+database is ambiguous or keys do not match, the upgrade stops rather than
+creating a replacement database.
 
-默认租户沿用旧开源版的 `tenant_demo`。自定义租户须将 `distribution/manifest.json` 中的
-`installation.tenant_id` 设置为原值，再运行 `prepare.py` 使前端和 CLI 使用相同租户。
-不修改数据库里的租户或用户 ID。
+Existing installations that used the historical default key retain it for
+decryption. New installations generate random signing material locally in
+a restricted binary file. Keep `.installation-seed` private and intact.
+Legacy `installation-secrets.json` is still readable. New installations do
+not copy an external `APP_SECRET` or initial password to JSON. Preserve the
+environment configuration that supplied them.
 
-需要回退时：停止新版，恢复升级前的**数据库备份、配置和密钥**，再启动对应旧版本。
-不要让两个不同版本同时写同一个数据库。已有附件文件不会被迁移程序移动或删除。
+The default tenant is `tenant_demo`. For a custom tenant, set
+`installation.tenant_id` in `distribution/manifest.json` to the original
+value and rerun `prepare.py` to synchronize the console and CLI. Keep
+existing tenant and user IDs in the database.
 
-### 升级后提示 Harness v3 engine not built
+To roll back, stop the new version, restore the pre-upgrade database,
+configuration and keys, then start the matching older version. Never run
+two versions against the same database at once. Migration leaves attachment
+files in place.
 
-`harness-engine/apps/cli/lib/bin.js missing` 表示运行时尚未构建成功。
-这个文件是构建产物，不在 Git 和源码压缩包中。只执行 `git pull` 或安装 Python
-依赖不会生成它。使用本版 `scripts/dev_up.sh --detach` 会自动检测并完成准备，
-再启动服务；前端或运行时准备失败时，会在停止原服务前退出。
+### Translate existing starter content
 
-若使用旧版启动脚本或自行管理的服务，可在源码根目录手动执行完整准备流程：
+Fresh installations already use English. To translate unchanged built-ins from
+the previous OSS release, stop StaffDeck and run these commands from a source
+checkout. Substitute the path to the existing SQLite database.
+
+```sh
+backend/.venv/bin/python scripts/translate_starters.py /path/to/staffdeck.db
+backend/.venv/bin/python scripts/translate_starters.py /path/to/staffdeck.db --apply
+```
+
+The first command previews the changes. `eligible` lists matching originals,
+`current` lists English resources and `skipped` identifies missing, conflicting
+or customized resources. Each SOP and each knowledge base is checked together
+with its versions and related records. Only installations initialized by the
+OSS distribution are supported. Use `--tenant ID` for a different tenant.
+After a restart, the installation may also contain a shared resource profile
+and a default knowledge base. The preview includes them when present. The
+default base and its initial version must both have the original labels.
+
+`team_sessions` lists conversations with a recognized, automatically generated
+team title. Only the label around the team or task name is translated. Custom
+titles, personal chats and message contents are preserved. The normal schema
+upgrade records the type of each team conversation independently of its title.
+`summary_prefixes` lists the original conversation summary labels that will
+be updated in Runtime settings. A custom label is preserved independently of
+the other label.
+
+`--apply` creates a timestamped SQLite backup beside the database and updates
+eligible groups in one transaction. Save the reported backup path. To roll
+back before resuming service, restore that backup to the original database
+path with SQLite's `.restore` command. Restart StaffDeck and verify the gallery.
+
+### Troubleshooting: Harness v3 engine not built
+
+`harness-engine/apps/cli/lib/bin.js missing` means the runtime build is
+incomplete. This generated entry point is absent from Git and source
+archives. Pulling source or installing Python packages alone does not
+generate it. The current `scripts/dev_up.sh --detach` handles preparation.
+For older scripts or self-managed services:
 
 ```sh
 cd /path/to/StaffDeck
 node --version
-# Node 需要 22.x >=22.19，或 >=24；pnpm 由准备流程按项目锁定版本调用。
 python3 prepare.py --no-cli-link
-```
-
-准备命令成功后，核对启动文件并按原来的服务方式重新启动：
-
-```sh
 test -f harness-engine/apps/cli/lib/bin.js
 backend/.venv/bin/python launch.py
 ```
 
-`prepare.py` 同时构建前端、Harness 运行时并安装本地 Python SDK；
-它不初始化或重置业务数据库。保留原数据目录、`.env` 和签名密钥，
-准备过程中若有错误，应先解决该错误，再启动服务。
-报错若指向别的引擎目录，还需核对原有 `HARNESS_V3_ROOT` 配置是否指向预期安装。
+`prepare.py` builds the console and runtime and installs the local SDK.
+It does not initialize or reset the business database. Resolve preparation
+errors before restarting. If the error names another engine directory,
+check `HARNESS_V3_ROOT`.
 
 ## Docker
 
@@ -92,6 +143,7 @@ backend/.venv/bin/python launch.py
 docker compose up --build -d
 ```
 
-默认仅绑定本机 5173，数据放在 `staffdeck-data` 命名卷。升级保留原卷和原密钥，
-不要使用 `docker compose down -v` 删除数据卷。桌面签名、公证及发布步骤见
-[Release 构建](packaging/RELEASE.md)。
+The default port is 5173 on localhost. Preserve the `staffdeck-data` named
+volume and original keys across upgrades. `docker compose down -v` deletes
+the volume. The source tree's `packaging/RELEASE.md` covers signing,
+notarization and publication.

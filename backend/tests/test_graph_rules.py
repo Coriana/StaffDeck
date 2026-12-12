@@ -177,10 +177,8 @@ def test_find_handoff_node_id_detects_handoff_human_action() -> None:
 
 
 def test_find_handoff_node_id_prefers_unconditional_path_over_conditional() -> None:
-    """Should prefer handoff reachable via unconditional edge over conditional edge.
-
-    当当前节点有两条出边:无条件边指向 handoff_a,条件边指向 handoff_b,
-    BFS 第一阶段(仅无条件边)应返回 handoff_a,不会误入条件分支。
+    """Search unconditional edges first. When handoff_a is unconditional and handoff_b requires a
+    condition, the first breadth-first pass must find handoff_a.
     """
     content = {
         "start_node_id": "decision",
@@ -191,7 +189,7 @@ def test_find_handoff_node_id_prefers_unconditional_path_over_conditional() -> N
         ],
         "edges": [
             {"source_node_id": "decision", "next_node_id": "handoff_a", "priority": 2},
-            {"source_node_id": "decision", "next_node_id": "handoff_b", "condition": "故障未解决", "priority": 1},
+            {"source_node_id": "decision", "next_node_id": "handoff_b", "condition": "Problem not resolved", "priority": 1},
         ],
     }
     # unconditional handoff_a should be preferred even though handoff_b has higher priority
@@ -208,7 +206,7 @@ def test_find_handoff_node_id_falls_back_to_conditional_edges() -> None:
             {"node_id": "handoff_b", "type": "handoff"},
         ],
         "edges": [
-            {"source_node_id": "intake", "next_node_id": "triage", "condition": "需要分诊"},
+            {"source_node_id": "intake", "next_node_id": "triage", "condition": "We need a doctor"},
             {"source_node_id": "triage", "next_node_id": "handoff_b"},
         ],
     }
@@ -228,12 +226,12 @@ def test_find_handoff_node_id_rejects_ambiguous_conditional_branches() -> None:
             {
                 "source_node_id": "decision",
                 "next_node_id": "sales_handoff",
-                "condition": "售前咨询",
+                "condition": "Pre-sale counselling",
             },
             {
                 "source_node_id": "decision",
                 "next_node_id": "support_handoff",
-                "condition": "售后故障",
+                "condition": "It’s not working after sale",
             },
         ],
     }
@@ -246,13 +244,13 @@ def test_skill_graph_node_preserves_assignee_user_id() -> None:
     node = SkillGraphNode(
         node_id="handoff_node",
         type="handoff",
-        name="转人工",
+        name="Hand off to a person",
         assignee_user_id="user_abc",
     )
     dumped = node.model_dump()
     assert dumped["assignee_user_id"] == "user_abc"
 
-    node_empty = SkillGraphNode(node_id="collect", name="收集")
+    node_empty = SkillGraphNode(node_id="collect", name="Collection")
     assert node_empty.assignee_user_id is None
     assert node_empty.model_dump()["assignee_user_id"] is None
 
@@ -262,14 +260,14 @@ def test_skill_graph_node_preserves_assignee_notify_channel() -> None:
     node = SkillGraphNode(
         node_id="handoff_node",
         type="handoff",
-        name="转人工",
+        name="Hand off to a person",
         assignee_user_id="user_abc",
         assignee_notify_channel="feishu",
     )
     dumped = node.model_dump()
     assert dumped["assignee_notify_channel"] == "feishu"
 
-    node_empty = SkillGraphNode(node_id="collect", name="收集")
+    node_empty = SkillGraphNode(node_id="collect", name="Collection")
     assert node_empty.assignee_notify_channel is None
     assert node_empty.model_dump()["assignee_notify_channel"] is None
 
@@ -282,15 +280,15 @@ def test_skill_card_round_trip_with_assignee_user_id() -> None:
     """Full SkillCard validation should preserve assignee_user_id on handoff nodes."""
     card = SkillCard(
         skill_id="test_sop",
-        name="测试SOP",
+        name="Test SOP",
         start_node_id="start",
         terminal_node_ids=["handoff"],
         nodes=[
-            SkillGraphNode(node_id="start", name="开始"),
+            SkillGraphNode(node_id="start", name="Start"),
             SkillGraphNode(
                 node_id="handoff",
                 type="handoff",
-                name="转人工",
+                name="Hand off to a person",
                 assignee_user_id="user_specialist",
             ),
         ],

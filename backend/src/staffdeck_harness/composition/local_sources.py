@@ -30,7 +30,7 @@ class LocalStaffSource:
         profile = getattr(registry, 'security_profile', None) or build_oss_local_profile()
         user = self.db.get(User, context.user_id)
         if user is None or user.tenant_id != context.tenant_id:
-            raise PermissionDenied('员工目录身份不匹配')
+            raise PermissionDenied('The employee directory ID does not match')
         identity = profile.identity.from_user(user)
         rows = self.db.exec(select(AgentProfile).where(AgentProfile.tenant_id == context.tenant_id)
             .order_by(AgentProfile.is_overall.desc(), AgentProfile.updated_at.desc())).all()
@@ -66,7 +66,7 @@ class LocalStaffSource:
         from staffdeck_harness.composition.projection import agent_ref
         row = self._profile_row(context)
         if row is None or row.tenant_id != context.tenant_id:
-            raise ModuleSdkError("员工不存在于当前来源", code="STAFF_NOT_FOUND")
+            raise ModuleSdkError("Employee not found in the selected directory.", code="STAFF_NOT_FOUND")
         return StaffProfile(row.id, row.tenant_id, row.name, row.status, agent_ref(row),
             row.is_overall, row.description, row.persona_prompt, row.harness_max_actions, dict(row.metadata_json or {}))
 
@@ -97,10 +97,10 @@ class LocalStaffSource:
         agent = (self._profile_row(context)
                  if context.staff_id else get_overall_agent(self.db, context.tenant_id))
         if agent is None and context.staff_id:
-            raise ModuleSdkError("target Staff unavailable", code="STAFF_NOT_FOUND")
+            raise ModuleSdkError("This employee is no longer available.", code="STAFF_NOT_FOUND")
         if agent is not None and (agent.tenant_id != context.tenant_id or
                                  (agent.status != "active" and not context.resource_config.get('include_inactive'))):
-            raise PermissionDenied("target Staff unavailable")
+            raise PermissionDenied("This employee is no longer available.", code="STAFF_NOT_FOUND")
         ref = agent_ref(agent) if agent else ResourceRef(
             "agent", f"{context.tenant_id}:overall", context.tenant_id,
             {"is_overall": True},
@@ -147,7 +147,7 @@ class LocalSopSource:
             aid = None if context.staff_id and context.staff_id.endswith(":overall") else context.staff_id
             skill = visible_skill(fresh, context.tenant_id, sop_id, aid)
             if skill is None:
-                raise PermissionDenied("SOP 已下线或解绑")
+                raise PermissionDenied("This SOP is no longer published or assigned to the employee.")
             return live_resource_ref(fresh, context.tenant_id, "sop", skill,
                                      agent=get_agent(fresh, context.tenant_id, aid))
 
@@ -184,7 +184,7 @@ class LocalResourceCatalog:
                  "knowledge_base": KnowledgeBase, "sop": Skill, "skill": Skill}.get(resource_type)
         row = self.db.get(model, resource_id) if model else None
         if row is None or row.tenant_id != context.tenant_id:
-            raise ModuleSdkError("资源不存在或不属于当前租户", code="RESOURCE_UNAVAILABLE")
+            raise ModuleSdkError("Resource not found in the current tenant", code="RESOURCE_UNAVAILABLE")
         agent = get_agent(self.db, context.tenant_id, context.staff_id)
         ref = live_resource_ref(self.db, context.tenant_id, resource_type, row, agent=agent)
         descriptor = ResourceDescriptor(
@@ -199,7 +199,7 @@ class LocalResourceCatalog:
             if row.tool_type == "mcp" and row.mcp_server_id:
                 server = self.db.get(MCPServer, row.mcp_server_id)
                 if server is None or server.tenant_id != context.tenant_id:
-                    raise ModuleSdkError("MCP 服务不可用", code="RESOURCE_UNAVAILABLE")
+                    raise ModuleSdkError("The MCP server is unavailable.", code="RESOURCE_UNAVAILABLE")
                 from staffdeck_harness.composition.projection import related_mcp_server_ref
 
                 related = (related_mcp_server_ref(
@@ -231,7 +231,7 @@ class SourceModule:
         from contextlib import nullcontext
         from staffdeck_harness.runtime.resource_bindings import LocalEmployeeBindings
         if self.adapter is not LocalStaffSource:
-            raise ModuleSdkError('该来源不管理员工绑定', code='BINDING_MANAGEMENT_UNAVAILABLE')
+            raise ModuleSdkError('The source does not manage staff binding', code='BINDING_MANAGEMENT_UNAVAILABLE')
         return nullcontext(LocalEmployeeBindings(db, request, agent_id))
 
 
@@ -246,10 +246,10 @@ def register_sources(registry):
     from staffdeck_harness.modules.registry import manifest
 
     for name, label, slot, adapter in (
-        ("source.staff.local", "本地员工配置来源", SlotName.STAFF_SOURCE, LocalStaffSource),
-        ("source.sop.local", "本地 SOP 定义来源", SlotName.SOP_SOURCE, LocalSopSource),
-        ("source.identity.local", "本地执行身份来源", SlotName.IDENTITY_SOURCE, LocalIdentitySource),
-        ("resource.catalog.local", "本地能力目录", SlotName.RESOURCE_CATALOG, LocalResourceCatalog),
+       ("source.staff.local", "Local staff configuration source", SlotName.STAFF_SOURCE, LocalStaffSource),
+       ("source.sop.local", "Local SOP definitions", SlotName.SOP_SOURCE, LocalSopSource),
+       ("source.identity.local", "Local execution identity source", SlotName.IDENTITY_SOURCE, LocalIdentitySource),
+       ("resource.catalog.local", "Local capability catalog", SlotName.RESOURCE_CATALOG, LocalResourceCatalog),
     ):
         registry.install(manifest(name, label, kind=ModuleKind.TRUSTED, slots=[slot],
             metadata={"switchable": True, "source_contract": "v1",

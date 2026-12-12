@@ -4,53 +4,52 @@ globs: frontend-enterprise/src/**/*.{ts,tsx}
 alwaysApply: false
 ---
 
-# 前端组件规范（frontend-enterprise）
+# Frontend components (frontend-enterprise)
 
-新页面或重构时，**优先使用 shadcn/ui 组件**，而非新增 Ant Design 组件。
+Use **shadcn/ui** for new or redesigned pages. Do not introduce new Ant Design components.
 
-- shadcn/ui 组件位于 `@/components/ui`，通过 `@/components/ui` 桶文件统一导入。
-- 类名合并使用 `cn()`（来自 `@/lib/utils`）。
-- 通知使用 `sonner` 的 `toast`，而非 `antd` 的 `message`。
-- 现有页面中的 Ant Design 组件保持不变，除非本次任务明确要求重构；不要为了替换而替换。
+- Import shared shadcn/ui components from the `@/components/ui` barrel file.
+- Combine class names with `cn()` from `@/lib/utils`.
+- Use `toast` from `sonner` for notifications instead of `message` from `antd`.
+- Keep existing Ant Design components unless the task specifically calls for replacing them.
 
 ```tsx
-// ✅ GOOD — 新页面使用 shadcn/ui
+// Preferred imports for new pages
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from '@/components/ui';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
-// ❌ AVOID — 新页面不再新增 Ant Design 组件
+// Avoid these imports on new pages
 import { Button, Card, Input, message } from 'antd';
 ```
 
-新增尚未安装的 shadcn 组件：
+To add a missing shadcn/ui component, run the following from `frontend-enterprise`:
 
 ```bash
-cd frontend-enterprise && npx shadcn@latest add <component> -y
+npx shadcn@latest add <component> -y
 ```
 
-# 图标规范
+# Icons
 
-页面中使用的各种 icon，**先在 `src/assets/` 下生成 SVG 图标文件，再引入页面中使用**，不要在 JSX 里内联手写 SVG 路径。
+Save SVG icons under `src/assets/` and import them into pages. Avoid drawing paths inline in JSX.
 
 ```tsx
-// ✅ GOOD — 先落到 assets，再作为组件/资源引入
+// Import the asset as a component
 import ArrowIcon from '@/assets/icons/arrow.svg?react';
-// 或统一封装后按名引用
+// Or use the shared icon component to select an icon by name
 import { StaffdeckIcon } from '@/components/StaffdeckIcon';
 
 <ArrowIcon className="size-4" />;
 
-// ❌ AVOID — 在页面里内联手写 SVG
+// Avoid inline SVG paths
 <svg viewBox="0 0 24 24"><path d="M..." /></svg>;
 ```
 
-# 枚举规范
+# Enumerations
 
-考虑后续维护，**状态、类型等有限取值的字段应先在 `enums` 中定义枚举/常量，再引用**，避免在业务代码里散落魔法字符串。
+For fields with a fixed set of values, such as status or type, define an enum or constants in `src/enums/`. Reference those definitions throughout the application.
 
 ```ts
-// ✅ GOOD — 先在 enums 中集中定义
 // src/enums/agentStatus.ts
 export enum AgentStatus {
   Active = 'active',
@@ -60,6 +59,6 @@ export enum AgentStatus {
 
 if (agent.status === AgentStatus.Active) { /* ... */ }
 
-// ❌ AVOID — 业务代码里散落魔法字符串
+// Avoid repeating string literals in business logic
 if (agent.status === 'active') { /* ... */ }
 ```

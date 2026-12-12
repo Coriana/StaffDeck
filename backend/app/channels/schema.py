@@ -10,11 +10,11 @@ from app.db.models import ChannelBinding, ChannelDelivery, Team, User
 
 class ChannelBindingCreate(BaseModel):
     tenant_id: str
-    # 与 team_id 互斥:挂员工集(现状)或绑一个团队,二选一
+    # Bind a team or a set of employees, never both.
     agent_id: Optional[str] = None
     team_id: Optional[str] = None
     channel: str = "wechat"
-    # 接入显示名;缺省时后端按「渠道名+YYYYMMDDHHMM」生成默认名
+    # The default name combines the channel name and a timestamp.
     name: Optional[str] = None
 
 
@@ -40,30 +40,28 @@ class WeChatKfAccountRead(BaseModel):
 
 
 class ChannelBindingAgentsUpdate(BaseModel):
-    # 为 None 时跳过挂载集替换(仅更新开关);为 [] 时报 400 不允许空列表
+    # Omit agents to keep current assignments. An empty list is invalid.
     agents: Optional[list[ChannelBindingAgentInput]] = None
-    # 智能分发开关:不传不动,传则写 config_json.auto_route
+    # Omit to keep the current automatic routing setting.
     auto_route: Optional[bool] = None
-    # 渠道默认人工处理人:不传不动;传 None 清空,传 user_id 写入。
-    # SOP 节点未指定 assignee 时回退到此值,再回退到数字员工负责人/管理员。
+    # Use this reviewer when an SOP step does not name one. Explicit null clears the default.
     default_handoff_assignee_user_id: str | None = "unchanged"
-    # 处理人通知渠道:不传不动;None/"web"=网页端收件箱;"feishu" 等绑定渠道=按该渠道转接。
-    # 仅在 default_handoff_assignee_user_id 非 unchanged 时生效。
+    # Update the notification channel together with the reviewer. Omit to preserve it.
     default_handoff_assignee_channel: str | None = "unchanged"
-    # 接入显示名(重命名):不传不动;传非空字符串则更新
+    # Rename the binding by supplying a nonempty name.
     name: Optional[str] = None
 
 
 class ChannelBindingRead(BaseModel):
-    """绑定信息对外视图：只暴露配置元数据，绝不回传凭证明文。"""
+    """Return binding metadata without credentials."""
 
     id: str
     tenant_id: str
     agent_id: str
     channel: str
-    # 用户可编辑的接入显示名;为空时前端回退展示渠道类型名
+    # Display the channel type if no name was set.
     name: Optional[str] = None
-    # 团队绑定:非空表示接入某团队(与员工挂载互斥)
+    # Team assignments and individual employee assignments are mutually exclusive.
     team_id: Optional[str] = None
     team_name: Optional[str] = None
     status: str
@@ -87,13 +85,13 @@ class ChannelBindingRead(BaseModel):
     agents: list[ChannelBindingAgentRead] = []
     wechat_kf_accounts: list[WeChatKfAccountRead] = []
     auto_route: bool = True
-    # 渠道默认人工处理人(SOP 节点未指定 assignee 时回退到此值)。
+    # Fallback reviewer for steps without an assignee.
     default_handoff_assignee_user_id: Optional[str] = None
     default_handoff_assignee_name: Optional[str] = None
-    # 处理人通知渠道:None=默认投递;"web"=仅网页端;"feishu" 等绑定渠道=按该渠道转接。
+    # None uses the default delivery route. The web option delivers to the inbox only.
     default_handoff_assignee_channel: Optional[str] = None
     identity_scope_key: Optional[str] = None
-    # 当前请求者对该绑定的管理角色:admin/owner/collaborator;无管理关系时为 None
+    # Management role for the current user, if any.
     my_role: Optional[str] = None
     created_at: str
     updated_at: str
@@ -135,7 +133,7 @@ class MyIdentityBindingRead(BaseModel):
     external_user_id: str
     display_name: Optional[str] = None
     bound_at: str
-    # 渠道账号作用域(前端 scope 标签;wechat 为空串)
+    # External account scope. WeChat uses an empty string.
     external_account_scope: str = ""
 
 
@@ -143,7 +141,7 @@ class WeComCredentialsRequest(BaseModel):
     tenant_id: str
     bot_id: str
     secret: str
-    # 企业 ID 是企微 userid 的真实唯一边界,首次激活即必须提供
+    # WeCom user IDs are unique only within a corporation. Require the corporate ID at setup.
     corp_id: str
 
 
@@ -233,11 +231,7 @@ class ChannelConversationRead(BaseModel):
 
 
 class ChannelConversationAttachmentRead(BaseModel):
-    """会话消息附件的精简元数据视图。
-
-    仅暴露展示所需的字段，避免把 data_url(base64)、sandbox_path 等
-    内部字段或大体量内容塞进会话列表响应。
-    """
+    """List public attachment details without inline data, sandbox paths or file contents."""
 
     id: str
     filename: str
@@ -282,7 +276,7 @@ class ChannelDeliveryDayPage(BaseModel):
 
 
 def channel_binding_agents_read(db: Session, binding: ChannelBinding) -> list[ChannelBindingAgentRead]:
-    """挂载员工列表(含存量绑定 legacy 回退),join agent_profiles 取名称。"""
+    """List the assigned employees, including the legacy default when necessary."""
     from app.channels.service_routing import agent_names, mounted_agents
 
     mounts = mounted_agents(db, binding)
@@ -298,7 +292,7 @@ def channel_binding_agents_read(db: Session, binding: ChannelBinding) -> list[Ch
 
 
 def channel_binding_creator_name(db: Session, binding: ChannelBinding) -> Optional[str]:
-    """创建者展示名;用户已删除或存量绑定无 created_by_user_id 时返回 None。"""
+    """Return the binding creator's display name when available."""
     if not binding.created_by_user_id:
         return None
     from staffdeck_harness.runtime.identity_directory import user_names
@@ -306,7 +300,7 @@ def channel_binding_creator_name(db: Session, binding: ChannelBinding) -> Option
 
 
 def _default_handoff_assignee_name(db: Session, binding: ChannelBinding) -> Optional[str]:
-    """渠道默认人工处理人展示名;未配置或用户已删除时返回 None。"""
+    """Return the display name of the default reviewer when configured."""
     config = binding.config_json if isinstance(binding.config_json, dict) else {}
     user_id = str(config.get("default_handoff_assignee_user_id") or "").strip() or None
     if not user_id:
@@ -318,7 +312,7 @@ def _default_handoff_assignee_name(db: Session, binding: ChannelBinding) -> Opti
 def channel_binding_my_role(
     db: Session, binding: ChannelBinding, current_user: Optional[User]
 ) -> Optional[str]:
-    """当前用户对该绑定的管理角色:admin/owner/collaborator;无管理关系时返回 None。"""
+    """Return the current user's management role, or None if they have no grant."""
     if current_user is None:
         return None
     from app.db.models import ChannelBindingManager

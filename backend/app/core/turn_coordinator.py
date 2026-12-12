@@ -118,13 +118,13 @@ def _apply_forced_sop_snapshot(
     if str(snapshot.get("skill_id") or "").strip() != target:
         raise SlashCommandError(
             "FORCED_SOP_SNAPSHOT_INVALID",
-            "定时任务保存的 SOP 快照与指定 SOP 不一致。",
+            "The saved snapshot does not match the scheduled SOP.",
         )
     content = snapshot.get("content_json")
     if not isinstance(content, dict):
         raise SlashCommandError(
             "FORCED_SOP_SNAPSHOT_INVALID",
-            "定时任务保存的 SOP 快照内容无效。",
+            "The scheduled task has an invalid SOP snapshot.",
         )
     current = next((skill for skill in source_skills if skill.skill_id == target), None)
     if current is None:
@@ -166,7 +166,7 @@ def _turn_slash_selection(request: ChatTurnRequest) -> SlashCommandSelection | N
         if selection is not None:
             raise SlashCommandError(
                 "FORCED_SOP_COMMAND_CONFLICT",
-                "内部指定的 SOP 不能与用户斜杠指令同时使用。",
+                "A preset SOP cannot be combined with a slash command.",
             )
         return SlashCommandSelection(
             kind="sop",
@@ -177,7 +177,7 @@ def _turn_slash_selection(request: ChatTurnRequest) -> SlashCommandSelection | N
     if selection and request.interaction_mode == "scheduled_task":
         raise SlashCommandError(
             "SLASH_COMMAND_MODE_CONFLICT",
-            "定时任务执行不能从任务文本解析斜杠指令，请使用结构化 SOP 选择。",
+            "Scheduled tasks do not interpret slash commands. Select the SOP in the task settings.",
         )
     return selection
 
@@ -280,7 +280,7 @@ class TurnCoordinator:
             return TeamProviderModule()
         candidates = self.registry.selected(SlotName.STAFF_TEAM, getattr(self, "snapshot", None))
         if len(candidates) != 1:
-            raise RuntimeError("团队协作模块未启用或存在多个未明确绑定的实现")
+            raise RuntimeError("The team collaboration module was not enabled or there were many undefined bounds")
         from staffdeck_harness.runtime.team_host import TeamHost
 
         return TeamHost(candidates[0].provider)
@@ -371,7 +371,7 @@ class TurnCoordinator:
                     update={"handoff": True, "action": "handoff", "reply": reply}
                 ),
             )
-            return "已为你提交人工处理请求，请稍候，工作人员会尽快回复。"
+            return "Your request has been sent to a person for review. You will receive a reply here."
         return reply
 
     def _run(self, request: ChatTurnRequest) -> ChatTurnResponse:
@@ -446,7 +446,7 @@ class TurnCoordinator:
 
         model_config = self.services.get_request_model(request, session.agent_id)
         if model_config is None:
-            raise RuntimeError("没有默认模型配置。")
+            raise RuntimeError("No default model configured.")
         source_skills = self.sop.list_published_skills(request.tenant_id, session.agent_id)
         source_skills = _apply_forced_sop_snapshot(
             source_skills,
@@ -603,7 +603,7 @@ class TurnCoordinator:
         ]
         if remote_frames:
             if request.interaction_mode != "team_tl" or team is None:
-                raise RuntimeError("团队成员 TaskFrame 缺少可信团队上下文。")
+                raise RuntimeError("The team task is missing trusted team context.")
             team_publish_result = self._team_provider().publish(
                 self.db,
                 team=team,
@@ -613,7 +613,7 @@ class TurnCoordinator:
                 frames=remote_frames,
             )
             if team_publish_result is None:
-                raise RuntimeError("团队成员 TaskFrame 未能持久化，已停止本轮虚假分发。")
+                raise RuntimeError("The team task could not be saved. Dispatch stopped.")
             plan = plan.model_copy(
                 update={
                     "task_frames": [
@@ -627,7 +627,7 @@ class TurnCoordinator:
             active_task_frame_id = self.store.active_task_frame_id(session)
             self.store.complete_active_frame(
                 session,
-                reason=plan.reason or "用户结束了当前任务。",
+                reason=plan.reason or "The user has finished the current task.",
                 task_id=plan.selected_task_id,
             )
             if session.active_skill_id and (
@@ -688,8 +688,8 @@ class TurnCoordinator:
             self._raise_if_cancelled(request, session)
             if row.status == "waiting_external_task":
                 waiting = TaskExecutionResult(task_frame_id=row.task_id, status="waiting_external_task",
-                    reply_fragment=str((row.result_json or {}).get("reply_fragment") or "外部任务仍在处理中，请勿重复提交。"),
-                    task_summary="等待已提交的外部任务", action_count=0)
+                    reply_fragment=str((row.result_json or {}).get("reply_fragment") or "The external task is still running. Do not submit it again."),
+                    task_summary="Pending external assignments submitted", action_count=0)
                 last_step_result = StepAgentResult(reply=waiting.reply_fragment)
                 execution_results.append(waiting)
                 execution_payloads.append(_response_task_payload(row, waiting, None, last_step_result))
@@ -699,8 +699,8 @@ class TurnCoordinator:
                 waiting = TaskExecutionResult(
                     task_frame_id=row.task_id,
                     status="blocked",
-                    reply_fragment="前置任务完成后将自动继续该任务。",
-                    task_summary="TaskFrame 正在等待前置任务完成。",
+                    reply_fragment="The task will resume automatically when its dependencies finish.",
+                    task_summary="Waiting for prerequisite tasks to finish.",
                     error={"code": "DEPENDENCY_WAITING"},
                 )
                 self.events.record(
@@ -730,8 +730,8 @@ class TurnCoordinator:
                 failed = TaskExecutionResult(
                     task_frame_id=row.task_id,
                     status="failed",
-                    reply_fragment="对应的 SOP 当前不可用。",
-                    task_summary="SOP 在执行前已下线或解绑。",
+                    reply_fragment="This SOP is currently unavailable.",
+                    task_summary="The SOP was disabled or unlinked before execution.",
                     error={"code": "SOP_NOT_AVAILABLE"},
                 )
                 self.store.finish_frame(
@@ -833,7 +833,7 @@ class TurnCoordinator:
         reply = _single_task_reply(execution_results)
         if team_publish_result is not None and not execution_results:
             task_count = len(team_publish_result.task_ids)
-            reply = f"已完成 {task_count} 个团队任务的拆分与派发。"
+            reply = f"Team tasks created and dispatched: {task_count}."
         is_handoff = any(result.status == "handoff" for result in execution_results)
         # Stream as we generate unless a supervision hook may refuse/rewrite the final text; in
         # that case buffer, supervise, then emit — never stream text that may be withdrawn.
@@ -853,7 +853,7 @@ class TurnCoordinator:
                 (r for r in execution_results if (r.error or {}).get("code") == HANDOFF_CODE), None,
             )
             reply = (guarded_handoff.reply_fragment if guarded_handoff else
-                     "已为你提交人工处理请求，请稍候，工作人员会尽快回复。")
+                     "Your request has been sent to a person for review. You will receive a reply here.")
         elif reply is None:
             response_args = (
                 execution_request.message,
@@ -894,7 +894,7 @@ class TurnCoordinator:
             failure = execution_failure(runtime_error_code, detail)
             if failure:
                 runtime_error_code, detail = failure
-            reply += f"\n\n本次执行未完成。{detail or '请查看执行记录。'}"
+            reply += f"\n\nExecution did not finish. {detail or 'Please check the execution record.'}"
         reply = assistant_output(reply, runtime_error_code)
         if self.services.stream_sink is not None:
             from app.core.reply_stream import reconcile_reply
@@ -913,7 +913,7 @@ class TurnCoordinator:
                 "phase": "collecting",
                 "completed_tasks": 0,
                 "total_tasks": len(team_publish_result.task_ids),
-                "status_text": "正在等待成员回复",
+                "status_text": "Pending response from member",
             }
         if request.client_turn_id:
             assistant_metadata["client_turn_id"] = request.client_turn_id
@@ -1370,7 +1370,7 @@ class TurnCoordinator:
                         result={
                             "task_frame_id": row.task_id,
                             "status": "cancelled",
-                            "task_summary": "用户取消了当前 Harness 执行。",
+                            "task_summary": "The user canceled this run.",
                         },
                     )
                     self.store.finish_agent_loop_for_frame(
@@ -1386,7 +1386,7 @@ class TurnCoordinator:
                 getattr(self, "turn_record", None),
                 status="cancelled",
                 code="CANCELLED",
-                message="用户取消了当前 Harness 执行。",
+                message="The user canceled this run.",
             )
         self.active_run_id = None
         self.active_frame_id = None
@@ -1444,7 +1444,7 @@ class TurnCoordinator:
                         "task_frame_id": row.task_id,
                         "status": "failed",
                         "error": {"code": code, "message": message},
-                        "task_summary": "执行中断，任务已重新排队。",
+                        "task_summary": "Execution stopped. The task has been requeued.",
                     },
                 )
                 self.store.finish_agent_loop_for_frame(
@@ -1655,7 +1655,7 @@ def _defer_failed_step_after_completed_checkpoint(
             "status": "action_budget",
             "reply_fragment": checkpoint.reply_fragment,
             "next_step_id": None,
-            "task_summary": "；".join(dict.fromkeys(summaries)),
+            "task_summary": "; ".join(dict.fromkeys(summaries)),
         }
     )
 
@@ -1670,7 +1670,7 @@ def _combine_results(
         return TaskExecutionResult(
             task_frame_id=task_frame_id,
             status="failed",
-            reply_fragment="当前 TaskFrame 未产生执行结果。",
+            reply_fragment="The current task returned no result.",
             error={"code": "EMPTY_TASK_RESULT"},
         )
     last = results[-1]
@@ -1696,7 +1696,7 @@ def _combine_results(
         ],
         structured_result=last.structured_result,
         artifacts=[artifact for item in results for artifact in item.artifacts],
-        task_summary="；".join(
+        task_summary="; ".join(
             dict.fromkeys(
                 item.task_summary.strip() for item in results if item.task_summary.strip()
             )
@@ -1751,7 +1751,7 @@ def _response_task_payload(
     projected_step_result["reply"] = result.reply_fragment
     projected_step_result["knowledge_results"] = list(result.evidence_results)
     return {
-        "task": row.user_intent or "当前任务",
+        "task": row.user_intent or "Current task",
         "task_frame_id": row.task_id,
         "status": result.status,
         "skill_content": dict(skill.content_json or {}) if skill else {},
@@ -1779,14 +1779,7 @@ def _inject_handoff_context(
     results: list[TaskExecutionResult],
     request: ChatTurnRequest | None = None,
 ) -> None:
-    """在 resume turn 执行期间注入 handoff_info(含 human_reply),供 response_generator 转述。
-
-    判定 resume turn:request.channel == "human_handoff_resume"(由 _resume_human_handoff_worker
-    传入)。此时 handoff 已 answered 且 human_reply 已落库,直接注入即可——不再依赖
-    resume_finished_at 标记(原标记在 worker 写入时机晚于 turn 执行,导致注入永远 miss)。
-    handoff 状态的 task(本轮新触发转人工)也注入 handoff_info(无 human_reply),
-    用于告知用户已转交。
-    """
+    """Supply the saved human reply to the response generator on a resumed turn."""
     from app.db.models import HumanHandoffRequest
 
     handoff = db.exec(
@@ -1799,7 +1792,7 @@ def _inject_handoff_context(
     notify_message_id = handoff.notify_message_id or ""
     human_reply = (handoff.human_reply or "").strip()
     is_answered = handoff.status in ("answered", "resolved") and bool(human_reply)
-    # resume turn:由 worker 显式传入 channel 标识判定,时序可靠。
+    # Identify a resumed turn by the input channel set by the worker.
     is_resume_turn = (
         bool(request and getattr(request, "channel", "") == "human_handoff_resume") and is_answered
     )

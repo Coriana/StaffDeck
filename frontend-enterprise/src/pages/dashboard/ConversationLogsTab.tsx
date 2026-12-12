@@ -30,7 +30,7 @@ import {
   type UnderlineTabItem,
 } from '@/components/ui';
 import { notify } from '@/components/ui/app-toast';
-import { cn } from '@/lib/utils';
+import { cn, formatCount } from '@/lib/utils';
 import { SELECT_TRIGGER_CLASS, formatDateTime } from '@/lib/enterprise-ui';
 import { isTeamScope, readEmployeeScope } from '@/lib/agent-scope-storage';
 import { MarkdownMessage } from '../chat/chatHelpers';
@@ -73,14 +73,14 @@ type ConversationDetail = {
 };
 
 const FILTER_TABS: UnderlineTabItem<ConversationLogFilter>[] = [
-  { label: '全部', value: 'all' },
-  { label: '好评', value: 'up' },
-  { label: '差评', value: 'down' },
-  { label: '未评价', value: 'unrated' },
-  { label: '能力不足', value: 'ability' },
-  { label: '工具问题', value: 'tool' },
-  { label: '知识缺失', value: 'knowledge' },
-  { label: 'SOP 问题', value: 'sop' },
+  { label: 'All', value: 'all' },
+  { label: 'Positive', value: 'up' },
+  { label: 'Negative', value: 'down' },
+  { label: 'Not Rated', value: 'unrated' },
+  { label: 'Missing Capability', value: 'ability' },
+  { label: 'Tool Issue', value: 'tool' },
+  { label: 'Missing Knowledge', value: 'knowledge' },
+  { label: 'SOP Issue', value: 'sop' },
 ];
 
 const MOBILE_CARD_CLASS =
@@ -133,7 +133,7 @@ export default function ConversationLogsTab() {
       (item): item is PromiseRejectedResult => item.status === 'rejected',
     );
     if (failure) {
-      notify.error(failure.reason instanceof Error ? failure.reason.message : '部分对话日志数据加载失败');
+      notify.error(failure.reason instanceof Error ? failure.reason.message : 'Failed to load some conversation logs data');
     }
     setLoading(false);
   };
@@ -246,9 +246,9 @@ export default function ConversationLogsTab() {
         `/api/enterprise/sessions/${encodeURIComponent(row.id)}/export?tenant_id=${TENANT_ID}`,
       );
       downloadBlob(blob, `staffdeck-conversation-log-${safeFilenamePart(row.id)}.json`);
-      notify.success('对话日志 JSON 已导出');
+      notify.success('Conversation log JSON exported');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '导出对话日志失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to export conversation log');
     } finally {
       setExportingKey('');
     }
@@ -258,7 +258,7 @@ export default function ConversationLogsTab() {
     const sessionIds = batchRows.map((row) => row.id);
     if (sessionIds.length === 0) return;
     if (sessionIds.length > 500) {
-      notify.error('单次最多导出 500 条对话日志，请缩小筛选范围后重试');
+      notify.error('You can export up to 500 conversation logs at a time. Narrow the filters and try again.');
       return;
     }
     setExportingKey('batch');
@@ -268,9 +268,9 @@ export default function ConversationLogsTab() {
         { session_ids: sessionIds },
       );
       downloadBlob(blob, `staffdeck-conversation-logs-${filenameTimestamp()}.json`);
-      notify.success(`已导出 ${sessionIds.length} 条对话日志`);
+      notify.success(`Exported ${sessionIds.length} conversation logs`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '批量导出对话日志失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to export conversation logs');
     } finally {
       setExportingKey('');
     }
@@ -291,7 +291,7 @@ export default function ConversationLogsTab() {
         toolInvocations: sessionDetail.tool_invocations || [],
       });
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载对话详情失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load conversation details');
     } finally {
       setDetailLoading(false);
     }
@@ -308,11 +308,11 @@ export default function ConversationLogsTab() {
     setReanalyzingId(feedbackId);
     try {
       await api.post(`/api/enterprise/feedback/${feedbackId}/reanalyze?tenant_id=${TENANT_ID}`);
-      notify.success('已重新提交后台分析');
+      notify.success('Background Analysis Resubmitted');
       await reloadCurrentDetail();
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '重新分析失败');
+      notify.error(error instanceof Error ? error.message : 'Reanalysis Failed');
     } finally {
       setReanalyzingId(null);
     }
@@ -323,7 +323,7 @@ export default function ConversationLogsTab() {
       key: 'selection',
       title: (
         <Checkbox
-          aria-label="选择当前页对话日志"
+          aria-label="Select conversation logs on this page"
           checked={allPageRowsSelected ? true : somePageRowsSelected ? 'indeterminate' : false}
           onCheckedChange={(checked) => togglePageSelection(checked === true)}
         />
@@ -332,7 +332,7 @@ export default function ConversationLogsTab() {
       align: 'center',
       render: (row) => (
         <Checkbox
-          aria-label={`选择对话日志 ${row.title || row.id}`}
+          aria-label={`Select conversation log ${row.title || row.id}`}
           checked={selectedSessionIds.has(row.id)}
           onCheckedChange={(checked) => toggleSessionSelection(row.id, checked === true)}
         />
@@ -340,7 +340,7 @@ export default function ConversationLogsTab() {
     },
     {
       key: 'title',
-      title: '对话任务',
+      title: 'Conversation',
       width: 168,
       className: 'whitespace-normal text-[#18181a]',
       render: (row) => (
@@ -351,13 +351,13 @@ export default function ConversationLogsTab() {
     },
     {
       key: 'agent',
-      title: '数字员工',
+      title: 'Digital Employee',
       width: 136,
       render: (row) => <span className="block truncate" title={agentLabel(row)}>{agentLabel(row)}</span>,
     },
     {
       key: 'source',
-      title: '来源/用户',
+      title: 'Source / User',
       width: 124,
       render: (row) => (
         <div className="flex min-w-0 flex-col items-start gap-[4px]">
@@ -370,31 +370,31 @@ export default function ConversationLogsTab() {
     },
     {
       key: 'status',
-      title: '状态',
+      title: 'Status',
       width: 92,
       render: (row) => (
         <div className="flex flex-wrap gap-[4px]">
-          {row.downFeedback && <StatusBadge tone="red">差评</StatusBadge>}
-          {row.upFeedback && <StatusBadge tone="green">好评</StatusBadge>}
-          {!row.upFeedback && !row.downFeedback && <StatusBadge tone="blue">未评价</StatusBadge>}
+          {row.downFeedback && <StatusBadge tone="red">Negative</StatusBadge>}
+          {row.upFeedback && <StatusBadge tone="green">Positive</StatusBadge>}
+          {!row.upFeedback && !row.downFeedback && <StatusBadge tone="blue">Not Rated</StatusBadge>}
         </div>
       ),
     },
     {
       key: 'attribution',
-      title: '问题归因',
+      title: 'Issue Attribution',
       width: 120,
       render: (row) => (
         <span>
           {row.downFeedback
-            ? row.downFeedback.primary_bucket_label || row.downFeedback.primary_bucket || '待分析'
-            : '暂无缺口'}
+            ? row.downFeedback.primary_bucket_label || row.downFeedback.primary_bucket || 'Pending Analysis'
+            : 'No gaps'}
         </span>
       ),
     },
     {
       key: 'latest',
-      title: '最近内容',
+      title: 'Latest Content',
       width: 168,
       headClassName: 'truncate',
       className: 'whitespace-normal',
@@ -410,13 +410,13 @@ export default function ConversationLogsTab() {
     },
     {
       key: 'updated',
-      title: '时间',
+      title: 'Time',
       width: 154,
       render: (row) => formatDateTime(row.updated_at),
     },
     {
       key: 'actions',
-      title: '操作',
+      title: 'Actions',
       width: 120,
       render: (row) => (
         <div className="flex items-center gap-[12px]">
@@ -439,7 +439,7 @@ export default function ConversationLogsTab() {
             onClick={() => void openDetail(row)}
             className="h-auto p-0 text-[12px] font-normal text-[#1a71ff] hover:text-[#4a8dff] hover:no-underline disabled:text-[#c0c6d4]"
           >
-            查看
+            View
           </UIButton>
         </div>
       ),
@@ -451,7 +451,7 @@ export default function ConversationLogsTab() {
       <div className="flex min-w-0 items-start justify-between gap-[10px]">
         <div className="flex min-w-0 items-start gap-[8px]">
           <Checkbox
-            aria-label={`选择对话日志 ${row.title || row.id}`}
+            aria-label={`Select conversation log ${row.title || row.id}`}
             checked={selectedSessionIds.has(row.id)}
             onCheckedChange={(checked) => toggleSessionSelection(row.id, checked === true)}
           />
@@ -460,9 +460,9 @@ export default function ConversationLogsTab() {
           </strong>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-[4px]">
-          {row.downFeedback && <StatusBadge tone="red">差评</StatusBadge>}
-          {row.upFeedback && <StatusBadge tone="green">好评</StatusBadge>}
-          {!row.upFeedback && !row.downFeedback && <StatusBadge tone="blue">未评价</StatusBadge>}
+          {row.downFeedback && <StatusBadge tone="red">Negative</StatusBadge>}
+          {row.upFeedback && <StatusBadge tone="green">Positive</StatusBadge>}
+          {!row.upFeedback && !row.downFeedback && <StatusBadge tone="blue">Not Rated</StatusBadge>}
         </div>
       </div>
       <p className="mt-[8px] line-clamp-2 text-[12px] leading-[1.55] text-[#858b9c]">
@@ -500,7 +500,7 @@ export default function ConversationLogsTab() {
           onClick={() => void openDetail(row)}
           className="h-auto p-0 text-[12px] font-normal text-[#1a71ff] hover:text-[#4a8dff] hover:no-underline disabled:text-[#c0c6d4]"
         >
-          查看
+          View
         </UIButton>
       </div>
     </article>
@@ -514,14 +514,14 @@ export default function ConversationLogsTab() {
       >
         <div className="flex items-center gap-[6px] px-[12px] text-[#757f9c]">
           <IconCalendar className="size-[14px] shrink-0" />
-          <span className="text-[14px] font-normal leading-none">对话记录</span>
+          <span className="text-[14px] font-normal leading-none">Conversation Logs</span>
         </div>
 
-        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="对话反馈统计">
-          <StatCard value={rows.length} label="对话" />
-          <StatCard value={summary?.total_feedback ?? 0} label="反馈" />
-          <StatCard value={`${dashboardMetrics.positiveRate}%`} label="好评率" tone="green" />
-          <StatCard value={`${dashboardMetrics.negativeRate}%`} label="差评率" tone="red" />
+        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="Conversation Feedback Statistics">
+          <StatCard value={rows.length} label="Conversations" />
+          <StatCard value={summary?.total_feedback ?? 0} label="Feedback" />
+          <StatCard value={`${dashboardMetrics.positiveRate}%`} label="Positive Rate" tone="green" />
+          <StatCard value={`${dashboardMetrics.negativeRate}%`} label="Negative Rate" tone="red" />
         </div>
 
         {summary && (summary.summary || summary.bucket_counts.length > 0) && (
@@ -546,7 +546,7 @@ export default function ConversationLogsTab() {
         <div className="flex flex-col gap-[12px] min-[1100px]:flex-row min-[1100px]:items-center min-[1100px]:justify-between">
           <div className="min-w-0 overflow-x-auto">
             <UnderlineTabs
-              aria-label="对话日志筛选"
+              aria-label="Conversation Logs Filter"
               variant="line"
               value={filter}
               onChange={setFilter}
@@ -556,11 +556,11 @@ export default function ConversationLogsTab() {
           <div className="flex shrink-0 items-center gap-[8px] max-[1099px]:w-full max-[520px]:flex-col">
             <label className="flex h-[34px] w-[280px] shrink-0 items-center overflow-hidden rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white transition-colors focus-within:border-[#18181a] max-[1099px]:flex-1 max-[520px]:w-full">
               <span className="flex h-full w-[72px] shrink-0 items-center justify-center border-r-[0.5px] border-[#e3e7f1] bg-[#f6f6f6] text-[12px] text-[#858b9c]">
-                对话用户
+                Conversation user
               </span>
               <UISelect value={conversationUserId} onValueChange={setConversationUserId}>
                 <SelectTrigger
-                  aria-label="筛选对话用户"
+                  aria-label="Filter conversation users"
                   className={cn(
                     SELECT_TRIGGER_CLASS,
                     'h-full min-w-0 flex-1 rounded-none border-0 px-[12px] shadow-none focus-visible:border-0',
@@ -570,11 +570,11 @@ export default function ConversationLogsTab() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL_CONVERSATION_USERS}>
-                    全部用户（{logFilterRows.length}）
+                    All users ({logFilterRows.length})
                   </SelectItem>
                   {conversationUserOptions.map((option) => (
                     <SelectItem key={option.userId} value={option.userId}>
-                      {option.label}（{option.count}）
+                      {option.label} ({option.count})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -592,8 +592,8 @@ export default function ConversationLogsTab() {
                 <Download className="size-[14px]" />
               )}
               {selectedSessionIds.size
-                ? `导出已选（${batchRows.length}）`
-                : `导出筛选结果（${batchRows.length}）`}
+                ? `Export selected (${batchRows.length})`
+                : `Export filtered results (${batchRows.length})`}
             </UIButton>
           </div>
         </div>
@@ -602,24 +602,24 @@ export default function ConversationLogsTab() {
           {filteredRows.length ? (
             pagination.pagedItems.map(renderMobileCard)
           ) : (
-            <div className="py-[40px] text-center text-[13px] text-[#858b9c]">暂无对话日志</div>
+            <div className="py-[40px] text-center text-[13px] text-[#858b9c]">No conversation logs</div>
           )}
         </div>
 
         <div className="hidden md:block">
           <DataTable
-            aria-label="对话日志"
+            aria-label="Conversation Logs"
             columns={columns}
             data={pagination.pagedItems}
             rowKey={(row) => row.id}
             loading={loading}
-            emptyText="暂无对话日志"
+            emptyText="No conversation logs"
           />
         </div>
 
         {filteredRows.length > 0 && (
           <Paginator
-            aria-label="对话日志分页"
+            aria-label="Conversation Logs Pagination"
             className="mt-0 mb-[6px]"
             page={pagination.page}
             pageCount={pagination.pageCount}
@@ -661,26 +661,26 @@ function FeedbackDetailDialog({
         <div className="flex items-center gap-[6px] px-[12px] text-[#757f9c]">
           <Clock className="size-[14px] shrink-0" />
           <DialogTitle className="text-[14px] font-normal leading-none text-[#757f9c]">
-            对话日志详情
+            Conversation Logs Details
           </DialogTitle>
         </div>
 
         {detail && (
           <div className="flex min-h-0 flex-1 flex-col gap-[16px] overflow-y-auto px-[12px]">
             <div className="grid grid-cols-2 gap-[10px] max-[520px]:grid-cols-1">
-              <DetailField label="任务 ID">
+              <DetailField label="Task ID">
                 {String(detail.session.session_id || detail.session.id || '-')}
               </DetailField>
-              <DetailField label="数字员工">{agentLabelFromId(String(detail.session.agent_id || ''))}</DetailField>
-              <DetailField label="用户">{displayUser(detail.session)}</DetailField>
-              <DetailField label="状态">{String(detail.session.status || '-')}</DetailField>
-              <DetailField label="反馈" className="col-span-2 max-[520px]:col-span-1">
+              <DetailField label="Digital Employee">{agentLabelFromId(String(detail.session.agent_id || ''))}</DetailField>
+              <DetailField label="User">{displayUser(detail.session)}</DetailField>
+              <DetailField label="Status">{String(detail.session.status || '-')}</DetailField>
+              <DetailField label="Feedback" className="col-span-2 max-[520px]:col-span-1">
                 <div className="flex flex-wrap gap-[6px]">
                   <StatusBadge tone="green">
-                    好评 {detail.feedback.filter((item) => item.rating === 'up').length}
+                    Positive {detail.feedback.filter((item) => item.rating === 'up').length}
                   </StatusBadge>
                   <StatusBadge tone="red">
-                    差评 {detail.feedback.filter((item) => item.rating === 'down').length}
+                    Negative {detail.feedback.filter((item) => item.rating === 'down').length}
                   </StatusBadge>
                   {detail.feedback
                     .filter((item) => item.rating === 'down')
@@ -691,7 +691,7 @@ function FeedbackDetailDialog({
                         key={`${analysis?.bucket || 'unknown'}_${index}`}
                         tone={bucketTone(analysis?.bucket)}
                       >
-                        {analysis?.bucket_label || analysis?.bucket || '待分析'}
+                        {analysis?.bucket_label || analysis?.bucket || 'Pending Analysis'}
                       </StatusBadge>
                     ))}
                 </div>
@@ -725,12 +725,12 @@ function FeedbackDetailDialog({
             <section className="rounded-[14px] border border-[#e3e7f1] bg-[#fafbfc] p-[14px]">
               <div className="flex flex-wrap items-center justify-between gap-[8px]">
                 <div>
-                  <strong className="text-[13px] font-semibold text-[#18181a]">工具调用与原始日志 JSON</strong>
+                  <strong className="text-[13px] font-semibold text-[#18181a]">Tool calls and raw log JSON</strong>
                   <p className="m-0 mt-[3px] text-[11px] text-[#858b9c]">
-                    包含工具参数、返回结果、Trace、事件和消息，敏感字段使用服务端审计副本。
+                    Includes tool arguments, results, traces, events, and messages. Sensitive fields use the server-side audited copy.
                   </p>
                 </div>
-                <StatusBadge tone="blue">{detail.toolInvocations.length} 次工具调用</StatusBadge>
+                <StatusBadge tone="blue">{formatCount(detail.toolInvocations.length, 'tool call')}</StatusBadge>
               </div>
 
               {detail.toolInvocations.length > 0 && (
@@ -749,7 +749,7 @@ function FeedbackDetailDialog({
               )}
 
               <details className="mt-[10px] rounded-[10px] border border-[#e6e9ef] bg-white px-[12px] py-[9px]">
-                <summary className="cursor-pointer text-[12px] font-medium text-[#464c5e]">查看完整会话日志 JSON</summary>
+                <summary className="cursor-pointer text-[12px] font-medium text-[#464c5e]">View full conversation log JSON</summary>
                 <pre className="mt-[10px] max-h-[520px] overflow-auto rounded-[8px] bg-[#18181a] p-[12px] text-[11px] leading-[1.55] text-[#d8e2f0]">
                   {JSON.stringify({
                     session: detail.session,
@@ -785,12 +785,12 @@ function ModelCallLogSection({ events }: { events: SessionEvent[] }) {
     <section className="rounded-[14px] border border-[#dce6f7] bg-[#f7faff] p-[14px]">
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <div>
-          <strong className="text-[13px] font-semibold text-[#18181a]">模型输入与输出</strong>
+          <strong className="text-[13px] font-semibold text-[#18181a]">Model Input and Output</strong>
           <p className="m-0 mt-[3px] text-[11px] text-[#75809a]">
-            这里是模型调用级审计日志，不是用户可见回复。保留实际协议输入、reasoning、工具调用参数和原始响应；密钥及内嵌图片数据已脱敏。
+            These are model-call audit logs, not user-visible replies. They retain protocol inputs, reasoning, tool-call arguments, and raw responses; credentials and embedded image data are redacted.
           </p>
         </div>
-        <StatusBadge tone="blue">{calls.length} 次模型调用</StatusBadge>
+        <StatusBadge tone="blue">{calls.length}  model calls</StatusBadge>
       </div>
 
       <div className="mt-[12px] grid gap-[8px]">
@@ -803,7 +803,7 @@ function ModelCallLogSection({ events }: { events: SessionEvent[] }) {
           const responseMessage = output.response_message && typeof output.response_message === 'object'
             ? output.response_message as Record<string, unknown>
             : {};
-          const modelName = String(input.model_name || input.model || '未记录模型');
+          const modelName = String(input.model_name || input.model || 'Model not recorded');
           const operation = String(input.operation || 'llm.request');
           return (
             <details
@@ -811,9 +811,9 @@ function ModelCallLogSection({ events }: { events: SessionEvent[] }) {
               className="rounded-[10px] border border-[#dfe6f1] bg-white px-[12px] py-[9px]"
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-[6px] text-[12px] font-medium text-[#464c5e]">
-                <span>第 {index + 1} 次 · {operation} · {modelName}</span>
+                <span>No. {index + 1}  · {operation} · {modelName}</span>
                 <StatusBadge tone={failed ? 'red' : running ? 'orange' : 'green'}>
-                  {failed ? '失败' : running ? '执行中' : '完成'}
+                  {failed ? 'Failed' : running ? 'Running' : 'Complete'}
                 </StatusBadge>
                 <span className="ml-auto text-[11px] font-normal text-[#8a91a2]">
                   {formatDateTime(call.started?.created_at || call.terminal?.created_at || '')}
@@ -821,7 +821,7 @@ function ModelCallLogSection({ events }: { events: SessionEvent[] }) {
               </summary>
               <div className="mt-[10px] grid gap-[10px] lg:grid-cols-2">
                 <ModelExchangePayload
-                  title="模型完整 Input"
+                  title="Complete Model Input"
                   value={{
                     provider_request: input.request_payload || {
                       messages: input.request_messages || [],
@@ -832,7 +832,7 @@ function ModelCallLogSection({ events }: { events: SessionEvent[] }) {
                   }}
                 />
                 <ModelExchangePayload
-                  title={failed ? '模型错误与部分原始 Output' : '模型完整原始 Output'}
+                  title={failed ? 'Model Error and Partial Raw Output' : 'Complete Raw Model Output'}
                   value={
                     failed
                       ? {
@@ -915,16 +915,16 @@ function FeedbackMessage({
     <div className={`feedback-message-row ${isUser ? 'user' : 'assistant'}`}>
       <div className="feedback-message-bubble">
         <div className="feedback-message-meta">
-          <span>{isUser ? userLabel : isAssistant ? '员工' : item.role}</span>
+          <span>{isUser ? userLabel : isAssistant ? 'Employee' : item.role}</span>
           <span>{formatDateTime(item.created_at)}</span>
-          {item.feedback_rating === 'down' && <StatusBadge tone="red">差评</StatusBadge>}
-          {item.feedback_rating === 'up' && <StatusBadge tone="green">好评</StatusBadge>}
+          {item.feedback_rating === 'down' && <StatusBadge tone="red">Negative</StatusBadge>}
+          {item.feedback_rating === 'up' && <StatusBadge tone="green">Positive</StatusBadge>}
           {item.feedback_analysis &&
             (analysisFailed ? (
-              <StatusBadge tone="red">分析失败</StatusBadge>
+              <StatusBadge tone="red">Analysis Failed</StatusBadge>
             ) : (
               <StatusBadge tone={bucketTone(item.feedback_analysis.bucket)}>
-                {item.feedback_analysis.bucket_label || item.feedback_analysis.bucket || '待分析'}
+                {item.feedback_analysis.bucket_label || item.feedback_analysis.bucket || 'Pending Analysis'}
               </StatusBadge>
             ))}
         </div>
@@ -935,22 +935,22 @@ function FeedbackMessage({
         {item.feedback_analysis && item.feedback_rating === 'down' && (
           <div className="feedback-analysis-box">
             <div>
-              <strong>状态：</strong>
+              <strong>Status:</strong>
               {analysisStatusLabel(item.feedback_analysis.status)}
               {item.feedback_analysis.status !== 'failed' &&
                 typeof item.feedback_analysis.confidence === 'number' && (
-                  <span> · 置信度 {(item.feedback_analysis.confidence * 100).toFixed(0)}%</span>
+                  <span> · confidence {(item.feedback_analysis.confidence * 100).toFixed(0)}%</span>
                 )}
             </div>
             {item.feedback_analysis.summary && (
               <div>
-                <strong>改进项：</strong>
+                <strong>Improvement:</strong>
                 {item.feedback_analysis.summary}
               </div>
             )}
             {item.feedback_analysis.reason && (
               <div>
-                <strong>原因：</strong>
+                <strong>Reason:</strong>
                 {item.feedback_analysis.reason}
               </div>
             )}
@@ -962,7 +962,7 @@ function FeedbackMessage({
                 className="mt-[8px] h-[30px] gap-[4px] rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-[14px] text-[12px] font-normal text-[#757f9c] hover:border-[#cbd3e6] hover:text-[#18181a]"
               >
                 <RefreshCw className={cn('size-3.5', reanalyzing && 'animate-spin')} />
-                重新分析
+                Analyze Again
               </UIButton>
             )}
           </div>
@@ -1003,7 +1003,7 @@ function FeedbackTraceBlock({ trace }: { trace: TurnTraceRead }) {
     <div className="feedback-trace-block">
       <div className="feedback-trace-header">
         <Workflow className="size-[14px]" />
-        <span>执行记录</span>
+        <span>Execution Record</span>
         <span className="feedback-trace-overall-timing">
           {timingText(
             trace.duration_ms,
@@ -1013,7 +1013,7 @@ function FeedbackTraceBlock({ trace }: { trace: TurnTraceRead }) {
             true,
           )}
         </span>
-        <span className="feedback-trace-status">{trace.completed_at ? '已完成' : '执行中'}</span>
+        <span className="feedback-trace-status">{trace.completed_at ? 'Completed' : 'Running'}</span>
       </div>
       <div className="feedback-trace-lines">
         {lines.map((line) => (
@@ -1040,13 +1040,13 @@ function FeedbackTraceBlock({ trace }: { trace: TurnTraceRead }) {
               {line.detail && <span className="feedback-trace-detail">{line.detail}</span>}
               {line.code && (
                 <details className="feedback-trace-code">
-                  <summary>查看代码</summary>
+                  <summary>View Code</summary>
                   <pre>{line.code}</pre>
                 </details>
               )}
               {line.output && (
                 <details className="feedback-trace-code">
-                  <summary>{line.outputTitle || '查看输出'}</summary>
+                  <summary>{line.outputTitle || 'View Output'}</summary>
                   <pre>{line.output}</pre>
                 </details>
               )}
@@ -1059,7 +1059,7 @@ function FeedbackTraceBlock({ trace }: { trace: TurnTraceRead }) {
 }
 
 function traceDetails(lines: TraceLineRead[]): TraceLineRead[] {
-  const hiddenPlaceholders = new Set(['正在思考', '已完成思考', '正在执行', '执行记录']);
+  const hiddenPlaceholders = new Set(['Thinking', 'Completed Thinking', 'Running', 'Execution Record']);
   return lines.filter((line) => {
     if (line.kind === 'thinking' && line.state !== 'failed') return false;
     if (hiddenPlaceholders.has(line.text) && !line.detail && !line.code && !line.output) return false;
@@ -1080,7 +1080,7 @@ function displayUser(session: Record<string, unknown>): string {
       session.display_name ||
       session.session_username ||
       session.username ||
-      '未知用户',
+      'Unknown user',
   );
 }
 
@@ -1092,16 +1092,16 @@ function timingText(
   showMissingModel = false,
 ): string {
   const parts: string[] = [];
-  if (typeof durationMs === 'number') parts.push(`总 ${formatDuration(durationMs)}`);
+  if (typeof durationMs === 'number') parts.push(`Total ${formatDuration(durationMs)}`);
   const names = Array.from(new Set((modelNames || []).filter(Boolean)));
   if (names.length > 0) {
-    parts.push(names.length <= 2 ? names.join('、') : `${names.slice(0, 2).join('、')} 等 ${names.length} 个模型`);
+    parts.push(names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and others (${names.length} models)`);
   }
-  if (typeof modelDurationMs === 'number') parts.push(`模型耗时 ${formatDuration(modelDurationMs)}`);
+  if (typeof modelDurationMs === 'number') parts.push(`Model time ${formatDuration(modelDurationMs)}`);
   if (typeof modelCallCount === 'number' && modelCallCount > 0) {
-    parts.push(`${modelCallCount} 次调用`);
+    parts.push(`Calls: ${modelCallCount}`);
   } else if (showMissingModel && typeof durationMs === 'number' && modelDurationMs == null) {
-    parts.push('模型调用未记录');
+    parts.push('Model call not recorded');
   }
   return parts.join(' · ');
 }
@@ -1114,9 +1114,9 @@ function formatDuration(durationMs: number): string {
 }
 
 function ChannelBadge({ channel }: { channel?: string | null }) {
-  if (channel === 'wechat') return <StatusBadge tone="green">微信</StatusBadge>;
+  if (channel === 'wechat') return <StatusBadge tone="green">WeChat</StatusBadge>;
   if (channel) return <StatusBadge tone="blue">{channel}</StatusBadge>;
-  return <StatusBadge tone="gray">网页</StatusBadge>;
+  return <StatusBadge tone="gray">Web</StatusBadge>;
 }
 
 function bucketTone(bucket?: string): BadgeTone {
@@ -1129,11 +1129,11 @@ function bucketTone(bucket?: string): BadgeTone {
 }
 
 function analysisStatusLabel(status?: string): string {
-  if (status === 'pending') return '等待分析';
-  if (status === 'analyzed') return '已完成';
-  if (status === 'failed') return '分析失败';
-  if (status === 'needs_model') return '未配置模型';
-  return status || '未知';
+  if (status === 'pending') return 'Waiting for analysis';
+  if (status === 'analyzed') return 'Completed';
+  if (status === 'failed') return 'Analysis Failed';
+  if (status === 'needs_model') return 'No Model Configured';
+  return status || 'Unknown';
 }
 
 function downloadBlob(blob: Blob, filename: string): void {

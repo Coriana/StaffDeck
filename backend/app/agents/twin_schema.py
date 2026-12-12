@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, model_validator
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 Detail = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 DocumentURL = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 CloudProvider = Literal["feishu", "dingtalk"]
+# Existing drafts and older clients may still send the previous UI preference.
+EnglishLocale = Annotated[Literal["en-US"], BeforeValidator(lambda v: "en-US" if isinstance(v, str) else v)]
 
 
 class TwinLocalMaterial(BaseModel):
@@ -23,7 +25,7 @@ class TwinLearningRequest(BaseModel):
     cloud_provider: CloudProvider | None = None
     discover_feishu: bool = False
     auto_sync_cloud: bool = False
-    locale: Literal["zh-CN", "en-US"] = "zh-CN"
+    locale: EnglishLocale = "en-US"
 
     @model_validator(mode="after")
     def check_cloud_provider(self) -> TwinLearningRequest:
@@ -82,7 +84,7 @@ class TwinLearningDraft(TwinLearningContent):
     cloud_provider: CloudProvider | None = None
     based_on: str | None = None
     discover_feishu: bool = False
-    locale: Literal["zh-CN", "en-US"] = "zh-CN"
+    locale: EnglishLocale = "en-US"
     auto_sync_cloud: bool = False
 
     @model_validator(mode="after")

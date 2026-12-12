@@ -94,6 +94,7 @@ def _member_user() -> User:
 def _seed_agents(db: Session) -> None:
     db.add(Tenant(id="tenant_demo", name="Demo"))
     db.add(Tenant(id="tenant_other", name="Other"))
+    db.add(_admin_user())
     db.add(AgentProfile(id="agent_tl", tenant_id="tenant_demo", name="TL"))
     db.add(AgentProfile(id="agent_worker", tenant_id="tenant_demo", name="Worker"))
     db.add(AgentProfile(id="agent_worker2", tenant_id="tenant_demo", name="Worker2"))
@@ -106,7 +107,7 @@ def _seed_team(db: Session) -> Team:
     team = create_team(
         db,
         tenant_id="tenant_demo",
-        name="增长团队",
+        name="Growth Team",
         description=None,
         owner_user_id="user_admin",
     )
@@ -119,8 +120,8 @@ def _make_task(db: Session, team: Team, *, status: str = "pending") -> TeamTask:
     task = TeamTask(
         team_id=team.id,
         tenant_id=team.tenant_id,
-        title="调研竞品",
-        description="输出调研报告",
+        title="Research competition",
+        description="Output research report",
         status=status,
         created_by_user_id="user_admin",
         created_by_tl=True,
@@ -133,14 +134,17 @@ def _make_task(db: Session, team: Team, *, status: str = "pending") -> TeamTask:
 
 
 def _stub_start_wakeup(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """把异步唤醒改成同步收集,避免测试里真的起线程。"""
+    """Record wake-ups synchronously rather than starting background threads."""
     started: list[str] = []
-    monkeypatch.setattr(wakeup, "start_wakeup_async", started.append)
-    monkeypatch.setattr(teams_api, "start_wakeup_async", started.append)
+    def record(wake_id, *, db=None):
+        started.append(wake_id)
+
+    monkeypatch.setattr(wakeup, "start_wakeup_async", record)
+    monkeypatch.setattr(teams_api, "start_wakeup_async", record)
     return started
 
 
-# ---------- 团队与成员 CRUD ----------
+# ---------- Teams and members CRUD ----------
 
 
 def test_team_crud_and_unique_name() -> None:
@@ -148,30 +152,30 @@ def test_team_crud_and_unique_name() -> None:
         _seed_agents(db)
         admin = _admin_user()
         team = teams_api.create_team_endpoint(
-            TeamCreateRequest(tenant_id="tenant_demo", name="增长团队"), db, admin
+            TeamCreateRequest(tenant_id="tenant_demo", name="Growth Team"), db, admin
         )
         assert team.owner_user_id == "user_admin"
         assert team.status == "active"
 
         with pytest.raises(HTTPException) as exc_info:
             teams_api.create_team_endpoint(
-                TeamCreateRequest(tenant_id="tenant_demo", name="增长团队"), db, admin
+                TeamCreateRequest(tenant_id="tenant_demo", name="Growth Team"), db, admin
             )
         assert exc_info.value.status_code == 409
 
         teams = teams_api.list_teams("tenant_demo", db, admin)
-        assert [item.name for item in teams] == ["增长团队"]
+        assert [item.name for item in teams] == ["Growth Team"]
 
         detail = teams_api.get_team_endpoint(team.id, "tenant_demo", db, admin)
         assert detail.id == team.id
 
         updated = teams_api.update_team_endpoint(
             team.id,
-            TeamUpdateRequest(tenant_id="tenant_demo", description="负责增长"),
+            TeamUpdateRequest(tenant_id="tenant_demo", description="Responsible for growth"),
             db,
             admin,
         )
-        assert updated.description == "负责增长"
+        assert updated.description == "Responsible for growth"
 
         assert teams_api.delete_team_endpoint(team.id, "tenant_demo", db, admin) == {"ok": True}
         assert teams_api.list_teams("tenant_demo", db, admin) == []
@@ -251,7 +255,7 @@ def test_leader_uniqueness_and_reassign() -> None:
         old_tl = next(item for item in detail.members if item.agent_id == "agent_tl")
         assert old_tl.role == "member"
 
-        # 换任不存在的成员 -> 404
+        # Employees outside this team cannot become its leader.
         with pytest.raises(HTTPException) as exc_info:
             set_leader(db, team, "agent_outside")
         assert exc_info.value.status_code == 404
@@ -261,9 +265,9 @@ def test_manage_permission_owner_or_admin() -> None:
     with _test_session() as db:
         _seed_agents(db)
         team = teams_api.create_team_endpoint(
-            TeamCreateRequest(tenant_id="tenant_demo", name="增长团队"), db, _member_user()
+            TeamCreateRequest(tenant_id="tenant_demo", name="Growth Team"), db, _member_user()
         )
-        # 非 owner 非 admin 不可管
+        # A member who does not own the team cannot edit it.
         with pytest.raises(HTTPException) as exc_info:
             teams_api.update_team_endpoint(
                 team.id,
@@ -272,7 +276,7 @@ def test_manage_permission_owner_or_admin() -> None:
                 _admin_user_other(),
             )
         assert exc_info.value.status_code == 403
-        # owner(普通成员角色)可管
+        # Team owners do not need administrator privileges to edit their own team.
         updated = teams_api.update_team_endpoint(
             team.id,
             TeamUpdateRequest(tenant_id="tenant_demo", description="y"),
@@ -292,7 +296,7 @@ def _admin_user_other() -> User:
     )
 
 
-# ---------- 任务状态机 ----------
+# Task state transitions
 
 
 def test_task_state_machine_transitions() -> None:
@@ -303,7 +307,7 @@ def test_task_state_machine_transitions() -> None:
 
         with pytest.raises(TeamTaskTransitionError):
             apply_task_transition(db, task, "done", **kwargs)
-        # pending -> bidding 为任务池竞标入口(增量 3 激活)
+        # A pending task can enter the bidding pool.
         apply_task_transition(db, task, "bidding", **kwargs)
         apply_task_transition(db, task, "pending", **kwargs)
 
@@ -318,27 +322,27 @@ def test_task_state_machine_transitions() -> None:
             apply_task_transition(db, task, "in_progress", **kwargs)
 
 
-# ---------- TL 结构化输出解析 ----------
+# Parse structured leader replies
 
 
 def test_parse_tl_task_assignments_ok() -> None:
     reply = (
-        "好的,我来拆解。\n"
-        '```json\n{"team_tasks": [{"title": "调研", "description": "竞品分析", '
+        "I will break this into tasks.\n"
+        '```json\n{"team_tasks": [{"title": "Research", "description": "Competition analysis", '
         '"assignee_agent_id": "agent_worker"}]}\n```'
     )
     tasks = parse_tl_task_assignments(reply)
     assert tasks == [
-        {"title": "调研", "description": "竞品分析", "assignee_agent_id": "agent_worker"}
+        {"title": "Research", "description": "Competition analysis", "assignee_agent_id": "agent_worker"}
     ]
 
 
 def test_parse_tl_task_assignments_keeps_dependency_graph_fields() -> None:
     reply = (
         '```json\n{"team_tasks": ['
-        '{"client_ref": "source", "title": "收集资料", '
+        '{"client_ref": "source", "title": "Data collection", '
         '"assignee_agent_id": "agent_worker"}, '
-        '{"client_ref": "summary", "title": "汇总结论", '
+        '{"client_ref": "summary", "title": "Summary conclusions", '
         '"assignee_agent_id": "agent_worker2", "depends_on": ["source"], '
         '"activation_condition": {"type": "minimum_succeeded", "minimum": 1}}'
         "]}\n```"
@@ -346,7 +350,7 @@ def test_parse_tl_task_assignments_keeps_dependency_graph_fields() -> None:
 
     assert parse_tl_task_assignments(reply)[1] == {
         "client_ref": "summary",
-        "title": "汇总结论",
+        "title": "Summary conclusions",
         "assignee_agent_id": "agent_worker2",
         "depends_on": ["source"],
         "activation_condition": {"type": "minimum_succeeded", "minimum": 1},
@@ -354,21 +358,21 @@ def test_parse_tl_task_assignments_keeps_dependency_graph_fields() -> None:
 
 
 def test_parse_tl_task_assignments_no_block_or_bad_json() -> None:
-    assert parse_tl_task_assignments("随便聊聊,没有代码块") == []
-    assert parse_tl_task_assignments('```json\n{"team_tasks": [坏掉的\n```') == []
-    # title 缺失的条目被跳过;assignee 缺省表示投入任务池竞标(增量 3)
+    assert parse_tl_task_assignments("Plain text without a code block") == []
+    assert parse_tl_task_assignments('```json\n{"team_tasks": [It’s broken\n```') == []
+    # Skip missing titles and leave unassigned tasks available for bidding.
     reply = '```json\n{"team_tasks": [{"title": "", "assignee_agent_id": "a"}, {"title": "x"}]}\n```'
     assert parse_tl_task_assignments(reply) == [{"title": "x"}]
 
 
 def test_parse_tl_review() -> None:
-    reply = '验收完毕\n```json\n{"team_review": {"verdict": "rework", "comment": "重做"}}\n```'
-    assert parse_tl_review(reply) == {"verdict": "rework", "comment": "重做"}
-    assert parse_tl_review("没有块") is None
+    reply = 'Review complete\n```json\n{"team_review": {"verdict": "rework", "comment": "Redo"}}\n```'
+    assert parse_tl_review(reply) == {"verdict": "rework", "comment": "Redo"}
+    assert parse_tl_review("This reply has no review block.") is None
     assert parse_tl_review('```json\n{"team_review": {"verdict": "unknown"}}\n```') is None
 
 
-# ---------- TL 对话入口 ----------
+# Leader chat
 
 
 def test_tl_chat_creates_tasks_and_wakes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -378,14 +382,14 @@ def test_tl_chat_creates_tasks_and_wakes(monkeypatch: pytest.MonkeyPatch) -> Non
 
         def fake_handle_turn(self, request):
             assert request.interaction_mode == "team_tl"
-            assert request.message == "帮我调研竞品"
-            # 团队上下文仅注入运行时，不写入可见消息。
+            assert request.message == "Help me with the competition"
+            # Supply the roster through the runtime context, not the visible message.
             assert "agent_worker" in (request.context_injection or "")
             reply = (
-                "收到,派给 Worker。\n"
-                '```json\n{"team_tasks": [{"title": "竞品调研", '
+                "I will assign the research to Worker.\n"
+                '```json\n{"team_tasks": [{"title": "Competition research", '
                 '"assignee_agent_id": "agent_worker"}, '
-                '{"title": "外人任务", "assignee_agent_id": "agent_outside"}]}\n```'
+                '{"title": "Outsider assignment", "assignee_agent_id": "agent_outside"}]}\n```'
             )
             return ChatTurnResponse(
                 reply=reply,
@@ -399,11 +403,11 @@ def test_tl_chat_creates_tasks_and_wakes(monkeypatch: pytest.MonkeyPatch) -> Non
 
         response = teams_api.tl_chat_endpoint(
             team.id,
-            TeamTLChatRequest(tenant_id="tenant_demo", message="帮我调研竞品"),
+            TeamTLChatRequest(tenant_id="tenant_demo", message="Help me with the competition"),
             db,
             _admin_user(),
         )
-        # 非成员 agent 的指派被跳过
+        # Ignore assignments to employees outside the team.
         assert len(response.created_tasks) == 1
         task = response.created_tasks[0]
         assert task.status == "pending"
@@ -418,7 +422,7 @@ def test_tl_chat_creates_tasks_and_wakes(monkeypatch: pytest.MonkeyPatch) -> Non
         assert wakes[0].payload_json["task_id"] == task.id
         assert started == [wakes[0].id]
 
-        # 审计流水
+        # Check that the assignment was audited.
         detail = teams_api.get_team_task(team.id, task.id, "tenant_demo", db, _admin_user())
         assert [item.event_type for item in detail.events] == ["task_created"]
 
@@ -426,7 +430,7 @@ def test_tl_chat_creates_tasks_and_wakes(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_tl_chat_does_not_repair_natural_language_into_tasks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """缺少执行输入时的澄清回复不能被关键词启发式转换成成员任务。"""
+    """A clarification question containing task keywords is not an assignment."""
     with _test_session() as db:
         team = _seed_team(db)
         started = _stub_start_wakeup(monkeypatch)
@@ -436,14 +440,14 @@ def test_tl_chat_does_not_repair_natural_language_into_tasks(
             requests.append(request)
             return ChatTurnResponse(
                 reply=(
-                    "收到，我负责商品比价与购买，行政负责后续报销。"
-                    "请问您具体想购买什么商品？"
+                    "I will compare prices and arrange the purchase. Administration will handle reimbursement. "
+                    "What kind of goods do you want to buy?"
                 ),
                 session_id=request.session_id,
                 session_state=SessionPublic(
                     session_id=request.session_id,
                     tenant_id=request.tenant_id,
-                    awaiting_input={"question": "具体想购买什么商品？"},
+                    awaiting_input={"question": "What kind of goods do you want to buy?"},
                 ),
             )
 
@@ -452,7 +456,7 @@ def test_tl_chat_does_not_repair_natural_language_into_tasks(
             team.id,
             TeamTLChatRequest(
                 tenant_id="tenant_demo",
-                message="我想买个东西，然后行政帮我报销一下",
+                message="I need to buy supplies and get reimbursed by Administration.",
             ),
             db,
             _admin_user(),
@@ -475,11 +479,11 @@ def test_tl_chat_blocks_dependent_tasks_until_predecessor_completes(
 
         def fake_handle_turn(self, request):
             reply = (
-                "已按依赖关系安排。\n"
+                "I have scheduled the report after data collection.\n"
                 '```json\n{"team_tasks": ['
-                '{"client_ref": "collect", "title": "收集资料", '
+                '{"client_ref": "collect", "title": "Data collection", '
                 '"assignee_agent_id": "agent_worker"}, '
-                '{"client_ref": "publish", "title": "发布报告", '
+                '{"client_ref": "publish", "title": "Publication of the report", '
                 '"assignee_agent_id": "agent_worker2", "depends_on": ["collect"], '
                 '"activation_condition": {"type": "all_succeeded"}}'
                 "]}\n```"
@@ -495,13 +499,13 @@ def test_tl_chat_blocks_dependent_tasks_until_predecessor_completes(
         monkeypatch.setattr(AgentLoop, "handle_turn", fake_handle_turn)
         response = teams_api.tl_chat_endpoint(
             team.id,
-            TeamTLChatRequest(tenant_id="tenant_demo", message="先收集资料，再发布报告"),
+            TeamTLChatRequest(tenant_id="tenant_demo", message="Collect the data first, then publish the report."),
             db,
             _admin_user(),
         )
         by_title = {item.title: item for item in response.created_tasks}
-        source = db.get(TeamTask, by_title["收集资料"].id)
-        dependent = db.get(TeamTask, by_title["发布报告"].id)
+        source = db.get(TeamTask, by_title["Data collection"].id)
+        dependent = db.get(TeamTask, by_title["Publication of the report"].id)
         assert source is not None and dependent is not None
         assert source.status == "pending"
         assert dependent.status == "blocked"
@@ -545,7 +549,8 @@ def test_publish_team_planner_frames_persists_parallel_and_serial_dag(
             user_id="user_admin",
             agent_id="agent_tl",
             team_id=team.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
         )
         db.add(session)
         db.commit()
@@ -553,16 +558,16 @@ def test_publish_team_planner_frames_persists_parallel_and_serial_dag(
             PlannedTaskFrame(
                 task_id="collect",
                 kind="conversation",
-                user_intent="收集制度资料",
-                requirements=["检索并整理制度原文"],
+                user_intent="Collection of institutional information",
+                requirements=["Retrieving and sorting the original system"],
                 execution_target="team_member",
                 assignee_agent_id="agent_worker",
             ),
             PlannedTaskFrame(
                 task_id="analyze",
                 kind="conversation",
-                user_intent="分析制度差异",
-                requirements=["基于资料给出差异分析"],
+                user_intent="Analysis of system differences",
+                requirements=["Information-based variance analysis"],
                 depends_on_task_ids=["collect"],
                 execution_target="team_member",
                 assignee_agent_id="agent_worker2",
@@ -598,6 +603,7 @@ def test_publish_team_planner_frames_persists_parallel_and_serial_dag(
         assert wakes[0].payload_json == {
             "task_id": tasks[0].id,
             "team_run_id": run.id,
+            "_runtime_context": {"actor_id": "user_admin", "binding": None},
         }
         assert started == [wakes[0].id]
 
@@ -619,8 +625,8 @@ def test_member_task_message_includes_completed_dependency_outputs() -> None:
         team = _seed_team(db)
         source = _make_task(db, team, status="done")
         source.report_json = {
-            "full_reply": "已找到采购制度第三版。",
-            "citations": [{"title": "采购制度"}],
+            "full_reply": "I found version three of the procurement policy.",
+            "citations": [{"title": "Procurement systems"}],
             "artifacts": [{"path": "results/policy.md"}],
         }
         db.add(source)
@@ -628,7 +634,7 @@ def test_member_task_message_includes_completed_dependency_outputs() -> None:
         dependent = TeamTask(
             team_id=team.id,
             tenant_id=team.tenant_id,
-            title="分析制度",
+            title="System of analysis",
             status="blocked",
             assignee_agent_id="agent_worker",
             depends_on_task_ids_json=[source.id],
@@ -638,9 +644,9 @@ def test_member_task_message_includes_completed_dependency_outputs() -> None:
 
         message = wakeup.build_member_task_message(db, team, dependent, rework=False)
 
-        assert "已完成的前置任务结果" in message
-        assert "已找到采购制度第三版" in message
-        assert "采购制度" in message
+        assert "Results from prerequisite tasks" in message
+        assert "I found version three of the procurement policy" in message
+        assert "Procurement systems" in message
         assert "results/policy.md" in message
 
 
@@ -653,7 +659,8 @@ def test_team_progress_message_updates_after_each_member_result() -> None:
             user_id="user_admin",
             agent_id="agent_tl",
             team_id=team.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
         )
         run = TeamRun(
             id="team-run-progress",
@@ -669,7 +676,7 @@ def test_team_progress_message_updates_after_each_member_result() -> None:
             tenant_id=team.tenant_id,
             session_id=tl_session.id,
             role="assistant",
-            content="已完成 2 个团队任务的拆分与派发。",
+            content="Team tasks created and dispatched: 2.",
             metadata_json={"team_run_id": run.id},
         )
         tasks = [
@@ -677,7 +684,7 @@ def test_team_progress_message_updates_after_each_member_result() -> None:
                 team_id=team.id,
                 tenant_id=team.tenant_id,
                 team_run_id=run.id,
-                title="查询请假制度",
+                title="Query leave system",
                 status="done",
                 assignee_agent_id="agent_worker",
             ),
@@ -685,7 +692,7 @@ def test_team_progress_message_updates_after_each_member_result() -> None:
                 team_id=team.id,
                 tenant_id=team.tenant_id,
                 team_run_id=run.id,
-                title="查询办公用品制度",
+                title="Access to office supplies system",
                 status="in_progress",
                 assignee_agent_id="agent_worker2",
             ),
@@ -700,12 +707,12 @@ def test_team_progress_message_updates_after_each_member_result() -> None:
         db.commit()
 
         db.refresh(progress_message)
-        assert progress_message.content == "已收到 1/2 项成员回复。"
+        assert progress_message.content == "Received 1/2 member replies."
         assert progress_message.metadata_json["team_progress"] == {
             "phase": "collecting",
             "completed_tasks": 1,
             "total_tasks": 2,
-            "status_text": "正在等待其他成员完成",
+            "status_text": "Waiting for other members to complete",
         }
 
 
@@ -731,7 +738,7 @@ def test_tl_chat_rejects_cyclic_dependency_graph(monkeypatch: pytest.MonkeyPatch
         monkeypatch.setattr(AgentLoop, "handle_turn", fake_handle_turn)
         response = teams_api.tl_chat_endpoint(
             team.id,
-            TeamTLChatRequest(tenant_id="tenant_demo", message="创建循环任务"),
+            TeamTLChatRequest(tenant_id="tenant_demo", message="Create a loop job"),
             db,
             _admin_user(),
         )
@@ -764,7 +771,7 @@ def test_tl_chat_rejects_duplicate_dependency_references(monkeypatch: pytest.Mon
         monkeypatch.setattr(AgentLoop, "handle_turn", fake_handle_turn)
         response = teams_api.tl_chat_endpoint(
             team.id,
-            TeamTLChatRequest(tenant_id="tenant_demo", message="创建两项任务"),
+            TeamTLChatRequest(tenant_id="tenant_demo", message="Create two jobs"),
             db,
             _admin_user(),
         )
@@ -807,7 +814,7 @@ def test_task_activation_state_supports_generic_fan_in_conditions(
             source = TeamTask(
                 team_id=team.id,
                 tenant_id=team.tenant_id,
-                title=f"前置任务 {index}",
+                title=f"Prerequisite {index}",
                 status=status,
                 created_by_user_id="user_admin",
                 created_by_tl=True,
@@ -819,7 +826,7 @@ def test_task_activation_state_supports_generic_fan_in_conditions(
         dependent = TeamTask(
             team_id=team.id,
             tenant_id=team.tenant_id,
-            title="汇聚任务",
+            title="Summarize the results",
             status="blocked",
             created_by_user_id="user_admin",
             created_by_tl=True,
@@ -836,7 +843,7 @@ def test_tl_chat_requires_leader() -> None:
     with _test_session() as db:
         _seed_agents(db)
         team = create_team(
-            db, tenant_id="tenant_demo", name="无TL团队",
+            db, tenant_id="tenant_demo", name="None TL Team",
             description=None, owner_user_id="user_admin",
         )
         with pytest.raises(HTTPException) as exc_info:
@@ -849,7 +856,7 @@ def test_tl_chat_requires_leader() -> None:
         assert exc_info.value.status_code == 400
 
 
-# ---------- 唤醒链路:成员执行 + TL 验收 ----------
+# Member execution and leader review
 
 
 def test_member_execution_report_then_tl_wake(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -862,7 +869,7 @@ def test_member_execution_report_then_tl_wake(monkeypatch: pytest.MonkeyPatch) -
         )
         db.commit()
         started = _stub_start_wakeup(monkeypatch)
-        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kwargs: "完成报告:已交付")
+        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kwargs: "Completion of report:Delivery")
         monkeypatch.setattr(wakeup, "_team_harness_outcome", lambda *args, **kw: "completed")
 
         assert claim_wake_event(db, wake.id) is True
@@ -870,7 +877,7 @@ def test_member_execution_report_then_tl_wake(monkeypatch: pytest.MonkeyPatch) -
 
         db.refresh(task)
         assert task.status == "review"
-        assert task.report_json["full_reply"] == "完成报告:已交付"
+        assert task.report_json["full_reply"] == "Completion of report:Delivery"
         assert task.session_id is not None
 
         tl_wakes = db.exec(
@@ -894,7 +901,8 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
             user_id="user_admin",
             agent_id="agent_tl",
             team_id=team.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
         )
         run = TeamRun(
             id="team-run-member",
@@ -910,7 +918,7 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
             tenant_id=team.tenant_id,
             team_run_id=run.id,
             source_turn_id=run.source_turn_id,
-            title="完成市场分析",
+            title="Market analysis completed",
             status="pending",
             created_by_user_id="user_admin",
             created_by_tl=True,
@@ -921,14 +929,14 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
             tenant_id=team.tenant_id,
             session_id=tl_session.id,
             role="assistant",
-            content="已完成 1 个团队任务的拆分与派发。",
+            content="Team tasks created and dispatched: 1.",
             metadata_json={
                 "team_run_id": run.id,
                 "team_progress": {
                     "phase": "collecting",
                     "completed_tasks": 0,
                     "total_tasks": 1,
-                    "status_text": "正在等待成员回复",
+                    "status_text": "Pending response from member",
                 },
             },
         )
@@ -946,7 +954,7 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
         )
         db.commit()
         started = _stub_start_wakeup(monkeypatch)
-        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kwargs: "市场分析完成")
+        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kwargs: "Market analysis completed")
         monkeypatch.setattr(wakeup, "_team_harness_outcome", lambda *args, **kwargs: "completed")
 
         assert claim_wake_event(db, wake.id) is True
@@ -955,15 +963,15 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
         db.refresh(task)
         db.refresh(run)
         assert task.status == "done"
-        assert task.report_json["full_reply"] == "市场分析完成"
+        assert task.report_json["full_reply"] == "Market analysis completed"
         assert run.status == "synthesizing"
         db.refresh(progress_message)
-        assert progress_message.content == "已收到全部 1 项成员回复。"
+        assert progress_message.content == "Received the member's reply."
         assert progress_message.metadata_json["team_progress"] == {
             "phase": "synthesizing",
             "completed_tasks": 1,
             "total_tasks": 1,
-            "status_text": "正在整理答案",
+            "status_text": "Preparing the answer",
         }
         assert db.exec(
             select(TeamWakeEvent).where(TeamWakeEvent.trigger_type == "task_report")
@@ -972,7 +980,10 @@ def test_planner_member_completion_skips_review_and_enqueues_one_synthesis(
             select(TeamWakeEvent).where(TeamWakeEvent.trigger_type == "team_synthesis")
         ).all()
         assert len(synthesis_wakes) == 1
-        assert synthesis_wakes[0].payload_json == {"team_run_id": run.id}
+        assert synthesis_wakes[0].payload_json == {
+            "team_run_id": run.id,
+            "_runtime_context": {"actor_id": "user_admin", "binding": None},
+        }
         assert started == [synthesis_wakes[0].id]
         assert wakeup.maybe_enqueue_team_synthesis(db, team, run.id) is None
         assert len(
@@ -993,14 +1004,15 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
             user_id="user_admin",
             agent_id="agent_tl",
             team_id=team.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
         )
         source = Message(
             id="message-final-source",
             tenant_id=team.tenant_id,
             session_id=tl_session.id,
             role="user",
-            content="比较两个方案并给出建议",
+            content="Compare the two proposals and recommend one.",
         )
         run = TeamRun(
             id="team-run-final",
@@ -1016,15 +1028,15 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
             tenant_id=team.tenant_id,
             team_run_id=run.id,
             source_turn_id=source.id,
-            title="比较方案",
+            title="Compare Options",
             status="done",
             assignee_agent_id="agent_worker",
             report_json={
-                "full_reply": "方案 A 成本更低[1]。",
+                "full_reply": "Option A costs less[1].",
                 "citations": [
                     {
                         "label": "[1]",
-                        "title": "方案 A 成本表",
+                        "title": "Programme A Cost table",
                         "source_path": "knowledge://plan-a",
                     }
                 ],
@@ -1035,15 +1047,15 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
             tenant_id=team.tenant_id,
             team_run_id=run.id,
             source_turn_id=source.id,
-            title="检查风险",
+            title="Check risk",
             status="done",
             assignee_agent_id="agent_worker",
             report_json={
-                "full_reply": "方案 B 风险更小[1]。",
+                "full_reply": "Option B carries less risk[1].",
                 "citations": [
                     {
                         "label": "[1]",
-                        "title": "方案 B 风险表",
+                        "title": "Programme B Risk table",
                         "source_path": "knowledge://plan-b",
                     }
                 ],
@@ -1054,14 +1066,14 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
             tenant_id=team.tenant_id,
             session_id=tl_session.id,
             role="assistant",
-            content="已收到全部 2 项成员回复。",
+            content="Received all 2 member replies.",
             metadata_json={
                 "team_run_id": run.id,
                 "team_progress": {
                     "phase": "synthesizing",
                     "completed_tasks": 2,
                     "total_tasks": 2,
-                    "status_text": "正在整理答案",
+                    "status_text": "Preparing the answer",
                 },
             },
         )
@@ -1084,7 +1096,7 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
 
         def fake_team_turn(*args: object, **kwargs: object) -> str:
             synthesis_messages.append(str(kwargs["message"]))
-            return "综合建议：优先方案 A，并为关键风险设置兜底。"
+            return "Recommendation: Choose option A and mitigate the main risks."
 
         monkeypatch.setattr(
             wakeup,
@@ -1101,21 +1113,21 @@ def test_team_synthesis_publishes_final_answer_on_original_tl_session(
         final = db.get(Message, run.final_message_id)
         assert final is not None
         assert final.session_id == tl_session.id
-        assert final.content == "综合建议：优先方案 A，并为关键风险设置兜底。"
-        assert "方案 A 成本更低[1]" in synthesis_messages[0]
-        assert "方案 B 风险更小[2]" in synthesis_messages[0]
-        assert "最终回答必须严格使用以下 Markdown 版式" in synthesis_messages[0]
-        assert "每个团队任务方向使用 `## <方向名称>` 单独成节" in synthesis_messages[0]
-        assert "不要输出单独的“参考来源”" in synthesis_messages[0]
-        assert "禁止出现“结构化完成报告”" in synthesis_messages[0]
+        assert final.content == "Recommendation: Choose option A and mitigate the main risks."
+        assert "Option A costs less[1]" in synthesis_messages[0]
+        assert "Option B carries less risk[2]" in synthesis_messages[0]
+        assert "Format the final answer in Markdown:" in synthesis_messages[0]
+        assert "Give each workstream a separate ## heading" in synthesis_messages[0]
+        assert "omit a references section" in synthesis_messages[0]
+        assert "Avoid generic report headings" in synthesis_messages[0]
         assert final.metadata_json["team_run_id"] == run.id
         assert final.metadata_json["team_synthesis"] is True
         assert final.metadata_json["user_message_id"] == source.id
         assert [
             citation["title"] for citation in final.metadata_json["knowledge_citations"]
-        ] == ["方案 A 成本表", "方案 B 风险表"]
+        ] == ["Programme A Cost table", "Programme B Risk table"]
         db.refresh(progress_message)
-        assert progress_message.content == "已收到全部 2 项成员回复，汇总已完成。"
+        assert progress_message.content == "Received all 2 member replies. Summary complete."
         assert progress_message.metadata_json["team_progress"]["phase"] == "completed"
 
 
@@ -1129,7 +1141,7 @@ def test_team_synthesis_sends_a_second_reply_to_the_original_feishu_message(
         return {"data": {"message_id": f"om_reply_{len(posts)}"}}
 
     monkeypatch.setattr(FeishuAdapter, "_post", post_reply)
-    final_reply = "综合建议：优先方案 A。"
+    final_reply = "Consolidated recommendations: Priority programmes A."
     monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kwargs: final_reply)
 
     with _test_session() as db:
@@ -1153,6 +1165,7 @@ def test_team_synthesis_sends_a_second_reply_to_the_original_feishu_message(
         )
         tl_session = ChatSession(
             id="session-feishu-team",
+            team_conversation_kind="tl_chat",
             tenant_id=team.tenant_id,
             agent_id="agent_tl",
             team_id=team.id,
@@ -1165,7 +1178,7 @@ def test_team_synthesis_sends_a_second_reply_to_the_original_feishu_message(
             tenant_id=team.tenant_id,
             session_id=tl_session.id,
             role="user",
-            content="请团队比较方案",
+            content="Please have the team compare the proposals.",
             metadata_json={"client_turn_id": inbound.event_id},
         )
         run = TeamRun(
@@ -1178,9 +1191,9 @@ def test_team_synthesis_sends_a_second_reply_to_the_original_feishu_message(
         db.add_all([binding, inbound, tl_session, source, run])
         task = _make_task(db, team, status="done")
         task.team_run_id = run.id
-        task.report_json = {"full_reply": "方案 A 成本更低。"}
+        task.report_json = {"full_reply": "Option A costs less."}
         db.add(task)
-        dispatch_reply = "已完成 1 个团队任务的拆分与派发。"
+        dispatch_reply = "Team tasks created and dispatched: 1."
         AgentLoop(db)._finalize_turn(
             tl_session,
             team.tenant_id,
@@ -1238,14 +1251,14 @@ def test_tl_review_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
         with _test_session() as db:
             team = _seed_team(db)
             task = _make_task(db, team, status="review")
-            task.report_json = {"summary": "报告", "full_reply": "报告全文"}
+            task.report_json = {"summary": "Report", "full_reply": "Full report"}
             wake = enqueue_wake_event(
                 db, team=team, target_agent_id="agent_tl",
                 trigger_type="task_report", payload={"task_id": task.id},
             )
             db.commit()
             started = _stub_start_wakeup(monkeypatch)
-            reply = f'```json\n{{"team_review": {{"verdict": "{verdict}", "comment": "意见"}}}}\n```'
+            reply = f'```json\n{{"team_review": {{"verdict": "{verdict}", "comment": "Observations"}}}}\n```'
             monkeypatch.setattr(
                 wakeup, "run_agent_turn", lambda *args, _reply=reply, **kw: _reply
             )
@@ -1256,7 +1269,7 @@ def test_tl_review_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
             db.refresh(task)
             assert task.status == expected_status
             assert task.review_json["verdict"] == verdict
-            assert task.review_json["comment"] == "意见"
+            assert task.review_json["comment"] == "Observations"
             if expected_wake:
                 rework_wakes = db.exec(
                     select(TeamWakeEvent).where(TeamWakeEvent.trigger_type == expected_wake)
@@ -1278,7 +1291,7 @@ def test_tl_review_without_verdict_keeps_review(monkeypatch: pytest.MonkeyPatch)
         )
         db.commit()
         _stub_start_wakeup(monkeypatch)
-        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: "我还需要想想")
+        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: "I need to think about it")
 
         assert claim_wake_event(db, wake.id) is True
         execute_wake_event(db, db.get(TeamWakeEvent, wake.id))
@@ -1299,7 +1312,7 @@ def test_failed_turn_escalates_task(monkeypatch: pytest.MonkeyPatch) -> None:
         _stub_start_wakeup(monkeypatch)
 
         def boom(*args, **kwargs):
-            raise RuntimeError("LLM 不可用")
+            raise RuntimeError("LLM Unavailable")
 
         monkeypatch.setattr(wakeup, "run_agent_turn", boom)
         assert claim_wake_event(db, wake.id) is True
@@ -1309,10 +1322,10 @@ def test_failed_turn_escalates_task(monkeypatch: pytest.MonkeyPatch) -> None:
         assert task.status == "escalated"
         failed = db.get(TeamWakeEvent, wake.id)
         assert failed.status == "failed"
-        assert "LLM 不可用" in (failed.error or "")
+        assert "LLM Unavailable" in (failed.error or "")
 
 
-# ---------- 人改判(HITL override) ----------
+# Manual review overrides
 
 
 def test_override_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1324,13 +1337,13 @@ def test_override_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
 
         result = teams_api.override_task_review(
             team.id, task.id,
-            ReviewOverrideRequest(tenant_id="tenant_demo", verdict="approve", comment="通过"),
+            ReviewOverrideRequest(tenant_id="tenant_demo", verdict="approve", comment="Approve"),
             db, admin,
         )
         assert result.status == "done"
         assert result.review["overridden_by_user_id"] == "user_admin"
 
-        # done 之后不可再改判
+        # Completed tasks cannot be changed.
         with pytest.raises(HTTPException) as exc_info:
             teams_api.override_task_review(
                 team.id, task.id,
@@ -1339,7 +1352,7 @@ def test_override_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
             )
         assert exc_info.value.status_code == 409
 
-        # pending 状态不可改判
+        # Pending tasks are not ready for review.
         task2 = _make_task(db, team)
         with pytest.raises(HTTPException) as exc_info:
             teams_api.override_task_review(
@@ -1349,11 +1362,11 @@ def test_override_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
             )
         assert exc_info.value.status_code == 409
 
-        # rework:任务退回并唤醒成员
+        # Rework returns the task to its assignee.
         task3 = _make_task(db, team, status="review")
         result = teams_api.override_task_review(
             team.id, task3.id,
-            ReviewOverrideRequest(tenant_id="tenant_demo", verdict="rework", comment="重做"),
+            ReviewOverrideRequest(tenant_id="tenant_demo", verdict="rework", comment="Redo"),
             db, admin,
         )
         assert result.status == "rework"
@@ -1364,7 +1377,7 @@ def test_override_verdicts(monkeypatch: pytest.MonkeyPatch) -> None:
         assert rework_wakes[0].payload_json["task_id"] == task3.id
         assert started == [rework_wakes[0].id]
 
-        # escalated 任务也可被人改判回 done
+        # A human reviewer can mark an escalated task as done.
         task4 = _make_task(db, team, status="escalated")
         result = teams_api.override_task_review(
             team.id, task4.id,
@@ -1393,7 +1406,7 @@ def test_resume_needs_input_task_with_user_answer(monkeypatch: pytest.MonkeyPatc
         task = _make_task(db, team, status="escalated")
         task.report_json = {
             "needs_input": True,
-            "full_reply": "请提供员工工号和物品清单。",
+            "full_reply": "Please provide a list of staff numbers and items.",
         }
         db.add(task)
         db.commit()
@@ -1404,7 +1417,7 @@ def test_resume_needs_input_task_with_user_answer(monkeypatch: pytest.MonkeyPatc
             task.id,
             TeamTaskResumeRequest(
                 tenant_id="tenant_demo",
-                answer="工号 001，需要 A4 纸 2 包。",
+                answer="Employee ID 001, Requires A4 Paper 2 Package.",
             ),
             db,
             _admin_user(),
@@ -1412,7 +1425,7 @@ def test_resume_needs_input_task_with_user_answer(monkeypatch: pytest.MonkeyPatc
 
         assert result.status == "rework"
         assert result.report["needs_input"] is False
-        assert result.review["comment"] == "工号 001，需要 A4 纸 2 包。"
+        assert result.review["comment"] == "Employee ID 001, Requires A4 Paper 2 Package."
         assert result.events[-1].event_type == "task_input_provided"
         wakes = db.exec(
             select(TeamWakeEvent).where(TeamWakeEvent.trigger_type == "task_rework")
@@ -1431,7 +1444,7 @@ def test_resume_rejects_task_not_waiting_for_input() -> None:
             teams_api.resume_team_task(
                 team.id,
                 task.id,
-                TeamTaskResumeRequest(tenant_id="tenant_demo", answer="补充信息"),
+                TeamTaskResumeRequest(tenant_id="tenant_demo", answer="Additional information"),
                 db,
                 _admin_user(),
             )
@@ -1446,7 +1459,7 @@ def test_resume_allows_the_user_who_requested_the_task(
         team = _seed_team(db)
         task = _make_task(db, team, status="escalated")
         task.created_by_user_id = "user_member"
-        task.report_json = {"needs_input": True, "full_reply": "请补充信息。"}
+        task.report_json = {"needs_input": True, "full_reply": "Please provide additional information."}
         db.add(task)
         db.commit()
         _stub_start_wakeup(monkeypatch)
@@ -1454,7 +1467,7 @@ def test_resume_allows_the_user_who_requested_the_task(
         result = teams_api.resume_team_task(
             team.id,
             task.id,
-            TeamTaskResumeRequest(tenant_id="tenant_demo", answer="补充信息"),
+            TeamTaskResumeRequest(tenant_id="tenant_demo", answer="Additional information"),
             db,
             _member_user(),
         )
@@ -1462,7 +1475,7 @@ def test_resume_allows_the_user_who_requested_the_task(
         assert result.status == "rework"
 
 
-# ---------- 唤醒事件原子认领 ----------
+# Atomic claims for wake events
 
 
 def test_claim_wake_event_only_once() -> None:
@@ -1475,7 +1488,7 @@ def test_claim_wake_event_only_once() -> None:
         )
         db.commit()
         assert claim_wake_event(db, wake.id) is True
-        # 重复认领(并发/重试)只生效一次
+        # Only the first claim succeeds, even after a retry.
         assert claim_wake_event(db, wake.id) is False
         assert db.get(TeamWakeEvent, wake.id).status == "claimed"
 
@@ -1536,7 +1549,12 @@ def test_dispatches_abandoned_pending_wake_once(monkeypatch: pytest.MonkeyPatch)
         db.add(wake)
         db.commit()
         started: list[str] = []
-        monkeypatch.setattr(wakeup, "start_wakeup_async", lambda wake_id: started.append(wake_id) or True)
+        def start(wake_id, *, db):
+            assert db.get(TeamWakeEvent, wake_id) is wake
+            started.append(wake_id)
+            return True
+
+        monkeypatch.setattr(wakeup, "start_wakeup_async", start)
 
         dispatched = dispatch_pending_wake_events(db, now=utc_now(), grace_seconds=5)
 
@@ -1547,17 +1565,17 @@ def test_dispatches_abandoned_pending_wake_once(monkeypatch: pytest.MonkeyPatch)
 def test_member_execution_serializes_same_agent_without_blocking_other_agents(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """同一员工占满额度时仅排队自己，不能误伤其他成员的独立任务。"""
+    """A busy member queues further assignments without blocking other members."""
     with _test_session() as db:
         team = _seed_team(db)
         add_member(db, team, agent_id="agent_worker2")
         first = _make_task(db, team, status="in_progress")
         queued = _make_task(db, team)
-        queued.title = "同成员排队任务"
+        queued.title = "Second task for the same member"
         other = TeamTask(
             team_id=team.id,
             tenant_id=team.tenant_id,
-            title="另一成员并行任务",
+            title="Parallel tasks for another member",
             status="pending",
             created_by_user_id="user_admin",
             created_by_tl=True,
@@ -1601,7 +1619,7 @@ def test_member_execution_serializes_same_agent_without_blocking_other_agents(
         assert db.get(TeamWakeEvent, other_wake.id).status == "done"
         assert executed == [other_wake.id]
 
-        # 首个任务结束后，队列中的同成员任务应被重新派发。
+        # Finishing the first task releases the next assignment for the same member.
         apply_task_transition(
             db,
             first,
@@ -1626,7 +1644,7 @@ def test_export_team_log_contains_raw_model_and_tool_records() -> None:
             user_id="user_admin",
             agent_id="agent_worker",
             team_id=team.id,
-            title="团队执行会话",
+            title="Team task session",
         )
         task.session_id = session.id
         db.add(session)
@@ -1636,7 +1654,7 @@ def test_export_team_log_contains_raw_model_and_tool_records() -> None:
                 tenant_id=team.tenant_id,
                 session_id=session.id,
                 role="assistant",
-                content="任务已完成",
+                content="Task completed",
             )
         )
         db.add(
@@ -1645,9 +1663,9 @@ def test_export_team_log_contains_raw_model_and_tool_records() -> None:
                 session_id=session.id,
                 event_type="model_exchange_completed",
                 payload_json={
-                    "model_input": {"messages": [{"role": "user", "content": "完整输入"}]},
-                    "model_output": {"content": "完整输出"},
-                    "reasoning_content": "内部推理记录",
+                    "model_input": {"messages": [{"role": "user", "content": "Full Input"}]},
+                    "model_output": {"content": "Full Output"},
+                    "reasoning_content": "Records of internal reasoning",
                 },
             )
         )
@@ -1661,8 +1679,8 @@ def test_export_team_log_contains_raw_model_and_tool_records() -> None:
                 tool_name="knowledge_search",
                 request_digest="digest_export",
                 status="completed",
-                arguments_json={"query": "报销制度"},
-                result_json={"items": [{"content": "制度原文"}]},
+                arguments_json={"query": "Reimbursement policy"},
+                result_json={"items": [{"content": "Original System"}]},
                 finished_at=utc_now(),
             )
         )
@@ -1678,16 +1696,16 @@ def test_export_team_log_contains_raw_model_and_tool_records() -> None:
 
         assert payload["schema_version"] == teams_api.TEAM_LOG_EXPORT_SCHEMA
         assert payload["summary"]["session_count"] == 1
-        assert payload["sessions"][0]["events"][0]["payload"]["reasoning_content"] == "内部推理记录"
+        assert payload["sessions"][0]["events"][0]["payload"]["reasoning_content"] == "Records of internal reasoning"
         invocation = payload["sessions"][0]["tool_invocations"][0]
-        assert invocation["arguments"] == {"query": "报销制度"}
-        assert invocation["result"] == {"items": [{"content": "制度原文"}]}
+        assert invocation["arguments"] == {"query": "Reimbursement policy"}
+        assert invocation["result"] == {"items": [{"content": "Original System"}]}
         assert response.headers["content-disposition"].startswith(
             'attachment; filename="staffdeck-team-log-'
         )
 
 
-# ---------- 任务列表 ----------
+# ---------- Task List ----------
 
 
 def test_list_tasks_filter_by_status() -> None:

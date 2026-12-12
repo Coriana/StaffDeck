@@ -44,4 +44,4 @@ def model_facing_knowledge(payload: dict[str, Any], citations: list[dict[str, An
     return {'query': payload.get('query'), 'hit_count': len(items), 'results': items,
         'citations': [{'label': c.get('label'), 'title': c.get('title'),
                        'source': c.get('source_path') or c.get('document_id') or ''} for c in citations],
-        'instruction': '回答时用对应的 [N] 标注引用；没有命中的内容不要臆造。'}
+        'instruction': 'Cite matching sources with [N]. If there is no matching evidence, say so.'}

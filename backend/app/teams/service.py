@@ -28,7 +28,7 @@ from app.session.cleanup import (
 
 TEAM_MEMBER_ROLES = {"leader", "member"}
 
-# 任务状态机:bidding 由竞标流程驱动,bidding -> pending 为中标/改判后待执行。
+# Task transitions include returning a bid to pending for assignment or a manual override.
 TASK_STATUSES = {
     "blocked",
     "pending",
@@ -50,7 +50,7 @@ TASK_TRANSITIONS: dict[str, set[str]] = {
     "escalated": set(),
 }
 
-# 人/TL 验收结论 -> 目标状态
+# Map the human or project lead verdict to a task state.
 VERDICT_TARGET_STATUS = {"approve": "done", "rework": "rework", "escalate": "escalated"}
 
 _JSON_BLOCK_RE = re.compile(r"```json\s*\n?(.*?)```", re.DOTALL)
@@ -61,7 +61,7 @@ class TeamTaskTransitionError(ValueError):
 
 
 def extract_json_blocks(text: str) -> list[dict[str, Any]]:
-    """从回复中提取所有 ```json 围栏代码块,坏 JSON 块直接跳过。"""
+    """Extract valid JSON fences, skipping malformed blocks."""
     blocks: list[dict[str, Any]] = []
     for match in _JSON_BLOCK_RE.finditer(text or ""):
         try:
@@ -74,12 +74,12 @@ def extract_json_blocks(text: str) -> list[dict[str, Any]]:
 
 
 def strip_json_blocks(text: str) -> str:
-    """剔除回复中的 ```json 围栏块,用于对人展示。"""
+    """Strip JSON control blocks from the displayed reply."""
     return _JSON_BLOCK_RE.sub("", text or "").strip()
 
 
 def strip_team_control_blocks(text: str) -> str:
-    """只隐藏团队运行控制块，保留普通 JSON 代码示例供人阅读。"""
+    """Preserve regular JSON examples while hiding team control blocks."""
 
     def replace(match: re.Match[str]) -> str:
         try:
@@ -108,11 +108,7 @@ def _string_list(value: Any) -> list[str]:
 
 
 def parse_tl_task_assignments(reply: str) -> list[dict[str, Any]]:
-    """解析 TL 派任务块，并保留稳定引用、依赖与通用激活条件。
-
-    assignee_agent_id 缺省/为空表示投入任务池由成员竞标;无块或结构非法时
-    返回空列表(纯对话,不改状态)。
-    """
+    """Parse assignments, references and dependencies. Unassigned tasks enter the bidding pool."""
     tasks: list[dict[str, Any]] = []
     for block in extract_json_blocks(reply):
         raw_tasks = block.get("team_tasks")
@@ -150,7 +146,7 @@ def parse_tl_task_assignments(reply: str) -> list[dict[str, Any]]:
 
 
 def task_activation_state(db: Session, task: TeamTask) -> str:
-    """计算 blocked 任务的通用激活结果:ready / blocked / impossible。"""
+    """Classify a blocked task as ready, blocked or impossible."""
     dependency_ids = list(task.depends_on_task_ids_json or [])
     if not dependency_ids:
         return "ready"
@@ -159,7 +155,7 @@ def task_activation_state(db: Session, task: TeamTask) -> str:
         return "impossible"
     rows = [item for item in dependencies if item is not None]
     statuses = [item.status for item in rows]
-    # escalated 也承载“等待用户补充信息”这一可恢复状态，不能把它当成依赖终态。
+    # An escalated task awaiting input can still resume.
     waiting_for_input = [
         item.status == "escalated" and bool((item.report_json or {}).get("needs_input"))
         for item in rows
@@ -197,10 +193,7 @@ def task_activation_state(db: Session, task: TeamTask) -> str:
 
 
 def parse_bid(reply: str) -> dict[str, str] | None:
-    """解析竞标块:{"bid": {"plan": "...", "estimated_cost"?: ..., "confidence"?: ...}}。
-
-    无块或 plan 为空时返回 None(调用方以整条回复作为竞标内容兜底)。
-    """
+    """Extract the bid plan and any optional cost estimate or confidence score."""
     for block in extract_json_blocks(reply):
         raw = block.get("bid")
         if not isinstance(raw, dict):
@@ -218,11 +211,7 @@ def parse_bid(reply: str) -> dict[str, str] | None:
 
 
 def parse_bid_scores(reply: str, candidate_ids: set[str]) -> dict[str, dict[str, Any]] | None:
-    """解析 TL 每轮打分块:{"bid_scores": {"agent_id": {"score": 8.5, "rationale": "..."}}}。
-
-    分数截断到 0-10;至少一名候选有合法分数才视为解析成功,
-    否则返回 None(交由格式纠错重试)。
-    """
+    """Read valid candidate scores and clamp them to the range 0 to 10."""
     for block in extract_json_blocks(reply):
         raw = block.get("bid_scores")
         if not isinstance(raw, dict):
@@ -245,10 +234,7 @@ def parse_bid_scores(reply: str, candidate_ids: set[str]) -> dict[str, dict[str,
 
 
 def parse_bid_award(reply: str, candidate_ids: set[str]) -> dict[str, Any] | None:
-    """解析 TL 竞标裁决块:{"bid_award": {"winner_agent_id", "scores"?, "comment"?}}。
-
-    winner 必须来自候选集,否则视为未解析(交由格式纠错重试)。
-    """
+    """Extract the winning agent ID and any accompanying scores or comments."""
     for block in extract_json_blocks(reply):
         raw = block.get("bid_award")
         if not isinstance(raw, dict):
@@ -266,7 +252,7 @@ def parse_bid_award(reply: str, candidate_ids: set[str]) -> dict[str, Any] | Non
                     score = float(item.get("score"))
                 except (TypeError, ValueError):
                     continue
-                # 与 parse_bid_scores 一致:裁决分数同样落在 0-10,避免污染血条与看板
+                # Apply the same score bounds used for individual rounds.
                 scores[str(agent_id)] = {
                     "score": min(10.0, max(0.0, score)),
                     "rationale": str(item.get("rationale") or "").strip(),
@@ -280,11 +266,7 @@ def parse_bid_award(reply: str, candidate_ids: set[str]) -> dict[str, Any] | Non
 
 
 def parse_tl_review(reply: str) -> dict[str, Any] | None:
-    """解析 TL 验收块:{"team_review": {"verdict": "approve|rework|escalate", ...}}。
-
-    无块或 verdict 非法时返回 None(不改状态)。team_review 里可选的
-    blackboard_writes(TL 裁决认可的黑板条目)在存在时一并返回。
-    """
+    """Return a valid team review or None when a human must decide."""
     for block in extract_json_blocks(reply):
         raw_review = block.get("team_review")
         if not isinstance(raw_review, dict):
@@ -306,7 +288,7 @@ def parse_tl_review(reply: str) -> dict[str, Any] | None:
 
 
 def parse_blackboard_suggestions(reply: str) -> list[dict[str, Any]]:
-    """解析成员报告末尾的黑板建议块:{"blackboard_suggestions": [{content, tags?}...]}。"""
+    """Extract proposed shared notes from the member report."""
     suggestions: list[dict[str, Any]] = []
     for block in extract_json_blocks(reply):
         raw = block.get("blackboard_suggestions")
@@ -379,7 +361,7 @@ def create_team(
 
 
 def delete_team(db: Session, team: Team) -> None:
-    """删除团队并级联清理成员/运行/任务/竞标/审计/唤醒事件/黑板/团队会话。"""
+    """Delete the team and its memberships, runs, tasks, bids, events, notes and sessions."""
     members = list_team_members(db, team.id)
     runs = list(db.exec(select(TeamRun).where(TeamRun.team_id == team.id)).all())
     tasks = list(db.exec(select(TeamTask).where(TeamTask.team_id == team.id)).all())
@@ -428,7 +410,6 @@ def add_member(db: Session, team: Team, *, agent_id: str, role: str = "member") 
         raise HTTPException(status_code=409, detail="Agent is already a team member") from exc
     db.refresh(member)
     if role == "leader":
-        # 一个团队至多一名 TL:新 leader 上任即换任
         set_leader(db, team, agent_id)
         db.refresh(member)
     return member
@@ -447,7 +428,7 @@ def remove_member(db: Session, team: Team, agent_id: str) -> None:
 
 
 def set_leader(db: Session, team: Team, agent_id: str) -> TeamMember:
-    """换任 TL:原 leader 降为 member,保证一个团队至多一名 leader。"""
+    """Demote the previous lead before appointing a new one."""
     member = db.exec(
         select(TeamMember).where(
             TeamMember.team_id == team.id, TeamMember.agent_id == agent_id
@@ -498,9 +479,9 @@ def apply_task_transition(
     event_type: str,
     payload: dict[str, Any] | None = None,
 ) -> TeamTask:
-    """按状态机迁移任务状态并写审计;非法流转抛 TeamTaskTransitionError。"""
+    """Apply a legal state change and record it in the audit log."""
     if new_status not in TASK_STATUSES:
-        raise TeamTaskTransitionError(f"未知任务状态: {new_status}")
+        raise TeamTaskTransitionError(f"Unknown task status: {new_status}")
     planner_run_completed = bool(
         task.team_run_id and task.status == "in_progress" and new_status == "done"
     )
@@ -509,7 +490,7 @@ def apply_task_transition(
         and new_status not in TASK_TRANSITIONS.get(task.status, set())
         and not planner_run_completed
     ):
-        raise TeamTaskTransitionError(f"任务不允许从 {task.status} 流转到 {new_status}")
+        raise TeamTaskTransitionError(f"Cannot change the task status from {task.status} to {new_status}.")
     previous = task.status
     task.status = new_status
     task.version += 1
@@ -528,7 +509,7 @@ def apply_task_transition(
 
 
 def team_roster_lines(db: Session, team: Team) -> list[str]:
-    """团队花名册文本行:agent_id、名称、角色、能力标签,供注入 TL/成员上下文。"""
+    """Format employee IDs, names, roles and expertise for the team prompt."""
     lines: list[str] = []
     for member in list_team_members(db, team.id):
         agent = optional_staff_profile(db, team.tenant_id, member.agent_id)
@@ -537,16 +518,16 @@ def team_roster_lines(db: Session, team: Team) -> list[str]:
         metadata = agent.metadata_json if isinstance(agent.metadata_json, dict) else {}
         tags = metadata.get("expertise_tags")
         tags_text = ",".join(str(tag) for tag in tags) if isinstance(tags, list) else ""
-        role_text = "TL" if member.role == "leader" else "成员"
-        line = f"- agent_id={agent.id} 名称={agent.name} 角色={role_text}"
+        role_text = "TL" if member.role == "leader" else "Member"
+        line = f"- agent_id={agent.id} Name={agent.name} Role={role_text}"
         if tags_text:
-            line += f" 能力标签={tags_text}"
+            line += f" Expertise={tags_text}"
         lines.append(line)
     return lines
 
 
 def open_tasks_summary(db: Session, team: Team) -> list[str]:
-    """当前未闭环任务摘要,供 TL 对话上下文。"""
+    """Summarize open tasks for the project lead."""
     rows = db.exec(
         select(TeamTask).where(
             TeamTask.team_id == team.id,
@@ -556,17 +537,17 @@ def open_tasks_summary(db: Session, team: Team) -> list[str]:
     result: list[str] = []
     for row in rows:
         line = (
-            f"- task_id={row.id} 标题={row.title} 状态={row.status} "
-            f"负责人={row.assignee_agent_id or '未指派'}"
+            f"- task_id={row.id} Title={row.title} Status={row.status} "
+            f"Assignee={row.assignee_agent_id or 'Unassigned'}"
         )
         dependencies = list(row.depends_on_task_ids_json or [])
         if dependencies:
-            line += f" 前置任务={','.join(dependencies)} 激活条件={row.activation_condition_json or {}}"
+            line += f" dependencies={','.join(dependencies)} activation_conditions={row.activation_condition_json or {}}"
         result.append(line)
     return result
 
 
-# ---------- 团队黑板 ----------
+# ---------- Team Blackboard ----------
 
 BLACKBOARD_SOURCE_TYPES = {"member", "leader", "human"}
 BLACKBOARD_STATUSES = {"active", "archived"}
@@ -574,12 +555,12 @@ BLACKBOARD_INJECTION_LIMIT = 10
 
 
 def normalize_blackboard_content(content: Any) -> str:
-    """黑板内容规范化:压缩全部空白,供去重/合并比较。"""
+    """Collapse whitespace before comparing notes for duplicates."""
     return " ".join(str(content or "").split())
 
 
 def normalize_blackboard_tags(tags: Any) -> list[str]:
-    """黑板标签规范化:小写、去空白、去重,只保留字符串。"""
+    """Normalize string tags, discarding empty values and duplicates."""
     if not isinstance(tags, list):
         return []
     seen: set[str] = set()
@@ -601,14 +582,9 @@ def write_blackboard_entries(
     source_agent_id: str | None = None,
     source_task_id: str | None = None,
 ) -> tuple[list[TeamBlackboardEntry], list[str]]:
-    """轻量黑板写入流水线:规范化 -> 去重合并 -> 结构化写入(带引用)。
-
-    黑板是活文档:与同团队既有 active 条目完全相同或为其子串时不新增;
-    新内容是既有条目超集时合并更新既有条目(content/tags/citation/updated_at)。
-    调用方负责 commit。返回 (写入/更新的条目列表, 跳过原因列表)。
-    """
+    """Merge proposed notes with existing entries, retaining citations and task references."""
     if source_type not in BLACKBOARD_SOURCE_TYPES:
-        raise ValueError(f"未知黑板来源类型: {source_type}")
+        raise ValueError(f"Unknown blackboard source type: {source_type}")
     citation: dict[str, Any] = {}
     if source_task_id:
         citation["task_id"] = source_task_id
@@ -629,24 +605,24 @@ def write_blackboard_entries(
     seen_in_batch: set[str] = set()
     for raw in entries:
         if not isinstance(raw, dict):
-            skipped.append("条目结构非法,已跳过")
+            skipped.append("Skipped an invalid entry.")
             continue
         content = normalize_blackboard_content(raw.get("content"))
         if not content:
-            skipped.append("内容为空,已跳过")
+            skipped.append("Skipped an empty entry.")
             continue
         if content in seen_in_batch:
-            skipped.append(f"与本批次内其他条目重复: {content[:50]}")
+            skipped.append(f"Duplicate with other entries in this instalment: {content[:50]}")
             continue
         seen_in_batch.add(content)
         tags = normalize_blackboard_tags(raw.get("tags"))
         if content in existing_by_norm:
-            skipped.append(f"与黑板既有条目重复: {content[:50]}")
+            skipped.append(f"Repeat existing entries with the blackboard: {content[:50]}")
             continue
-        # 子串关系:新内容是既有条目的子串 -> 跳过;既有条目是新内容的子串 -> 合并更新
+        # Skip shorter duplicates and replace partial notes with their more complete version.
         is_substring = any(content in norm for norm in existing_by_norm)
         if is_substring:
-            skipped.append(f"黑板已有更完整条目: {content[:50]}")
+            skipped.append(f"The blackboard has more complete entries: {content[:50]}")
             continue
         superseded: TeamBlackboardEntry | None = None
         superseded_norm = ""
@@ -684,10 +660,7 @@ def write_blackboard_entries(
 def blackboard_context_lines(
     db: Session, team: Team, query_text: str, *, limit: int = BLACKBOARD_INJECTION_LIMIT
 ) -> list[str]:
-    """团队黑板 top-K 注入行:按 query 与条目 tags 的关键词重叠打分,
-
-    再按 pinned 优先、updated_at 倒序;无 active 条目时返回空列表(不注入该区)。
-    """
+    """Select relevant notes by tag overlap, giving pinned entries priority."""
     rows = list(
         db.exec(
             select(TeamBlackboardEntry).where(
@@ -714,13 +687,13 @@ def blackboard_context_lines(
     return lines
 
 
-# ---------- 任务池竞标 ----------
+# ---------- Task pool bidding ----------
 
 DEFAULT_MEMBER_CONCURRENCY = 1
 
 
 def member_concurrency(team: Team) -> int:
-    """团队成员执行并发上限:默认 1(同团队内同一成员串行),非法配置回退默认。"""
+    """Return the per-member concurrency limit. Invalid values imply serial execution."""
     config = team.config_json if isinstance(team.config_json, dict) else {}
     try:
         return max(1, int(config.get("member_concurrency", DEFAULT_MEMBER_CONCURRENCY)))
@@ -729,22 +702,18 @@ def member_concurrency(team: Team) -> int:
 
 
 BID_CANDIDATE_LIMIT = 3
-# 竞标总轮数:round 1 = 陈述,round 2..N = 反驳;默认 3(1 陈述 + 2 反驳)。
-# 0/1 均表示关闭辩论,陈述后直接由 TL 裁决(兼容旧配置读取)。
+# The initial statement counts as round one. Values of zero or one skip rebuttals.
 DEFAULT_BID_REBUTTAL_ROUNDS = 3
 
-# 竞标血条:HP 初始 100,每轮结束后按 TL 打分扣减 (10 - 得分) x 3,下限 0,归零淘汰
+# Each point below ten costs three HP. Candidates are eliminated at zero.
 BID_HP_INITIAL = 100
 BID_HP_LOSS_PER_POINT = 3
-# TL 打分解析失败(含纠错重试)时的兜底分,不阻塞竞标流程
+# Fallback score when the lead cannot provide a valid score after correction.
 BID_SCORE_FALLBACK = 5.0
 
 
 def candidate_hp(bids: list[TeamTaskBid]) -> dict[str, int]:
-    """由各轮打分计算候选血条:HP = 100 - Σ(10 - 每轮得分) x 3,下限 0。
-
-    只统计已打分(score 非空)的 bid;未打分候选不在返回中(调用方按初始 HP 处理)。
-    """
+    """Calculate remaining HP from scored bids. Unscored candidates start at full HP."""
     hp: dict[str, float] = {}
     for bid in sorted(bids, key=lambda item: (item.round, item.created_at)):
         if bid.score is None:
@@ -756,7 +725,7 @@ def candidate_hp(bids: list[TeamTaskBid]) -> dict[str, int]:
 
 
 def bid_rebuttal_rounds(team: Team) -> int:
-    """团队配置的竞标总轮数:默认 3,0/1 表示关闭辩论、陈述后直接裁决。"""
+    """Return the configured round limit, including the opening statement."""
     config = team.config_json if isinstance(team.config_json, dict) else {}
     try:
         return max(0, int(config.get("bid_rebuttal_rounds", DEFAULT_BID_REBUTTAL_ROUNDS)))
@@ -765,10 +734,7 @@ def bid_rebuttal_rounds(team: Team) -> int:
 
 
 def select_bid_candidates(db: Session, team: Team, task: TeamTask) -> list[str]:
-    """选竞标候选:按成员 expertise_tags 与任务文本的子串重叠计分,排除 TL,封顶 3 人。
-
-    全部 0 分时取除 TL 外全部成员(仍封顶 3);无成员可选时返回空列表。
-    """
+    """Select up to three non-lead members, prioritizing expertise tags found in the task."""
     leader = get_team_leader(db, team.id)
     leader_agent_id = leader.agent_id if leader else None
     query = f"{task.title}\n{task.description or ''}".lower()

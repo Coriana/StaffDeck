@@ -17,7 +17,7 @@ class JsonValueError(ModuleSdkError):
     code = "JSON_CONTRACT_INVALID"
 
     def __init__(self, path, reason):
-        super().__init__(f"JSON 数据契约错误：{path}（{reason}）", details={
+        super().__init__(f"JSON Data Contract Error: {path} ({reason})", details={
             "path": path, "reason": reason, "retryable": False,
             "business_replay_allowed": False,
         })

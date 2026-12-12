@@ -25,14 +25,14 @@ def _submit_skill() -> Skill:
     return Skill(
         tenant_id="t1",
         skill_id="sop-lark",
-        name="飞书审批提交",
+        name="Submit a Feishu Approval",
         content_json={
             "start_node_id": "n_submit",
             "nodes": [
                 {
                     "node_id": "n_submit",
-                    "name": "提交审批",
-                    "instruction": "确认后提交",
+                    "name": "Subtask for approval",
+                    "instruction": "Submitted after confirmation",
                     "capability_refs": {"tool_ids": ["lark_cli"]},
                 }
             ],
@@ -70,7 +70,7 @@ def test_lark_cli_download_rejects_an_archive_with_a_different_checksum(tmp_path
             yield b"unexpected archive"
 
     monkeypatch.setattr(provision.requests, "get", lambda *_args, **_kwargs: Response())
-    with pytest.raises(provision.LarkCliProvisionError, match="校验失败"):
+    with pytest.raises(provision.LarkCliProvisionError, match="verification failed"):
         provision._download_verified_archive("https://example.invalid/cli", tmp_path / "cli", "0" * 64)
 
 
@@ -93,7 +93,7 @@ def test_windows_feishu_setup_can_clear_a_native_process_without_sigkill(monkeyp
 
 def test_policy_allows_read_and_marks_dry_run() -> None:
     resolved = policy.resolve(
-        ["approval", "approvals", "search", "--data", '{"keyword":"报销"}']
+        ["approval", "approvals", "search", "--data", '{"keyword":"Reimbursement"}']
     )
     assert resolved.rule.action == "read"
     assert not resolved.is_side_effect_write
@@ -148,18 +148,17 @@ def test_policy_blocks(argv: list[str], code: str) -> None:
 
 
 def test_policy_read_commands_accept_official_typed_flags() -> None:
-    """真实案例：官方正确用法 `approvals get --approval-code X` 曾被白名单
-    误拦，逼模型每个新对话都重复试错。读命令 flag 全放行。"""
+    """Accept official read flags such as approvals get --approval-code without forcing a retry."""
 
     resolved = policy.resolve(
-        ["approval", "approvals", "get", "--approval-code", "X", "--locale", "zh-CN"]
+        ["approval", "approvals", "get", "--approval-code", "X", "--locale", "en-US"]
     )
     assert resolved.rule.action == "read" and not resolved.needs_risk_probe
     assert not resolved.is_side_effect_write
 
 
 def test_policy_unknown_commands_become_risk_probe_candidates() -> None:
-    """未登记命令交给动态 Risk 裁决；api/config 永不进入动态通道。"""
+    """Probe the risk level of unregistered commands, except api and config."""
 
     for argv in (
         ["approval", "tasks", "approve", "--data", "{}"],
@@ -184,7 +183,7 @@ def test_submission_digest_is_stable_and_ignores_uuid() -> None:
 
 
 def test_submission_digest_is_encoding_agnostic() -> None:
-    """form 传数组与传等价 JSON 字符串必须得到同一摘要（真实线上翻车案例）。"""
+    """A form array and its equivalent JSON string must produce the same digest."""
 
     as_array = {"approval_code": "A", "form": [{"id": "w1", "value": "x"}]}
     as_string = {"approval_code": "A", "form": '[{"id": "w1", "value": "x"}]'}
@@ -200,9 +199,9 @@ def test_wire_submission_data_serializes_form_to_string() -> None:
 
 
 def test_wire_form_dates_normalized_to_rfc3339() -> None:
-    """定义详情把 date 控件展示为 YYYY-MM-DD hh:mm，模型照抄提交会被服务端以
-    "start time format is not RFC3339" 拒绝（真实案例）——受信层必须兜底转换，
-    含复合控件（leaveGroupV2）嵌套子控件。"""
+    """Definitions display dates as YYYY-MM-DD hh:mm, but the service requires RFC3339. Normalize
+    them before preview and submission.
+    """
 
     form = [
         {
@@ -211,7 +210,7 @@ def test_wire_form_dates_normalized_to_rfc3339() -> None:
             "value": [
                 {"id": "t", "type": "radioV2", "value": "7678264870298471375"},
                 {"id": "s", "type": "date", "value": "2026-08-27 00:00"},
-                {"id": "r", "type": "textarea", "value": "StaffDeck测试"},
+                {"id": "r", "type": "textarea", "value": "StaffDeck Test"},
             ],
         }
     ]
@@ -222,9 +221,9 @@ def test_wire_form_dates_normalized_to_rfc3339() -> None:
     )
     assert sent[1]["value"] == expected
     assert "T" in expected and expected != "2026-08-27 00:00"
-    # 非日期控件不动；原始输入不被就地修改。
+    # Preserve non-date fields and do not mutate the original input.
     assert sent[0]["value"] == "7678264870298471375"
-    assert sent[2]["value"] == "StaffDeck测试"
+    assert sent[2]["value"] == "StaffDeck Test"
     assert form[0]["value"][1]["value"] == "2026-08-27 00:00"
 
 
@@ -243,14 +242,15 @@ def test_wire_form_date_interval_normalized_and_unparseable_passthrough() -> Non
     sent = json.loads(wire["form"])[0]["value"]
     assert "T" in sent["start"] and "T" in sent["end"]
     assert sent["interval"] == 24.0
-    # 解析不了的值原样保留，交给服务端报错（错误制导会指回该控件）。
-    wire2 = policy.wire_submission_data({"form": [{"id": "d", "type": "date", "value": "明天"}]})
-    assert json.loads(wire2["form"])[0]["value"] == "明天"
+    # Leave unparseable dates for the service to identify in its validation error.
+    wire2 = policy.wire_submission_data({"form": [{"id": "d", "type": "date", "value": "tomorrow"}]})
+    assert json.loads(wire2["form"])[0]["value"] == "tomorrow"
 
 
 def test_submission_digest_is_date_encoding_agnostic() -> None:
-    """dry-run 写 YYYY-MM-DD hh:mm、提交自修正为 RFC3339 时摘要必须一致，
-    否则确认闸会误杀合法的日期格式自修正。"""
+    """A preview with a display date and a submission with the equivalent RFC3339 date must have
+    identical digests.
+    """
 
     rfc = datetime.fromisoformat("2026-08-27 09:00").astimezone().isoformat(timespec="seconds")
     local_form = {"form": [{"id": "s", "type": "date", "value": "2026-08-27 09:00"}]}
@@ -259,18 +259,18 @@ def test_submission_digest_is_date_encoding_agnostic() -> None:
 
 
 def test_form_error_guidance_covers_observed_server_rejections() -> None:
-    """真实翻车过的两类服务端拒绝必须有针对性制导（消息里都不含 'form' 字样）。"""
+    """Give specific advice for both service errors even when neither message mentions the form."""
 
     widget = service._form_error_guidance(
-        "审批定义中未找到表单控件, 请重新获取定义详情确认该控件是否存在. "
+        "Form control not found. Check whether the control exists in the approval definition. "
         "index= 0, ID= widgetLeaveGroupType.",
         "api",
     )
-    assert "复合控件" in widget and "平铺" in widget
+    assert "composite controls" in widget and "flatten" in widget
     rfc = service._form_error_guidance("start time format is not RFC3339", "api")
     assert "RFC3339" in rfc and "--dry-run" in rfc
     generic = service._form_error_guidance("Invalid parameter type in json: form", "invalid")
-    assert "选项 key" in generic
+    assert "option key" in generic
     assert service._form_error_guidance("no scope", "permission_denied") == ""
 
 
@@ -293,7 +293,10 @@ def test_task_requirement_carries_current_time() -> None:
         CapabilityManifest(),
     )
     assert requirement.current_time
-    assert "T" in requirement.current_time and "周" in requirement.current_time
+    from datetime import datetime
+
+    timestamp, weekday = requirement.current_time.split(" ", 1)
+    assert weekday == f"({datetime.fromisoformat(timestamp):%A})"
 
 
 def test_logical_signature_only_for_real_submission() -> None:
@@ -307,7 +310,7 @@ def test_logical_signature_only_for_real_submission() -> None:
         is None
     )
     assert policy.logical_write_signature({"args": ["auth", "status"]}) is None
-    # --help 视为只读，不产生防重放签名。
+    # Treat --help as read-only, without a replay signature.
     assert policy.logical_write_signature({"args": [*submit, "--help"]}) is None
 
 
@@ -377,7 +380,7 @@ import json, os, sys
 args = sys.argv[1:]
 home = os.environ["HOME"]
 if "--help" in args or "-h" in args:
-    # 模拟真实 CLI：help 文本携带 Risk 分级与 --as 说明（动态裁决依据）。
+    # The real CLI advertises the risk level and supported --as identities in its help.
     joined = " ".join(args)
     if "tasks approve" in joined or "instances cancel" in joined:
         risk = "write"
@@ -387,7 +390,7 @@ if "--help" in args or "-h" in args:
           "      --as string   identity type: user | bot" % risk)
     sys.exit(0)
 if args[:2] == ["config", "init"] and "--new" in args:
-    # 真实 CLI：阻塞到用户在浏览器完成创建；先输出 verification URL。
+    # The CLI prints the verification URL before waiting for the user to create the app.
     print("Open to create app: https://open.feishu.cn/app/create?ticket=abc123", flush=True)
     import time
     time.sleep(30)
@@ -402,13 +405,12 @@ if args[:2] == ["config", "init"]:
     print(json.dumps({"ok": True, "saw_secret": bool(secret)}))
     sys.exit(0)
 if args[:3] == ["approval", "approvals", "get"] and "LEAVE_DEF" in args:
-    # 供表单结构校验用的定义样例：复合控件子控件嵌套在 value 数组内，
-    # 与真实「请假」定义同构。
+    # The leave form nests child controls inside the composite control's value array.
     definition = [
         {"id": "widgetLeaveGroupV2", "type": "leaveGroupV2", "required": True, "value": [
             {"id": "widgetLeaveGroupType", "type": "radioV2",
-             "option": [{"value": "7678264870298471375", "text": "事假"},
-                        {"value": "7678264870520835028", "text": "病假"}]},
+             "option": [{"value": "7678264870298471375", "text": "Personal leave"},
+                        {"value": "7678264870520835028", "text": "Sick leave"}]},
             {"id": "widgetLeaveGroupStartTime", "type": "date"},
             {"id": "widgetLeaveGroupEndTime", "type": "date"},
             {"id": "widgetLeaveGroupReason", "type": "textarea"},
@@ -418,7 +420,7 @@ if args[:3] == ["approval", "approvals", "get"] and "LEAVE_DEF" in args:
     print(json.dumps({"ok": True, "data": {"form": json.dumps(definition)}}))
     sys.exit(0)
 if args[:2] == ["auth", "status"]:
-    # 真实 CLI 的 auth status 信封没有 ok 字段。
+    # The real auth status response omits the ok field.
     print(json.dumps({
         "appId": "cli_test_app",
         "identities": {"user": {"available": False, "status": "missing"}},
@@ -474,7 +476,7 @@ def lark_env(monkeypatch, tmp_path: Path, db: Session):
 
 @pytest.fixture()
 def lark_env_unbound(monkeypatch, tmp_path: Path, db: Session):
-    """无渠道绑定、无 settings 凭据的环境：验证对话内配置路径。"""
+    """Test in-chat configuration without a channel binding or credentials in settings."""
 
     monkeypatch.setenv("ULTRARAG_DATA_DIR", str(tmp_path / "data"))
     binary = tmp_path / "fake-lark-cli"
@@ -523,7 +525,9 @@ def test_service_disabled_returns_precondition(monkeypatch, db: Session) -> None
 
 
 def test_service_unconfigured_guides_conversational_setup(lark_env_unbound) -> None:
-    """无 settings 凭据、无渠道绑定、HOME 未配置 → 引导对话内配置而不是硬失败。"""
+    """Guide an unconfigured user through setup in chat when settings, bindings and HOME lack
+    credentials.
+    """
 
     result = _invoke(lark_env_unbound, {"args": ["auth", "status"]})
     assert result["success"] is False
@@ -535,7 +539,7 @@ def test_service_unconfigured_guides_conversational_setup(lark_env_unbound) -> N
 def test_service_conversational_config_works_without_binding(
     lark_env_unbound,
 ) -> None:
-    """零配置路径：无 .env 凭据、无渠道绑定，对话内 config init 即可用。"""
+    """With no credentials or channel bindings, config init in chat is sufficient."""
 
     home = runner.user_home_dir("t1", "u1")
     assert not runner.configured_app_ids(home)
@@ -552,10 +556,10 @@ def test_service_conversational_config_works_without_binding(
     assert configured["success"] is True
     assert "cli_chat_app" in runner.configured_app_ids(home)
 
-    # 配置后普通命令直接可用，全程未经过 settings 或渠道绑定。
+    # After setup, commands work without consulting settings or channel bindings.
     status = _invoke(lark_env_unbound, {"args": ["auth", "status"]})
     assert status["success"] is True
-    # secret 经 stdin 注入，不得出现在任何返回结果里。
+    # Pass the secret through stdin and exclude it from every result.
     assert "chat-secret" not in json.dumps(
         [configured, status], ensure_ascii=False
     )
@@ -563,7 +567,7 @@ def test_service_conversational_config_works_without_binding(
 
 def test_service_read_command_runs_and_configures_home(lark_env) -> None:
     result = _invoke(lark_env, {"args": ["auth", "status"]})
-    # auth status 信封没有 ok 字段，exit 0 且无 error 必须判成功。
+    # auth status omits ok. A zero exit code without an error indicates success.
     assert result["success"] is True
     envelope = result["data"]["envelope"]
     assert envelope["identities"]["user"]["available"] is False
@@ -575,7 +579,7 @@ def test_service_read_command_runs_and_configures_home(lark_env) -> None:
 def test_service_injects_as_user_for_approval_commands(lark_env) -> None:
     result = _invoke(
         lark_env,
-        {"args": ["approval", "approvals", "search", "--data", '{"keyword":"请假"}']},
+        {"args": ["approval", "approvals", "search", "--data", '{"keyword":"Request leave"}']},
     )
     assert result["success"] is True
     argv = result["data"]["envelope"]["argv"]
@@ -585,7 +589,7 @@ def test_service_injects_as_user_for_approval_commands(lark_env) -> None:
 def test_service_allows_help_and_auth_scopes(lark_env) -> None:
     helped = _invoke(lark_env, {"args": ["auth", "login", "--help"]})
     assert helped["success"] is True
-    # --help 时不触发提交闸：即便是 gated_write 前缀也按只读处理。
+    # Even for a gated write, --help is read-only and bypasses the submission check.
     create_help = _invoke(
         lark_env, {"args": ["approval", "instances", "create", "--help"]}
     )
@@ -595,8 +599,7 @@ def test_service_allows_help_and_auth_scopes(lark_env) -> None:
 
 
 def test_policy_blocks_auth_qrcode_with_redirect_guidance() -> None:
-    """真实案例：模型每次登录都先试 qrcode，白烧一轮。拒绝文案必须直接
-    指向正确动作（发 verification_url 链接），而非笼统的"未登记"。"""
+    """Redirect auth qrcode attempts to verification_url instead of reporting an unknown command."""
 
     with pytest.raises(policy.LarkCliPolicyError) as exc:
         policy.resolve(["auth", "qrcode", "--url", "https://x", "--output", "q.png"])
@@ -604,13 +607,14 @@ def test_policy_blocks_auth_qrcode_with_redirect_guidance() -> None:
 
 
 def test_service_auth_scopes_failure_redirects_to_login(lark_env) -> None:
-    """真实案例：auth scopes 因自身缺管理权限而失败，模型误读为"应用没有
-    审批权限"并 finish(failed)。错误消息必须澄清失败归属并重定向到 auth login。"""
+    """An auth scopes failure can mean missing management privileges. Direct the user to auth login
+    without declaring the approval task failed.
+    """
 
     result = _invoke(lark_env, {"args": ["auth", "scopes", "--trigger_error"]})
     assert result["success"] is False
     message = result["error"]["message"]
-    assert "不代表任务失败" in message
+    assert "does not mean the task failed" in message
     assert "auth login" in message
 
 
@@ -624,7 +628,7 @@ def test_service_dry_run_returns_digest(lark_env) -> None:
     digest = result["data"]["submission_digest"]
     assert digest.startswith("sha256:")
     assert "--as" in result["data"]["envelope"]["argv"]
-    # 规范化提交体随预览结果返回并落库，供提交节点零参数重放。
+    # Save the canonical preview payload for replay by the submission node.
     assert result["data"]["canonical_data"] == {"approval_code": "A", "form": []}
 
 
@@ -641,7 +645,7 @@ def test_service_dry_run_normalizes_array_form_to_wire_string(lark_env) -> None:
 
 
 def test_service_submit_accepts_cross_encoding_confirmation(lark_env) -> None:
-    """预览用数组 form、提交用字符串 form：语义相同必须通过摘要闸（回归）。"""
+    """A preview using an array must match a submission using the equivalent JSON string."""
 
     array_data = '{"approval_code":"A","form":[{"id":"w1","value":"x"}]}'
     string_data = json.dumps(
@@ -706,7 +710,9 @@ def test_service_submit_requires_confirmation_and_preview(lark_env) -> None:
 
 
 def test_service_submit_blocked_outside_authorizing_sop_step(lark_env) -> None:
-    """流程闸：即便摘要与预览记录都合法，非授权节点/会话闲聊帧不得提交。"""
+    """A valid digest and preview cannot authorize submission from a chat frame or an unrelated
+    node.
+    """
 
     data = '{"approval_code":"A","form":"[]"}'
     digest = policy.submission_digest(json.loads(data))
@@ -731,14 +737,14 @@ def test_service_submit_blocked_outside_authorizing_sop_step(lark_env) -> None:
 
     conversation = _invoke(lark_env, submit_args)
     assert conversation["error"]["subcode"] == "LARK_CLI_SUBMIT_REQUIRES_SOP"
-    # 拒绝消息必须重定向模型到正确动作（真实案例：旧文案导致模型误判任务失败）。
+    # Explain the right next action so the model does not mistake a refusal for task failure.
     assert "next_step_id" in conversation["error"]["message"]
-    assert "不是任务失败" in conversation["error"]["message"]
+    assert "not a task failure" in conversation["error"]["message"]
 
     other_step_skill = _submit_skill()
     other_step_skill.content_json = {
         "start_node_id": "n_chat",
-        "nodes": [{"node_id": "n_chat", "name": "闲聊", "capability_refs": {}}],
+        "nodes": [{"node_id": "n_chat", "name": "We’re just talking", "capability_refs": {}}],
         "edges": [],
     }
     unauthorized = _invoke(
@@ -746,7 +752,7 @@ def test_service_submit_blocked_outside_authorizing_sop_step(lark_env) -> None:
     )
     assert unauthorized["error"]["subcode"] == "LARK_CLI_SUBMIT_REQUIRES_SOP"
 
-    # dry-run 与读命令不受流程闸限制。
+    # Reads and dry runs do not require a submission node.
     preview = _invoke(
         lark_env,
         {"args": ["approval", "instances", "create", "--data", data, "--dry-run"]},
@@ -791,7 +797,7 @@ def test_service_submit_happy_path_injects_yes_and_uuid(lark_env) -> None:
     sent_data = json.loads(argv[argv.index("--data") + 1])
     assert sent_data["uuid"]
     assert sent_data["approval_code"] == "A"
-    # 同一帧同一内容 → uuid 稳定（服务端幂等的前提）。
+    # The same frame and payload must yield a stable UUID for server-side idempotency.
     assert sent_data["uuid"] == service._submission_uuid("frame-1", digest)
 
 
@@ -825,10 +831,8 @@ def _add_preview_record(
 
 
 def test_service_submit_without_data_replays_latest_preview(lark_env) -> None:
-    """零参数提交：受信层重放会话内最近一次预览的规范化内容（跨帧核心修复）。
-
-    真实案例：流程推进到提交节点的新帧后，模型丢失了预览帧的
-    表单上下文，重组时自造控件 id（widgetLeaveGroupType）被服务端打回。
+    """Replay the latest canonical preview in this conversation. A new submission frame may have
+    lost the form context; reconstructing controls would risk inventing IDs.
     """
 
     canonical = {"approval_code": "A", "form": [{"id": "w1", "value": "x"}]}
@@ -846,7 +850,7 @@ def test_service_submit_without_data_replays_latest_preview(lark_env) -> None:
     assert argv[-1] == "--yes"
     sent = json.loads(argv[argv.index("--data") + 1])
     assert sent["approval_code"] == "A"
-    # 线上格式：form 序列化为 JSON 字符串，内容与预览记录逐字段一致。
+    # The serialized form must match the preview field for field.
     assert json.loads(sent["form"]) == canonical["form"]
     assert sent["uuid"] == service._submission_uuid("frame-1", digest)
 
@@ -860,8 +864,8 @@ def test_service_submit_without_data_requires_replayable_preview(lark_env) -> No
     )
     assert no_record["error"]["subcode"] == "LARK_CLI_PREVIEW_NOT_FOUND"
 
-    # 最近一条预览缺少 canonical_data（旧记录）时同样拒绝，绝不回退到更早
-    # 的内容——重放陈旧表单比报错更危险。
+    # Reject a legacy preview that lacks canonical_data. Falling back to an older
+    # preview could submit stale form contents.
     canonical = {"approval_code": "A", "form": []}
     old_digest = policy.submission_digest(dict(canonical))
     base = datetime.now(UTC)
@@ -889,7 +893,7 @@ def test_service_submit_without_data_requires_replayable_preview(lark_env) -> No
 
 
 def test_service_submit_without_data_still_requires_sop_step(lark_env) -> None:
-    """零参数重放不弱化结构闸：非授权节点照样拒绝。"""
+    """Replaying a preview without arguments still requires an authorized node."""
 
     canonical = {"approval_code": "A", "form": []}
     _add_preview_record(
@@ -902,7 +906,7 @@ def test_service_submit_without_data_still_requires_sop_step(lark_env) -> None:
 
 
 def test_service_submit_digest_path_accepts_cross_frame_preview(lark_env) -> None:
-    """显式 --data 路径的预览记录查找放宽到会话级（预览与提交常跨帧）。"""
+    """Look up previews across frames within the same conversation when --data is explicit."""
 
     data = '{"approval_code":"A","form":"[]"}'
     digest = policy.submission_digest(json.loads(data))
@@ -922,13 +926,13 @@ def test_service_submit_digest_path_accepts_cross_frame_preview(lark_env) -> Non
 
 
 def test_logical_write_signature_covers_no_data_submit() -> None:
-    """零参数提交也要有防重放签名（帧内重试命中重放缓存而非重复提交）。"""
+    """A submission without arguments also needs replay protection for retries in the same frame."""
 
     signature = policy.logical_write_signature(
         {"args": ["approval", "instances", "create"]}
     )
     assert signature is not None
-    # 与显式 --data 的提交签名不同：空内容摘要 vs 实际内容摘要。
+    # Distinguish an empty payload digest from the digest of an explicit --data value.
     explicit = policy.logical_write_signature(
         {
             "args": [
@@ -952,8 +956,8 @@ _LEAVE_DEFINITION = [
                 "id": "widgetLeaveGroupType",
                 "type": "radioV2",
                 "option": [
-                    {"value": "7678264870298471375", "text": "事假"},
-                    {"value": "7678264870520835028", "text": "病假"},
+                    {"value": "7678264870298471375", "text": "Personal leave"},
+                    {"value": "7678264870520835028", "text": "Sick leave"},
                 ],
             },
             {"id": "widgetLeaveGroupStartTime", "type": "date"},
@@ -965,22 +969,24 @@ _LEAVE_DEFINITION = [
 
 
 def test_validate_form_catches_real_failure_modes() -> None:
-    """真实案例合集：平铺复合子控件 / 自造 id / 选项用文字 / type 不符。"""
+    """Reject flattened child controls, invented IDs, labels in place of option keys and wrong
+    control types.
+    """
 
     flattened = [{"id": "widgetLeaveGroupType", "type": "radioV2", "value": "x"}]
     errors = policy.validate_form_against_definition(flattened, _LEAVE_DEFINITION)
-    assert any("嵌套" in e and "widgetLeaveGroupV2" in e for e in errors)
+    assert any("Embed" in e and "widgetLeaveGroupV2" in e for e in errors)
 
     unknown = [{"id": "widgetMadeUp", "type": "input", "value": "x"}]
     errors = policy.validate_form_against_definition(unknown, _LEAVE_DEFINITION)
-    assert any("不存在" in e for e in errors)
+    assert any("Unknown control ID" in e and "widgetMadeUp" in e for e in errors)
 
     text_not_key = [
         {
             "id": "widgetLeaveGroupV2",
             "type": "leaveGroupV2",
             "value": [
-                {"id": "widgetLeaveGroupType", "type": "radioV2", "value": "事假"}
+                {"id": "widgetLeaveGroupType", "type": "radioV2", "value": "Personal leave"}
             ],
         }
     ]
@@ -993,7 +999,7 @@ def test_validate_form_catches_real_failure_modes() -> None:
 
     not_array = [{"id": "widgetLeaveGroupV2", "type": "leaveGroupV2", "value": "x"}]
     errors = policy.validate_form_against_definition(not_array, _LEAVE_DEFINITION)
-    assert any("子控件数组" in e for e in errors)
+    assert any("array of child controls" in e for e in errors)
 
 
 def test_validate_form_accepts_correct_nesting_and_missing_optional() -> None:
@@ -1012,17 +1018,18 @@ def test_validate_form_accepts_correct_nesting_and_missing_optional() -> None:
                     "type": "date",
                     "value": "2026-09-01T09:00:00+08:00",
                 },
-                {"id": "widgetLeaveGroupReason", "type": "textarea", "value": "测试"},
+                {"id": "widgetLeaveGroupReason", "type": "textarea", "value": "Test"},
             ],
         }
-        # widgetRemark 缺省：宽松处交给服务端裁决，不报错。
+        # Allow missing widgetRemark values and let the service validate them.
     ]
     assert policy.validate_form_against_definition(good, _LEAVE_DEFINITION) == []
 
 
 def test_service_dry_run_blocks_form_mismatch_before_preview(lark_env) -> None:
-    """CLI 的 --dry-run 不打服务端（真实案例：编造控件通过预览、用户确认后
-    才在真实提交时暴雷）——受信层用定义原文在预览前拦截。"""
+    """The CLI dry run is local. Validate controls before users confirm a form that the service
+    would reject.
+    """
 
     flattened = json.dumps(
         {
@@ -1037,7 +1044,7 @@ def test_service_dry_run_blocks_form_mismatch_before_preview(lark_env) -> None:
     )
     assert blocked["success"] is False
     assert blocked["error"]["subcode"] == "LARK_CLI_FORM_MISMATCH"
-    assert "嵌套" in blocked["error"]["message"]
+    assert "Embed" in blocked["error"]["message"]
 
     corrected = json.dumps(
         {
@@ -1067,7 +1074,7 @@ def test_service_dry_run_blocks_form_mismatch_before_preview(lark_env) -> None:
 
 
 def test_service_dry_run_skips_validation_when_definition_unavailable(lark_env) -> None:
-    """定义获取失败/无定义数据时不阻塞预览（校验是增强不是门槛）。"""
+    """A missing or unavailable definition must not block preview."""
 
     data = '{"approval_code":"A","form":[{"id":"anything","value":"x"}]}'
     result = _invoke(
@@ -1088,7 +1095,7 @@ def test_service_translates_cli_error_envelope(lark_env) -> None:
 
 
 def test_service_typed_flag_read_runs_directly(lark_env) -> None:
-    """官方 typed 参数（--approval-code）零试错直达，且自动注入 --as user。"""
+    """Accept the official --approval-code flag and supply --as user automatically."""
 
     result = _invoke(
         lark_env,
@@ -1101,7 +1108,7 @@ def test_service_typed_flag_read_runs_directly(lark_env) -> None:
 
 
 def test_service_dynamic_read_allowed_by_cli_risk(lark_env) -> None:
-    """未登记命令：CLI 自标 Risk: read 即放行，并按 help 注入 --as user。"""
+    """Permit unknown commands marked Risk: read and add --as user when supported."""
 
     result = _invoke(lark_env, {"args": ["im", "messages", "list", "--page-size", "5"]})
     assert result["success"] is True
@@ -1111,21 +1118,21 @@ def test_service_dynamic_read_allowed_by_cli_risk(lark_env) -> None:
 
 
 def test_service_dynamic_write_denied_by_cli_risk(lark_env) -> None:
-    """未登记的写命令（审批处置等）即便探测也不放行，需显式登记。"""
+    """Only explicitly registered write commands may run, even after a risk probe."""
 
     result = _invoke(
         lark_env, {"args": ["approval", "tasks", "approve", "--data", "{}"]}
     )
     assert result["success"] is False
     assert result["error"]["subcode"] == "LARK_CLI_COMMAND_BLOCKED"
-    assert "策略表" in result["error"]["message"]
-    # 真实案例：模型曾建议用户"在本地终端运行 lark-cli auth logout"——登录态
-    # 在系统托管的隔离 HOME 里，终端操作无效。拒绝文案必须堵住这类误导。
-    assert "不要建议用户在本地终端" in result["error"]["message"]
+    assert "command policy" in result["error"]["message"]
+    # Do not tell the user to log out in a local terminal. The managed CLI
+    # keeps its login state in an isolated HOME that the terminal does not use.
+    assert "Do not suggest running this in a local" in result["error"]["message"]
 
 
 def test_service_auth_logout_allowed(lark_env) -> None:
-    """换账号闭环：logout 在免确认写名单内，直接执行并自动补 --json。"""
+    """Allow logout without confirmation and add --json to support switching accounts."""
 
     result = _invoke(lark_env, {"args": ["auth", "logout"]})
     assert result["success"] is True
@@ -1134,8 +1141,9 @@ def test_service_auth_logout_allowed(lark_env) -> None:
 
 
 def test_policy_safe_write_allowlist_is_local_state_only() -> None:
-    """守护测试：免确认写名单只允许"纯本地态操作"，防止以后误把有外部
-    副作用的命令（如 im messages send）加成 write 规则绕过确认。"""
+    """Only operations that affect local state may bypass confirmation. External writes always
+    require it.
+    """
 
     local_state_only = {("auth", "login"), ("auth", "logout"), ("config", "init")}
     for rule in policy._RULES:
@@ -1151,13 +1159,13 @@ def test_policy_config_init_rules() -> None:
     )
     assert resolved.rule.action == "write" and not resolved.is_help
     assert policy.resolve(["config", "init", "--new"]).rule.prefix == ("config", "init")
-    # config 域其余子命令与危险 flag 保持封禁；--help 放行。
+    # Continue blocking other config commands and dangerous flags while allowing --help.
     with pytest.raises(policy.LarkCliPolicyError):
         policy.resolve(["config", "bind"])
     with pytest.raises(policy.LarkCliPolicyError):
         policy.resolve(["config", "init", "--new", "--force-init"])
     assert policy.resolve(["config", "init", "--help"]).is_help
-    # 应用配置是可重试的写操作，不纳入防重放签名。
+    # Configuration is a retryable local write and does not need a replay signature.
     assert (
         policy.logical_write_signature(
             {"args": ["config", "init", "--app-id", "a", "--app-secret", "b"]}
@@ -1167,7 +1175,7 @@ def test_policy_config_init_rules() -> None:
 
 
 def test_service_conversational_config_init_then_commands_work(lark_env_unbound) -> None:
-    """对话内提供 app_id/secret 完成配置后，后续命令无需绑定/settings 即可运行。"""
+    """After configuring credentials in chat, commands need neither a binding nor settings."""
 
     result = _invoke(
         lark_env_unbound,
@@ -1175,7 +1183,7 @@ def test_service_conversational_config_init_then_commands_work(lark_env_unbound)
     )
     assert result["success"] is True
     assert result["data"]["configured_app_ids"] == ["cli_chat_app"]
-    # secret 不出现在结果里（进入对话是用户自己的选择，但执行面必须脱敏）。
+    # Redact secrets from execution results even if a user typed them into chat.
     assert "chat-secret" not in json.dumps(result, ensure_ascii=False)
     followup = _invoke(lark_env_unbound, {"args": ["auth", "status"]})
     assert followup["success"] is True
@@ -1187,13 +1195,13 @@ def test_service_config_init_requires_credentials_or_new(lark_env_unbound) -> No
 
 
 def test_service_config_init_new_pending_then_configured(lark_env_unbound) -> None:
-    """--new 后台流程：先拿到 verification_url，用户完成后查询到 configured。"""
+    """With --new, return verification_url first and report configured after the user finishes."""
 
     first = _invoke(lark_env_unbound, {"args": ["config", "init", "--new"]})
     assert first["success"] is True
     assert first["data"]["status"] == "pending_user"
     assert "open.feishu.cn" in str(first["data"]["verification_url"])
-    # 模拟用户在浏览器完成创建：CLI 会把新应用写进 HOME 配置。
+    # Simulate the CLI saving the new app under HOME after browser setup.
     home = runner.user_home_dir("t1", "u1")
     config_dir = home / ".lark-cli"
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -1210,7 +1218,7 @@ def test_service_config_init_new_pending_then_configured(lark_env_unbound) -> No
 
 
 def test_audit_arguments_redact_secret_flag_values() -> None:
-    """对话内提供的 --app-secret 值不得明文落进 harness_invocations 审计记录。"""
+    """Keep plaintext --app-secret values out of harness_invocations audit records."""
 
     from app.core.harness_capability_invoker import _audit_arguments
 
@@ -1220,7 +1228,7 @@ def test_audit_arguments_redact_secret_flag_values() -> None:
     assert audited["args"] == [
         "config", "init", "--app-id", "cli_x", "--app-secret", "<redacted>"
     ]
-    # 普通 argv 不受影响。
+    # Retain ordinary arguments.
     assert _audit_arguments({"args": ["auth", "status"]})["args"] == ["auth", "status"]
 
 
@@ -1257,7 +1265,7 @@ def test_lark_cli_reserved_name() -> None:
 
 
 def test_sample_sop_card_is_valid_and_authorizes_submission() -> None:
-    """docs/lark-cli-approval-sop.json 必须始终能通过 SkillCard 校验。"""
+    """The documented approval SOP must always validate as a SkillCard."""
 
     from app.core.task_request_compiler import current_step_capability_refs
     from app.skills.skill_schema import SkillCard
@@ -1266,8 +1274,8 @@ def test_sample_sop_card_is_valid_and_authorizes_submission() -> None:
         Path(__file__).resolve().parents[2] / "docs" / "lark-cli-approval-sop.json"
     )
     card = SkillCard.model_validate(json.loads(card_path.read_text(encoding="utf-8")))
-    # 鉴权必须先于任何飞书调用：收集节点本身要检索审批定义（需登录态），
-    # 起点若排在它之后，未登录用户必然先撞一次 TOKEN_MISSING（真实案例）。
+    # Authenticate before any Feishu request. Even the collection node reads an approval
+    # definition, which would raise TOKEN_MISSING for a signed-out user.
     assert card.start_node_id == "n_auth_check"
     edges = {
         (edge.source_node_id, edge.next_node_id) for edge in card.edges
@@ -1285,9 +1293,9 @@ def test_sample_sop_card_is_valid_and_authorizes_submission() -> None:
     refs = current_step_capability_refs(skill, "n_submit")
     assert "lark_cli" in refs["tool_ids"]
     assert service._step_authorizes_submission(skill, "n_submit") is True
-    # 预览节点不得持有提交授权：用户确认前模型在该节点无法真实提交。
+    # The preview node must not authorize a real submission before confirmation.
     assert service._step_authorizes_submission(skill, "n_preview") is False
-    # 确认节点（n_preview）声明了必须等待的用户信息 → awaiting_user 流程闸成立。
+    # n_preview declares required user input so the workflow waits for confirmation.
     preview_node = next(
         node for node in card.nodes if node.node_id == "n_preview"
     )
@@ -1295,7 +1303,7 @@ def test_sample_sop_card_is_valid_and_authorizes_submission() -> None:
 
 
 def test_gallery_seed_fixture_matches_docs_card() -> None:
-    """扩展种子里的审批 SOP 必须与 docs 样例卡逐字节一致，防止双份漂移。"""
+    """The expanded starter approval SOP and the documented example must remain identical."""
 
     root = Path(__file__).resolve().parents[2]
     card = json.loads(
@@ -1346,7 +1354,7 @@ def test_manifest_descriptor_gating(monkeypatch, db: Session) -> None:
     monkeypatch.setattr(
         "app.config.get_settings", lambda: Settings(lark_cli_enabled=True)
     )
-    # 凭据可在对话内建立（config init），因此开启即视为可用，无需预检凭据。
+    # Credentials can be set up in chat, so enabling the module needs no credential preflight.
     descriptor = _lark_cli_descriptor(db, "t1", None)
     assert descriptor is not None and descriptor.available is True
     assert descriptor.name == "lark_cli" and descriptor.kind == "internal"

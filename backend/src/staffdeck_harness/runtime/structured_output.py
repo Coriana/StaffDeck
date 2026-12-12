@@ -44,7 +44,10 @@ def generate_structured(call, payload, validate, *, phase, max_repairs=1, trace=
             current['_schema_repair'] = {
                 'attempt': attempt+1, 'max_attempts': max_repairs,
                 'previous_output': str(raw)[:2000], 'validation_errors': [str(exc)[:1500]],
-                'instruction': '仅修正结构化输出。所有字符串必须使用 JSON 双引号，不能使用裸标识符或 Python 字面量；遵守 schema，不重复已执行的业务操作。',
+                'instruction': (
+                    'Repair only the structured output. Follow the schema and use double-quoted '
+                    'JSON strings, never bare identifiers or Python literals. Do not repeat actions.'
+                ),
             }
             if trace:
                 trace('runtime_structured_repair', {'phase':phase, 'attempt':attempt+1, 'max_attempts':max_repairs})
@@ -62,20 +65,21 @@ class SubmissionRecovery:
             self.pending = None
             return None
         cause = (result.error or {}).get('code')
-        # INVALID_TRANSITION 也是纯协议失败（业务动作已执行，只是 next_step_id 非法）。
-        # 以前只统计 INVALID_ARGUMENTS，非法转移既不进 pending 也不计次，模型可以无限盲猜。
+        # A bad transition can follow a successful action. Count it toward the same
+        # repair budget as invalid arguments, without replaying the business action.
         if cause not in ('INVALID_ARGUMENTS', 'INVALID_TRANSITION'):
             self.pending = None
             return None
         self.failures += 1
         self.pending = {'phase':'sop_result', 'schema':schema,
             'allowed_next_steps': sorted(allowed_next_steps), 'error':dict(result.error),
-            'instruction': ('只修正步骤结果协议字段：status 必须是 completed|awaiting_user|'
-                           'handoff|failed 之一，reply_fragment 必填；next_step_id 必须是'
-                           '带双引号的字符串且取自 allowed_next_steps，流程结束时传 null。'
-                           '保留已获得的知识和工具结果，不要重新调用业务能力。')}
+            'instruction': (
+                'Repair only the step result. Use status completed, awaiting_user, handoff or failed. '
+                'Include reply_fragment. Use a double-quoted next_step_id from allowed_next_steps '
+                'or null at the end. Keep existing evidence and tool results. Do not repeat actions.'
+            )}
         if self.failures >= self.max_failures:
-            return {'code':'SOP_RESULT_REPAIR_EXHAUSTED', 'message':'SOP 步骤结果格式校验未通过，执行成果已保留，本次尚未提交完成状态。请重试结果提交，无需重复业务操作。',
+            return {'code':'SOP_RESULT_REPAIR_EXHAUSTED', 'message':'Step validation failed. Review the saved results before continuing. Do not repeat the actions.',
                 'details':{'phase':'sop_result','cause_code':cause,'attempts':self.failures,
                            'allowed_next_steps':sorted(allowed_next_steps or ())}}
         return None
@@ -92,19 +96,21 @@ def validate_schema(value, schema):
 
 def repair_instruction(pending):
     if pending.get('phase') == 'sop_result':
-        instruction = '当前 SOP 业务执行结果已保留，只修正步骤完成 JSON。next_step_id 必须使用带双引号的字符串或 null；不得重新调用已成功的知识检索或业务工具。'
+        instruction = (
+            'Repair only the JSON step result. Use a double-quoted string or null for next_step_id. '
+            'Keep existing results. Do not repeat successful searches or tool calls.'
+        )
     else:
-        instruction = '上一条工具请求因参数 JSON/schema 无效而在执行前被拒绝。请根据工具 schema 修正且仅重新提交这条未执行的请求；不要重复任何已受理或已成功的业务动作。'
+        instruction = (
+            'The previous tool call failed JSON or schema validation before execution. '
+            'Correct the arguments and resubmit only that unexecuted request. '
+            'Do not repeat accepted or successful actions.'
+        )
     return instruction + '\n' + json.dumps(pending, ensure_ascii=False)
 
 
 def schema_hint(schema):
-    """把 schema 的必要信息压成一行可照抄的提示。
-
-    模型最常见的失败是"内容写对了但协议字段没齐"（实测 submit_step_result 漏 status），
-    而 jsonschema 的原生报错只说 'status is a required property'，模型看不到该填什么值，
-    于是在 3 次提交恢复里反复犯同一个错，最后 HARNESS_ACTION_INVALID 整轮作废。
-    """
+    """Summarize the schema in one line so the model can correct the failed fields within the repair budget."""
     props = schema.get("properties") or {}
     required = list(schema.get("required") or [])
     parts = []
@@ -112,7 +118,7 @@ def schema_hint(schema):
         spec = props.get(name) or {}
         enum = spec.get("enum")
         if enum:
-            parts.append(f'{name}∈{enum}')
+            parts.append(f'{name}: one of {enum}')
         else:
             t = spec.get("type")
             if isinstance(t, list):
@@ -128,11 +134,11 @@ def schema_hint(schema):
         elif spec.get("type") == "object":
             example[name] = {}
     optional = [k for k in props if k not in required]
-    hint = f"必填 {required or '无'} —— {'；'.join(parts) or '无'}"
+    hint = f"required {required or 'None'}: {'; '.join(parts) or 'None'}"
     if optional:
-        hint += f"；可选 {optional}"
+        hint += f"; optional {optional}"
     if example:
-        hint += "；可直接照此形状提交 " + json.dumps(example, ensure_ascii=False)
+        hint += "; use the following submission format: " + json.dumps(example, ensure_ascii=False)
     return hint
 
 
@@ -142,7 +148,7 @@ def validate_result(value, schema):
         return ModuleResult.ok(validate_schema(value, schema))
     except ValueError as exc:
         return ModuleResult.fail('INVALID_ARGUMENTS',
-            '结果必须是完整 JSON 对象，字符串（包括 next_step_id）必须加双引号。'
+            'Return a complete JSON object. Enclose all strings, including next_step_id, in double quotes. '
             + str(exc) + ' | ' + schema_hint(schema))
 
 

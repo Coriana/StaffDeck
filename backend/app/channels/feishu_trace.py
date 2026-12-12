@@ -12,28 +12,19 @@ from app.db.models import ChannelBinding
 
 logger = logging.getLogger(__name__)
 
-# 卡片更新最小间隔（秒）：规避飞书消息更新限流。
+# Minimum delay between Feishu card updates, in seconds.
 _MIN_UPDATE_INTERVAL = 1.0
-# 单张卡片最多展示的步骤行数，超出截断尾部历史。
+# Keep the most recent steps when the card exceeds this limit.
 _MAX_LINES = 60
 
-# SOP 紧凑展示模式：匹配 SOP（进入流程）后隐藏中间步骤，仅展示一行
-# "翻书动画 + 正在推进SOP"。飞书卡片不支持动效，翻书动画通过节流 PATCH
-# 轮换下列 emoji 帧模拟（每 _MIN_UPDATE_INTERVAL 秒翻一帧）。
-# 等待用户补充信息（awaiting_user / SOP 挂起）时定格为"📖 流程已暂停"，
-# SOP 结束定格为"✅ 流程已结束"，异常定格为"❌ 流程未完成"。
+# Compact SOP cards replace intermediate steps with a single animated status until the workflow pauses or ends.
 _SOP_FLIP_FRAMES = ("📖", "📗", "📘", "📙", "📕")
-# 紧凑模式合成行 id（不在事件行中存在，渲染时动态追加）。
+# Synthetic status row added at render time.
 _SOP_PROGRESS_LINE_ID = "__sop_compact_progress__"
 
 
 class _SinkEvent:
-    """轻量 AgentEvent 替身，仅供 _event_trace_lines 渲染使用。
-
-    EventLog.record 的 sink 收到的是 (event_type, payload_dict)，而
-    _event_trace_lines 读取 event.event_type / event.payload_json / event.id /
-    event.created_at 四个字段。这里用一个最小对象补齐，避免构造完整 ORM 行。
-    """
+    """Supply the event attributes needed by the shared trace renderer."""
 
     __slots__ = ("created_at", "event_type", "id", "payload_json")
 
@@ -57,23 +48,7 @@ def _load_tool_display_names(db, tenant_id: str) -> dict[str, str]:
 
 
 class FeishuTraceStreamer:
-    """飞书渠道实时执行步骤卡片流式器。
-
-    生命周期：
-      start()  → 后台创建"正在执行"卡片，保存 message_id
-      on_event → 累积 trace 行，节流后后台 PATCH 更新卡片
-      finish() → 定格为完成状态，等待后台 worker 排空
-      abort()  → 异常路径定格为失败状态
-
-    所有 HTTP I/O 在后台 worker 线程执行，on_event 不阻塞调用方
-    （即 AgentLoop 主线程）。start/finish/abort 同样非阻塞：
-    finish/abort 仅入队最终状态任务后立即返回，不 join worker，
-    避免飞书网络异常拖住会话锁。worker 为 daemon 线程，进程退出时
-    自动结束；最终卡片更新由 worker 异步完成，失败仅记日志。
-
-    全程 try/except 隔离：卡片创建/更新失败仅记日志，绝不抛出，不影响 turn
-    成功与正文回复投递。
-    """
+    """Queue Feishu card creation and updates on a worker so provider latency cannot block the conversation."""
 
     def __init__(
         self,
@@ -110,16 +85,15 @@ class FeishuTraceStreamer:
         self._final_state: str | None = None
         self._draining = False
         self._card_created = False
-        # SOP 紧凑展示：None 时按全局设置 + binding 配置解析。
+        # A binding may override the global compact display setting.
         self._compact_sop = self._resolve_compact_sop(compact_sop)
-        # SOP 生命周期标记（主线程写、worker 线程读，锁内更新）。
+        # Guard the SOP state shared by the turn and card worker with the same lock.
         self._sop_started = False
         self._sop_finished = False
         self._sop_paused = False
-        # 翻书动画帧号：仅 worker 线程读写。
+        # Only the worker advances the animation frame.
         self._animation_frame = 0
 
-        # 后台 worker
         self._task_queue: queue.Queue[_Task | None] = queue.Queue()
         self._worker: threading.Thread | None = None
         self._worker_started = False
@@ -132,7 +106,6 @@ class FeishuTraceStreamer:
             return False
         return bool(get_settings().channel_feishu_trace_compact_sop)
 
-    # ---- 后台 worker ----
 
     def _start_worker(self) -> None:
         if self._worker_started:
@@ -148,10 +121,10 @@ class FeishuTraceStreamer:
             try:
                 task = self._task_queue.get(timeout=0.05)
             except queue.Empty:
-                # finish/abort 已调用且队列排空：worker 可退出
+                # Exit when the queue has drained after finish or abort.
                 if self._draining and self._task_queue.empty():
                     return
-                # SOP 紧凑展示：无事件到达期间也周期性 PATCH，推进翻书动画帧
+                # Update the compact status during idle periods.
                 if self._should_animate():
                     self._enqueue_animation_tick()
                 continue
@@ -161,22 +134,16 @@ class FeishuTraceStreamer:
                 task.execute(self)
             except Exception:
                 logger.exception(
-                    "飞书 trace worker 任务执行失败 binding=%s turn=%s",
+                    "Feishu progress worker failed binding=%s turn=%s",
                     self._binding.id,
                     self._turn_id,
                 )
-            # 任务执行后再次检查：若已在 draining 且队列空，退出
+            # Recheck the drain flag after each task.
             if self._draining and self._task_queue.empty():
                 return
 
     def _stop_worker(self, *, timeout: float = 0.0) -> None:
-        """标记 worker 进入 draining 状态。
-
-        默认 timeout=0 表示不阻塞等待（用于 finish/abort 路径）：
-        仅设置 _draining 标志，worker 在处理完已排队任务（含最终状态
-        patch 及 _do_create_card 的补发任务）后自行退出。
-        timeout>0 时阻塞 join 指定秒数（仅测试场景使用）。
-        """
+        """Signal the worker to finish queued updates before exiting."""
         if not self._worker_started or self._worker is None:
             return
         self._draining = True
@@ -215,7 +182,7 @@ class FeishuTraceStreamer:
                 self._db, self._binding.tenant_id
             )
         except Exception:
-            logger.exception("飞书 trace 流式器加载技能名称失败 tenant=%s", self._binding.tenant_id)
+            logger.exception("Could not load skill names for Feishu progress updates tenant=%s", self._binding.tenant_id)
             return
         self._names_loaded = True
         if not self._skill_names:
@@ -225,7 +192,7 @@ class FeishuTraceStreamer:
         if not self._tool_names:
             self._tool_names = tool_names
 
-    # ---- 生命周期 ----
+    # ---- Life cycle ----
 
     def start(self) -> None:
         if self._started:
@@ -242,7 +209,7 @@ class FeishuTraceStreamer:
             self._maybe_enqueue_patch()
         except Exception:
             logger.exception(
-                "飞书 trace 事件处理失败 binding=%s turn=%s event=%s",
+                "Could not process Feishu progress event binding=%s turn=%s event=%s",
                 self._binding.id,
                 self._turn_id,
                 event_type,
@@ -259,9 +226,7 @@ class FeishuTraceStreamer:
                     line["state"] = "completed"
         if self._message_id:
             self._task_queue.put(_PatchCardTask(state="completed", force=True))
-        # 不 join worker：避免飞书网络异常阻塞会话锁。
-        # worker 为 daemon 线程，会处理完已排队任务（含最终状态 patch）后退出。
-        # 卡片尚未创建时，_do_create_card 检测 _final_state 会补发最终状态。
+        # Let the worker drain asynchronously. Card creation also checks the final state to handle short turns.
         self._stop_worker()
 
     def abort(self, reason: str | None = None) -> None:
@@ -277,13 +242,13 @@ class FeishuTraceStreamer:
             self._task_queue.put(_PatchCardTask(state="failed", force=True))
         self._stop_worker()
         logger.info(
-            "飞书 trace 流式器中止 binding=%s turn=%s reason=%s",
+            "Feishu progress stream stopped binding=%s turn=%s reason=%s",
             self._binding.id,
             self._turn_id,
             reason,
         )
 
-    # ---- 事件处理 ----
+    # ---- Event Handling ----
 
     def _ingest_event(self, event_type: str, payload: dict[str, Any]) -> None:
         if event_type == "router_decision_created":
@@ -309,14 +274,11 @@ class FeishuTraceStreamer:
         with self._lock:
             if not self._sop_started and _sop_activation_event(event_type, payload):
                 self._sop_started = True
-            # 暂停检测：frame 以 awaiting_user 结束（等待用户补充信息）或 SOP
-            # 挂起 → 暂停；frame 重启 / SOP 恢复推进 → 取消暂停。
+            # Pause while awaiting input and resume on a new frame or workflow transition.
             pause_update = _sop_pause_update(event_type, payload)
             if pause_update is not None:
                 self._sop_paused = pause_update
-            # 紧凑模式下 SOP 推进期（进入流程之后、skill_completed 之前）的
-            # 中间步骤行打 hidden 标记：数据仍全量累积，渲染时过滤，回滚开关
-            # 关闭后即可恢复逐行展示。
+            # Keep intermediate steps for later display but hide them while the compact status is active.
             hide = self._compact_sop and self._sop_started and not self._sop_finished
             if event_type == "skill_completed":
                 self._sop_finished = True
@@ -347,7 +309,7 @@ class FeishuTraceStreamer:
             lines_snapshot = list(self._lines)
         self._task_queue.put(_PatchCardTask(lines=lines_snapshot, state="running", force=False))
 
-    # ---- 卡片操作（在 worker 线程执行）----
+    # Card operations run on the worker thread.
 
     def _do_create_card(self) -> None:
         try:
@@ -359,15 +321,15 @@ class FeishuTraceStreamer:
             )
         except Exception:
             logger.exception(
-                "飞书 trace 卡片创建失败 binding=%s turn=%s", self._binding.id, self._turn_id
+                "Failed to create Feishu progress card binding=%s turn=%s", self._binding.id, self._turn_id
             )
             self._message_id = None
         finally:
             self._card_created = True
-        # 卡片创建成功后，处理累积行或最终状态
+        # Render events that accumulated while creating the card.
         if self._message_id:
             if self._final_state is not None:
-                # finish/abort 已被调用，直接发送最终状态
+                # Send the final status immediately if the turn has already ended.
                 with self._lock:
                     lines_snapshot = list(self._lines)
                 self._task_queue.put(
@@ -398,15 +360,15 @@ class FeishuTraceStreamer:
             adapter.update_card(self._binding, self._message_id, card)
         except Exception:
             logger.exception(
-                "飞书 trace 卡片更新失败 binding=%s message_id=%s",
+                "Failed to update Feishu progress card binding=%s message_id=%s",
                 self._binding.id,
                 self._message_id,
             )
 
-    # ---- SOP 紧凑展示（翻书动画） ----
+    # Compact SOP progress
 
     def _should_animate(self) -> bool:
-        """worker 空闲时是否需要周期性推进翻书动画。"""
+        """Check whether a running workflow needs another animation frame."""
         return (
             self._compact_sop
             and self._sop_started
@@ -417,7 +379,7 @@ class FeishuTraceStreamer:
         )
 
     def _enqueue_animation_tick(self) -> None:
-        """按节流间隔入队一次 PATCH 以翻动动画帧。"""
+        """Queue an update to advance the status indicator."""
         now = time.monotonic()
         with self._lock:
             if (now - self._last_update_at) < self._min_update_interval:
@@ -427,38 +389,38 @@ class FeishuTraceStreamer:
         self._task_queue.put(_PatchCardTask(state="running", force=False))
 
     def _compact_lines(self, lines: list[dict]) -> list[dict]:
-        """紧凑模式渲染：保留可见行 + 追加合成进度/结束/暂停行。"""
+        """Add a single progress, pause or completion row to the visible steps."""
         visible = [line for line in lines if not line.get("hidden")]
         if self._final_state == "failed":
             visible.append(
-                {"id": _SOP_PROGRESS_LINE_ID, "text": "流程未完成", "state": "failed"}
+                {"id": _SOP_PROGRESS_LINE_ID, "text": "Workflow failed", "state": "failed"}
             )
         elif self._sop_finished:
             visible.append(
-                {"id": _SOP_PROGRESS_LINE_ID, "text": "流程已结束", "state": "completed"}
+                {"id": _SOP_PROGRESS_LINE_ID, "text": "Processing complete", "state": "completed"}
             )
         elif self._sop_paused:
-            # 暂停等待用户补充信息：跟书不跟对号，区别于已结束。
+            # A paused workflow can resume after the user provides the missing information.
             visible.append(
                 {
                     "id": _SOP_PROGRESS_LINE_ID,
-                    "text": "📖 流程已暂停",
-                    "detail": "等待用户补充信息后继续",
+                    "text": "📖 Workflow paused",
+                    "detail": "Provide the missing information to continue.",
                     "state": "",
                 }
             )
         elif self._final_state == "completed":
             visible.append(
-                {"id": _SOP_PROGRESS_LINE_ID, "text": "流程已结束", "state": "completed"}
+                {"id": _SOP_PROGRESS_LINE_ID, "text": "Processing complete", "state": "completed"}
             )
         else:
             icon = _SOP_FLIP_FRAMES[self._animation_frame % len(_SOP_FLIP_FRAMES)]
             visible.append(
-                {"id": _SOP_PROGRESS_LINE_ID, "text": f"{icon} 正在推进SOP", "state": ""}
+                {"id": _SOP_PROGRESS_LINE_ID, "text": f"{icon} Running workflow", "state": ""}
             )
         return visible
 
-    # ---- 卡片渲染 ----
+    # ---- Card Render ----
 
     def _render_card(
         self,
@@ -466,13 +428,13 @@ class FeishuTraceStreamer:
         lines: list[dict] | None = None,
         state: str = "running",
     ) -> dict[str, Any]:
-        header_title = "正在思考…"
+        header_title = "Thinking…"
         header_template = "blue"
         if state == "completed":
-            header_title = "执行完成"
+            header_title = "Processing complete"
             header_template = "green"
         elif state == "failed":
-            header_title = "执行失败"
+            header_title = "Execution failed"
             header_template = "red"
 
         elements: list[dict[str, Any]] = []
@@ -482,7 +444,7 @@ class FeishuTraceStreamer:
         for line in display_lines:
             elements.append(_line_to_card_element(line))
         if not display_lines:
-            elements.append({"tag": "div", "text": {"tag": "plain_text", "content": "等待执行步骤…"}})
+            elements.append({"tag": "div", "text": {"tag": "plain_text", "content": "Waiting for the first step…"}})
 
         return {
             "config": {"wide_screen_mode": True},
@@ -494,11 +456,11 @@ class FeishuTraceStreamer:
         }
 
 
-# ---- 后台任务 ----
+# Background updates
 
 
 class _Task:
-    """worker 线程执行的抽象任务。"""
+    """A unit of work for the card update thread."""
 
     def execute(self, streamer: FeishuTraceStreamer) -> None:
         raise NotImplementedError
@@ -566,7 +528,7 @@ def _skill_context_from_payload(
 
 
 def _sop_activation_event(event_type: str, payload: dict[str, Any]) -> bool:
-    """判断事件是否意味着本轮已匹配 SOP（紧凑模式自此激活）。"""
+    """Return whether this turn has entered an SOP."""
     if event_type in {"skill_started", "skill_resumed"}:
         return True
     if event_type == "task_frame_started":
@@ -580,11 +542,7 @@ def _sop_activation_event(event_type: str, payload: dict[str, Any]) -> bool:
 
 
 def _sop_pause_update(event_type: str, payload: dict[str, Any]) -> bool | None:
-    """紧凑模式暂停检测：返回 True（暂停）/ False（恢复）/ None（无变化）。
-
-    暂停：frame 以 awaiting_user 结束（等待用户补充信息）、SOP 挂起。
-    恢复：frame 重新开始、SOP 启动/恢复/推进、skill_state 回到 active。
-    """
+    """Return True to pause, False to resume and None to keep the current state."""
     if event_type == "task_frame_finished":
         return str(payload.get("status") or "").strip() == "awaiting_user"
     if event_type == "skill_state":
@@ -604,12 +562,7 @@ def _sop_pause_update(event_type: str, payload: dict[str, Any]) -> bool | None:
 
 
 def _sop_line_hidden(event_type: str, payload: dict[str, Any], line: dict) -> bool:
-    """紧凑模式下 SOP 推进期内的行是否隐藏。
-
-    保留：判断意图（含"匹配 xx SOP"理由）与失败行（错误必须透出）。
-    隐藏：进入流程及其后的全部中间步骤（推进流程、当前步骤、工具调用、
-    任务整理等）；skill_completed 行本身也隐藏，由合成行"流程已结束"替代。
-    """
+    """Decide which intermediate steps the compact view should hide."""
     if str(line.get("state") or "") == "failed":
         return False
     return event_type not in {"router_decision_created", "general_skill_intent_checked"}

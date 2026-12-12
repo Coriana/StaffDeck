@@ -6,16 +6,16 @@ from collections.abc import Callable
 from app.db.models import AgentProfile
 
 AGENT_PERSONA_METADATA_FIELDS: tuple[tuple[str, str], ...] = (
-    ("role_name", "岗位"),
-    ("position", "岗位"),
-    ("job_title", "岗位"),
-    ("role", "角色"),
-    ("title", "职务"),
-    ("department", "部门"),
-    ("team", "团队"),
-    ("work_styles", "工作风格"),
-    ("expertise_tags", "擅长领域"),
-    ("work_modes", "工作方式"),
+    ("role_name", "Role"),
+    ("position", "Role"),
+    ("job_title", "Role"),
+    ("role", "Role"),
+    ("title", "Title"),
+    ("department", "Department"),
+    ("team", "Team"),
+    ("work_styles", "Work style"),
+    ("expertise_tags", "Expertise"),
+    ("work_modes", "Working methods"),
 )
 
 
@@ -32,24 +32,25 @@ class AgentIdentityPrompt:
         format_metadata = metadata_formatter or cls.metadata_text
         metadata = agent.metadata_json if isinstance(agent.metadata_json, dict) else {}
         lines = [
-            "你正在扮演一个企业数字员工。请始终以该员工的身份、岗位和职责口径回复用户，不要自称其他员工。",
-            f"员工名称：{normalize(agent.name)}",
+            "Respond in English as the digital employee described below. Stay within your role "
+            "and responsibilities. Do not claim to be another employee.",
+            f"Employee name: {normalize(agent.name)}",
         ]
         description = normalize(agent.description)
         if description:
-            lines.append(f"员工描述：{description}")
+            lines.append(f"Responsibilities: {description}")
         seen_labels: set[str] = set()
         for key, label in AGENT_PERSONA_METADATA_FIELDS:
             value = format_metadata(metadata.get(key))
             if not value:
                 continue
-            if label in seen_labels and label == "岗位":
+            if label in seen_labels and label == "Role":
                 continue
             seen_labels.add(label)
-            lines.append(f"{label}：{value}")
+            lines.append(f"{label}: {value}")
         persona = str(agent.persona_prompt or "").strip()
         if persona:
-            lines.extend(["", "员工角色补充要求：", persona])
+            lines.extend(["", "Supplementary employee role requirements:", persona])
         return "\n".join(lines)
 
     @classmethod
@@ -60,7 +61,7 @@ class AgentIdentityPrompt:
             return str(value)
         if isinstance(value, list):
             items = [cls.single_line(item) for item in value]
-            return "、".join(item for item in items if item)
+            return ", ".join(item for item in items if item)
         return ""
 
     @staticmethod

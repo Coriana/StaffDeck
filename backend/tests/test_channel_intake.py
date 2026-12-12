@@ -42,7 +42,7 @@ def _test_engine():
     return engine
 
 
-def _p2p_message(event_id: str = "evt_1", text: str = "你好") -> dict:
+def _p2p_message(event_id: str = "evt_1", text: str = "Hello") -> dict:
     return {
         "message_id": event_id,
         "from_user_id": "user_ab12cd34@im.wechat",
@@ -56,7 +56,7 @@ def _p2p_message(event_id: str = "evt_1", text: str = "你好") -> dict:
     }
 
 
-def _group_message(event_id: str = "evt_g1", text: str = "群里问一句") -> dict:
+def _group_message(event_id: str = "evt_g1", text: str = "Let me ask you something") -> dict:
     msg = _p2p_message(event_id, text)
     msg["group_id"] = "room_123456"
     msg["session_id"] = "room_123456"
@@ -110,12 +110,12 @@ def test_channel_only_attachment_uses_default_message_intent() -> None:
         }
     )
 
-    assert _message_text(binding, image) == "请读取并用一句话概括。"
-    assert _message_text(binding, file) == "请读取并用一句话概括。"
+    assert _message_text(binding, image) == "Read and summarize in one sentence."
+    assert _message_text(binding, file) == "Read and summarize in one sentence."
 
 
 class RecordingAgentLoop:
-    """替代真实 AgentLoop：记录请求并模拟用户/助手消息落库。"""
+    """Record AgentLoop requests and persist simulated user and assistant messages."""
 
     calls: list = []
     error: Exception | None = None
@@ -143,7 +143,7 @@ class RecordingAgentLoop:
                 tenant_id=request.tenant_id,
                 session_id=request.session_id,
                 role="assistant",
-                content="自动回复",
+                content="Automatic Reply",
                 metadata_json={},
             )
         )
@@ -151,7 +151,7 @@ class RecordingAgentLoop:
 
 
 class TypingRecorder:
-    """替代真实 typing 发送:记录 status 调用序列,隔离网络。"""
+    """Record typing status changes without making network requests."""
 
     calls: list[int] = []
 
@@ -193,7 +193,7 @@ def test_inbound_runs_turn_and_marks_done() -> None:
             "to_user_id": "user_ab12cd34@im.wechat",
             "context_token": "ctx_evt_1",
         }
-        # 渠道用户已开通并映射
+        # Create and map the channel user.
         user = db.get(User, chat_session.user_id)
         assert user.username.startswith("wechat_user_ab12cd34")
 
@@ -204,7 +204,7 @@ def test_event_id_replay_is_idempotent() -> None:
     binding = _load_binding(engine, binding_id)
 
     assert process_inbound(binding, _p2p_message("evt_dup"), db_engine=engine) is True
-    # 重放同一 event:唯一冲突直接返回,不再跑对话
+    # A duplicate event hits the uniqueness constraint before starting another conversation.
     assert process_inbound(binding, _p2p_message("evt_dup"), db_engine=engine) is False
     assert len(RecordingAgentLoop.calls) == 1
 
@@ -218,7 +218,7 @@ def test_crash_recovery_dedup_marks_done_without_rerun() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
 
-    # 模拟崩溃现场:event 行丢失,但用户消息已带 client_turn_id 落库
+    # Simulate losing the event row after saving the user message with its client_turn_id.
     with Session(engine) as db:
         db.add(
             ChatSession(
@@ -237,7 +237,7 @@ def test_crash_recovery_dedup_marks_done_without_rerun() -> None:
                 tenant_id="tenant_demo",
                 session_id="session_chan",
                 role="user",
-                content="你好",
+                content="Hello",
                 metadata_json={"client_turn_id": "evt_crash"},
             )
         )
@@ -276,7 +276,7 @@ def test_sweep_finds_turn_in_migration_isolated_session() -> None:
                 tenant_id="tenant_demo",
                 session_id="session_isolated",
                 role="user",
-                content="已落库",
+                content="Cleared library",
                 metadata_json={"client_turn_id": "evt_isolated"},
             )
         )
@@ -311,13 +311,13 @@ def test_group_message_uses_group_account_and_sender_prefix() -> None:
     assert process_inbound(binding, _group_message("evt_g1"), db_engine=engine) is True
     assert len(RecordingAgentLoop.calls) == 1
     request = RecordingAgentLoop.calls[0]
-    assert request.message.startswith("[发送者: 微信用户 ")
-    assert "群里问一句" in request.message
+    assert request.message.startswith("[Sender: WeChat user ")
+    assert "Let me ask you something" in request.message
 
     with Session(engine) as db:
         chat_session = db.get(ChatSession, request.session_id)
         assert chat_session.external_conv_id == "wechat_group_room_123456"
-        # 群消息回复投递到群会话而不是发言人
+        # Send the group reply to the group conversation rather than the individual sender.
         assert chat_session.channel_target_json["to_user_id"] == "room_123456"
         group_user = db.get(User, chat_session.user_id)
         assert group_user.username == channel_username(
@@ -329,21 +329,21 @@ def test_failure_marks_event_failed_and_stages_error_notice() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    RecordingAgentLoop.error = RuntimeError("模型配置缺失")
+    RecordingAgentLoop.error = RuntimeError("No model configured")
 
     assert process_inbound(binding, _p2p_message("evt_err"), db_engine=engine) is False
 
     with Session(engine) as db:
         event = db.exec(select(ChannelInboundEvent)).one()
         assert event.status == "failed"
-        assert "模型配置缺失" in (event.error or "")
+        assert "No model configured" in (event.error or "")
 
         notices = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "error_notice")
         ).all()
         assert len(notices) == 1
         assert notices[0].status == "pending"
-        assert notices[0].text == "处理出错，请稍后再试。"
+        assert notices[0].text == "Please try again later."
         assert notices[0].target_json["to_user_id"] == "user_ab12cd34@im.wechat"
 
 
@@ -359,7 +359,7 @@ def test_harness_conflict_keeps_inbound_retryable_and_stages_terminal_notice(mon
         def handle_turn(self, request):  # noqa: ANN001
             return SimpleNamespace(
                 runtime_error_code="HARNESS_SESSION_BUSY",
-                reply="当前会话仍有任务执行，请稍后重试。",
+                reply="A task is still running in this conversation. Try again later.",
             )
 
     monkeypatch.setattr(agent_loop_module, "AgentLoop", ConflictAgentLoop)
@@ -422,7 +422,7 @@ def test_session_serial_lock_shared_per_session() -> None:
 
 
 def test_concurrent_inbound_same_conversation_is_serialized(tmp_path) -> None:
-    # 文件库 + busy timeout,避免内存库单连接下的并发事务冲突
+    # Use a file-backed database and a busy timeout for concurrent connections.
     engine = create_engine(
         f"sqlite:///{tmp_path / 'intake.db'}",
         connect_args={"check_same_thread": False, "timeout": 30},
@@ -431,7 +431,7 @@ def test_concurrent_inbound_same_conversation_is_serialized(tmp_path) -> None:
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    # 先串行跑一条,确保会话已锚定(并发锚定由唯一索引兜底,测试库无索引)
+    # Establish the session first. This test database lacks the production unique index.
     assert process_inbound(binding, _p2p_message("evt_warm"), db_engine=engine) is True
 
     active = {"count": 0, "max": 0}
@@ -483,7 +483,7 @@ def test_typing_cancelled_on_turn_failure() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    RecordingAgentLoop.error = RuntimeError("模型配置缺失")
+    RecordingAgentLoop.error = RuntimeError("No model configured")
 
     assert process_inbound(binding, _p2p_message("evt_t2"), db_engine=engine) is False
     assert TypingRecorder.calls == [1, 2]
@@ -552,9 +552,9 @@ def test_typing_skips_silently_when_get_config_fails() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
-    client = FakeTypingClient(get_config_error=RuntimeError("网络不通"))
+    client = FakeTypingClient(get_config_error=RuntimeError("The network is out of order"))
 
-    # 不抛异常、不发送、不写缓存
+    # Do not raise, send an event or update the cache.
     _real_send_wechat_typing(
         binding, "user_1", "ctx_1", 1,
         db_engine=engine, client_factory=lambda row: client,
@@ -570,7 +570,7 @@ def test_typing_send_failure_clears_cached_ticket() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine, config_json={"typing_ticket": "stale_ticket"})
     binding = _load_binding(engine, binding_id)
-    client = FakeTypingClient(send_error=RuntimeError("ticket 失效"))
+    client = FakeTypingClient(send_error=RuntimeError("ticket Expiry"))
 
     _real_send_wechat_typing(
         binding, "user_1", "ctx_1", 1,
@@ -594,7 +594,7 @@ def test_typing_cancel_without_ticket_is_noop() -> None:
         db_engine=engine, client_factory=lambda row: client,
     )
 
-    # cancel 不触发 get_config,无 ticket 直接跳过
+    # Without a ticket, cancel returns immediately without calling get_config.
     assert client.get_config_calls == []
     assert client.send_calls == []
 
@@ -614,7 +614,7 @@ def test_typing_noop_for_inactive_binding() -> None:
     assert client.send_calls == []
 
 
-# ---------- 陈旧 processing 事件接管与启动 sweep ----------
+# ---------- Recovering stale processing events at startup ----------
 
 
 def _seed_stale_event(
@@ -886,7 +886,7 @@ def test_startup_sweep_takes_over_stale_events() -> None:
         age_seconds=300,
         payload=_p2p_message("evt_sweep"),
     )
-    # 新鲜的与 done 的不应被接管
+    # Leave fresh and completed events alone.
     _seed_stale_event(
         engine,
         binding_id,
@@ -905,7 +905,7 @@ def test_startup_sweep_takes_over_stale_events() -> None:
         assert by_event == {"evt_sweep": "done", "evt_fresh": "processing", "evt_done": "done"}
 
 
-# ---------- 崩溃恢复:turn 未完成窗口 ----------
+# ---------- Crash recovery for unfinished turns ----------
 
 
 def _seed_incomplete_turn(engine, binding_id: str, event_id: str, *, with_reply: bool) -> None:
@@ -929,7 +929,7 @@ def _seed_incomplete_turn(engine, binding_id: str, event_id: str, *, with_reply:
                 tenant_id="tenant_demo",
                 session_id="session_incomplete",
                 role="user",
-                content="你好",
+                content="Hello",
                 metadata_json={"client_turn_id": event_id},
             )
         )
@@ -940,7 +940,7 @@ def _seed_incomplete_turn(engine, binding_id: str, event_id: str, *, with_reply:
                     tenant_id="tenant_demo",
                     session_id="session_incomplete",
                     role="assistant",
-                    content="回复",
+                    content="Reply",
                     metadata_json={"turn_id": "msg_turn_user", "user_message_id": "msg_turn_user"},
                 )
             )
@@ -964,7 +964,7 @@ def test_incomplete_turn_marks_failed_and_notices_without_rerun() -> None:
     _seed_incomplete_turn(engine, binding_id, "evt_gap", with_reply=False)
     binding = _load_binding(engine, binding_id)
 
-    # 不重跑:标记 failed + 中断通知投递
+    # Do not repeat the turn. Record failure and send an interruption notice.
     assert process_inbound(binding, _p2p_message("evt_gap"), db_engine=engine) is False
     assert RecordingAgentLoop.calls == []
     with Session(engine) as db:
@@ -975,7 +975,7 @@ def test_incomplete_turn_marks_failed_and_notices_without_rerun() -> None:
             select(ChannelDelivery).where(ChannelDelivery.kind == "error_notice")
         ).all()
         assert len(notices) == 1
-        assert notices[0].text == "上一条消息处理中断，请重新发送。"
+        assert notices[0].text == "Processing was interrupted. Please resend your last message."
         assert notices[0].session_id == "session_incomplete"
 
 
@@ -1013,7 +1013,7 @@ def test_completed_turn_is_not_misflagged() -> None:
     assert process_inbound(binding, _p2p_message("evt_done_turn"), db_engine=engine) is False
     with Session(engine) as db:
         event = db.exec(select(ChannelInboundEvent)).one()
-        # 已有完成回复:收敛为 done,不标 failed、不发通知
+        # A completed reply marks the event done without an interruption notice.
         assert event.status == "done"
         assert event.processed_at is not None
         assert db.exec(select(ChannelDelivery)).all() == []
@@ -1032,7 +1032,7 @@ def test_sweep_marks_incomplete_turn_failed_consistently() -> None:
         db.commit()
 
     taken = sweep_stale_inbound_events(db_engine=engine)
-    # sweep 与运行时接管一致:不重跑,标 failed + 通知
+    # The sweep follows the same recovery rules: fail and notify without replaying.
     assert taken == 0
     assert RecordingAgentLoop.calls == []
     with Session(engine) as db:
@@ -1087,7 +1087,7 @@ def test_concurrent_sweeps_stage_one_incomplete_notice(tmp_path) -> None:
 
 
 def test_inbound_attachment_download_failure_degrades_to_text(monkeypatch) -> None:
-    """渠道附件下载异常时不阻塞文本轮,降级为纯文本处理。"""
+    """On attachment download failure, process the message as plain text."""
     import app.channels.attachment_bridge as bridge_module
     from app.channels.adapters.base import ChannelInbound, ChannelInboundAttachment
 
@@ -1095,9 +1095,9 @@ def test_inbound_attachment_download_failure_degrades_to_text(monkeypatch) -> No
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    # 构造一个带附件的 wechat 入站消息(wechat 适配器未实现 download_media,
-    # bridge 会返回空列表;这里进一步模拟 inbound_attachments_to_chat 抛异常
-    # 来验证 intake 的 try/except 降级路径)
+    # Construct a WeChat event with an attachment. The adapter lacks download_media,
+    # so simulate an exception in the bridge to exercise the fallback
+    # in the intake handler.
     inbound = ChannelInbound(
         channel="wechat",
         event_id="evt_att_fail",
@@ -1106,25 +1106,25 @@ def test_inbound_attachment_download_failure_degrades_to_text(monkeypatch) -> No
         session_id="user_ab12cd34@im.wechat#bot_1@im.bot",
         group_id="",
         context_token="ctx_att_fail",
-        text="看这张图",
+        text="Look at this",
         is_group=False,
         raw={},
         attachments=[ChannelInboundAttachment(media_id="img_1", kind="image")],
     )
 
-    # 让 inbound_attachments_to_chat 抛异常,验证 intake 降级
+    # Raise from inbound_attachments_to_chat to trigger the fallback.
     def _boom(*_args, **_kwargs):
-        raise RuntimeError("下载服务不可用")
+        raise RuntimeError("Download service not available")
 
     monkeypatch.setattr(bridge_module, "inbound_attachments_to_chat", _boom)
 
     assert process_inbound(binding, inbound, db_engine=engine) is True
-    # 仍然执行了对话轮
+    # The conversation turn still runs.
     assert len(RecordingAgentLoop.calls) == 1
     request = RecordingAgentLoop.calls[0]
-    # 降级为纯文本:attachments 为空列表
+    # Fall back to the plain text message without attachments.
     assert request.attachments == []
-    assert request.message == "看这张图"
+    assert request.message == "Look at this"
 
     with Session(engine) as db:
         event = db.exec(select(ChannelInboundEvent)).one()
@@ -1132,7 +1132,7 @@ def test_inbound_attachment_download_failure_degrades_to_text(monkeypatch) -> No
 
 
 def test_inbound_with_attachments_passes_them_to_request(monkeypatch) -> None:
-    """附件下载成功时,attachments 被填入 ChatTurnRequest。"""
+    """Include downloaded attachments in the ChatTurnRequest."""
     import app.channels.attachment_bridge as bridge_module
     from app.channels.adapters.base import ChannelInbound, ChannelInboundAttachment
     from app.session.session_schema import ChatAttachmentRead

@@ -77,32 +77,32 @@ class _LLMScheduledTaskDraft(BaseModel):
 
 
 SCHEDULE_DRAFT_PROMPT = """
-你是 StaffDeck 数字员工的自动任务配置解析器。
-用户已经在对话框中选择了“创建定时任务”模式。请把用户输入整理成一个可编辑的自动任务草案。
-如果用户没有写清时间计划，默认每天 09:00 执行；如果用户没有写清任务目标，用原始输入作为执行内容。
+The user selected Create Scheduled Task in StaffDeck. Turn the request into an
+editable task draft for a digital employee. If the schedule is unspecified, use
+09:00 daily. If the objective is unclear, use the original input as the prompt.
 
-返回一个 JSON object，字段如下：
+Return one JSON object with these fields:
 - should_create: boolean
-- title: 12 到 32 个中文字符，概括自动任务名称
-- prompt: 每次到点后交给数字员工的新会话任务描述，不要包含“帮我设个定时任务”等配置话术
-- description: 可选，解释为什么这样拆解
+- title: a concise English task name, 12 to 32 characters
+- prompt: standalone instructions to run in a new conversation each time, without scheduling language
+- description: optional explanation of how the request was interpreted
 - schedule_type: one of "once", "daily", "weekly", "monthly"
 - schedule:
   - once: {"run_at": "YYYY-MM-DDTHH:mm:ss±HH:MM"}
   - daily: {"time": "HH:mm"}
-  - weekly: {"time": "HH:mm", "weekdays": [0-6]}，0=周一，6=周日
+  - weekly: {"time": "HH:mm", "weekdays": [0-6]}, 0=Monday, 6=Sunday
   - monthly: {"time": "HH:mm", "day_of_month": 1-31}
-- timezone: IANA 时区，默认使用 default_timezone
-- rrule: 可选 RRULE 字符串
-- confidence: 0 到 1
-- reason: 简短说明
+- timezone: IANA time zone, using default_timezone unless specified
+- rrule: optional RRULE string
+- confidence: number from 0 to 1
+- reason: brief explanation
 
-时间不完整时可以合理补齐：只说“每天”默认 09:00；只说“每周一”默认 09:00。
-调度类型判断规则：
-- 用户只给出一个具体时间点，例如“下午2点10分”“14:10”“今晚8点”，且没有明确“每天/每日/每周/每月/定期/重复”等周期要求时，生成 once。
-- once.run_at 使用 now 所在日期和用户给出的时间；如果该时间已经过去，则顺延到下一天。
-- 只有用户明确说“每天/每日/每晚/每早/每周/每月/工作日/定期/重复”等周期要求时，才生成 daily/weekly/monthly。
-不要输出 Markdown，不要输出解释文本，只输出 JSON。
+Use 09:00 when only a date, weekday or frequency is given.
+A specific time such as 2:10 pm, 14:10 or 8 tonight means once unless the user
+explicitly requests repetition. For a time without a date, use the date from now
+and move to the next day if the time has passed. Use recurring schedules only
+for explicit repetition such as every morning, weekly, monthly or on weekdays.
+Return only JSON, without Markdown or commentary.
 """
 
 
@@ -173,8 +173,8 @@ def create_scheduled_task(
         tenant_id=request.tenant_id,
         agent_id=request.agent_id,
         created_by_user_id=current_user.id,
-        title=_nonempty(request.title, "自动任务名称不能为空", 80),
-        prompt=_nonempty(request.prompt, "自动任务描述不能为空", 10000),
+        title=_nonempty(request.title, "A task name is required.", 80),
+        prompt=_nonempty(request.prompt, "Task instructions are required.", 10000),
         description=(request.description or "").strip() or None,
         schedule_type=request.schedule_type,
         schedule_json=schedule,
@@ -217,9 +217,9 @@ def update_scheduled_task(
         row.agent_id = request.agent_id
         agent_changed = True
     if request.title is not None:
-        row.title = _nonempty(request.title, "自动任务名称不能为空", 80)
+        row.title = _nonempty(request.title, "A task name is required.", 80)
     if request.prompt is not None:
-        row.prompt = _nonempty(request.prompt, "自动任务描述不能为空", 10000)
+        row.prompt = _nonempty(request.prompt, "Task instructions are required.", 10000)
     if request.description is not None:
         row.description = request.description.strip() or None
     if request.timezone is not None:
@@ -441,7 +441,7 @@ def _prepare_scheduled_task_run(
         ).first()
         if running:
             run = _create_run(db, task, scheduled_for, "skipped")
-            run.error = "上一轮自动任务仍在执行，已按 forbid 策略跳过本次唤醒。"
+            run.error = "Skipped because the previous run is still active and overlap is forbidden."
             run.finished_at = utc_now()
             _finish_task_schedule(db, task, scheduled_for, "skipped", manual)
             db.add(run)
@@ -469,7 +469,7 @@ def _prepare_scheduled_task_run(
         tenant_id=task.tenant_id,
         user_id=task.created_by_user_id,
         agent_id=task.agent_id,
-        title=f"自动任务：{task.title}",
+        title=f"Scheduled task: {task.title}",
         status="active",
     )
     from staffdeck_harness.runtime.session_binding import bind_session
@@ -505,7 +505,7 @@ def _skip_misfired_run(
     if existing:
         return existing
     run = _create_run(db, task, scheduled_for, "skipped")
-    run.error = "计划执行时间已超过补偿窗口，已按 skip 策略跳过。"
+    run.error = "Skipped because the scheduled time fell outside the catch-up window."
     run.finished_at = utc_now()
     _finish_task_schedule(db, task, scheduled_for, "skipped", manual=False)
     task.lease_owner = None
@@ -546,7 +546,7 @@ def _execute_prepared_scheduled_task(
 ) -> ScheduledTaskRun:
     try:
         if not run.session_id:
-            raise RuntimeError("自动任务缺少独立会话")
+            raise RuntimeError("This scheduled task has no dedicated session.")
         _bind_scheduled_actor(db, task)
         _ensure_scheduled_execution_agent(db, task)
         request = ChatTurnRequest(
@@ -568,7 +568,7 @@ def _execute_prepared_scheduled_task(
             if item.get("event") in {"complete", "done"} and isinstance(item.get("data"), dict):
                 result = ChatTurnResponse.model_validate(item["data"])
         if result is None:
-            raise RuntimeError("自动任务执行未返回完整结果")
+            raise RuntimeError("The scheduled task did not return a complete result.")
         outcome = _scheduled_harness_outcome(db, run, result)
         run.status = str(outcome["status"])
         run.result_summary = result.reply[:500]
@@ -620,7 +620,7 @@ def _ensure_scheduled_execution_agent(db: Session, task: ScheduledTask) -> Staff
         raise ScheduledTaskAgentUnavailable(str(exc.detail)) from exc
     if agent.is_overall:
         raise ScheduledTaskAgentUnavailable(
-            "自动任务绑定的员工已不可用；请重新选择启用中的员工后再运行。"
+            "The assigned employee is unavailable. Select an active employee and try again."
         )
     return agent
 
@@ -640,7 +640,7 @@ def _scheduled_harness_outcome(
         )
     ).first()
     if receipt is None or not receipt.user_message_id:
-        raise RuntimeError("自动任务未进入 Harness v3，缺少持久化执行回执，不能判定成功。")
+        raise RuntimeError("No saved Harness v3 execution result. Unable to verify task completion.")
 
     frames = db.exec(
         select(HarnessTaskFrameRecord)
@@ -652,7 +652,7 @@ def _scheduled_harness_outcome(
         .order_by(HarnessTaskFrameRecord.sequence, HarnessTaskFrameRecord.created_at)
     ).all()
     if not frames:
-        raise RuntimeError("Harness v2 未生成 TaskFrame，自动任务不能判定为成功。")
+        raise RuntimeError("No task frames were recorded. Unable to verify task completion.")
 
     harness_runs = db.exec(
         select(HarnessRunRecord).where(
@@ -681,16 +681,16 @@ def _scheduled_harness_outcome(
         error = None
     elif "awaiting_user" in effective_statuses:
         status = "needs_input"
-        error = "自动任务需要补充输入后才能继续。"
+        error = "Automatic tasks require additional input before they can continue."
     elif any(
         item in {"failed", "cancelled", "handoff"}
         for item in effective_statuses
     ):
         status = "failed"
-        error = "一个或多个 TaskFrame 执行失败。"
+        error = "One or more task frames failed."
     else:
         status = "incomplete"
-        error = "TaskFrame 尚未全部完成，请查看执行记录后继续或重试。"
+        error = "Some task frames are incomplete. Review the run log before resuming or retrying."
 
     authorized_specific = _scheduled_sop_specific_capabilities(harness_runs)
     authorized_names = {
@@ -914,7 +914,7 @@ def _prepare_scheduled_task_sop_metadata(
     available = visible_published_skills(db, tenant_id, agent_id)
     selected = next((skill for skill in available if skill.skill_id == sop_id), None)
     if selected is None:
-        raise HTTPException(status_code=400, detail="指定的 SOP 当前不可用")
+        raise HTTPException(status_code=400, detail="The selected SOP is unavailable.")
     if policy == "latest":
         metadata.pop("sop_version", None)
         return metadata
@@ -934,7 +934,7 @@ def _prepare_scheduled_task_sop_metadata(
     try:
         expanded = expand_sop_for_execution(selected, available)
     except SopNestingError as exc:
-        raise HTTPException(status_code=400, detail=f"指定的 SOP 无法生成版本快照：{exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Could not save an SOP snapshot: {exc}") from exc
     metadata["sop_version"] = selected.version
     metadata[SOP_SNAPSHOT_METADATA_KEY] = {
         "skill_id": selected.skill_id,
@@ -998,7 +998,7 @@ def normalize_schedule(schedule_type: str, schedule: dict[str, Any], timezone: s
         run_at = raw.get("run_at") or raw.get("datetime") or raw.get("start_at")
         parsed = parse_user_datetime(str(run_at or ""), timezone)
         if not parsed:
-            raise HTTPException(status_code=400, detail="一次性自动任务需要填写执行时间")
+            raise HTTPException(status_code=400, detail="One-time tasks require a run time.")
         return {"run_at": _to_local(parsed, timezone).isoformat()}
     if schedule_type == "daily":
         return {"time": _format_time(_parse_time(str(raw.get("time") or DEFAULT_TASK_TIME)))}
@@ -1012,7 +1012,7 @@ def normalize_schedule(schedule_type: str, schedule: dict[str, Any], timezone: s
             "time": _format_time(_parse_time(str(raw.get("time") or DEFAULT_TASK_TIME))),
             "day_of_month": _normalize_day_of_month(raw.get("day_of_month") or 1),
         }
-    raise HTTPException(status_code=400, detail="不支持的自动任务调度类型")
+    raise HTTPException(status_code=400, detail="Unsupported schedule type.")
 
 
 def build_rrule(schedule_type: str, schedule: dict[str, Any]) -> str | None:
@@ -1118,12 +1118,12 @@ def _execution_goal_from_message(message: str) -> str:
 def _compact_title(message: str) -> str:
     text = _execution_goal_from_message(message)
     text = re.sub(r"\s+", " ", text).strip(" ，,。")
-    return (text[:28] or "自动任务").strip()
+    return (text[:28] or "Scheduled task").strip()
 
 
 def _normalize_schedule_type(value: str) -> str:
     if value not in SCHEDULE_TYPES:
-        raise HTTPException(status_code=400, detail="不支持的自动任务调度类型")
+        raise HTTPException(status_code=400, detail="Unsupported schedule type.")
     return value
 
 
@@ -1132,14 +1132,14 @@ def _normalize_weekdays(value: Any) -> list[int]:
         value = [value]
     days = sorted({int(item) for item in value if str(item).strip() != ""})
     if not days or any(day < 0 or day > 6 for day in days):
-        raise HTTPException(status_code=400, detail="每周自动任务需要 0-6 的星期设置")
+        raise HTTPException(status_code=400, detail="Choose weekdays from 0 (Monday) to 6 (Sunday).")
     return days
 
 
 def _normalize_day_of_month(value: Any) -> int:
     day = int(value)
     if day < 1 or day > 31:
-        raise HTTPException(status_code=400, detail="每月执行日需要在 1 到 31 之间")
+        raise HTTPException(status_code=400, detail="Choose a day of the month from 1 to 31.")
     return day
 
 
@@ -1147,11 +1147,11 @@ def _parse_time(value: str) -> time:
     text = value.strip()
     match = re.fullmatch(r"(\d{1,2})(?::(\d{1,2}))?", text)
     if not match:
-        raise HTTPException(status_code=400, detail="时间格式需要为 HH:mm")
+        raise HTTPException(status_code=400, detail="Enter a time in HH:mm format.")
     hour = int(match.group(1))
     minute = int(match.group(2) or 0)
     if hour < 0 or hour > 23 or minute < 0 or minute > 59:
-        raise HTTPException(status_code=400, detail="时间格式需要为 HH:mm")
+        raise HTTPException(status_code=400, detail="Enter a time in HH:mm format.")
     return time(hour, minute)
 
 
@@ -1163,7 +1163,7 @@ def _tz(value: str) -> ZoneInfo:
     try:
         return ZoneInfo(value or DEFAULT_TIMEZONE)
     except ZoneInfoNotFoundError as exc:
-        raise HTTPException(status_code=400, detail="无效时区") from exc
+        raise HTTPException(status_code=400, detail="Invalid time zone.") from exc
 
 
 def _safe_timezone(value: str | None, fallback: str = DEFAULT_TIMEZONE) -> str:
@@ -1200,15 +1200,15 @@ def _ensure_agent_access(db: Session, tenant_id: str, agent_id: str, current_use
     from staffdeck_harness.runtime.staff_directory import staff_profile
     agent = staff_profile(db, tenant_id, agent_id, user=current_user, action='use', active_only=True)
     if agent.is_overall:
-        raise HTTPException(status_code=404, detail="员工不可用")
+        raise HTTPException(status_code=404, detail="This employee is unavailable.")
     return agent
 
 
 def ensure_scheduled_task_access(db: Session, row: ScheduledTask, current_user: User) -> None:
     agent = db.get(AgentProfile, row.agent_id)
     if agent and agent.is_personal_twin and not agent_owned_by_user(agent, current_user):
-        raise HTTPException(status_code=403, detail="只有本人可以访问个人分身的定时任务")
+        raise HTTPException(status_code=403, detail="Only the owner can access a personal twin's tasks.")
     if _is_admin_user(current_user):
         return
     if row.created_by_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="无权访问该自动任务")
+        raise HTTPException(status_code=403, detail="You do not have access to this scheduled task.")

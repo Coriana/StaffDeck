@@ -28,8 +28,8 @@ def run(monkeypatch, actions, invoke, *, catalog=(), checkpoint=None):
             return next(iterator)
 
     monkeypatch.setattr(harness, "LLMClient", Model)
-    req = TaskRequirement(task_frame_id="frame", kind="sop", goal="申请算力",
-        source_user_message="申请4张卡", current_user_message="确认提交",
+    req = TaskRequirement(task_frame_id="frame", kind="sop", goal="The application is calculated",
+        source_user_message="Applications 4 Card", current_user_message="Confirm submission",
         known_slots={"gpu_count": 4, "confirmed": True},
         capability_manifest=CapabilityManifest(snapshot_revision="rev", catalog=list(catalog), available=[
             CapabilityDescriptor(capability_id="describe", name="capability_describe", kind="internal"),
@@ -59,7 +59,7 @@ def test_reported_confirm_submit_loop_expands_authorized_schema_before_one_write
         return {"success": True, "tool_name": name, "data": {"id": "SIMULATED"}}
 
     actions = [tool("compute_quota", guessed=True), tool("compute_quota", gpu_count=4, confirmed=True),
-               {"action": "finish", "status": "completed", "reply_fragment": "模拟完成"}]
+               {"action": "finish", "status": "completed", "reply_fragment": "Simulation complete"}]
     result, payloads, events = run(monkeypatch, actions, invoke, catalog=[
         CapabilityCatalogEntry(capability_id="compute", name="compute_quota", kind="tool")])
     assert result.status == "completed" and result.action_count == 3
@@ -98,20 +98,20 @@ def test_automatic_description_never_bypasses_permission_or_snapshot(monkeypatch
 
 def test_resume_preserves_original_intent_but_injects_latest_confirmation(monkeypatch):
     _, payloads, _ = run(monkeypatch, [{"action": "finish", "status": "awaiting_user"}], lambda *a: {},
-        checkpoint={"task_frame_id": "frame", "transcript": [{"role": "assistant", "content": "请确认"}]})
-    assert {"role": "user", "content": "确认提交"} in payloads[0]["harness_transcript"]
-    assert payloads[0]["task_requirement"]["source_user_message"] == "申请4张卡"
+        checkpoint={"task_frame_id": "frame", "transcript": [{"role": "assistant", "content": "Please confirm"}]})
+    assert {"role": "user", "content": "Confirm submission"} in payloads[0]["harness_transcript"]
+    assert payloads[0]["task_requirement"]["source_user_message"] == "Applications 4 Card"
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", [], {}])
 def test_completion_rechecks_slots_that_were_filled_before_the_step(value):
     req = TaskRequirement(task_frame_id="f", kind="sop", goal="collect", required_slots=[],
                           expected_slots=["gpu_count"], known_slots={"gpu_count": 4})
-    result = TaskExecutionResult(task_frame_id="f", status="completed", reply_fragment="已提交", next_step_id="submit",
+    result = TaskExecutionResult(task_frame_id="f", status="completed", reply_fragment="Submitted", next_step_id="submit",
                                  slot_updates={"gpu_count": value})
     enforce_required_slots(result, req, NS(slots_json={"gpu_count": 4}))
     assert result.status == "awaiting_user" and result.next_step_id is None
-    assert result.error["code"] == "REQUIRED_SLOT_MISSING" and "已提交" not in result.reply_fragment
+    assert result.error["code"] == "REQUIRED_SLOT_MISSING" and "Submitted" not in result.reply_fragment
 
 
 @pytest.mark.parametrize("value", [0, False])

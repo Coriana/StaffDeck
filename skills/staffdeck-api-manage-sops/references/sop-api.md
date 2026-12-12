@@ -19,7 +19,7 @@ Generate body:
 Rewrite body:
 
 ```json
-{"instruction":"新增经理审批节点","target_paths":["/steps"],"draft_id":"draft_xxx"}
+{"instruction":"Add Manager Approval Node","target_paths":["/steps"],"draft_id":"draft_xxx"}
 ```
 
 ## Draft editing and release

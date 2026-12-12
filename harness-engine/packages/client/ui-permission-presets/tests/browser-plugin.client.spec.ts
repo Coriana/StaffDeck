@@ -21,7 +21,7 @@ import {
   PermissionRow, type PermissionRowInjected,
 } from '../src/client/PermissionRow.tsx'
 import { apply, inject } from '../src/client/index.ts'
-import { accessEn, accessZh } from '../src/client/locales.ts'
+import { accessEn } from '../src/client/locales.ts'
 
 const sid = (k: string): SessionId => k as SessionId
 
@@ -126,15 +126,20 @@ describe('ui-permission browser plugin', () => {
       cancelLabel: 'Cancel',
       confirmLabel: 'Enable Full access',
     })
-    b.locale.setLocale('zh')
+    b.locale.addLanguage({ id: 'en-GB', label: 'English (UK)', fallback: 'en' })
+    b.locale.register('permission.access', 'en-GB', {
+      'preset.readOnly': 'View only',
+      'confirm.cancel': 'Go back',
+    })
+    b.locale.setLocale('en-GB')
     const localized = await c.ui.options(proj, new AbortController().signal)
-    expect(localized.map(option => option.label)).toEqual(['仅可查看', '可写入工作区', '完全权限'])
+    expect(localized.map(option => option.label)).toEqual(['View only', 'Workspace Write', 'Full access'])
     expect(localized.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
-      title: '确认启用完全权限？',
-      description: accessZh['confirm.description'],
-      acknowledgeLabel: '我已了解风险，并愿意继续',
-      cancelLabel: '取消',
-      confirmLabel: '启用完全权限',
+      title: 'Enable Full access?',
+      description: accessEn['confirm.description'],
+      acknowledgeLabel: 'I understand the risks and want to continue',
+      cancelLabel: 'Go back',
+      confirmLabel: 'Enable Full access',
     })
     b.values.set(sid('s1'), { ...SELECT, options: [
       { value: 'workspace-write', name: 'Project Files' },

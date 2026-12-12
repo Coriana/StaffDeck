@@ -31,7 +31,7 @@ def inbound_attachments_to_chat(
 
     download_media = getattr(get_channel_adapter(inbound.channel), "download_media", None)
     if not callable(download_media):
-        logger.warning("渠道 %s 未实现 download_media，跳过附件", inbound.channel)
+        logger.warning("Channel %s does not support download_media; skipping attachment", inbound.channel)
         return []
     results: list[ChatAttachmentRead] = []
     for descriptor in inbound.attachments:
@@ -39,7 +39,7 @@ def inbound_attachments_to_chat(
             data = download_media(binding, descriptor, max_bytes=MAX_CHANNEL_MEDIA_BYTES)
             if not data or len(data) > MAX_CHANNEL_MEDIA_BYTES:
                 logger.warning(
-                    "渠道附件为空或超过大小上限 binding=%s media_id=%s size=%s",
+                    "Empty or oversized channel attachment binding=%s media_id=%s size=%s",
                     binding.id,
                     descriptor.media_id,
                     len(data) if data else 0,
@@ -47,7 +47,7 @@ def inbound_attachments_to_chat(
                 continue
             normalized_image = normalize_image_media(data)
             if descriptor.kind == "image" and normalized_image is None:
-                raise ValueError("渠道图片内容不是受支持的图片格式")
+                raise ValueError("Channel image content is not a supported photo format")
             if normalized_image is not None:
                 data, descriptor.content_type, extension = normalized_image
                 descriptor.kind = "image"
@@ -73,6 +73,6 @@ def inbound_attachments_to_chat(
             )
         except Exception:
             logger.exception(
-                "渠道附件处理失败 binding=%s media_id=%s", binding.id, descriptor.media_id
+                "Failed to process channel attachment binding=%s media_id=%s", binding.id, descriptor.media_id
             )
     return results

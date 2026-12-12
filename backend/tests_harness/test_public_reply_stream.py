@@ -43,7 +43,7 @@ def test_native_control_is_never_partially_published(status, width):
     agent = HarnessV3TaskAgent.__new__(HarnessV3TaskAgent)
     agent.turn = NS(live_stream=True, stream_sink=sink)
     trace = agent._client_stream_trace(lambda *a: None, NS(kind="conversation"))
-    text = json.dumps({"action": "finish", "status": status, "reply_fragment": '请补充“来源”。\n第二行', "slot_updates": {}}, ensure_ascii=False)
+    text = json.dumps({"action": "finish", "status": status, "reply_fragment": 'Please add a “Source” field.\nSecond line', "slot_updates": {}}, ensure_ascii=False)
     for offset in range(0, len(text), width):
         trace("model_text_delta", {"content": text[offset:offset + width]})
         assert events == []
@@ -60,13 +60,13 @@ def test_plain_text_streams_before_finish_and_rewrite_replaces_once():
     projection = PublicTextProjection(sink.on_delta)
     projection.feed(" ")
     assert not events
-    projection.feed("你好")
-    assert sink.text == " 你好"
-    projection.feed("你好")  # repeated tokens are meaningful, not snapshots
-    assert sink.text == " 你好你好"
-    reconcile_reply(sink, "修正后的回复")
-    reconcile_reply(sink, "修正后的回复")
-    assert events[-1] == ("stream_replace", {"content": "修正后的回复"})
+    projection.feed("Hello")
+    assert sink.text == " Hello"
+    projection.feed("Hello")  # repeated tokens are meaningful, not snapshots
+    assert sink.text == " HelloHello"
+    reconcile_reply(sink, "Amended response")
+    reconcile_reply(sink, "Amended response")
+    assert events[-1] == ("stream_replace", {"content": "Amended response"})
     assert len(events) == 3
 
 
@@ -93,13 +93,13 @@ def test_synthesis_streaming_is_explicit_and_precedes_final_normalization(monkey
     def prompt(**kwargs):
         callback = kwargs.get("on_text")
         if callback:
-            callback("初始")
-            callback("回复")
-        assert public == (["初始", "回复"] if authorized else [])
-        return "初始回复"
+            callback("Initial")
+            callback("Reply")
+        assert public == (["Initial", "Reply"] if authorized else [])
+        return "Initial response"
 
     v2 = NS(direct_reply=lambda *a: None, prepare_payload=lambda *a: {},
-            normalize_reply=lambda text, *a: "监管前规范化结果")
+            normalize_reply=lambda text, *a: "Normalized response before review")
     generator = model_phases.EngineResponseGenerator(v2, NS(prompt=prompt), engine_session="s")
     final = generator.generate_with_stream(*([None] * 11), on_delta=public.append if authorized else None)
-    assert final == "监管前规范化结果"
+    assert final == "Normalized response before review"

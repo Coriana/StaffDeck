@@ -17,7 +17,7 @@ export type PlatformEmployeeCardProps = {
   role: ReactNode;
   online?: boolean;
   description: ReactNode;
-  /** Bottom metric segments (资料 / 技能 / SOP …). */
+  /** Bottom metric segments (Documents / Skills / SOP …). */
   stats: PlatformStat[];
   onOpen?: () => void;
   onUnpublish?: () => void;
@@ -25,7 +25,7 @@ export type PlatformEmployeeCardProps = {
   className?: string;
 };
 
-/** Compact 数字员工广场 card with an admin-only gallery governance action. */
+/** Compact Employee gallery card with an admin-only gallery governance action. */
 export default function PlatformEmployeeCard({
   avatar,
   name,
@@ -65,7 +65,7 @@ export default function PlatformEmployeeCard({
                       className={cn('size-[4px] shrink-0 rounded-full', online ? 'bg-[#22c55e]' : 'bg-[#9ca3af]')}
                       aria-hidden="true"
                     />
-                    <span className="text-[8px] text-[#757f9c]">{online ? '在线' : '下线'}</span>
+                    <span className="text-[8px] text-[#757f9c]">{online ? 'Online' : 'Offline'}</span>
                   </span>
                 </span>
               </div>
@@ -103,8 +103,8 @@ export default function PlatformEmployeeCard({
       {onUnpublish && (
         <button
           type="button"
-          aria-label="从广场下线"
-          title="从广场下线"
+          aria-label="Unpublish from Marketplace"
+          title="Unpublish from Marketplace"
           disabled={unpublishing}
           onClick={onUnpublish}
           className={cn(
@@ -114,7 +114,7 @@ export default function PlatformEmployeeCard({
           )}
         >
           <Ban className="size-[11px]" strokeWidth={1.8} />
-          下线
+          Unpublish
         </button>
       )}
     </article>

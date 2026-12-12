@@ -91,7 +91,7 @@ def install(reg, name, provider, *, enabled=True):
     reg.install(
         manifest(
             name,
-            "流程实现",
+            "Workflow implementation",
             kind=ModuleKind.TRUSTED,
             slots=[SlotName.RUNTIME_SOP],
             provides=["sop.lifecycle/v1"],

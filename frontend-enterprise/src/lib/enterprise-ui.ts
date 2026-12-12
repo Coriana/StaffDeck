@@ -1,8 +1,8 @@
 import { formatClientDateTime } from './timezone';
 
 /**
- * Shared Tailwind class tokens for the enterprise list pages (SOP, 技能, 定时任务,
- * 员工记忆, 对话日志 …). Keeping them in one place avoids copy-pasting the exact
+ * Shared Tailwind class tokens for the enterprise list pages (SOP, Skills, Scheduled tasks,
+ * Employee memory, Conversation log …). Keeping them in one place avoids copy-pasting the exact
  * same dropdown / select / card styling into every page.
  */
 
@@ -58,7 +58,7 @@ export const SEARCH_COMBO_INPUT_CLASS =
 export const SEARCH_COMBO_BUTTON_CLASS =
   'shrink-0 bg-[#18181a] px-[20px] text-[14px] font-normal text-white transition-colors hover:bg-[#303030] disabled:pointer-events-none disabled:opacity-50';
 
-/** Format a backend timestamp in the active UI locale, or `-` when empty/invalid. */
+/** Format a backend timestamp in US English, or `-` when empty or invalid. */
 export function formatDateTime(value?: string): string {
   return formatClientDateTime(value, '-');
 }

@@ -617,7 +617,7 @@ describe('createFixtureApi', () => {
   it('searches current message text with literal unicode61-style token phrases', async () => {
     const api = createFixtureApi()
     const signal = new AbortController().signal
-    const phrase = await api.sessions.search(req({ query: 'FIXTURE 历史消息' }), signal)
+    const phrase = await api.sessions.search(req({ query: 'CONVERSATION History' }), signal)
     expect(phrase.result).toMatchObject({
       ok: true,
       value: {
@@ -626,7 +626,7 @@ describe('createFixtureApi', () => {
       },
     })
     if (!phrase.result.ok) throw new Error('search failed')
-    expect(phrase.result.value.items[0]?.snippet).toContain('fixture 历史消息')
+    expect(phrase.result.value.items[0]?.snippet).toContain('conversation history')
 
     timing().appendUser(
       'fx-alpha',
@@ -645,7 +645,7 @@ describe('createFixtureApi', () => {
     if (!finalSigma.result.ok) throw new Error('final sigma search failed')
     expect(finalSigma.result.value.items[0]?.snippet).toContain('ος')
 
-    const substring = await api.sessions.search(req({ query: 'ixtur' }), signal)
+    const substring = await api.sessions.search(req({ query: 'onversatio' }), signal)
     expect(substring.result).toEqual({
       ok: true,
       value: { items: [], hasMore: false },
@@ -655,7 +655,7 @@ describe('createFixtureApi', () => {
       ok: true,
       value: { items: [], hasMore: false },
     })
-    const reasoningOnly = await api.sessions.search(req({ query: '思考过程' }), signal)
+    const reasoningOnly = await api.sessions.search(req({ query: 'Reasoning for turn' }), signal)
     expect(reasoningOnly.result).toEqual({
       ok: true,
       value: { items: [], hasMore: false },
@@ -849,7 +849,7 @@ describe('createFixtureApi', () => {
     expect(list.result.value.items.some(s => s.sessionId === createdId)).toBe(true)
   })
 
-  it('prompt replays a full streamed turn and cancel mid-replay freezes with (已中断)', async () => {
+  it('prompt replays a full streamed turn and cancel mid-replay freezes with (Interrupted)', async () => {
     const api = createFixtureApi()
     const created = await api.sessions.create(req({}))
     if (!created.result.ok) throw new Error('create failed')
@@ -900,7 +900,7 @@ describe('createFixtureApi', () => {
       && (frame.value as { contextWindow?: number }).contextWindow === 128_000)).toBe(true)
     const finalize = frames.find(frame => frame.type === 'event' && frame.event.type === 'assistant/message')
     if (finalize?.type !== 'event') throw new Error('assistant final event missing')
-    expect(JSON.stringify(finalize?.event.data)).toContain('（已中断）')
+    expect(JSON.stringify(finalize?.event.data)).toContain(' (Interrupted)')
     controlAbort.abort()
     await controlPromise
     // Idle cancel: no replay in flight, must not explode; running flips false.
@@ -917,11 +917,11 @@ describe('createFixtureApi', () => {
     const framesPromise = collectValues(api.sessionRemote.follow(id, abort.signal), abort,
       frames => frames.some(frame => frame.type === 'event' && frame.event.type === 'turn/end'))
     await new Promise(resolve => setTimeout(resolve, 10))
-    await api.sessions.prompt(req({ sessionId: id, mode: 'queue' as const, content: [{ type: 'text' as const, text: '短' }] }))
-    await api.sessions.prompt(req({ sessionId: id, mode: 'steer' as const, content: [{ type: 'text' as const, text: '插话' }] }))
+    await api.sessions.prompt(req({ sessionId: id, mode: 'queue' as const, content: [{ type: 'text' as const, text: 'Short' }] }))
+    await api.sessions.prompt(req({ sessionId: id, mode: 'steer' as const, content: [{ type: 'text' as const, text: 'Intersect' }] }))
     const frames = await framesPromise
     const types = frames.flatMap(frame => frame.type === 'event' ? [frame.event.type] : [])
-    expect(JSON.stringify(frames)).toContain('插话')
+    expect(JSON.stringify(frames)).toContain('Intersect')
     expect(types.at(-1)).toBe('turn/end') // steer did not restart the turn
   })
 
@@ -934,7 +934,7 @@ describe('createFixtureApi', () => {
     const alpha = first.value.projections['fx-alpha']
     expect(alpha?.asOfSeq).toBeGreaterThan(0)
     expect(alpha?.values).toMatchObject({
-      title: 'Fixture 历史会话',
+      title: 'Fixture History Session',
       plan: { active: false, pending: false },
       goal: null,
       imageLimits: { maxImagesPerMessage: 20, maxImageBytes: 5 * 1024 * 1024 },
@@ -978,7 +978,7 @@ describe('createFixtureApi', () => {
     // steer while idle + a non-text content block (covers the '' arm of the text join).
     await api.sessions.prompt(req({
       sessionId: created.result.value.sessionId, mode: 'steer' as const,
-      content: [{ type: 'text' as const, text: '短' }, { type: 'image', data: 'x' } as never],
+      content: [{ type: 'text' as const, text: 'Short' }, { type: 'image', data: 'x' } as never],
     }))
     const frames = await framesPromise
     const types = frames.flatMap(frame => frame.type === 'event' ? [frame.event.type] : [])
@@ -1205,7 +1205,7 @@ describe('createFixtureApi', () => {
     const controlPromise = collectValues(
       api.sessionRemote.control(controlAbort.signal),
       controlAbort,
-      frames => frames.some(frame => frame.type === 'projection' && frame.key === 'title' && frame.value === '重命名'),
+      frames => frames.some(frame => frame.type === 'projection' && frame.key === 'title' && frame.value === 'Rename'),
     )
     await new Promise(resolve => setTimeout(resolve, 10))
 
@@ -1215,9 +1215,9 @@ describe('createFixtureApi', () => {
     const blank = await api.sessions.rename(req({ sessionId: sid('fx-alpha'), title: '   ' }))
     expect(blank.result).toMatchObject({ ok: false, error: { code: 'session/title-invalid', details: { sessionId: 'fx-alpha' } } })
 
-    const renamed = await api.sessions.rename(req({ sessionId: sid('fx-alpha'), title: '  重命名  ' }))
+    const renamed = await api.sessions.rename(req({ sessionId: sid('fx-alpha'), title: '  Rename  ' }))
     if (!renamed.result.ok) throw new Error('rename failed')
-    expect(renamed.result.value.title).toBe('重命名')
+    expect(renamed.result.value.title).toBe('Rename')
     const acceptedSeq = renamed.result.value.seq
     // The response seq addresses the appended title event (the client plane
     // has no session/title in its event union — titles ride the projection —
@@ -1227,7 +1227,7 @@ describe('createFixtureApi', () => {
     const appended = historyEvents(history.result.value.records).find(event => event.seq === acceptedSeq)
     expect(appended).toMatchObject({
       type: 'session/title',
-      data: { title: '重命名', messageSeqs: [], source: { kind: 'user' } },
+      data: { title: 'Rename', messageSeqs: [], source: { kind: 'user' } },
     })
     const followed = await followPromise
     expect(followed.some(frame => frame.type === 'event'
@@ -1238,7 +1238,7 @@ describe('createFixtureApi', () => {
       frame.type === 'projection'
       && frame.key === 'title'
       && frame.sessionId === sid('fx-alpha')
-      && frame.value === '重命名')
+      && frame.value === 'Rename')
     expect(titleFrames).toHaveLength(1)
     expect(titleFrames[0]).toMatchObject({ seq: acceptedSeq })
   })
@@ -1503,8 +1503,8 @@ describe('createFixtureApi', () => {
     const gapIterator = api.sessionRemote.follow(sid('fx-alpha'), gapAbort.signal)[Symbol.asyncIterator]()
     const opening = await gapIterator.next()
     if (opening.done || opening.value.type !== 'snapshot') throw new Error('follow opening snapshot missing')
-    hooks.appendSilent('fx-alpha', '静默丢帧')
-    hooks.appendUser('fx-alpha', '正常直播')
+    hooks.appendSilent('fx-alpha', 'Quietly drop the frame')
+    hooks.appendUser('fx-alpha', 'It’s live')
     await expect(gapIterator.next()).rejects.toThrow(/stream skipped seq/)
 
     // Reopening replaces the window with a complete snapshot containing both durable events.
@@ -1524,10 +1524,10 @@ describe('createFixtureApi', () => {
     await vi.waitFor(() => {
       const snapshot = followed.find(frame => frame.type === 'snapshot')
       const events = snapshot === undefined ? [] : historyEvents(snapshot.records)
-      expect(events.some(event => JSON.stringify(event.data).includes('静默丢帧'))).toBe(true)
-      expect(events.some(event => JSON.stringify(event.data).includes('正常直播'))).toBe(true)
+      expect(events.some(event => JSON.stringify(event.data).includes('Quietly drop the frame'))).toBe(true)
+      expect(events.some(event => JSON.stringify(event.data).includes('It’s live'))).toBe(true)
     })
-    hooks.appendTitle('fx-alpha', 'Fixture 修订标题')
+    hooks.appendTitle('fx-alpha', 'Fixture Revision of title')
     hooks.beginModelRetry('fx-alpha')
     hooks.scheduleModelRetry('fx-alpha')
     hooks.completeModelRetry('fx-alpha')
@@ -1535,19 +1535,19 @@ describe('createFixtureApi', () => {
     hooks.cancelModelRetryDuringBackoff('fx-alpha')
     await vi.waitFor(() => {
       expect(followed.some(frame => frame.type === 'event' && (frame.event as { type: string }).type === 'llm/retry')).toBe(true)
-      expect(followed.some(frame => frame.type === 'event' && JSON.stringify(frame.event.data).includes('重试后的完整回复'))).toBe(true)
+      expect(followed.some(frame => frame.type === 'event' && JSON.stringify(frame.event.data).includes('Complete reply after retry'))).toBe(true)
       expect(followed.some(frame => frame.type === 'event'
         && frame.event.type === 'turn/end'
         && frame.event.data.reason.kind === 'aborted')).toBe(true)
       expect(controlled.some(frame => frame.type === 'projection'
         && frame.key === 'title'
-        && frame.value === 'Fixture 修订标题')).toBe(true)
+        && frame.value === 'Fixture Revision of title')).toBe(true)
     })
     expect(followed.some(frame => frame.type === 'event' && (frame.event as { type: string }).type === 'session/title')).toBe(true)
     // Paging and resumed follow agree on the recovered durable event.
     const repull = await api.sessions.history(req({ sessionId: sid('fx-alpha'), maxMessages: 5 }))
     if (!repull.result.ok) throw new Error('repull failed')
-    expect(JSON.stringify(repull.result.value.records)).toContain('静默丢帧')
+    expect(JSON.stringify(repull.result.value.records)).toContain('Quietly drop the frame')
     // breakStreams force-ends follow and control without client aborts.
     await new Promise(resolve => setTimeout(resolve, 10))
     hooks.breakStreams()
@@ -1594,7 +1594,7 @@ describe('createFixtureApi', () => {
           ? [frame.event.data.chunk.text]
           : []
       ))
-      expect(deltas).toEqual(['推理', '推理', `\n${marker}`])
+      expect(deltas).toEqual(['Reasoning', 'Reasoning', `\n${marker}`])
     } finally {
       abort.abort()
       vi.useRealTimers()
@@ -1620,7 +1620,7 @@ describe('fixture Connection RPC', () => {
     if (!created.result.ok) throw new Error('create failed')
     const id = created.result.value.sessionId
     expect((await sessions.history({ sessionId: id })).result.ok).toBe(true)
-    expect((await sessions.prompt({ sessionId: id, mode: 'queue', content: [{ type: 'text', text: '嗨' }] })).result.ok).toBe(true)
+    expect((await sessions.prompt({ sessionId: id, mode: 'queue', content: [{ type: 'text', text: 'Hey' }] })).result.ok).toBe(true)
     expect((await sessions.cancel({ sessionId: id })).result.ok).toBe(true)
     expect((await readWorkspaceBaseline(createWorkspaceRemote(rpc))).items).not.toHaveLength(0)
     const workspace = await workspaces.create({ path: '/tmp/fixture-workspaces/via-client' })

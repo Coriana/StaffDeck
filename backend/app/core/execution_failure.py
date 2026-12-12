@@ -59,11 +59,11 @@ def stop_execution(
     if existing is not None:
         return existing
 
-    question = "工具可能已执行业务操作。已暂停当前流程，请负责人核对原操作的结果。"
+    question = "The action may already have taken effect. The workflow is paused until the owner verifies the result."
     row = HumanHandoffRequest(
         id=handoff_id, tenant_id=session.tenant_id, session_id=session.id, agent_id=session.agent_id,
         requester_user_id=session.user_id, trigger_skill_id=sop_id, trigger_step_id=node_id,
-        pending_question=question, context_summary=f"需要核对的操作 {operation}",
+        pending_question=question, context_summary=f"Action to verify: {operation}",
         metadata_json={
             "execution_failure": True, "outcome_unknown": True, "task_frame_id": task_id,
             "operation": operation, "receipt_id": receipt_id, "external_task_id": external_task_id,
@@ -79,7 +79,7 @@ def stop_execution(
         row.metadata_json = {**row.metadata_json, "routing_error": "staff_directory_unavailable"}
 
     if not row.assignee_user_id:
-        row.pending_question += "负责人暂无法确认，请管理员查看站内接管记录。"
+        row.pending_question += " No assignee was found. Check the handoff inbox."
     session.status = "handoff"
     session.awaiting_input_json = {
         "type": "human_handoff", "handoff_id": row.id, "pending_question": row.pending_question,

@@ -14,7 +14,7 @@ def test_pending_decision_prefers_persisted_slots_and_identity() -> None:
                 "step_id": "collect",
                 "slots": {"product_id": "A1"},
                 "slot_hints": {"product_id": "ignored"},
-                "intent_summary": "购买 A1",
+                "intent_summary": "Purchase A1",
             }
         ],
     )

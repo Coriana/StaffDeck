@@ -54,11 +54,11 @@ def test_completed_control_cannot_erase_an_already_filled_required_slot(db):
                           expected_slots=["quota"], known_slots={"quota": 4})
     execution = ExecutionHost(cap, req)
     result, _ = execution.invoke_proxy("submit_step_result",
-        {"status": "completed", "reply_fragment": "完成", "slot_updates": {"quota": "  "}}, _ctx())
+        {"status": "completed", "reply_fragment": "Complete", "slot_updates": {"quota": "  "}}, _ctx())
     assert result.error["code"] == "REQUIRED_SLOT_MISSING"
     assert not cap.slot.closed and cap.slot.finish is None
     result, _ = execution.invoke_proxy("submit_step_result",
-        {"status": "completed", "reply_fragment": "完成", "slot_updates": {"quota": 0}}, _ctx())
+        {"status": "completed", "reply_fragment": "Complete", "slot_updates": {"quota": 0}}, _ctx())
     assert result.success and cap.slot.closed
 
 

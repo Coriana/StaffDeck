@@ -36,5 +36,5 @@ class CapabilityRecovery:
         if self.counts[key] < 3:
             return None
         return {"code": "CAPABILITY_RECOVERY_EXHAUSTED", "retryable": False,
-                "message": "当前步骤的能力调用连续受阻，已暂停自动重试。请检查能力绑定或参数后继续。",
+                "message": "This step is blocked. Automatic retries are paused. Check the capability binding and parameters before continuing.",
                 "details": {"tool_name": name, "cause_code": code, "attempts": self.counts[key]}}

@@ -142,7 +142,7 @@ class TaskRequestCompiler:
         requirements = _unique(
             [
                 str((current_node or {}).get("instruction") or "").strip(),
-                ("补齐以下字段：" + "、".join(required_slots) if required_slots else ""),
+                ("Complete the following fields: " + ", ".join(required_slots) if required_slots else ""),
                 *frame.requirements,
             ]
         )
@@ -150,12 +150,12 @@ class TaskRequestCompiler:
         completion_criteria = _unique(
             [
                 (
-                    "收集并确认当前步骤要求的字段：" + "、".join(expected_fields)
+                    "Collect and confirm these fields for this step: " + ", ".join(expected_fields)
                     if expected_fields
                     else ""
                 ),
                 *(_text_list((skill.content_json or {}).get("goal")) if skill is not None else []),
-                "完整处理 TaskRequirement 中的全部子需求。",
+                "Complete every part of the task requirement.",
             ]
         )
         required_capability_names, required_knowledge_base_ids = _required_step_capabilities(
@@ -166,15 +166,15 @@ class TaskRequestCompiler:
             completion_criteria = _unique(
                 [
                     *completion_criteria,
-                    "成功调用当前 SOP 节点标记为强制执行的能力："
-                    + "、".join(required_capability_names),
+                    "Successfully invoke the capabilities required by this SOP step: "
+                    + ", ".join(required_capability_names),
                 ]
             )
         if required_knowledge_base_ids:
             completion_criteria = _unique(
                 [
                     *completion_criteria,
-                    "检索当前 SOP 节点要求的知识库：" + "、".join(required_knowledge_base_ids),
+                    "Knowledge bases required by this SOP step: " + ",".join(required_knowledge_base_ids),
                 ]
             )
         return TaskRequirement(
@@ -330,10 +330,11 @@ def _goal(
     node_name = str((current_node or {}).get("name") or "").strip()
     skill_name = str(getattr(skill, "name", "") or "").strip()
     if frame.kind == "sop" and (node_name or skill_name):
-        return f"完成 {skill_name or 'SOP'} 的{node_name or '当前步骤'}。"
+        step = f'step "{node_name}"' if node_name else "current step"
+        return f"Complete the {step} in {skill_name or 'the SOP'}."
     if requirements:
         return requirements[0]
-    return str(frame.user_intent or "完成用户本轮请求。").strip()
+    return str(frame.user_intent or "Complete the user's request for this turn.").strip()
 
 
 def _sop_context(skill: Skill | None, current_node: dict[str, Any] | None) -> dict[str, Any]:
@@ -394,4 +395,5 @@ def _current_time_text(client_timezone: str | None = None) -> str:
     except (ZoneInfoNotFoundError, ValueError):
         zone = None
     now = datetime.now(zone) if zone else datetime.now().astimezone()
-    return f"{now.isoformat(timespec='minutes')}（周{'一二三四五六日'[now.weekday()]}）"
+    weekdays = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    return f"{now.isoformat(timespec='minutes')} ({weekdays[now.weekday()]})"

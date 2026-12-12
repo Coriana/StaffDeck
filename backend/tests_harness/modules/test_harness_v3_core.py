@@ -1,4 +1,4 @@
-"""Module test: ``harness_v3.core`` (Harness v3 引擎核心, kernel, slot runtime.kernel).
+"""Module test: ``harness_v3.core`` (Harness v3 Engine core, kernel, slot runtime.kernel).
 
 Provider ``HarnessV3CoreModule`` represents the external Node Harness v3 engine itself. Its
 only surface is ``version()``, read from ``<root>/apps/cli/package.json`` — the
@@ -23,7 +23,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "harness_v3.core"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENDORED_ENGINE = Path(os.environ["HARNESS_V3_ROOT"]) if os.environ.get("HARNESS_V3_ROOT") else REPO_ROOT / ".codex-tmp" / "harness-v3-engine" / "deepseek-harness-0.1.2-alpha.2"
 
@@ -87,8 +87,8 @@ def test_manifest_harness_v3_core(registry, module):
     d = _described(registry)
     assert d["kind"] == "K"
     assert d["slot"] == "runtime.kernel"
-    assert d["name"] == "Harness v3 引擎核心"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Harness v3 core"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+$", d["version"])
     assert d["contract_version"] == "v1"
     assert d["provides"] == [] and d["requires"] == [] and d["policy_actions"] == [] and d["hooks"] == []
@@ -104,7 +104,7 @@ def test_manifest_harness_v3_core_root_and_enabled_follow_settings(settings):
     item = reg.get(MODULE_ID)
     assert item is not None and item.enabled is True
     assert item.provider.root == "/opt/harness-v3"
-    assert [i.manifest.module_id for i in reg.providers(SlotName.RUNTIME_KERNEL)] == ["runtime.coordinator", "harness_v3.core"]
+    assert [i.manifest.module_id for i in reg.providers(SlotName.RUNTIME_KERNEL)] == ["control.authentication", "runtime.coordinator", "harness_v3.core"]
 
 
 # --------------------------------------------------------------------------- 2. placement
@@ -137,7 +137,7 @@ def test_placement_harness_v3_core_not_under_coordinator_sub(registry):
 def test_disable_harness_v3_core_not_switchable(registry):
     d = _described(registry)
     assert d["kind"] == "K"
-    assert d["switchable"] is False, "admin refuses: 是平台核心组成部分，不能停用"
+    assert d["switchable"] is False, "admin refuses: Core platform modules cannot be disabled."
     assert d["metadata"].get("switchable") is None
 
 

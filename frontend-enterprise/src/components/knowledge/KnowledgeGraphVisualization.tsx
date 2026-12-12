@@ -52,10 +52,10 @@ type GraphCanvasHandle = {
 };
 
 const GRAPH_LAYOUTS: Array<{ value: GraphLayout; label: string }> = [
-  { value: 'cose', label: '力导向' },
-  { value: 'breadthfirst', label: '层级' },
-  { value: 'circle', label: '环形' },
-  { value: 'grid', label: '网格' },
+  { value: 'cose', label: 'Force-directed' },
+  { value: 'breadthfirst', label: 'Hierarchical' },
+  { value: 'circle', label: 'Circular' },
+  { value: 'grid', label: 'Grid' },
 ];
 
 const TYPE_COLORS: Record<string, string> = {
@@ -172,8 +172,8 @@ export function KnowledgeGraphVisualization({
     return (
       <div className="kgv-empty">
         <Network aria-hidden="true" />
-        <strong>暂无可视化知识</strong>
-        <span>当前知识库还没有可展示的知识概念。</span>
+        <strong>No knowledge to visualize</strong>
+        <span>This knowledge base has no concepts to visualize yet.</span>
       </div>
     );
   }
@@ -203,11 +203,11 @@ export function KnowledgeGraphVisualization({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索标题、路径或标签"
-              aria-label="搜索知识图谱"
+              placeholder="Search titles, paths, or tags"
+              aria-label="Search knowledge graph"
             />
             {searchResults.length > 0 && !needsScopeSelection && (
-              <div className="kgv-search-results" role="listbox" aria-label="知识图谱搜索结果">
+              <div className="kgv-search-results" role="listbox" aria-label="Knowledge graph search results">
                 {searchResults.map((node) => (
                   <button
                     type="button"
@@ -228,7 +228,7 @@ export function KnowledgeGraphVisualization({
           <select
             className="kgv-layout-select"
             value={layout}
-            aria-label="图谱布局"
+            aria-label="Graph layout"
             onChange={(event) => setLayout(event.target.value as GraphLayout)}
           >
             {GRAPH_LAYOUTS.map((item) => (
@@ -245,7 +245,7 @@ export function KnowledgeGraphVisualization({
               setScopedConceptIds(null);
             }}
           >
-            显示已归档
+            Show archived
           </button>
 
           <div className="kgv-toolbar-actions">
@@ -253,8 +253,8 @@ export function KnowledgeGraphVisualization({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title="重新布局"
-              aria-label="重新布局"
+              title="Run layout again"
+              aria-label="Run layout again"
               disabled={needsScopeSelection}
               onClick={() => activeCanvasRef(expanded, inlineCanvasRef, expandedCanvasRef).current?.relayout()}
             >
@@ -264,8 +264,8 @@ export function KnowledgeGraphVisualization({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title="适应画布"
-              aria-label="适应画布"
+              title="Fit to canvas"
+              aria-label="Fit to canvas"
               disabled={needsScopeSelection}
               onClick={() => activeCanvasRef(expanded, inlineCanvasRef, expandedCanvasRef).current?.fit()}
             >
@@ -275,8 +275,8 @@ export function KnowledgeGraphVisualization({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title="重置视图"
-              aria-label="重置视图"
+              title="Reset view"
+              aria-label="Reset view"
               disabled={needsScopeSelection}
               onClick={resetView}
             >
@@ -286,8 +286,8 @@ export function KnowledgeGraphVisualization({
               type="button"
               variant="ghost"
               size="icon-sm"
-              title="展开图谱"
-              aria-label="展开图谱"
+              title="Expand graph"
+              aria-label="Expand graph"
               disabled={needsScopeSelection}
               onClick={() => setExpanded(true)}
             >
@@ -296,7 +296,7 @@ export function KnowledgeGraphVisualization({
           </div>
         </div>
 
-        <div className="kgv-type-legend" aria-label="按知识类型筛选">
+        <div className="kgv-type-legend" aria-label="Filter by knowledge type">
           {conceptTypes.map((type) => {
             const active = selectedTypes.length === 0 || selectedTypes.includes(type);
             const count = availableConcepts.filter((concept) => concept.concept_type === type).length;
@@ -327,8 +327,8 @@ export function KnowledgeGraphVisualization({
         <>
           {scopedConceptIds && (
             <div className="kgv-scope-note">
-              <span>当前绘制筛选后的 {model.stats.nodeCount} 个节点，不代表整库全貌。</span>
-              <button type="button" onClick={resetScope}>重新选择范围</button>
+              <span>Showing {model.stats.nodeCount} filtered {model.stats.nodeCount === 1 ? 'node' : 'nodes'}. Clear filters to see the full knowledge base.</span>
+              <button type="button" onClick={resetScope}>Choose scope again</button>
             </div>
           )}
           {!expanded && workspace(false)}
@@ -344,7 +344,7 @@ export function KnowledgeGraphVisualization({
           <div className="kgv-expanded-header">
             <DialogTitle className="kgv-expanded-title">
               <Network aria-hidden="true" />
-              知识图谱可视化
+              Knowledge graph visualization
             </DialogTitle>
             <div className="kgv-expanded-controls">
               <div className="kgv-search">
@@ -353,14 +353,14 @@ export function KnowledgeGraphVisualization({
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索标题、路径或标签"
-                  aria-label="在展开图谱中搜索"
+                  placeholder="Search titles, paths, or tags"
+                  aria-label="Search expanded graph"
                 />
               </div>
               <select
                 className="kgv-layout-select"
                 value={layout}
-                aria-label="展开图谱布局"
+                aria-label="Expanded graph layout"
                 onChange={(event) => setLayout(event.target.value as GraphLayout)}
               >
                 {GRAPH_LAYOUTS.map((item) => (
@@ -371,8 +371,8 @@ export function KnowledgeGraphVisualization({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                title="重新布局"
-                aria-label="在展开图谱中重新布局"
+                title="Run layout again"
+                aria-label="Run layout again in expanded graph"
                 onClick={() => expandedCanvasRef.current?.relayout()}
               >
                 <RotateCcw />
@@ -381,8 +381,8 @@ export function KnowledgeGraphVisualization({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                title="适应画布"
-                aria-label="在展开图谱中适应画布"
+                title="Fit to canvas"
+                aria-label="Fit expanded graph to canvas"
                 onClick={() => expandedCanvasRef.current?.fit()}
               >
                 <Focus />
@@ -437,7 +437,7 @@ const GraphWorkspace = forwardRef<GraphCanvasHandle, {
         onSelectNode={onSelectNode}
       />
       {showDetail && (
-        <aside className="kgv-detail" aria-label="知识节点详情">
+        <aside className="kgv-detail" aria-label="Knowledge node details">
           {selectedNode ? (
             <NodeDetail
               node={selectedNode}
@@ -448,8 +448,8 @@ const GraphWorkspace = forwardRef<GraphCanvasHandle, {
           ) : (
             <div className="kgv-detail-empty">
               <Expand aria-hidden="true" />
-              <strong>选择一个知识节点</strong>
-              <span>查看摘要、上下游关系和未解析链接。</span>
+              <strong>Select a knowledge node</strong>
+              <span>View its summary, relationships, and unresolved links.</span>
             </div>
           )}
         </aside>
@@ -508,7 +508,7 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, {
             'border-color': '#ffffff',
             'border-width': 2,
             color: '#18181a',
-            'font-family': 'Geist Variable, PingFang SC, sans-serif',
+            'font-family': 'Geist Variable, system-ui, sans-serif',
             'font-size': 11,
             height: 'data(size)',
             label: 'data(label)',
@@ -613,7 +613,7 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, {
     updateSemanticLabels(cy);
   }, [model, query, selectedNodeId, selectedTypes]);
 
-  return <div ref={containerRef} className="kgv-canvas" role="img" aria-label="知识概念关系图" />;
+  return <div ref={containerRef} className="kgv-canvas" role="img" aria-label="Knowledge concept relationship graph" />;
 });
 
 function NodeDetail({
@@ -635,7 +635,7 @@ function NodeDetail({
           <span className="kgv-type-badge" style={{ '--kgv-type-color': typeColor(node.concept.concept_type) } as React.CSSProperties}>
             {node.concept.concept_type}
           </span>
-          {node.concept.status === 'archived' && <span className="kgv-status-badge">已归档</span>}
+          {node.concept.status === 'archived' && <span className="kgv-status-badge">Archived</span>}
         </div>
         <h4>{node.concept.title || node.id}</h4>
         <code>{node.id}</code>
@@ -647,24 +647,24 @@ function NodeDetail({
         </div>
       )}
       <div className="kgv-relation-summary">
-        <span><ArrowDownLeft aria-hidden="true" />{node.inbound.length} 个上游</span>
-        <span><ArrowUpRight aria-hidden="true" />{node.outbound.length} 个下游</span>
+        <span><ArrowDownLeft aria-hidden="true" />{node.inbound.length}  upstream</span>
+        <span><ArrowUpRight aria-hidden="true" />{node.outbound.length}  downstream</span>
       </div>
       <RelationList
-        title="引用此节点"
+        title="Links to this node"
         ids={node.inbound}
         model={model}
         onSelectNode={onSelectNode}
       />
       <RelationList
-        title="此节点关联"
+        title="Links from this node"
         ids={node.outbound}
         model={model}
         onSelectNode={onSelectNode}
       />
       {node.unresolvedLinks.length > 0 && (
         <section className="kgv-unresolved">
-          <strong>外部或未解析链接</strong>
+          <strong>External or unresolved links</strong>
           <ul>
             {node.unresolvedLinks.slice(0, 8).map((link, index) => (
               <li key={`${link.target}-${index}`}>
@@ -676,7 +676,7 @@ function NodeDetail({
         </section>
       )}
       <Button type="button" className="kgv-view-button" onClick={() => onViewConcept(node.concept)}>
-        查看完整内容
+        View full content
       </Button>
     </div>
   );
@@ -691,7 +691,7 @@ function KnowledgeMarkdownSummary({
   model: KnowledgeGraphModel;
   onSelectNode: (id: string) => void;
 }) {
-  const markdown = knowledgeConceptPreviewMarkdown(node.concept) || '暂无摘要';
+  const markdown = knowledgeConceptPreviewMarkdown(node.concept) || 'No summary';
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -715,7 +715,7 @@ function KnowledgeMarkdownSummary({
   }, [expanded, markdown]);
 
   return (
-    <section className="kgv-markdown-summary" aria-label="知识摘要">
+    <section className="kgv-markdown-summary" aria-label="Knowledge summary">
       <div
         ref={previewRef}
         className={cn('kgv-markdown-preview', !expanded && 'is-collapsed', overflowing && !expanded && 'has-overflow')}
@@ -749,7 +749,7 @@ function KnowledgeMarkdownSummary({
           onClick={() => setExpanded((current) => !current)}
         >
           {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-          {expanded ? '收起摘要' : '展开摘要'}
+          {expanded ? 'Collapse summary' : 'Expand summary'}
         </button>
       )}
     </section>
@@ -796,11 +796,11 @@ function GraphScopeGate({
   return (
     <div className="kgv-scope-gate">
       <Network aria-hidden="true" />
-      <strong>知识库包含 {total} 个节点</strong>
-      <p>为保证交互流畅，请先通过搜索或类型筛选，将范围缩小到 {KNOWLEDGE_GRAPH_NODE_LIMIT} 个节点以内。</p>
-      <span className={cn(canDraw && 'is-ready')}>当前匹配 {candidateCount} 个节点</span>
+      <strong>This knowledge base contains {total}  nodes</strong>
+      <p>For smooth interaction, use search or type filters to reduce the scope to {KNOWLEDGE_GRAPH_NODE_LIMIT}  nodes or fewer.</p>
+      <span className={cn(canDraw && 'is-ready')}>Currently matching {candidateCount}  nodes</span>
       <Button type="button" disabled={!canDraw} onClick={onConfirm}>
-        绘制这 {candidateCount} 个节点
+        Draw these {candidateCount}  nodes
       </Button>
     </div>
   );
@@ -808,11 +808,11 @@ function GraphScopeGate({
 
 function GraphStats({ model }: { model: KnowledgeGraphModel }) {
   return (
-    <div className="kgv-stats" aria-label="知识图谱统计">
-      <span><strong>{model.stats.nodeCount}</strong> 节点</span>
-      <span><strong>{model.stats.edgeCount}</strong> 关系</span>
-      <span><strong>{model.stats.isolatedCount}</strong> 孤立节点</span>
-      <span><strong>{model.stats.unresolvedCount}</strong> 未解析链接</span>
+    <div className="kgv-stats" aria-label="Knowledge graph statistics">
+      <span><strong>{model.stats.nodeCount}</strong> Node</span>
+      <span><strong>{model.stats.edgeCount}</strong> Relations</span>
+      <span><strong>{model.stats.isolatedCount}</strong> Isolated nodes</span>
+      <span><strong>{model.stats.unresolvedCount}</strong> Unresolved links</span>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 /** Shared repository file discovery and line-oriented reference scanning. */
 
-import { globSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 
 /** One authored path plus its canonical target for symlink deduplication. */
@@ -24,6 +24,19 @@ export interface ReferenceViolation {
 /** Whether a repository path is frozen Agent Note history, not evolving source prose. */
 export function isArchivedAgentNotePath(path: string): boolean {
   return path.replaceAll('\\', '/').startsWith('.agents/notes/archived/')
+}
+
+/**
+ * Test a missing documentation target against the upstream-only collections.
+ * @param root - repository root, including any bundled StaffDeck notes.
+ * @param target - absolute path of the missing file.
+ * @returns whether the upstream collection is absent and the reference is external.
+ */
+export function isOmittedMaintainerDoc(root: string, target: string): boolean {
+  const file = relative(root, target).split(sep).join('/')
+  if (file.startsWith('.agents/skills/')) return !existsSync(resolve(root, '.agents/skills'))
+  if (!file.startsWith('.agents/notes/') || file.includes('-staffdeck-')) return false
+  return !existsSync(resolve(root, '.agents/notes/README.md'))
 }
 
 /**

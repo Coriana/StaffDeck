@@ -20,7 +20,7 @@ def test_scheduled_task_uses_server_pinned_sop_without_rewriting_visible_prompt(
     request = ChatTurnRequest(
         tenant_id="tenant-demo",
         agent_id="agent-demo",
-        message="每天汇总昨日销售数据",
+        message="Every day we summarize yesterday’s sales data",
         channel="scheduled_task",
         interaction_mode="scheduled_task",
         forced_sop_id="daily_sales_report",
@@ -39,8 +39,8 @@ def test_scheduled_task_metadata_exposes_only_the_explicit_sop_selection() -> No
         tenant_id="tenant-demo",
         agent_id="agent-demo",
         created_by_user_id="user-demo",
-        title="日报",
-        prompt="生成日报",
+        title="Daily report",
+        prompt="Generate daily report",
         schedule_type="daily",
         schedule_json={"time": "09:00"},
         metadata_json={"sop_id": "daily_report_v2", "source": "console"},
@@ -55,22 +55,22 @@ def test_pinned_scheduled_task_uses_immutable_sop_snapshot() -> None:
         tenant_id="tenant-demo",
         skill_id="daily_report_v2",
         version="2.0.0",
-        name="日报（新版）",
+        name="Daily report (New edition)",
         content_json={"nodes": [{"node_id": "new"}]},
         status="published",
     )
     snapshot = {
         "skill_id": "daily_report_v2",
         "version": "1.0.0",
-        "name": "日报（固定版）",
+        "name": "Daily report (Fixed Version)",
         "content_json": {"nodes": [{"node_id": "pinned"}]},
     }
     task = ScheduledTask(
         tenant_id="tenant-demo",
         agent_id="agent-demo",
         created_by_user_id="user-demo",
-        title="日报",
-        prompt="生成日报",
+        title="Daily report",
+        prompt="Generate daily report",
         schedule_type="daily",
         schedule_json={"time": "09:00"},
         metadata_json={
@@ -87,7 +87,7 @@ def test_pinned_scheduled_task_uses_immutable_sop_snapshot() -> None:
     )
 
     assert projected[0].version == "1.0.0"
-    assert projected[0].name == "日报（固定版）"
+    assert projected[0].name == "Daily report (Fixed Version)"
     assert projected[0].content_json["nodes"][0]["node_id"] == "pinned"
 
 
@@ -96,7 +96,7 @@ def test_latest_scheduled_task_keeps_current_published_sop() -> None:
         tenant_id="tenant-demo",
         skill_id="daily_report_v2",
         version="3.0.0",
-        name="日报（当前最新版）",
+        name="Daily report (Current update)",
         content_json={"nodes": [{"node_id": "latest"}]},
         status="published",
     )
@@ -111,7 +111,7 @@ def test_pinned_snapshot_cannot_restore_an_unbound_sop() -> None:
     snapshot = {
         "skill_id": "daily_report_v2",
         "version": "1.0.0",
-        "name": "日报",
+        "name": "Daily report",
         "content_json": {"nodes": []},
     }
 
@@ -125,7 +125,7 @@ def test_prepare_pinned_policy_captures_server_owned_snapshot(
         tenant_id="tenant-demo",
         skill_id="daily_report_v2",
         version="2.1.0",
-        name="日报",
+        name="Daily report",
         content_json={"nodes": [{"node_id": "root"}], "edges": []},
         status="published",
     )
@@ -156,8 +156,8 @@ def test_scheduled_task_api_read_hides_internal_snapshot() -> None:
         tenant_id="tenant-demo",
         agent_id="agent-demo",
         created_by_user_id="user-demo",
-        title="日报",
-        prompt="生成日报",
+        title="Daily report",
+        prompt="Generate daily report",
         schedule_type="daily",
         schedule_json={"time": "09:00"},
         metadata_json={

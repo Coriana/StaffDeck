@@ -54,7 +54,7 @@ def _persona(ctx: HookContext, st: PipelineState) -> HookDecision:
 def _memory_recall(ctx: HookContext, st: PipelineState) -> HookDecision:
     if ctx.step != 1 or not st.memory_context:
         return HookDecision.passthrough()
-    lines = ["# 关于该用户的已知记忆"]
+    lines = ["# Known memory of the user"]
     for m in st.memory_context[:20]:
         content = str(m.get("content") or "").strip()
         if content:
@@ -123,7 +123,11 @@ def _output_supervisor(ctx: HookContext, st: PipelineState) -> HookDecision:
     if missing and not final_text.strip():
         if st.steer_budget > 0:
             st.steer_budget -= 1
-            return HookDecision(kind="steer", steer_message="当前步骤还缺少信息：" + "、".join(missing) + "。请向用户提问以收集这些信息。", metadata={"missing": missing})
+            return HookDecision(
+                kind="steer",
+                steer_message="Ask the user for the missing information: " + ", ".join(missing) + ".",
+                metadata={"missing": missing},
+            )
     return HookDecision.passthrough()
 
 
@@ -131,8 +135,11 @@ def _handoff_detect(ctx: HookContext, st: PipelineState) -> HookDecision:
     final_text = str(ctx.payload.get("final_text") or "")
     slice_ = st.extras.get("execution_slice")
     declares = bool(slice_ and slice_.declares_handoff)
-    markers = ("转人工", "转接人工", "人工处理", "请人工", "[HANDOFF]")
-    if declares and any(m in final_text for m in markers):
+    markers = (
+        "[handoff]", "hand off to a person", "switch to manual",
+        "manual processing", "needs to be handled manually", "requires human review",
+    )
+    if declares and any(marker in final_text.casefold() for marker in markers):
         st.handoff_requested = {"reason": "sop_step_declares_handoff", "node_id": slice_.node_id if slice_ else None, "text": final_text[:500]}
         return HookDecision(kind="modify", handoff=st.handoff_requested)
     return HookDecision.passthrough()

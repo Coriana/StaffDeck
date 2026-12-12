@@ -18,7 +18,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "composition.compiler"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -42,7 +42,7 @@ def _sop(skill_id, nodes, slot_bindings=None):
     return SopView(skill_id=skill_id, row_id=f"row_{skill_id}", version="1.0.0", name=skill_id, content=content, binding_id=f"sb_{skill_id}", slot_bindings=dict(slot_bindings or {}), declared_slots=tuple(sop_slots(content)), ref=_ref("sop", skill_id))
 
 
-def _staff(caps=(), sops=(), persona="你是A"):
+def _staff(caps=(), sops=(), persona="You are A"):
     return StaffComposition(tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona=persona, model_route={"default": "m1"}, session_policy=SessionPolicy(), capabilities=tuple(caps), sops=tuple(sops), channels=(), team=None, interactions=("sop_adapter",), ref=_ref("agent", "a1", owner_user_id="u1"))
 
 
@@ -63,8 +63,8 @@ def test_manifest_composition_compiler(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == []
     assert d["hooks"] == []
-    assert d["name"] == "配置校验与发布"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Validate and publish"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True
@@ -126,7 +126,7 @@ def test_provider_composition_compiler_snapshot_is_deterministic(module):
     snap = provider.compile(staff, generation=3, metadata={"note": "x"})
     assert isinstance(snap, CompositionSnapshot)
     assert SHA256.match(snap.snapshot_id)
-    assert snap.tenant_id == "t1" and snap.staff_id == "a1" and snap.persona == "你是A"
+    assert snap.tenant_id == "t1" and snap.staff_id == "a1" and snap.persona == "You are A"
     assert dict(snap.model_route) == {"default": "m1"}
     assert snap.generation == 3 and dict(snap.metadata) == {"note": "x"}
     assert snap.staff_ref_attributes == {"owner_user_id": "u1"}

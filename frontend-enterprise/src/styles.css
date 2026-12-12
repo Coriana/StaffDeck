@@ -28,8 +28,8 @@
   --olive: #6f7b42;
   --shadow-float: 0 20px 54px rgba(37, 32, 24, 0.1);
   --shadow-soft: 0 10px 30px rgba(37, 32, 24, 0.055);
-  --font-body: "Inter", "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-  --font-display: "Inter", "IBM Plex Sans", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --font-body: "Inter", "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: var(--font-body);
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --page-gradient-a: rgba(15, 118, 110, 0.055);
   --page-gradient-top: #fbfaf6;
@@ -5182,7 +5182,7 @@ pre {
   --accent-foreground: #ffffff;
   --shadow-float: 0 18px 48px rgba(17, 17, 17, 0.10);
   --shadow-soft: 0 8px 24px rgba(17, 17, 17, 0.045);
-  --font-body: "Inter", "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-body: "Inter", "IBM Plex Sans", system-ui, sans-serif;
   --font-display: var(--font-body);
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --page-gradient-a: transparent;

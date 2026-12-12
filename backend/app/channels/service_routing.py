@@ -19,63 +19,46 @@ COMMAND_PREFIX = "/"
 def help_text(channel: str) -> str:
     label = channel_label(channel)
     return (
-        "可用指令：\n"
-        "/员工 查看可调度员工列表\n"
-        "/切换 <名字> 切换到指定员工\n"
-        "/当前 查看当前员工\n"
-        "/回复反馈 <内容> 回复人工转接通知\n"
-        f"/绑定 <绑定码> 把{label}账号绑定到你的 StaffDeck 账号\n"
-        f"/解绑 解除{label}账号与 StaffDeck 账号的绑定\n"
-        "/帮助 查看本说明"
+        "Available commands:\n"
+        "/list — List available employees\n"
+        "/switch <name> — Switch employees\n"
+        "/current — Show the current employee\n"
+        "/handoff_reply <message> — Reply to a human handoff notification\n"
+        f"/bind <code> — Link your {label} account to StaffDeck\n"
+        f"/unbind — Unlink your {label} account from StaffDeck\n"
+        "/help — Show these commands"
     )
 
 
-# 兼容仍直接引用常量的微信测试和调用方；运行时回复使用 binding.channel 动态生成。
+# Legacy WeChat callers use the constant. Runtime replies use the binding's channel.
 HELP_TEXT = help_text("wechat")
 
 
 @dataclass
 class ChannelCommand:
     kind: str  # list/current/help/switch/bind/unbind/handoff_reply
-    query: str = ""  # switch 的目标名字(可为空)
+    query: str = ""
 
 
 def parse_command(text: str) -> ChannelCommand | None:
-    """解析行首斜杠指令(忽略大小写与首尾空白);非指令消息返回 None。"""
+    """Parse a case-insensitive slash command without changing the argument."""
     stripped = (text or "").strip()
     if not stripped.startswith(COMMAND_PREFIX):
         return None
     body = stripped[1:].strip()
-    lowered = body.lower()
-    if lowered in {"员工", "list"}:
-        return ChannelCommand(kind="list")
-    if lowered in {"当前", "目前"}:
-        return ChannelCommand(kind="current")
-    if lowered in {"帮助", "?", "？"}:
-        return ChannelCommand(kind="help")
-    if lowered in {"解绑", "unbind"}:
-        return ChannelCommand(kind="unbind")
-    for prefix in ("绑定", "bind"):
-        if lowered.startswith(prefix):
-            return ChannelCommand(kind="bind", query=body[len(prefix):].strip())
-    if lowered.startswith("切换"):
-        return ChannelCommand(kind="switch", query=body[len("切换"):].strip())
-    for prefix in ("回复反馈", "handoff_reply"):
-        if lowered.startswith(prefix):
-            return ChannelCommand(kind="handoff_reply", query=body[len(prefix):].strip())
-    if body and " " not in body and "\n" not in body:
-        # /<名字> 直达
+    lowered = body.casefold()
+    if lowered in {"list", "current", "help", "unbind"}:
+        return ChannelCommand(kind=lowered)
+    parts = body.split(maxsplit=1)
+    if parts and parts[0].casefold() in {"bind", "switch", "handoff_reply"}:
+        return ChannelCommand(kind=parts[0].casefold(), query=parts[1] if len(parts) == 2 else "")
+    if len(parts) == 1 and body not in {"?", "？"}:
         return ChannelCommand(kind="switch", query=body)
     return ChannelCommand(kind="help")
 
 
 def mounted_agents(db: Session, binding: ChannelBinding) -> list[ChannelBindingAgent]:
-    """挂载集;无挂载行(存量 v1 绑定)回退为 [binding.agent_id] 默认,不依赖回填。
-
-    指向已删除员工的孤儿挂载行直接过滤(删除员工会清理挂载,这里兜底历史数据),
-    避免 /员工 列表出现裸 agent_id、或 /切换 把会话路由到已删除员工。
-    挂载行全部失效时按存量绑定回退。
-    """
+    """Exclude deleted employees. Use the original binding if no valid mounts remain."""
     rows = db.exec(
         select(ChannelBindingAgent)
         .where(ChannelBindingAgent.binding_id == binding.id,
@@ -126,10 +109,7 @@ def resolve_current_agent(
     binding: ChannelBinding,
     external_conv_id: str,
 ) -> tuple[str, bool]:
-    """返回 (当前员工 agent_id, 是否发生了重置需提示)。
-
-    无指针 → 建指针=默认员工;指针员工已不在挂载集 → 重置默认并标记需提示。
-    """
+    """Return the current employee ID and whether a stale selection was reset."""
     mounts = mounted_agents(db, binding)
     fallback = default_agent_id(mounts)
     state = _get_conv_state(db, binding, external_conv_id)
@@ -162,7 +142,7 @@ def set_current_agent(
     *,
     pin_until=None,
 ) -> None:
-    """写路由指针;pin_until 非空时同时写手动保护窗(智能分发跳过)。"""
+    """Update the route and optionally pin a manual choice until pin_until."""
     state = _get_conv_state(db, binding, external_conv_id)
     if state:
         state.current_agent_id = agent_id
@@ -229,7 +209,7 @@ def compare_and_set_current_agent(
 
 
 def manual_pin_active(db: Session, binding: ChannelBinding, external_conv_id: str) -> bool:
-    """手动切换保护窗是否仍在有效期内。"""
+    """Whether automatic routing should still respect the manual choice."""
     state = _get_conv_state(db, binding, external_conv_id)
     return bool(state and state.manual_pin_until and state.manual_pin_until > utc_now())
 
@@ -239,27 +219,27 @@ def _display_name(names: dict[str, str], agent_id: str) -> str:
 
 
 def run_command(db: Session, binding: ChannelBinding, external_conv_id: str, cmd: ChannelCommand) -> str:
-    """执行斜杠指令并返回回复文本。"""
+    """Run a channel command and return the reply."""
     mounts = mounted_agents(db, binding)
     names = agent_names(db, binding.tenant_id, [mount.agent_id for mount in mounts])
     current_id, _ = resolve_current_agent(db, binding, external_conv_id)
     if cmd.kind == "list":
-        lines = ["可调度员工："]
+        lines = ["Available employees:"]
         for index, mount in enumerate(mounts, start=1):
             marks = []
             if mount.is_default:
-                marks.append("默认")
+                marks.append("Default")
             if mount.agent_id == current_id:
-                marks.append("当前")
-            suffix = f"（{'/'.join(marks)}）" if marks else ""
+                marks.append("Current")
+            suffix = f" ({'/'.join(marks)})" if marks else ""
             lines.append(f"{index}. {_display_name(names, mount.agent_id)}{suffix}")
-        lines.append("输入 /切换 <名字> 切换员工，/当前 查看当前员工。")
+        lines.append("Use /switch <name> to switch or /current to see the current employee.")
         return "\n".join(lines)
     if cmd.kind == "current":
-        return f"当前员工：「{_display_name(names, current_id)}」。输入 /员工 查看可调度列表。"
+        return f"Current employee: {_display_name(names, current_id)}. Use /list to see all."
     if cmd.kind == "switch":
         if not cmd.query:
-            return "用法：/切换 <员工名字>。输入 /员工 查看可调度列表。"
+            return "Usage: /switch <name>. Use /list to see available employees."
         lowered = cmd.query.casefold()
         target = next(
             (
@@ -270,13 +250,13 @@ def run_command(db: Session, binding: ChannelBinding, external_conv_id: str, cmd
             None,
         )
         if not target:
-            return f"没有找到员工「{cmd.query}」。输入 /员工 查看可调度列表。"
+            return f"Employee not found: {cmd.query}. Use /list to see available employees."
         target_name = _display_name(names, target.agent_id)
         if target.agent_id == current_id:
-            return f"当前已经是「{target_name}」。"
-        # 手动切换成功:写 10 分钟保护窗,窗内智能分发不自动切回
+            return f"Already chatting with {target_name}."
+        # Keep automatic routing from overriding a manual choice for ten minutes.
         set_current_agent(
             db, binding, external_conv_id, target.agent_id, pin_until=utc_now() + timedelta(minutes=10)
         )
-        return f"已切换到「{target_name}」，后续消息由 TA 回复。上下文各自独立，输入 /员工 查看列表。"
+        return f"Switched to {target_name}. Each employee has a separate history. Use /list to see all."
     return help_text(binding.channel)

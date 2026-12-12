@@ -615,7 +615,7 @@ def _create_srt_temp_directory() -> tempfile.TemporaryDirectory[str]:
     except OSError as exc:
         raise HarnessExecutionError(
             "SANDBOX_TEMP_UNAVAILABLE",
-            "SRT 无法创建临时运行目录，请检查主机临时目录权限和可用空间。",
+            "SRT could not create a temporary directory. Check permissions and available disk space.",
             details={"exception_type": type(exc).__name__},
         ) from exc
 

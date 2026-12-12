@@ -225,7 +225,7 @@ class CompositionCompiler:
             namespace = (binding_metadata or {}).get('resource_namespace')
             def checked(installed):
                 if namespace and namespace not in installed.manifest.metadata.get('resource_namespaces', ()):
-                    raise ContractIncompatible(f'能力模块 {installed.manifest.module_id} 不支持资源命名空间 {namespace}')
+                    raise ContractIncompatible(f'Capability module {installed.manifest.module_id} does not support resource namespace {namespace}.')
                 return installed.manifest.module_id, installed.manifest.version
             if pin:
                 # version is informational; it rides the grant so a mid-turn registry swap of the same

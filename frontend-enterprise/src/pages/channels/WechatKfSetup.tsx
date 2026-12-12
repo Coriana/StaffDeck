@@ -15,7 +15,7 @@ const OUTLINE_BUTTON_CLASS =
   'h-8 rounded-[10px] border-[#e3e7f1] px-5 text-[12px] font-normal text-[#464c5e] hover:bg-[#f6f6f6]';
 
 const DEFAULT_FIELDS: ChannelCredentialFieldRead[] = [
-  { key: 'secret', label: '微信客服应用 Secret', secret: true },
+  { key: 'secret', label: 'WeChat Customer Service App Secret', secret: true },
 ];
 
 export default function WechatKfSetup({
@@ -65,7 +65,7 @@ export default function WechatKfSetup({
   async function prepareCallbackConfig() {
     const corpId = String(values.corp_id || binding.corp_id || '').trim();
     if (!corpId) {
-      notify.error('请先填写企业 ID');
+      notify.error('Enter the enterprise ID first');
       return;
     }
     setSaving(true);
@@ -79,9 +79,9 @@ export default function WechatKfSetup({
       });
       setValues((current) => ({ ...current, corp_id: corpId }));
       setCallbackConfig({ token: result.callback_token, aesKey: result.encoding_aes_key });
-      notify.success('回调配置已生成');
+      notify.success('Callback configuration generated');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '生成回调配置失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to generate callback configuration');
     } finally {
       setSaving(false);
     }
@@ -89,12 +89,12 @@ export default function WechatKfSetup({
 
   async function copyCallbackUrl() {
     await copyTextToClipboard(callbackUrl);
-    notify.success('回调 URL 已复制');
+    notify.success('Callback URL copied');
   }
 
   async function save() {
     if (fields.some((field) => !field.optional && !String(values[field.key] || '').trim())) {
-      notify.error('请填写完整凭证');
+      notify.error('Please complete all credential fields');
       return;
     }
     setSaving(true);
@@ -115,9 +115,9 @@ export default function WechatKfSetup({
       setValues({});
       setEditing(false);
       onChanged(updated);
-      notify.success('微信客服 API 已连接到数字员工');
+      notify.success('WeChat Customer Service API connected to the digital employee');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存微信客服凭证失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save WeChat Customer Service credentials');
     } finally {
       setSaving(false);
     }
@@ -134,12 +134,12 @@ export default function WechatKfSetup({
       const qr = showQr ? await QRCode.toDataURL(result.url, { width: 220, margin: 1 }) : '';
       setAccountLinks((current) => ({ ...current, [openKfId]: { url: result.url, qr } }));
       if (showQr) {
-        notify.success('客服二维码已生成');
+        notify.success('Customer service QR code generated');
       } else {
-        notify.success('咨询链接已生成');
+        notify.success('Consultation link generated');
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '生成咨询链接失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to generate consultation link');
     } finally {
       setGenerating(false);
     }
@@ -148,9 +148,9 @@ export default function WechatKfSetup({
   async function copyAccountLink(url: string) {
     try {
       await copyTextToClipboard(url);
-      notify.success('咨询链接已复制');
+      notify.success('Consultation link copied');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '复制咨询链接失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to copy consultation link');
     }
   }
 
@@ -169,7 +169,7 @@ export default function WechatKfSetup({
       );
       setAccounts(result.accounts);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载客服账号失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load customer service accounts');
     } finally {
       setAccountsLoading(false);
     }
@@ -198,9 +198,9 @@ export default function WechatKfSetup({
         },
       );
       await loadAccounts();
-      notify.success('客服账号已绑定');
+      notify.success('Customer service account bound');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '绑定客服账号失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to bind customer service account');
     } finally {
       setSaving(false);
     }
@@ -208,11 +208,11 @@ export default function WechatKfSetup({
 
   async function createAccount() {
     if (!accountName.trim()) {
-      notify.error('请输入客服账号名称');
+      notify.error('Enter a customer service account name');
       return;
     }
     if (!avatarMediaId) {
-      notify.error('请先上传客服头像');
+      notify.error('Upload a customer service avatar first');
       return;
     }
     setSaving(true);
@@ -228,9 +228,9 @@ export default function WechatKfSetup({
       const created = updated.wechat_kf_accounts?.[updated.wechat_kf_accounts.length - 1];
       if (created) setSelectedAccount({ open_kfid: created.open_kfid, name: created.name });
       await loadAccounts();
-      notify.success('客服账号已创建并绑定');
+      notify.success('Customer service account created and bound');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '创建客服账号失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to create customer service account');
     } finally {
       setSaving(false);
     }
@@ -238,7 +238,7 @@ export default function WechatKfSetup({
 
   async function updateAccount(openKfId: string) {
     if (!editingAccountName.trim()) {
-      notify.error('请输入客服账号名称');
+      notify.error('Enter a customer service account name');
       return;
     }
     setSaving(true);
@@ -258,16 +258,16 @@ export default function WechatKfSetup({
       setAvatarName('');
       onChanged(updated);
       await loadAccounts();
-      notify.success('客服账号已更新');
+      notify.success('Customer service account updated');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '修改客服账号失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update customer service account');
     } finally {
       setSaving(false);
     }
   }
 
   async function deleteAccount(openKfId: string) {
-    if (!window.confirm('确定删除这个微信客服账号吗？删除后微信客服后台账号也会被删除。')) return;
+    if (!window.confirm('Delete this WeChat Customer Service account? It will also be deleted from WeChat Customer Service.')) return;
     setSaving(true);
     try {
       const updated = await api.delete<ChannelBindingRead>(
@@ -280,9 +280,9 @@ export default function WechatKfSetup({
         delete next[openKfId];
         return next;
       });
-      notify.success('客服账号已删除');
+      notify.success('Customer service account deleted');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '删除客服账号失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to delete customer service account');
     } finally {
       setSaving(false);
     }
@@ -290,11 +290,11 @@ export default function WechatKfSetup({
 
   async function uploadAvatar(file: File) {
     if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      notify.error('客服头像仅支持 JPG 或 PNG');
+      notify.error('Customer service avatars must be JPG or PNG');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      notify.error('客服头像不能超过 2MB');
+      notify.error('Customer service avatars cannot exceed 2 MB');
       return;
     }
     setAvatarUploading(true);
@@ -307,9 +307,9 @@ export default function WechatKfSetup({
       );
       setAvatarMediaId(result.media_id);
       setAvatarName(file.name);
-      notify.success('客服头像上传成功');
+      notify.success('Customer service avatar uploaded');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '上传客服头像失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to upload customer service avatar');
     } finally {
       setAvatarUploading(false);
     }
@@ -318,24 +318,24 @@ export default function WechatKfSetup({
   return (
     <div className="flex flex-col gap-[14px] rounded-[10px] bg-[#fafbfc] p-[16px]">
       <div className="flex flex-col gap-[6px]">
-        <span className="text-[12px] text-[#464c5e]">微信客服回调 URL</span>
+        <span className="text-[12px] text-[#464c5e]">WeChat Customer Service Callback URL</span>
         <div className="flex flex-wrap items-center gap-[8px]">
           <code className="min-w-0 flex-1 break-all rounded-[8px] bg-white px-[10px] py-[8px] text-[11px] text-[#464c5e]">
             {callbackUrl}
           </code>
           <UIButton variant="outline" onClick={() => void copyCallbackUrl()} className={OUTLINE_BUTTON_CLASS}>
-            复制
+            Copy
           </UIButton>
         </div>
         <span className="text-[11px] leading-[1.6] text-[#858b9c]">
-           先生成回调配置，将 URL、Token、EncodingAESKey 填入微信客服后台；后台创建 API 后再回来填写 Secret 和客服账号 ID。
+           Generate the callback configuration first, enter its URL, Token, and EncodingAESKey in WeChat Customer Service, then return to enter the Secret and account ID after creating the API.
         </span>
       </div>
 
       {!callbackReady && !callbackConfig && !configured ? (
         <div className="flex flex-col gap-[8px]">
           <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-            企业 ID
+            Corp ID
             <Input
               value={values.corp_id || ''}
               onChange={(event) => setValues((current) => ({ ...current, corp_id: event.target.value }))}
@@ -343,36 +343,36 @@ export default function WechatKfSetup({
             />
           </label>
           <UIButton onClick={() => void prepareCallbackConfig()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>
-            {saving ? '生成中' : '生成回调配置'}
+            {saving ? 'Generating' : 'Generate Callback Configuration'}
           </UIButton>
         </div>
       ) : credentialsSaved && !editing ? (
         <div className="flex flex-col gap-[10px] rounded-[8px] bg-white p-[12px]">
           <div className="flex flex-wrap items-center gap-[10px]">
-            <span className="text-[12px] text-[#464c5e]">Secret 已保存</span>
+            <span className="text-[12px] text-[#464c5e]">Secret saved</span>
             <span className="text-[12px] text-[#858b9c]">
-              必须先选择已有客服账号或创建新账号，绑定完成后才会接收业务回调。
+              Select an existing customer service account or create a new one before business callbacks are accepted.
             </span>
             <UIButton
               variant="outline"
               onClick={() => setEditing(true)}
               className={OUTLINE_BUTTON_CLASS}
             >
-              重新配置 Secret
+              Reconfigure Secret
             </UIButton>
           </div>
           <div className="flex flex-wrap items-center gap-[8px]">
             <UIButton variant="outline" onClick={() => void loadAccounts()} disabled={accountsLoading} className={OUTLINE_BUTTON_CLASS}>
-              {accountsLoading ? '加载中' : '选择已有客服账号'}
+              {accountsLoading ? 'Loading' : 'Select Existing Account'}
             </UIButton>
             <Input
               value={accountName}
-              placeholder="新客服账号名称"
+              placeholder="New customer service account name"
               onChange={(event) => setAccountName(event.target.value)}
               className="h-8 w-[180px] rounded-[10px] text-[12px]"
             />
             <label className="flex h-8 cursor-pointer items-center rounded-[10px] border border-[#e3e7f1] px-[12px] text-[12px] text-[#464c5e]">
-              {avatarUploading ? '上传中' : avatarName || '上传客服头像'}
+              {avatarUploading ? 'Uploading' : avatarName || 'Upload customer service avatar'}
               <input
                 type="file"
                 accept="image/jpeg,image/png"
@@ -386,17 +386,17 @@ export default function WechatKfSetup({
               />
             </label>
             <UIButton onClick={() => void createAccount()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>
-              创建并绑定
+              Create and Bind
             </UIButton>
           </div>
           {(binding.wechat_kf_accounts || []).length > 0 && (
             <div className="flex flex-col gap-[6px] rounded-[8px] bg-white p-[10px]">
-              <span className="text-[11px] text-[#858b9c]">已绑定客服账号</span>
+              <span className="text-[11px] text-[#858b9c]">Bound customer service accounts</span>
               {binding.wechat_kf_accounts?.map((account) => (
                 <div key={account.open_kfid} className="flex flex-col gap-2 rounded-[8px] border border-[#eef0f4] p-2 text-[12px] text-[#464c5e]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>{account.name || account.open_kfid}</span>
-                    <span className="text-[#858b9c]">{account.agent_id || account.team_id || '已绑定'}</span>
+                    <span className="text-[#858b9c]">{account.agent_id || account.team_id || 'Bound'}</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <UIButton
@@ -404,19 +404,19 @@ export default function WechatKfSetup({
                       onClick={() => void generateContactUrl(account.open_kfid, true)}
                       className="h-7 px-2 text-[11px]"
                     >
-                      扫码使用
+                      Scan to Use
                     </UIButton>
                     <UIButton
                       variant="outline"
                       onClick={() => void generateContactUrl(account.open_kfid, false)}
                       className="h-7 px-2 text-[11px]"
                     >
-                      分享链接
+                      Share Link
                     </UIButton>
                     {accountLinks[account.open_kfid]?.qr && (
                       <img
                         src={accountLinks[account.open_kfid].qr}
-                        alt="客服二维码"
+                        alt="Customer service QR code"
                         className="size-[80px]"
                       />
                     )}
@@ -430,7 +430,7 @@ export default function WechatKfSetup({
                           onClick={() => void copyAccountLink(accountLinks[account.open_kfid].url)}
                           className="h-7 shrink-0 px-2 text-[11px]"
                         >
-                          复制
+                          Copy
                         </UIButton>
                       </div>
                     )}
@@ -447,7 +447,7 @@ export default function WechatKfSetup({
                   <span>{account.name || account.open_kfid}</span>
                   <div className="flex items-center gap-[6px]">
                     <UIButton variant="outline" onClick={() => setAccountDetail(account.open_kfid)} className="h-7 px-2 text-[11px]">
-                      配置详情
+                      Configuration Details
                     </UIButton>
                     <UIButton
                       variant="outline"
@@ -457,32 +457,32 @@ export default function WechatKfSetup({
                       }}
                       className="h-7 px-2 text-[11px]"
                     >
-                      编辑
+                      Edit
                     </UIButton>
                     <UIButton
                       variant="outline"
                       onClick={() => void deleteAccount(account.open_kfid)}
                       className="h-7 px-2 text-[11px] text-[#c62828]"
                     >
-                      删除
+                      Delete
                     </UIButton>
                     <UIButton onClick={() => void selectAccount(account.open_kfid)} className="h-7 px-2 text-[11px]">
-                      选择
+                      Select
                     </UIButton>
                   </div>
                   </div>
                 {accountDetail === account.open_kfid && (
                   <div className="mt-1 rounded-[8px] bg-white p-[10px] text-[12px] text-[#464c5e]">
-                    <div>客服账号 ID：{account.open_kfid}</div>
-                    <div>绑定渠道：{account.bound_binding_id || '未绑定'}</div>
-                    <div>绑定数字员工：{account.bound_agent_id || '未绑定'}</div>
-                    <div>绑定团队：{account.bound_team_id || '未绑定'}</div>
+                    <div>Customer service account ID: {account.open_kfid}</div>
+                    <div>Linked channel: {account.bound_binding_id || 'Not linked'}</div>
+                    <div>Linked digital employee: {account.bound_agent_id || 'Not linked'}</div>
+                    <div>Linked team: {account.bound_team_id || 'Not linked'}</div>
                     <UIButton
                       variant="outline"
                       onClick={() => setAccountDetail(null)}
                       className="mt-2 h-7 px-2 text-[11px]"
                     >
-                      关闭
+                      Close
                     </UIButton>
                   </div>
                 )}
@@ -490,12 +490,12 @@ export default function WechatKfSetup({
                   <div className="flex flex-wrap items-center gap-2 rounded-[8px] bg-white p-2">
                     <Input
                       value={editingAccountName}
-                      placeholder="客服账号名称"
+                      placeholder="Customer service account name"
                       onChange={(event) => setEditingAccountName(event.target.value)}
                       className="h-8 w-[180px] rounded-[10px] text-[12px]"
                     />
                     <label className="flex h-8 cursor-pointer items-center rounded-[10px] border border-[#e3e7f1] px-[12px] text-[12px] text-[#464c5e]">
-                      {avatarUploading ? '上传中' : avatarName || '更换头像（可选）'}
+                      {avatarUploading ? 'Uploading' : avatarName || 'Change avatar (optional)'}
                       <input
                         type="file"
                         accept="image/jpeg,image/png"
@@ -509,10 +509,10 @@ export default function WechatKfSetup({
                       />
                     </label>
                     <UIButton onClick={() => void updateAccount(account.open_kfid)} disabled={saving} className="h-7 px-2 text-[11px]">
-                      保存
+                      Save
                     </UIButton>
                     <UIButton variant="outline" onClick={() => setEditingAccount(null)} className="h-7 px-2 text-[11px]">
-                      取消
+                      Cancel
                     </UIButton>
                   </div>
                 )}
@@ -524,8 +524,8 @@ export default function WechatKfSetup({
       ) : configured && !editing ? (
         <div className="flex flex-col gap-[10px]">
           <div className="flex flex-wrap items-center gap-[10px]">
-              <span className="text-[12px] text-[#464c5e]">已绑定客服账号：{binding.wechat_kf_accounts?.length || 0} 个</span>
-            <span className="text-[12px] text-[#858b9c]">企业 ID：{binding.corp_id}</span>
+            <span className="text-[12px] text-[#464c5e]">Linked customer service accounts: {binding.wechat_kf_accounts?.length || 0}</span>
+            <span className="text-[12px] text-[#858b9c]">Enterprise ID: {binding.corp_id}</span>
             <UIButton
               variant="outline"
               onClick={() => {
@@ -534,16 +534,16 @@ export default function WechatKfSetup({
               }}
               className={OUTLINE_BUTTON_CLASS}
             >
-              重新配置
+              Reconfigure
             </UIButton>
           </div>
           {binding.wechat_kf_accounts?.map((account) => {
             const link = accountLinks[account.open_kfid];
             return <div key={account.open_kfid} className="flex flex-wrap items-center gap-2 rounded-[8px] bg-white p-2 text-[12px]">
               <span>{account.name || account.open_kfid}</span>
-              <UIButton variant="outline" onClick={() => void generateContactUrl(account.open_kfid, true)} className="h-7 px-2 text-[11px]">扫码使用</UIButton>
-              <UIButton variant="outline" onClick={() => void generateContactUrl(account.open_kfid, false)} className="h-7 px-2 text-[11px]">分享链接</UIButton>
-              {link && <><img src={link.qr} alt="客服二维码" className="size-[80px]" /><code className="break-all">{link.url}</code></>}
+              <UIButton variant="outline" onClick={() => void generateContactUrl(account.open_kfid, true)} className="h-7 px-2 text-[11px]">Scan to Use</UIButton>
+              <UIButton variant="outline" onClick={() => void generateContactUrl(account.open_kfid, false)} className="h-7 px-2 text-[11px]">Share Link</UIButton>
+              {link && <><img src={link.qr} alt="Customer service QR code" className="size-[80px]" /><code className="break-all">{link.url}</code></>}
             </div>;
           })}
         </div>
@@ -551,13 +551,13 @@ export default function WechatKfSetup({
         <>
           {callbackConfig && (
             <div className="flex flex-col gap-[6px] rounded-[8px] bg-[#fff8e8] p-[10px] text-[11px] text-[#6f4500]">
-              <span>请先将以下 Token 和 EncodingAESKey 填入微信客服后台，完成 API 创建：</span>
+              <span>Enter the following Token and EncodingAESKey in WeChat Customer Service to create the API:</span>
               <code className="break-all">Token: {callbackConfig.token}</code>
               <code className="break-all">EncodingAESKey: {callbackConfig.aesKey}</code>
             </div>
           )}
           {callbackReady && !configured && (
-            <span className="text-[11px] text-[#858b9c]">回调已准备，请填写微信客服后台返回的 Secret；保存后选择已有客服账号或创建新账号。</span>
+            <span className="text-[11px] text-[#858b9c]">The callback is ready. Enter the Secret from WeChat Customer Service, then select an existing account or create a new one.</span>
           )}
           {fields.map((field) => (
             <label key={field.key} className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
@@ -577,11 +577,11 @@ export default function WechatKfSetup({
           <div className="flex justify-end gap-[8px]">
             {configured && (
               <UIButton variant="outline" onClick={() => setEditing(false)} className={OUTLINE_BUTTON_CLASS}>
-                取消
+                Cancel
               </UIButton>
             )}
             <UIButton onClick={() => void save()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>
-              {saving ? '验证中' : '保存并验证'}
+              {saving ? 'Verifying' : 'Save and Verify'}
             </UIButton>
           </div>
         </>

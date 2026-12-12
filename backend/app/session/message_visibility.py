@@ -5,9 +5,9 @@ from collections.abc import Iterable
 from app.db.models import Message
 from staffdeck_harness.public_output import assistant_output, staffdeck_output_text
 
-_LEGACY_TEAM_REQUEST_MARKER = "人的需求:"
-_LEGACY_ASSIGNMENT_MARKER = "\n派发任务的唯一方式"
-_LEGACY_REPAIR_MARKER = "系统提示:你的上一条回复没有包含规定的 ```json 任务代码块"
+_LEGACY_TEAM_REQUEST_MARKER = "Human needs:"
+_LEGACY_ASSIGNMENT_MARKER = "\nThe only way to send a task"
+_LEGACY_REPAIR_MARKER = "System reminder: The last reply lacked the required ```json task block"
 
 
 def is_internal_message(message: Message) -> bool:

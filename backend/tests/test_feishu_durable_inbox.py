@@ -303,7 +303,7 @@ def test_group_event_creates_group_session_and_preserves_sender_context(
 
     assert staged.disposition is StageDisposition.STAGED
     assert len(requests) == 1
-    assert requests[0].message == "[发送者: Alice]\nhello group"
+    assert requests[0].message == "[Sender: Alice]\nhello group"
     with Session(engine) as db:
         chat_session = db.exec(select(ChatSession)).one()
         assert chat_session.external_conv_id == (
@@ -368,7 +368,7 @@ def test_daemon_does_not_claim_other_channel_received_rows(tmp_path) -> None:
 def test_feishu_command_stages_notice_with_immutable_target(tmp_path) -> None:
     engine = _engine(tmp_path)
     _seed_binding(engine)
-    staged = _stage(engine, "om_help", text_value="/帮助")
+    staged = _stage(engine, "om_help", text_value="/help")
 
     run_staged_inbound_daemon(once=True, db_engine=engine)
 

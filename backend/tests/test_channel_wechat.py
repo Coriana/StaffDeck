@@ -58,7 +58,7 @@ def _text_message(**overrides) -> dict:
         "message_type": 1,
         "message_state": 2,
         "context_token": "ctx_token_1",
-        "item_list": [{"type": 1, "text_item": {"text": "你好"}}],
+        "item_list": [{"type": 1, "text_item": {"text": "Hello"}}],
     }
     msg.update(overrides)
     return msg
@@ -74,7 +74,7 @@ def test_random_wechat_uin_format() -> None:
 
 def test_split_text_short() -> None:
     assert split_wechat_text("") == []
-    assert split_wechat_text("短文本") == ["短文本"]
+    assert split_wechat_text("Short Text") == ["Short Text"]
     assert split_wechat_text("x" * 2000) == ["x" * 2000]
 
 
@@ -138,7 +138,7 @@ def test_get_updates_request_and_parse() -> None:
     inbound = normalize_wechat_message(resp["msgs"][0], ilink_bot_id="bot_1@im.bot")
     assert inbound is not None
     assert inbound.event_id == "9812451782375"
-    assert inbound.text == "你好"
+    assert inbound.text == "Hello"
     assert inbound.context_token == "ctx_token_1"
     assert inbound.is_group is False
     assert inbound.external_conv_id == "wechat_p2p_user_ab12cd34@im.wechat"
@@ -182,7 +182,7 @@ def test_normalize_text_message_does_not_emit_attachment_warning(caplog) -> None
     with caplog.at_level(logging.WARNING, logger="app.channels.adapters.wechat"):
         assert normalize_wechat_message(_text_message()) is not None
 
-    assert "附件诊断" not in caplog.text
+    assert not any(r.name == "app.channels.adapters.wechat" for r in caplog.records)
 
 
 def test_normalize_actual_image_media_shape() -> None:
@@ -237,7 +237,7 @@ def test_send_message_payload() -> None:
         return httpx.Response(200, json={})
 
     client = _client(handler)
-    client.send_message("user_1@im.wechat", "ctx_token_1", "回复文本")
+    client.send_message("user_1@im.wechat", "ctx_token_1", "Reply to Text")
 
     assert captured["url"] == f"{BASE_URL}/ilink/bot/sendmessage"
     msg = captured["body"]["msg"]
@@ -246,13 +246,13 @@ def test_send_message_payload() -> None:
     assert msg["message_type"] == 2
     assert msg["message_state"] == 2
     assert msg["client_id"]
-    assert msg["item_list"] == [{"type": 1, "text_item": {"text": "回复文本"}}]
+    assert msg["item_list"] == [{"type": 1, "text_item": {"text": "Reply to Text"}}]
     assert captured["body"]["base_info"]["channel_version"]
 
 
 def test_send_message_raises_on_errcode() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"ret": -2, "errmsg": "参数错误"})
+        return httpx.Response(200, json={"ret": -2, "errmsg": "Parameter Error"})
 
     client = _client(handler)
     try:
@@ -319,14 +319,14 @@ def test_voice_message_text_is_extracted() -> None:
                 "voice_item": {
                     "media": {"encrypt_query_param": "x"},
                     "encode_type": 6,
-                    "text": "我下午三点到。",
+                    "text": "I’m free on Wednesday afternoon.",
                 },
             }
         ]
     )
     inbound = normalize_wechat_message(voice_msg)
     assert inbound is not None
-    assert inbound.text == "我下午三点到。"
+    assert inbound.text == "I’m free on Wednesday afternoon."
 
 
 def test_voice_message_without_text_is_dropped() -> None:
@@ -337,13 +337,13 @@ def test_voice_message_without_text_is_dropped() -> None:
 def test_text_and_voice_items_join() -> None:
     mixed = _text_message(
         item_list=[
-            {"type": 1, "text_item": {"text": "先听语音"}},
-            {"type": 3, "voice_item": {"text": "语音内容"}},
+            {"type": 1, "text_item": {"text": "Listen to the voice first"}},
+            {"type": 3, "voice_item": {"text": "Voice content"}},
         ]
     )
     inbound = normalize_wechat_message(mixed)
     assert inbound is not None
-    assert inbound.text == "先听语音\n语音内容"
+    assert inbound.text == "Listen to the voice first\nVoice content"
 
 
 def test_normalize_group_message() -> None:
@@ -354,12 +354,12 @@ def test_normalize_group_message() -> None:
     assert inbound.conv_key == "room_123456"
     assert inbound.external_conv_id == "wechat_group_room_123456"
 
-    # 兜底:无 group_id 时,不含 # 且不同于发言人的 session_id 视为群
+    # Without group_id, a session ID unlike the sender's and lacking # indicates a group.
     fallback_group = _text_message(group_id=None, session_id="room_999")
     inbound = normalize_wechat_message(fallback_group)
     assert inbound is not None and inbound.is_group is True
 
-    # p2p 会话 session_id 形如 "user#bot",不能误判为群
+    # A direct session ID such as "user#bot" must not be classified as a group.
     p2p = normalize_wechat_message(_text_message())
     assert p2p is not None and p2p.is_group is False
 
@@ -499,7 +499,7 @@ def test_poll_loop_marks_expired_on_minus_14() -> None:
     manager = WeChatPollManager(
         db_engine=engine, client_factory=lambda binding: client, recovery_cooldown_seconds=0.02
     )
-    # 连续 -14 达恢复上限后:判真过期(expired + 清游标 + 线程退出)
+    # At the retry limit for -14, expire the binding, clear its cursor and stop the thread.
     manager._poll_loop(binding_id, threading.Event())
 
     with Session(engine) as db:
@@ -559,7 +559,7 @@ def test_poll_loop_persists_cursor_and_processes_messages() -> None:
     assert len(processed) == 1
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
-        # 第二轮起连续 -14 达恢复上限:游标被清空并标记过期
+        # Repeated -14 errors from the second poll onward also clear the cursor on expiry.
         assert binding.status == "expired"
 
 
@@ -586,7 +586,7 @@ def test_reconcile_starts_and_stops_binding_threads() -> None:
 
 
 class _RecordingPollClient:
-    """记录每次 get_updates 的 timeout_seconds,按脚本返回响应。"""
+    """Record the timeout for each get_updates call and return the scripted responses."""
 
     def __init__(self, responses: list[dict]):
         self.responses = list(responses)
@@ -617,7 +617,7 @@ def test_poll_loop_follows_longpolling_timeout_ms() -> None:
             {"ret": 0, "msgs": [], "get_updates_buf": "c1", "longpolling_timeout_ms": 15000},
             {"ret": 0, "msgs": [], "get_updates_buf": "c2", "longpolling_timeout_ms": 5000},
             {"ret": 0, "msgs": [], "get_updates_buf": "c3", "longpolling_timeout_ms": 120000},
-            # 自愈策略下 -14 进入恢复冷却,连续 5 次后判真过期退出
+            # Enter cooldown on -14 and expire only after five consecutive failures.
             {"ret": -14, "errcode": -14},
             {"ret": -14, "errcode": -14},
             {"ret": -14, "errcode": -14},
@@ -630,11 +630,11 @@ def test_poll_loop_follows_longpolling_timeout_ms() -> None:
     )
     manager._poll_loop(binding_id, threading.Event())
 
-    # 默认 40s → 服务端下发 15s → 下限钳制 10s → 上限钳制 60s(此后按 60s 复用)
+    # Start at 40s, accept 15s, clamp to 10s and 60s, then reuse the last value.
     assert client.timeouts[:4] == [40.0, 15.0, 10.0, 60.0]
 
 
-# ---------- -14 自愈恢复策略 ----------
+# ---------- Recovery after error -14 ----------
 
 
 def _wait_for(condition, timeout: float = 5.0) -> bool:
@@ -668,7 +668,7 @@ def _seed_poll_binding(engine, **config_overrides) -> str:
 
 
 class _ScriptedPollClient:
-    """按脚本应答 getupdates;脚本用完后返回 tail 响应。"""
+    """Return scripted getupdates responses, then repeat the final fallback response."""
 
     def __init__(self, responses: list[dict], tail: dict):
         self.responses = list(responses)
@@ -703,7 +703,7 @@ def test_first_minus_14_enters_recovery_without_expired() -> None:
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         config = dict(binding.config_json or {})
-        # 首次 -14:不判 expired、不清游标、状态仍 active、三字段正确、线程活着等待
+        # On the first -14, retain the cursor and active status while the worker waits.
         assert binding.status == "active"
         assert binding.connected is False
         assert config["session_expired"] is True
@@ -712,7 +712,7 @@ def test_first_minus_14_enters_recovery_without_expired() -> None:
         assert config["get_updates_buf"] == "cur"
     assert binding_id in manager.running_binding_ids()
 
-    # 冷却期间 stop 能立即打断(不拖累停机),且不判 expired
+    # Stopping during cooldown interrupts the wait without expiring the binding.
     started = time.monotonic()
     manager.stop_binding(binding_id)
     assert _wait_for(lambda: binding_id not in manager.running_binding_ids(), timeout=2.0)
@@ -748,9 +748,9 @@ def test_recovery_success_clears_state_and_resumes_polling() -> None:
         assert config["session_expired"] is False
         assert config["recovery_failures"] == 0
         assert "next_recovery_at" not in config
-        # 恢复后正常轮询:游标照常被持久化推进
+        # Resume normal polling and save cursor updates after recovery.
         assert config["get_updates_buf"] == "cur2"
-    # 重试用的是原游标(cur),恢复成功后推进到 cur2
+    # Retry with cur and advance to cur2 only after success.
     assert "cur" in client.cursors
     manager.stop_binding(binding_id)
 
@@ -770,7 +770,7 @@ def test_repeated_minus_14_marks_expired_at_cap() -> None:
         assert binding.connected is False
         assert binding.config_json["session_expired"] is True
         assert binding.config_json["get_updates_buf"] == ""
-    # 4 次恢复冷却 + 第 5 次判死,共 5 次 getupdates
+    # Four cooldowns and one terminal failure give five getupdates calls.
     assert client.calls == 5
 
 
@@ -790,7 +790,7 @@ def test_reconcile_does_not_restart_recovering_binding() -> None:
     manager.ensure_binding = lambda bid: ensured.append(bid)  # noqa: E731
     manager.reconcile_once()
     manager.ensure_binding = original_ensure
-    # 恢复等待中的绑定 status 仍是 active 且线程活着:reconcile 不重复拉起、不误杀
+    # Reconciliation must leave the active worker alone while it waits for recovery.
     assert ensured == []
     assert binding_id in manager.running_binding_ids()
     manager.stop_binding(binding_id)
@@ -816,7 +816,7 @@ def test_cursor_advances_only_after_full_batch() -> None:
 
     def failing_process_inbound(binding, msg, *, db_engine=None):
         attempts.append(msg)
-        raise RuntimeError("处理中途崩溃")
+        raise RuntimeError("Deal with the crash")
 
     original = intake.process_inbound
     intake.process_inbound = failing_process_inbound
@@ -832,12 +832,12 @@ def test_cursor_advances_only_after_full_batch() -> None:
     assert len(attempts) == 1
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
-        # 批内异常:游标不推进(下次重拉同批),c1 从未落库
+        # A batch failure must leave c1 unsaved so the next poll retries the same batch.
         assert binding.config_json.get("get_updates_buf", "") == ""
         assert binding.status == "expired"
 
 
-# ---------- 接入域名安全校验 ----------
+# ---------- Validating the service host ----------
 
 
 def test_validate_wechat_host_rules() -> None:
@@ -856,12 +856,12 @@ def test_sanitize_wechat_baseurl_normalizes_and_falls_back() -> None:
     from app.channels.adapters.wechat import sanitize_wechat_baseurl
 
     default = "https://ilinkai.weixin.qq.com"
-    # 合法域名:规范为 https://{host},丢弃 path/query
+    # Normalize an allowed host to https://{host}, dropping the path and query.
     assert sanitize_wechat_baseurl("https://szilinkai.weixin.qq.com/x/y?a=1", default=default) == (
         "https://szilinkai.weixin.qq.com"
     )
     assert sanitize_wechat_baseurl("http://ilinkai.weixin.qq.com", default=default) == default
-    # 非法:回退默认
+    # Fall back to the default for invalid hosts.
     assert sanitize_wechat_baseurl("https://evil.com", default=default) == default
     assert sanitize_wechat_baseurl("https://weixin.qq.com.evil.com", default=default) == default
     assert sanitize_wechat_baseurl("not-a-url", default=default) == default
@@ -898,7 +898,7 @@ def test_reconfigure_stop_aborts_inflight_poll_and_restarts() -> None:
             self.calls += 1
             if self.calls == 1:
                 return {"ret": 0, "msgs": [], "get_updates_buf": "c1"}
-            self._gate.wait(60)  # 模拟在飞长轮询
+            self._gate.wait(60)  # Simulate an in-flight long poll.
             return {"ret": 0, "msgs": [], "get_updates_buf": cursor}
 
         def close(self):
@@ -909,7 +909,7 @@ def test_reconfigure_stop_aborts_inflight_poll_and_restarts() -> None:
     created: list = []
 
     def factory(binding):
-        # 同一连接期内复用同一 client;被 close(重配)后下次工厂调用给新 client
+        # Reuse the client until reconfiguration closes it, then create a replacement.
         if not created:
             created.append(old_client)
         elif created[-1].closed:
@@ -922,12 +922,12 @@ def test_reconfigure_stop_aborts_inflight_poll_and_restarts() -> None:
 
     started = time.monotonic()
     manager.stop_binding(binding_id)
-    # 在飞长轮询被 close 中止,等待有界(远小于 40s)
+    # Closing the client cancels the long poll well before the 40-second timeout.
     assert manager.wait_binding_stopped(binding_id, timeout_seconds=5.0) is True
     assert time.monotonic() - started < 5.0
     assert old_client.closed is True
 
-    # 重扫重启:新 client 接管,老 client 不再处理新消息
+    # After the restart, only the new client receives messages.
     manager.ensure_binding(binding_id)
     assert _wait_for(lambda: len(created) >= 2 and created[1].calls >= 1)
     assert old_client.calls == 2
@@ -1031,7 +1031,7 @@ def test_wechat_adapter_client_id_deterministic_per_dedupe_key() -> None:
     adapter.send(binding, target, "hi")
 
     client_ids = [payload["msg"]["client_id"] for payload in sent]
-    # 同一投递重试 client_id 一致(带分片下标);不传 idempotency_key 时保持随机
+    # Retries reuse the chunk ID. Without an idempotency key the ID remains random.
     assert client_ids[0] == "staffdeck:msg_1:0"
     assert client_ids[1] == "staffdeck:msg_1:0"
     assert client_ids[2] != "staffdeck:msg_1:0"
@@ -1049,17 +1049,17 @@ def test_chunk_client_id_carries_chunk_index() -> None:
     binding = ChannelBinding(tenant_id="t", agent_id="a", channel="wechat", status="active")
     target = {"to_user_id": "u1", "context_token": "ctx"}
 
-    # 三分片:client_id 依次带 chunk_index,服务端按 client_id 幂等也不会丢后续分片
+    # Include each chunk's index in client_id so the server accepts all three parts.
     adapter.send(binding, target, "x" * 4500, idempotency_key="msg_1")
     ids = [payload["msg"]["client_id"] for payload in sent]
     assert ids == ["staffdeck:msg_1:0", "staffdeck:msg_1:1", "staffdeck:msg_1:2"]
 
-    # 同一片重试恒等
+    # Retrying a chunk must reuse the same ID.
     sent.clear()
     adapter.send(binding, target, "x" * 4500, idempotency_key="msg_1")
     assert [payload["msg"]["client_id"] for payload in sent] == ids
 
-    # 无 idempotency_key:每片随机且互不相同
+    # Without an idempotency key, generate a distinct random ID for each chunk.
     sent.clear()
     adapter.send(binding, target, "x" * 4500)
     random_ids = [payload["msg"]["client_id"] for payload in sent]

@@ -85,7 +85,7 @@ export default function WechatSetup({
       );
       const code = String(result.qrcode || '');
       const content = String(result.qrcode_img_content || result.qrcode_img_url || '');
-      if (!code || !content) throw new Error('获取微信二维码失败');
+      if (!code || !content) throw new Error('Failed to get the WeChat QR code');
       const imageUrl = await QRCode.toDataURL(content, { width: 220, margin: 1 });
       if (session !== qrSessionRef.current) return;
       setQr({ qrcode: code, content, imageUrl });
@@ -93,7 +93,7 @@ export default function WechatSetup({
       scheduleStatusPoll(bindingId, code, session);
     } catch (error) {
       if (session === qrSessionRef.current) {
-        notify.error(error instanceof Error ? error.message : '获取微信二维码失败');
+        notify.error(error instanceof Error ? error.message : 'Failed to get the WeChat QR code');
       }
     } finally {
       if (session === qrSessionRef.current) setQrLoading(false);
@@ -120,13 +120,13 @@ export default function WechatSetup({
       const status = String(result.status || 'wait');
       if (status === 'confirmed') {
         resetQrFlow();
-        notify.success('微信接入成功');
+        notify.success('WeChat connected');
         onChanged();
         return;
       }
       if (status === 'binded_redirect') {
         resetQrFlow();
-        notify.success('该微信已接入过，已恢复连接');
+        notify.success('This WeChat account was already connected. Connection restored');
         onChanged();
         return;
       }
@@ -139,7 +139,7 @@ export default function WechatSetup({
     } catch (error) {
       if (session !== qrSessionRef.current) return;
       clearPollTimer();
-      notify.error(error instanceof Error ? error.message : '确认接入状态失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to confirm connection status');
     }
   }
 
@@ -160,25 +160,25 @@ export default function WechatSetup({
 
   const qrHint =
     qrStatus === 'expired'
-      ? '二维码已过期，请重新获取'
+      ? 'QR code expired. Please get a new one'
       : qrStatus === 'verify_code_blocked'
-        ? '多次输入错误，请重新扫码'
+        ? 'Too many incorrect attempts. Please scan again'
         : qrStatus === 'need_verifycode'
-          ? '请在手机微信上查看并输入显示的数字'
+          ? 'Check WeChat on your phone and enter the number shown'
           : qrStatus === 'scaned' || qrStatus === 'scaned_but_redirect'
-            ? '已扫码，请在手机上确认'
-            : '请使用微信扫描二维码完成接入';
+            ? 'Scanned. Please confirm on your phone'
+            : 'Scan the QR code with WeChat to finish connecting';
 
   return (
     <>
       {recovering && (
         <span className="flex items-center gap-[6px]">
-          <StatusBadge tone="orange">恢复中</StatusBadge>
-          <span className="text-[12px] text-[#858b9c]">会话恢复中，系统将自动重试</span>
+          <StatusBadge tone="orange">Recovering</StatusBadge>
+          <span className="text-[12px] text-[#858b9c]">Session recovery in progress. Retrying automatically</span>
         </span>
       )}
       {trulyExpired && (
-        <span className="text-[12px] text-[#d20b0b]">会话已过期，请重新扫码接入。</span>
+        <span className="text-[12px] text-[#d20b0b]">Session expired. Please scan the QR code again to reconnect.</span>
       )}
       {showScanButton && (
         <div className="flex items-center gap-[8px]">
@@ -187,7 +187,7 @@ export default function WechatSetup({
             disabled={qrLoading}
             className={PRIMARY_BUTTON_CLASS}
           >
-            {qrLoading ? '正在获取二维码…' : trulyExpired ? '重新扫码' : '扫码接入'}
+            {qrLoading ? 'Fetching QR code…' : trulyExpired ? 'Scan Again' : 'Scan to Connect'}
           </UIButton>
         </div>
       )}
@@ -199,7 +199,7 @@ export default function WechatSetup({
             disabled={qrLoading}
             className={OUTLINE_BUTTON_CLASS}
           >
-            {qrLoading ? '正在获取二维码…' : '重新扫码'}
+            {qrLoading ? 'Fetching QR code…' : 'Scan Again'}
           </UIButton>
         </div>
       )}
@@ -207,7 +207,7 @@ export default function WechatSetup({
         <div className="flex flex-col items-center gap-[10px] rounded-[10px] bg-[#fafbfc] p-[16px]">
           <img
             src={qr.imageUrl}
-            alt="微信接入二维码"
+            alt="WeChat connection QR code"
             className="size-[180px] rounded-[8px] border border-[#eef0f4]"
           />
           <span className="text-[12px] text-[#858b9c]">{qrHint}</span>
@@ -218,7 +218,7 @@ export default function WechatSetup({
                 onChange={(event) =>
                   setVerifyCode(event.target.value.replace(/\D/g, '').slice(0, 8))
                 }
-                placeholder="数字验证码"
+                placeholder="Numeric code"
                 inputMode="numeric"
                 className="h-8 w-[140px] rounded-[10px] text-[12px]"
               />
@@ -227,7 +227,7 @@ export default function WechatSetup({
                 disabled={!verifyCode.trim()}
                 className={PRIMARY_BUTTON_CLASS}
               >
-                确定
+                OK
               </UIButton>
             </div>
           )}
@@ -238,18 +238,18 @@ export default function WechatSetup({
               className={PRIMARY_BUTTON_CLASS}
             >
               {qrLoading
-                ? '正在获取二维码…'
+                ? 'Fetching QR code…'
                 : qrStatus === 'expired'
-                  ? '刷新二维码'
-                  : '重新扫码'}
+                  ? 'Refresh QR Code'
+                  : 'Scan Again'}
             </UIButton>
           ) : (
             <UIButton variant="outline" onClick={resetQrFlow} className={OUTLINE_BUTTON_CLASS}>
-              取消
+              Cancel
             </UIButton>
           )}
           <div className="flex max-w-full flex-col items-center gap-[4px]">
-            <span className="text-[11px] text-[#a0a6b8]">扫码失败时，可复制以下内容手动打开</span>
+            <span className="text-[11px] text-[#a0a6b8]">If scanning fails, copy the content below and open it manually</span>
             <code className="max-w-[420px] text-center text-[11px] leading-[1.5] break-all select-all text-[#858b9c]">
               {qr.content}
             </code>

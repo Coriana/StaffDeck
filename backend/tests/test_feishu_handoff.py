@@ -65,7 +65,7 @@ def _seed_tenant(db: Session) -> tuple[Tenant, User, User]:
         id="assignee_user",
         tenant_id="tenant_demo",
         username="assignee",
-        display_name="指派人",
+        display_name="Assignee",
         password_hash="x",
     )
     db.add(tenant)
@@ -125,8 +125,8 @@ def _pending_handoff(
         session_id=session_id,
         agent_id="agent_demo",
         assignee_user_id=assignee_user_id,
-        pending_question="网络故障",
-        context_summary="user: 网络断了",
+        pending_question="Network Issues",
+        context_summary="user: The network’s broken",
         status="pending",
         notify_message_id=notify_message_id,
         metadata_json=metadata or {},
@@ -137,7 +137,7 @@ def _inbound(
     *,
     event_id: str = "om_inbound_1",
     from_user_id: str = "ou_assignee",
-    text: str = "已处理",
+    text: str = "Processed",
     parent_id: str = "",
 ) -> ChannelInbound:
     return ChannelInbound(
@@ -175,12 +175,12 @@ def _inbound_event(
 
 
 # ---------------------------------------------------------------------------
-# assignee 优先级链:SOP 节点 → 渠道默认 → owner → admin
+# Assignee precedence: SOP node, channel default, owner, administrator
 # ---------------------------------------------------------------------------
 
 
 def test_assignee_prefers_step_assignee_user_id() -> None:
-    """SOP 节点指定 assignee_user_id 时,优先用它,忽略渠道默认/owner/admin。"""
+    """An explicit assignee_user_id on the SOP node takes precedence over all defaults."""
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -202,10 +202,10 @@ def test_assignee_prefers_step_assignee_user_id() -> None:
             "tenant_demo",
             session,
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工", "assignee_user_id": "assignee_user"},
+            current_step_resolver=lambda: {"name": "Hand off to a person", "assignee_user_id": "assignee_user"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
             step_assignee_user_id="assignee_user",
             binding_default_assignee_user_id="admin_user",
         )
@@ -213,7 +213,7 @@ def test_assignee_prefers_step_assignee_user_id() -> None:
 
 
 def test_assignee_falls_back_to_binding_default() -> None:
-    """SOP 节点未指定时,用渠道默认处理人。"""
+    """Use the channel default if the SOP node has no assignee."""
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -235,10 +235,10 @@ def test_assignee_falls_back_to_binding_default() -> None:
             "tenant_demo",
             session,
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
             step_assignee_user_id=None,
             binding_default_assignee_user_id="assignee_user",
         )
@@ -246,7 +246,9 @@ def test_assignee_falls_back_to_binding_default() -> None:
 
 
 def test_assignee_skips_invalid_configured_users() -> None:
-    """失效、跨租户或渠道客户配置不能阻断 owner/admin 降级。"""
+    """Invalid, cross-tenant or customer accounts must not prevent fallback to the owner or
+    administrator.
+    """
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -290,10 +292,10 @@ def test_assignee_skips_invalid_configured_users() -> None:
                 "tenant_demo",
                 session,
                 StepAgentResult(),
-                current_step_resolver=lambda: {"name": "转人工"},
+                current_step_resolver=lambda: {"name": "Hand off to a person"},
                 assignee_resolver=lambda *_: "admin_user",
                 context_summary=lambda _: "",
-                pending_question=lambda *_: "问题",
+                pending_question=lambda *_: "Problem",
                 step_assignee_user_id=step_assignee,
                 binding_default_assignee_user_id=binding_assignee,
             )
@@ -301,7 +303,7 @@ def test_assignee_skips_invalid_configured_users() -> None:
 
 
 def test_assignee_falls_back_to_owner_then_admin() -> None:
-    """SOP 与渠道默认都未指定时,走 assignee_resolver(owner → admin)。"""
+    """Without a node or channel assignee, try the owner and then an administrator."""
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -323,10 +325,10 @@ def test_assignee_falls_back_to_owner_then_admin() -> None:
             "tenant_demo",
             session,
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
             step_assignee_user_id=None,
             binding_default_assignee_user_id=None,
         )
@@ -334,7 +336,9 @@ def test_assignee_falls_back_to_owner_then_admin() -> None:
 
 
 def test_assignee_notify_channel_follows_selected_assignee() -> None:
-    """投递渠道随命中的处理人配置走,并写入 handoff metadata 供通知网关判断。"""
+    """Save the selected assignee's delivery channel in the handoff metadata for notification
+    routing.
+    """
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -357,15 +361,15 @@ def test_assignee_notify_channel_follows_selected_assignee() -> None:
             db.commit()
             return row
 
-        # 节点指定网页端:渠道偏好应为 "web"
+        # The node explicitly requests the web inbox.
         web_handoff = service.create(
             "tenant_demo",
             _make_session("session_notify_web"),
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
             step_assignee_user_id="assignee_user",
             step_notify_channel="web",
             binding_default_assignee_user_id="admin_user",
@@ -374,15 +378,15 @@ def test_assignee_notify_channel_follows_selected_assignee() -> None:
         assert web_handoff.assignee_user_id == "assignee_user"
         assert web_handoff.metadata_json["assignee_notify_channel"] == "web"
 
-        # 节点失效时回退渠道默认:渠道偏好取渠道默认的配置
+        # When the node assignee is invalid, use the default assignee's channel preference.
         binding_handoff = service.create(
             "tenant_demo",
             _make_session("session_notify_binding"),
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
             step_assignee_user_id="deleted_user",
             step_notify_channel="feishu",
             binding_default_assignee_user_id="assignee_user",
@@ -391,22 +395,22 @@ def test_assignee_notify_channel_follows_selected_assignee() -> None:
         assert binding_handoff.assignee_user_id == "assignee_user"
         assert binding_handoff.metadata_json["assignee_notify_channel"] == "feishu"
 
-        # 全部未配置时无渠道偏好(默认投递)
+        # Without an explicit preference, use default delivery.
         fallback_handoff = service.create(
             "tenant_demo",
             _make_session("session_notify_fallback"),
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
         )
         assert fallback_handoff.assignee_user_id == "admin_user"
         assert fallback_handoff.metadata_json["assignee_notify_channel"] is None
 
 
 def test_handoff_metadata_no_longer_contains_contact_target() -> None:
-    """确认 metadata_json 不再写入 contact_target 字段。"""
+    """Do not add the obsolete contact_target field to metadata_json."""
     from app.core.human_handoff_service import HumanHandoffService
     from app.session.session_schema import StepAgentResult
 
@@ -428,16 +432,16 @@ def test_handoff_metadata_no_longer_contains_contact_target() -> None:
             "tenant_demo",
             session,
             StepAgentResult(),
-            current_step_resolver=lambda: {"name": "转人工"},
+            current_step_resolver=lambda: {"name": "Hand off to a person"},
             assignee_resolver=lambda *_: "admin_user",
             context_summary=lambda _: "",
-            pending_question=lambda *_: "问题",
+            pending_question=lambda *_: "Problem",
         )
         assert "contact_target" not in (handoff.metadata_json or {})
 
 
 # ---------------------------------------------------------------------------
-# okf:Contact 概念类型已移除
+# OKF no longer supports the Contact concept type
 # ---------------------------------------------------------------------------
 
 
@@ -455,7 +459,7 @@ def test_okf_has_no_extract_contact_target() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 飞书 open_id 解析:ChannelIdentity 主链路 + scope 隔离
+# Resolving Feishu open_id by channel identity and scope
 # ---------------------------------------------------------------------------
 
 
@@ -467,13 +471,13 @@ def test_resolve_open_id_uses_channel_identity_with_binding_scope() -> None:
         _seed_tenant(db)
         binding = _feishu_binding()
         db.add(binding)
-        # 同一 assignee 在 scope_a 下有 open_id
+        # The assignee has one open_id in scope_a.
         db.add(_channel_identity(external_user_id="ou_scope_a", scope="scope_a"))
-        # 同一 assignee 在 scope_b 下有另一个 open_id
+        # The same assignee has another open_id in scope_b.
         db.add(_channel_identity(external_user_id="ou_scope_b", scope="scope_b"))
         db.commit()
 
-        # binding 的 scope 是 scope_a,应取 ou_scope_a
+        # The binding belongs to scope_a, so use ou_scope_a.
         from app.channels.service_identity import external_account_scope
 
         original = external_account_scope
@@ -500,12 +504,12 @@ def test_resolve_open_id_returns_none_when_no_identity() -> None:
         binding = _feishu_binding()
         db.add(binding)
         db.commit()
-        # 无 ChannelIdentity
+        # No channel identity is available.
         assert _resolve_assignee_feishu_open_id(db, binding, "assignee_user") is None
 
 
 def test_resolve_open_id_isolates_across_bindings() -> None:
-    """两个不同 binding(scope 不同),同一 assignee 各自查到不同 open_id。"""
+    """Resolve a different open_id for the same assignee in each binding scope."""
     from app.channels.service_outbox import _resolve_assignee_feishu_open_id
 
     engine = _test_engine()
@@ -536,7 +540,7 @@ def test_resolve_open_id_isolates_across_bindings() -> None:
 
 
 # ---------------------------------------------------------------------------
-# handoff_notice 投递登记 + notify_message_id 回写
+# Queueing handoff notices and storing notify_message_id
 # ---------------------------------------------------------------------------
 
 
@@ -552,7 +556,7 @@ def test_notify_handoff_assignee_stages_handoff_notice_delivery() -> None:
         db.add(_pending_handoff())
         db.commit()
 
-        notify_handoff_assignee(db, binding, _pending_handoff(), "网络故障", "user: 网络断了")
+        notify_handoff_assignee(db, binding, _pending_handoff(), "Network Issues", "user: The network’s broken")
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
         ).all()
@@ -561,11 +565,11 @@ def test_notify_handoff_assignee_stages_handoff_notice_delivery() -> None:
         assert delivery.target_json["receive_id_type"] == "open_id"
         assert delivery.target_json["receive_id"] == "ou_assignee"
         assert delivery.target_json["handoff_id"] == "handoff_demo"
-        assert "指派人" in delivery.text  # User.display_name
-        assert "网络故障" in delivery.text
-        # 通知优先引导直接引用回复,不再强制 /回复反馈 前缀
-        assert "直接回复本条消息" in delivery.text
-        assert "/回复反馈" in delivery.text  # 前缀指令仍作为备选保留
+        assert "Assignee" in delivery.text  # User.display_name
+        assert "Network Issues" in delivery.text
+        # Allow replying directly to a notice without a command prefix.
+        assert "Reply directly to this message" in delivery.text
+        assert "/handoff_reply" in delivery.text  # Keep the prefixed command as an alternative.
         assert delivery.status == "pending"
 
 
@@ -582,8 +586,8 @@ def test_notify_handoff_assignee_deduplicates_existing_notice() -> None:
         db.add(handoff)
         db.commit()
 
-        notify_handoff_assignee(db, binding, handoff, "网络故障", "")
-        notify_handoff_assignee(db, binding, handoff, "网络故障", "")
+        notify_handoff_assignee(db, binding, handoff, "Network Issues", "")
+        notify_handoff_assignee(db, binding, handoff, "Network Issues", "")
 
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
@@ -602,8 +606,8 @@ def test_notify_handoff_assignee_skips_when_no_open_id() -> None:
         db.add(_pending_handoff())
         db.commit()
 
-        # 无 ChannelIdentity → 跳过,不登记 delivery
-        notify_handoff_assignee(db, binding, _pending_handoff(), "问题", "")
+        # Without a channel identity, skip delivery.
+        notify_handoff_assignee(db, binding, _pending_handoff(), "Problem", "")
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
         ).all()
@@ -623,7 +627,7 @@ def test_write_handoff_notify_message_id_persists_message_id() -> None:
             binding_id="binding_feishu",
             session_id="handoff:handoff_write",
             kind="handoff_notice",
-            text="通知",
+            text="Notification",
             target_json={"handoff_id": "handoff_write"},
             status="delivered",
             idempotency_key="k1",
@@ -638,7 +642,9 @@ def test_write_handoff_notify_message_id_persists_message_id() -> None:
 
 
 def test_delivery_daemon_persists_message_id_for_notice_and_ack() -> None:
-    """handoff_notice/handoff_ack 投递成功后回写 message_id,供引用回复关联。"""
+    """Save message_id after delivering a notice or acknowledgment so quoted replies can be
+    matched.
+    """
     from app.channels.adapters.base import get_channel_adapter, register_channel_adapter
     from app.channels.service_outbox import run_delivery_daemon
 
@@ -655,7 +661,7 @@ def test_delivery_daemon_persists_message_id_for_notice_and_ack() -> None:
 
         def stop_ingress(self, binding_id: str) -> None: ...
 
-    import app.channels.adapters.feishu  # noqa: F401  确保真实适配器已注册
+    import app.channels.adapters.feishu  # noqa: F401  Ensure that the real adapter is registered
 
     original = get_channel_adapter("feishu")
     fake = ReplyableFakeAdapter()
@@ -674,7 +680,7 @@ def test_delivery_daemon_persists_message_id_for_notice_and_ack() -> None:
                     binding_id=binding.id,
                     session_id="handoff:handoff_wb",
                     kind="handoff_notice",
-                    text="通知",
+                    text="Notification",
                     target_json={
                         "receive_id_type": "open_id",
                         "receive_id": "ou_assignee",
@@ -691,7 +697,7 @@ def test_delivery_daemon_persists_message_id_for_notice_and_ack() -> None:
                     binding_id=binding.id,
                     session_id="handoff:handoff_wb",
                     kind="handoff_ack",
-                    text="已收到你的回复",
+                    text="Reply received",
                     target_json={
                         "receive_id_type": "open_id",
                         "receive_id": "ou_assignee",
@@ -720,7 +726,7 @@ def test_delivery_daemon_persists_message_id_for_notice_and_ack() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 通用渠道 handoff 通知:wecom 投递 + binding 解析
+# Routing handoff notifications through WeCom bindings
 # ---------------------------------------------------------------------------
 
 
@@ -742,7 +748,7 @@ def _wecom_binding(
 
 
 def test_notify_handoff_assignee_stages_wecom_delivery_with_chat_id() -> None:
-    """企微绑定:按 binding scope 解析非群聊身份,target 用 to_user_id(chatid)。"""
+    """Resolve a direct WeCom identity in the binding's scope and use its chatid as to_user_id."""
     from app.channels.service_outbox import notify_handoff_assignee
 
     engine = _test_engine()
@@ -760,7 +766,7 @@ def test_notify_handoff_assignee_stages_wecom_delivery_with_chat_id() -> None:
         db.add(_pending_handoff())
         db.commit()
 
-        notify_handoff_assignee(db, binding, _pending_handoff(), "网络故障", "user: 网络断了")
+        notify_handoff_assignee(db, binding, _pending_handoff(), "Network Issues", "user: The network’s broken")
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
         ).all()
@@ -769,10 +775,10 @@ def test_notify_handoff_assignee_stages_wecom_delivery_with_chat_id() -> None:
         assert delivery.binding_id == "binding_wecom"
         assert delivery.target_json["to_user_id"] == "staff_assignee"
         assert delivery.target_json["handoff_id"] == "handoff_demo"
-        assert "指派人" in delivery.text
+        assert "Assignee" in delivery.text
         assert delivery.status == "pending"
-        assert "发送 /回复反馈" in delivery.text
-        assert "直接回复本条消息" not in delivery.text
+        assert "Send /handoff_reply" in delivery.text
+        assert "Reply directly to this message" not in delivery.text
 
 
 def test_notify_handoff_assignee_retries_old_delivered_wecom_notice() -> None:
@@ -799,7 +805,7 @@ def test_notify_handoff_assignee_retries_old_delivered_wecom_notice() -> None:
             binding_id=binding.id,
             session_id=f"handoff:{handoff.id}",
             kind="handoff_notice",
-            text="旧通知",
+            text="Old Notices",
             target_json={"to_user_id": "staff_assignee"},
             status="delivered",
             idempotency_key="old-handoff-notice",
@@ -808,7 +814,7 @@ def test_notify_handoff_assignee_retries_old_delivered_wecom_notice() -> None:
         db.add(old_notice)
         db.commit()
 
-        notify_handoff_assignee(db, binding, handoff, "新问题", "")
+        notify_handoff_assignee(db, binding, handoff, "Emerging issues", "")
         notices = db.exec(
             select(ChannelDelivery).where(
                 ChannelDelivery.kind == "handoff_notice",
@@ -816,7 +822,7 @@ def test_notify_handoff_assignee_retries_old_delivered_wecom_notice() -> None:
             )
         ).all()
         assert len(notices) == 2
-        assert any(row.status == "pending" and row.text != "旧通知" for row in notices)
+        assert any(row.status == "pending" and row.text != "Old Notices" for row in notices)
 
 
 def test_run_wecom_handoff_reply_records_wecom_source(monkeypatch) -> None:
@@ -853,9 +859,9 @@ def test_run_wecom_handoff_reply_records_wecom_source(monkeypatch) -> None:
         inbound = _inbound(
             event_id="wecom_reply_1",
             from_user_id="staff_assignee",
-            text="/回复反馈 已处理",
+            text="/handoff_reply Processed",
         )
-        command = ChannelCommand(kind="handoff_reply", query="已处理")
+        command = ChannelCommand(kind="handoff_reply", query="Processed")
         resumed: list[str] = []
 
         def fake_apply(db_arg, row, reply, *, answered_by_user_id, source="web"):
@@ -910,7 +916,7 @@ def test_run_wecom_handoff_reply_uses_latest_delivered_notice(monkeypatch) -> No
                 binding_id=binding.id,
                 session_id=f"handoff:{older.id}",
                 kind="handoff_notice",
-                text="旧通知",
+                text="Old Notices",
                 target_json={"to_user_id": "staff_assignee", "handoff_id": older.id},
                 status="delivered",
                 created_at=older.created_at,
@@ -923,7 +929,7 @@ def test_run_wecom_handoff_reply_uses_latest_delivered_notice(monkeypatch) -> No
                 binding_id=binding.id,
                 session_id=f"handoff:{newer.id}",
                 kind="handoff_notice",
-                text="新通知",
+                text="New announcement",
                 target_json={"to_user_id": "staff_assignee", "handoff_id": newer.id},
                 status="delivered",
                 created_at=newer.created_at,
@@ -935,10 +941,10 @@ def test_run_wecom_handoff_reply_uses_latest_delivered_notice(monkeypatch) -> No
         inbound = _inbound(
             event_id="wecom_reply_latest",
             from_user_id="staff_assignee",
-            text="/回复反馈 已处理最新请求",
+            text="/handoff_reply Latest requests processed",
         )
         inbound.channel = "wecom"
-        command = ChannelCommand(kind="handoff_reply", query="已处理最新请求")
+        command = ChannelCommand(kind="handoff_reply", query="Latest requests processed")
         resumed: list[str] = []
 
         def fake_apply(db_arg, row, reply, *, answered_by_user_id, source="web"):
@@ -989,7 +995,7 @@ def test_run_wecom_handoff_reply_accepts_explicit_handoff_id(monkeypatch) -> Non
                 binding_id=binding.id,
                 session_id=f"handoff:{first.id}",
                 kind="handoff_notice",
-                text="通知 1",
+                text="Notification 1",
                 target_json={"to_user_id": "staff_assignee", "handoff_id": first.id},
                 status="delivered",
                 idempotency_key="notice-explicit-1",
@@ -1001,7 +1007,7 @@ def test_run_wecom_handoff_reply_accepts_explicit_handoff_id(monkeypatch) -> Non
                 binding_id=binding.id,
                 session_id=f"handoff:{second.id}",
                 kind="handoff_notice",
-                text="通知 2",
+                text="Notification 2",
                 target_json={"to_user_id": "staff_assignee", "handoff_id": second.id},
                 status="delivered",
                 idempotency_key="notice-explicit-2",
@@ -1012,10 +1018,10 @@ def test_run_wecom_handoff_reply_accepts_explicit_handoff_id(monkeypatch) -> Non
         inbound = _inbound(
             event_id="wecom_reply_explicit",
             from_user_id="staff_assignee",
-            text=f"/回复反馈 {first.id} 回复第一个请求",
+            text=f"/handoff_reply {first.id} Reply to first request",
         )
         inbound.channel = "wecom"
-        command = ChannelCommand(kind="handoff_reply", query=f"{first.id} 回复第一个请求")
+        command = ChannelCommand(kind="handoff_reply", query=f"{first.id} Reply to first request")
         resumed: list[str] = []
 
         def fake_apply(db_arg, row, reply, *, answered_by_user_id, source="web"):
@@ -1054,18 +1060,18 @@ def test_run_handoff_reply_rejects_notification_placeholder() -> None:
             _inbound(
                 event_id="wecom_placeholder",
                 from_user_id="staff_assignee",
-                text="/回复反馈 handoff_demo <答复内容> 精确回复此请求。",
+                text="/handoff_reply handoff_demo <message>",
             ),
             ChannelCommand(
                 kind="handoff_reply",
-                query="handoff_demo <答复内容> 精确回复此请求。",
+                query="handoff_demo <message>",
             ),
         )
-        assert "替换成实际回复文本" in result
+        assert "Replace <message> with your reply" in result
 
 
 def test_notify_handoff_assignee_skips_when_identity_scope_mismatches() -> None:
-    """scope 级隔离:assignee 身份挂在其他企微企业 scope 下时跳过(网页收件箱兜底)。"""
+    """If the WeCom identity belongs to another company, fall back to the web inbox."""
     from app.channels.service_outbox import notify_handoff_assignee
 
     engine = _test_engine()
@@ -1073,7 +1079,7 @@ def test_notify_handoff_assignee_skips_when_identity_scope_mismatches() -> None:
         _seed_tenant(db)
         binding = _wecom_binding(scope="corp_1")
         db.add(binding)
-        # assignee 只在另一个企业(corp_2)绑定过身份
+        # The assignee only has an identity in corp_2.
         db.add(
             _channel_identity(
                 channel="wecom",
@@ -1084,7 +1090,7 @@ def test_notify_handoff_assignee_skips_when_identity_scope_mismatches() -> None:
         db.add(_pending_handoff())
         db.commit()
 
-        notify_handoff_assignee(db, binding, _pending_handoff(), "问题", "")
+        notify_handoff_assignee(db, binding, _pending_handoff(), "Problem", "")
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
         ).all()
@@ -1092,7 +1098,7 @@ def test_notify_handoff_assignee_skips_when_identity_scope_mismatches() -> None:
 
 
 def test_notify_handoff_assignee_skips_unsupported_private_message_channel() -> None:
-    """钉钉不支持主动私聊:即使身份可达也不登记投递。"""
+    """Skip delivery even with a linked identity because DingTalk cannot initiate a private chat."""
     from app.channels.service_outbox import notify_handoff_assignee
 
     engine = _test_engine()
@@ -1117,7 +1123,7 @@ def test_notify_handoff_assignee_skips_unsupported_private_message_channel() -> 
         db.add(_pending_handoff())
         db.commit()
 
-        notify_handoff_assignee(db, binding, _pending_handoff(), "问题", "")
+        notify_handoff_assignee(db, binding, _pending_handoff(), "Problem", "")
         deliveries = db.exec(
             select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")
         ).all()
@@ -1147,12 +1153,12 @@ def test_resolve_handoff_notify_binding_finds_active_employee_binding() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AgentLoop 通知路由:按 notify_channel 解析 binding,不再 feishu 硬编码
+# AgentLoop resolves the binding from notify_channel
 # ---------------------------------------------------------------------------
 
 
 class _RecordingOutbox:
-    """替身 notify_handoff_assignee:记录被调用的 binding,便于断言路由结果。"""
+    """Record the binding passed to notify_handoff_assignee so the test can check the route."""
 
     def __init__(self) -> None:
         self.calls: list[ChannelBinding] = []
@@ -1168,7 +1174,7 @@ def _loop_with_session(db: Session, chat_session: ChatSession):
 
 
 def test_agent_loop_notify_routes_declared_channel_to_matching_binding() -> None:
-    """偏好 feishu 但会话在企微:回退到租户内 feishu active binding 投递。"""
+    """If a WeCom user prefers Feishu, use an active Feishu binding in the same tenant."""
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
@@ -1209,7 +1215,7 @@ def test_agent_loop_notify_routes_declared_channel_to_matching_binding() -> None
 
 
 def test_agent_loop_notify_prefers_session_binding_when_channel_matches() -> None:
-    """偏好 wecom 且会话就在 wecom binding:直接用会话所属 binding。"""
+    """Use the conversation's own WeCom binding when it matches the preferred channel."""
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
@@ -1249,7 +1255,7 @@ def test_agent_loop_notify_prefers_session_binding_when_channel_matches() -> Non
 
 
 def test_agent_loop_notify_skips_web_preference_and_missing_binding() -> None:
-    """"web" 偏好仅网页收件箱;指定渠道租户内无 active 绑定时跳过且不抛错。"""
+    """Use only the inbox for web. Skip unavailable external channels without raising an error."""
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
@@ -1274,7 +1280,7 @@ def test_agent_loop_notify_skips_web_preference_and_missing_binding() -> None:
             loop._maybe_notify_handoff_assignee(
                 "tenant_demo", chat_session, _pending_handoff(metadata={"assignee_notify_channel": "web"})
             )
-            # 租户内无 feishu active 绑定:静默跳过,不调用 notify
+            # No active Feishu binding for this tenant: skip notification.
             loop._maybe_notify_handoff_assignee(
                 "tenant_demo", chat_session, _pending_handoff(metadata={"assignee_notify_channel": "feishu"})
             )
@@ -1285,7 +1291,7 @@ def test_agent_loop_notify_skips_web_preference_and_missing_binding() -> None:
 
 
 def test_agent_loop_notify_default_uses_session_binding_when_supported() -> None:
-    """无偏好(默认):会话所属 binding 渠道支持私聊通知即投递(企微也走)。"""
+    """Without a preference, use the session's binding if it supports direct notifications."""
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
@@ -1319,7 +1325,7 @@ def test_agent_loop_notify_default_uses_session_binding_when_supported() -> None
 
 
 # ---------------------------------------------------------------------------
-# FeishuAdapter.send 透传 message_id
+# Returning message_id from FeishuAdapter.send
 # ---------------------------------------------------------------------------
 
 
@@ -1367,7 +1373,7 @@ def test_feishu_send_returns_message_id_for_p2p_message() -> None:
         client_factory=factory,
     )
     target = {"receive_id_type": "open_id", "receive_id": "ou_target"}
-    message_id = adapter.send(_feishu_binding(), target, "通知内容", idempotency_key="dk1")
+    message_id = adapter.send(_feishu_binding(), target, "Contents of the notice", idempotency_key="dk1")
     assert message_id == "om_sent_001"
 
 
@@ -1391,7 +1397,7 @@ def test_feishu_send_returns_none_when_response_lacks_message_id() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 飞书归一化捕获 parent_id
+# Extracting parent_id when normalizing Feishu messages
 # ---------------------------------------------------------------------------
 
 
@@ -1401,7 +1407,7 @@ def _build_feishu_event(
     parent_id: str = "",
     root_id: str = "",
     chat_type: str = "p2p",
-    text: str = "已处理",
+    text: str = "Processed",
     open_id: str = "ou_assignee",
 ) -> SimpleNamespace:
     message = SimpleNamespace(
@@ -1479,7 +1485,7 @@ def test_channel_inbound_has_parent_id_field() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 飞书直接回复 → handoff 关联(严格校验发送者 == 通知目标)
+# Associate direct replies with handoffs only when the sender was the intended recipient
 # ---------------------------------------------------------------------------
 
 
@@ -1510,14 +1516,14 @@ def _seed_handoff_reply_scenario(
     )
     db.add(session)
     db.add(handoff)
-    # 模拟 handoff_notice 已投递成功,有对应 ChannelDelivery
+    # Simulate a delivered handoff_notice with a matching ChannelDelivery record.
     db.add(ChannelDelivery(
         tenant_id="tenant_demo",
         binding_id=binding.id,
         session_id=f"handoff:{handoff.id}",
         message_id=notify_message_id,
         kind="handoff_notice",
-        text="通知",
+        text="Notification",
         target_json={
             "receive_id_type": "open_id",
             "receive_id": notice_receive_id,
@@ -1530,7 +1536,7 @@ def _seed_handoff_reply_scenario(
     inbound = _inbound(
         event_id="om_reply_1",
         from_user_id=sender_open_id,
-        text="已修复网络",
+        text="Network repaired",
         parent_id=notify_message_id,
     )
     event = _inbound_event(event_id="om_reply_1", binding_id=binding.id)
@@ -1577,20 +1583,20 @@ def test_try_handle_feishu_handoff_reply_matches_and_answers_handoff(monkeypatch
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).first()
             assert ack is not None
-            assert "已收到你的回复" in ack.text
+            assert "Reply received" in ack.text
         finally:
             intake_mod.external_account_scope = original
 
 
 def test_try_handle_feishu_handoff_reply_rejects_non_assignee_sender(monkeypatch) -> None:
-    """发送者 open_id != 通知目标 receive_id 时拒绝(严格校验)。"""
+    """Reject replies when the sender's open_id differs from the notification's receive_id."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import _try_handle_feishu_handoff_reply
 
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        # 通知发给 ou_assignee,但回复发送者是 ou_stranger
+        # The recipient was ou_assignee, but ou_stranger sent the reply.
         binding, handoff, inbound, event = _seed_handoff_reply_scenario(
             db,
             notice_receive_id="ou_assignee",
@@ -1625,7 +1631,7 @@ def test_try_handle_feishu_handoff_reply_returns_false_without_parent_id() -> No
 
 
 def test_try_handle_feishu_handoff_reply_rejects_when_no_notice_delivery() -> None:
-    """handoff 有 notify_message_id 但无对应 ChannelDelivery(通知未投递)时拒绝。"""
+    """Reject a notify_message_id without a corresponding delivery record."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import _try_handle_feishu_handoff_reply
 
@@ -1644,7 +1650,7 @@ def test_try_handle_feishu_handoff_reply_rejects_when_no_notice_delivery() -> No
         handoff = _pending_handoff(notify_message_id="om_notify_orphan")
         db.add(session)
         db.add(handoff)
-        # 不创建 ChannelDelivery(通知未投递)
+        # Omit the delivery record to simulate an undelivered notification.
         db.commit()
         inbound = _inbound(parent_id="om_notify_orphan")
         event = _inbound_event(binding_id=binding.id)
@@ -1660,7 +1666,7 @@ def test_try_handle_feishu_handoff_reply_rejects_when_no_notice_delivery() -> No
 
 
 def test_try_handle_feishu_handoff_reply_consumes_already_answered_notice(monkeypatch) -> None:
-    """引用已答复的通知再回复:消费并提示已处理,不落入数字员工会话。"""
+    """Consume repeat replies and report the completed handoff without opening an employee chat."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import _try_handle_feishu_handoff_reply
 
@@ -1669,7 +1675,7 @@ def test_try_handle_feishu_handoff_reply_consumes_already_answered_notice(monkey
         _seed_tenant(db)
         binding, handoff, inbound, event = _seed_handoff_reply_scenario(db)
         handoff.status = "answered"
-        handoff.human_reply = "首次答复"
+        handoff.human_reply = "Initial reply"
         db.add(handoff)
         db.commit()
 
@@ -1690,19 +1696,19 @@ def test_try_handle_feishu_handoff_reply_consumes_already_answered_notice(monkey
             assert applied == []
             refreshed = db.get(HumanHandoffRequest, handoff.id)
             assert refreshed.status == "answered"
-            assert refreshed.human_reply == "首次答复"
+            assert refreshed.human_reply == "Initial reply"
             assert event.status == "done"
             acks = db.exec(
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).all()
             assert len(acks) == 1
-            assert "已处理" in acks[0].text
+            assert "Processed" in acks[0].text
         finally:
             intake_mod.external_account_scope = original
 
 
 def test_try_handle_feishu_handoff_reply_consumes_reply_to_ack_message(monkeypatch) -> None:
-    """引用 handoff_ack 确认消息再回复:提示已处理,不落入数字员工会话。"""
+    """Treat replies to handoff_ack as already processed, not as new messages for an employee."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import _try_handle_feishu_handoff_reply
 
@@ -1711,16 +1717,16 @@ def test_try_handle_feishu_handoff_reply_consumes_reply_to_ack_message(monkeypat
         _seed_tenant(db)
         binding, handoff, _inbound_notice_reply, _event_notice = _seed_handoff_reply_scenario(db)
         handoff.status = "answered"
-        handoff.human_reply = "首次答复"
+        handoff.human_reply = "Initial reply"
         db.add(handoff)
-        # 确认消息已投递,处理人转而引用它继续补充
+        # The assignee quotes a delivered acknowledgment to provide more information.
         db.add(ChannelDelivery(
             tenant_id="tenant_demo",
             binding_id=binding.id,
             session_id=f"handoff:{handoff.id}",
             message_id="om_ack_1",
             kind="handoff_ack",
-            text="已收到你的回复",
+            text="Reply received",
             target_json={
                 "receive_id_type": "open_id",
                 "receive_id": "ou_assignee",
@@ -1732,7 +1738,7 @@ def test_try_handle_feishu_handoff_reply_consumes_reply_to_ack_message(monkeypat
         inbound = _inbound(
             event_id="om_reply_ack",
             from_user_id="ou_assignee",
-            text="再补充一点",
+            text="A little more",
             parent_id="om_ack_1",
         )
         event = _inbound_event(event_id="om_reply_ack", binding_id=binding.id)
@@ -1754,19 +1760,19 @@ def test_try_handle_feishu_handoff_reply_consumes_reply_to_ack_message(monkeypat
             handled = _try_handle_feishu_handoff_reply(db, binding, inbound, event, {})
             assert handled is True
             assert applied == []
-            assert db.get(HumanHandoffRequest, handoff.id).human_reply == "首次答复"
+            assert db.get(HumanHandoffRequest, handoff.id).human_reply == "Initial reply"
             assert event.status == "done"
             acks = db.exec(
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).all()
-            assert len(acks) == 2  # 已投递的确认 + 新提示
-            assert any("已处理" in ack.text for ack in acks if ack.message_id is None)
+            assert len(acks) == 2  # Original acknowledgment and new notice.
+            assert any("Processed" in ack.text for ack in acks if ack.message_id is None)
         finally:
             intake_mod.external_account_scope = original
 
 
 def test_process_inbound_quote_reply_without_prefix_answers_handoff(monkeypatch) -> None:
-    """端到端:处理人引用通知消息直接回复(无前缀)即完成答复,不创建新会话。"""
+    """A direct reply to a notice completes the handoff without a command prefix or a new chat."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import process_inbound
 
@@ -1776,7 +1782,7 @@ def test_process_inbound_quote_reply_without_prefix_answers_handoff(monkeypatch)
         binding = _feishu_binding()
         db.add(binding)
         db.add(_channel_identity(external_user_id="ou_assignee"))
-        db.add(AgentProfile(id="agent_demo", tenant_id="tenant_demo", name="数字员工A"))
+        db.add(AgentProfile(id="agent_demo", tenant_id="tenant_demo", name="Digital employee A"))
         session = ChatSession(
             id="session_demo",
             tenant_id="tenant_demo",
@@ -1795,7 +1801,7 @@ def test_process_inbound_quote_reply_without_prefix_answers_handoff(monkeypatch)
             session_id=f"handoff:{handoff.id}",
             message_id="om_notice_e2e",
             kind="handoff_notice",
-            text="通知",
+            text="Notification",
             target_json={
                 "receive_id_type": "open_id",
                 "receive_id": "ou_assignee",
@@ -1831,25 +1837,25 @@ def test_process_inbound_quote_reply_without_prefix_answers_handoff(monkeypatch)
                 session_id="ou_assignee",
                 group_id="",
                 context_token="om_reply_e2e",
-                text="已修复网络",
+                text="Network repaired",
                 is_group=False,
                 raw={"message": {"parent_id": "om_notice_e2e", "root_id": ""}},
                 parent_id="om_notice_e2e",
             )
             executed = process_inbound(binding, inbound, db_engine=engine)
-            assert executed is False  # 未进入 AgentLoop 对话轮
-            assert applied == [(handoff.id, "已修复网络", "feishu")]
+            assert executed is False  # Do not start an AgentLoop turn.
+            assert applied == [(handoff.id, "Network repaired", "feishu")]
 
             db.expire_all()
             refreshed = db.get(HumanHandoffRequest, handoff.id)
             assert refreshed.status == "answered"
-            assert refreshed.human_reply == "已修复网络"
+            assert refreshed.human_reply == "Network repaired"
             acks = db.exec(
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).all()
             assert len(acks) == 1
-            assert "已收到你的回复" in acks[0].text
-            # 关键回归:不触发处理人与数字员工的新对话(仅存在原 handoff 会话)
+            assert "Reply received" in acks[0].text
+            # Keep only the original conversation. Do not start a new chat for the assignee.
             sessions = db.exec(select(ChatSession)).all()
             assert [s.id for s in sessions] == ["session_demo"]
             from app.db.models import ChannelInboundEvent
@@ -1867,7 +1873,7 @@ def test_process_inbound_quote_reply_without_prefix_answers_handoff(monkeypatch)
 def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_session(
     monkeypatch,
 ) -> None:
-    """端到端:引用已答复的通知回复被消费,不创建处理人与数字员工的新会话。"""
+    """Consume replies to resolved notices without starting a conversation with the employee."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import process_inbound
 
@@ -1877,7 +1883,7 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
         binding = _feishu_binding()
         db.add(binding)
         db.add(_channel_identity(external_user_id="ou_assignee"))
-        db.add(AgentProfile(id="agent_demo", tenant_id="tenant_demo", name="数字员工A"))
+        db.add(AgentProfile(id="agent_demo", tenant_id="tenant_demo", name="Digital employee A"))
         session = ChatSession(
             id="session_demo",
             tenant_id="tenant_demo",
@@ -1889,7 +1895,7 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
             assignee_user_id="assignee_user",
         )
         handoff.status = "answered"
-        handoff.human_reply = "首次答复"
+        handoff.human_reply = "Initial reply"
         db.add(session)
         db.add(handoff)
         db.add(ChannelDelivery(
@@ -1898,7 +1904,7 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
             session_id=f"handoff:{handoff.id}",
             message_id="om_notice_e2e",
             kind="handoff_notice",
-            text="通知",
+            text="Notification",
             target_json={
                 "receive_id_type": "open_id",
                 "receive_id": "ou_assignee",
@@ -1929,7 +1935,7 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
                 session_id="ou_assignee",
                 group_id="",
                 context_token="om_reply_late",
-                text="又补充了一点",
+                text="A little more",
                 is_group=False,
                 raw={"message": {"parent_id": "om_notice_e2e", "root_id": ""}},
                 parent_id="om_notice_e2e",
@@ -1939,12 +1945,12 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
             assert applied == []
             db.expire_all()
             refreshed = db.get(HumanHandoffRequest, handoff.id)
-            assert refreshed.human_reply == "首次答复"
+            assert refreshed.human_reply == "Initial reply"
             acks = db.exec(
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).all()
             assert len(acks) == 1
-            assert "已处理" in acks[0].text
+            assert "Processed" in acks[0].text
             sessions = db.exec(select(ChatSession)).all()
             assert [s.id for s in sessions] == ["session_demo"]
         finally:
@@ -1952,17 +1958,17 @@ def test_process_inbound_quote_reply_to_answered_notice_consumes_without_new_ses
 
 
 # ---------------------------------------------------------------------------
-# /回复反馈 指令解析与处理
+# Parsing and handling /handoff_reply
 # ---------------------------------------------------------------------------
 
 
-def test_parse_command_recognizes_handoff_reply_chinese() -> None:
+def test_parse_command_preserves_reply_case() -> None:
     from app.channels.service_routing import parse_command
 
-    cmd = parse_command("/回复反馈 已修复网络故障")
+    cmd = parse_command("/HANDOFF_REPLY Network failure repaired")
     assert cmd is not None
     assert cmd.kind == "handoff_reply"
-    assert cmd.query == "已修复网络故障"
+    assert cmd.query == "Network failure repaired"
 
 
 def test_parse_command_recognizes_handoff_reply_english() -> None:
@@ -1977,7 +1983,7 @@ def test_parse_command_recognizes_handoff_reply_english() -> None:
 def test_parse_command_handoff_reply_empty_query() -> None:
     from app.channels.service_routing import parse_command
 
-    cmd = parse_command("/回复反馈")
+    cmd = parse_command("/handoff_reply")
     assert cmd is not None
     assert cmd.kind == "handoff_reply"
     assert cmd.query == ""
@@ -1986,10 +1992,10 @@ def test_parse_command_handoff_reply_empty_query() -> None:
 def test_parse_command_handoff_reply_with_leading_spaces() -> None:
     from app.channels.service_routing import parse_command
 
-    cmd = parse_command("  /回复反馈   重启了服务器  ")
+    cmd = parse_command("  /handoff_reply   Server restarted  ")
     assert cmd is not None
     assert cmd.kind == "handoff_reply"
-    assert cmd.query == "重启了服务器"
+    assert cmd.query == "Server restarted"
 
 
 def test_run_handoff_reply_command_matches_by_identity(monkeypatch) -> None:
@@ -2014,8 +2020,8 @@ def test_run_handoff_reply_command_matches_by_identity(monkeypatch) -> None:
         db.add(handoff)
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_1", text="/回复反馈 已修复网络")
-        command = ChannelCommand(kind="handoff_reply", query="已修复网络")
+        inbound = _inbound(event_id="om_hr_1", text="/handoff_reply Network repaired")
+        command = ChannelCommand(kind="handoff_reply", query="Network repaired")
 
         resumed: list[tuple[str, str]] = []
 
@@ -2042,7 +2048,7 @@ def test_run_handoff_reply_command_matches_by_identity(monkeypatch) -> None:
                 select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")
             ).first()
             assert ack is not None
-            assert "已收到你的回复" in ack.text
+            assert "Reply received" in ack.text
         finally:
             intake_mod.external_account_scope = original
 
@@ -2070,20 +2076,20 @@ def test_dingtalk_group_handoff_ack_uses_webhook_without_repeating_the_reply(mon
         db.add(_pending_handoff(handoff_id="handoff_dingtalk", session_id="session_dingtalk"))
         db.commit()
 
-        inbound = replace(_inbound(event_id="dt_reply", text="/回复反馈 处理完成"), channel="dingtalk", is_group=True)
+        inbound = replace(_inbound(event_id="dt_reply", text="/handoff_reply Processing completed"), channel="dingtalk", is_group=True)
         target = {"session_webhook": "https://dingtalk.test/hook"}
         result = intake._run_handoff_reply_command(
-            db, binding, inbound, ChannelCommand(kind="handoff_reply", query="处理完成"), target=target,
+            db, binding, inbound, ChannelCommand(kind="handoff_reply", query="Processing completed"), target=target,
         )
 
         assert result is intake._HANDOFF_REPLY_HANDLED
         ack = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_ack")).one()
         assert ack.target_json == target
-        assert "处理完成" not in ack.text
+        assert "Processing completed" not in ack.text
 
 
 def test_run_handoff_reply_command_rejects_without_identity() -> None:
-    """发送者无 ChannelIdentity(未绑定 StaffDeck 身份)时拒绝,不再用 contact_target 模糊匹配。"""
+    """Require a linked channel identity instead of guessing from contact_target."""
     import app.channels.service_intake as intake_mod
     from app.channels.service_intake import _run_handoff_reply_command
     from app.channels.service_routing import ChannelCommand
@@ -2093,7 +2099,7 @@ def test_run_handoff_reply_command_rejects_without_identity() -> None:
         _seed_tenant(db)
         binding = _feishu_binding()
         db.add(binding)
-        # 不创建 ChannelIdentity
+        # Simulate a sender without a ChannelIdentity.
         session = ChatSession(
             id="session_hr2",
             tenant_id="tenant_demo",
@@ -2109,14 +2115,14 @@ def test_run_handoff_reply_command_rejects_without_identity() -> None:
         db.add(handoff)
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_2", from_user_id="ou_admin", text="/回复反馈 已修复")
-        command = ChannelCommand(kind="handoff_reply", query="已修复")
+        inbound = _inbound(event_id="om_hr_2", from_user_id="ou_admin", text="/handoff_reply Recovered")
+        command = ChannelCommand(kind="handoff_reply", query="Recovered")
 
         original = intake_mod.external_account_scope
         intake_mod.external_account_scope = lambda _db, _b: ""
         try:
             result = _run_handoff_reply_command(db, binding, inbound, command)
-            assert "未找到" in result or "未绑定" in result
+            assert "Not found" in result or "Not bound" in result
             assert db.get(HumanHandoffRequest, "handoff_hr2").status == "pending"
         finally:
             intake_mod.external_account_scope = original
@@ -2135,14 +2141,14 @@ def test_run_handoff_reply_command_no_pending_handoff_returns_error() -> None:
         db.add(_channel_identity())
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_3", text="/回复反馈 已修复")
-        command = ChannelCommand(kind="handoff_reply", query="已修复")
+        inbound = _inbound(event_id="om_hr_3", text="/handoff_reply Recovered")
+        command = ChannelCommand(kind="handoff_reply", query="Recovered")
 
         original = intake_mod.external_account_scope
         intake_mod.external_account_scope = lambda _db, _b: ""
         try:
             result = _run_handoff_reply_command(db, binding, inbound, command)
-            assert "未找到" in result
+            assert "Not found" in result
         finally:
             intake_mod.external_account_scope = original
 
@@ -2158,15 +2164,15 @@ def test_run_handoff_reply_command_empty_query_returns_usage() -> None:
         db.add(binding)
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_4", text="/回复反馈")
+        inbound = _inbound(event_id="om_hr_4", text="/handoff_reply")
         command = ChannelCommand(kind="handoff_reply", query="")
 
         result = _run_handoff_reply_command(db, binding, inbound, command)
-        assert "用法" in result
+        assert "Usage" in result
 
 
 def test_run_handoff_reply_command_rejects_multiple_pending(monkeypatch) -> None:
-    """多个 pending handoff 且未引用通知时,拒绝模糊处理。"""
+    """With multiple pending handoffs, require an explicit reference to a notification."""
     from datetime import timedelta
 
     import app.channels.service_intake as intake_mod
@@ -2196,13 +2202,13 @@ def test_run_handoff_reply_command_rejects_multiple_pending(monkeypatch) -> None
         db.add(_pending_handoff(
             handoff_id="handoff_old",
             session_id="session_old",
-        ).__class__(  # 重建以设 created_at
+        ).__class__(  # Recreate the record with a specific created_at value.
             id="handoff_old",
             tenant_id="tenant_demo",
             session_id="session_old",
             agent_id="agent_demo",
             assignee_user_id="assignee_user",
-            pending_question="旧问题",
+            pending_question="Old issues",
             status="pending",
             created_at=old_time,
         ))
@@ -2212,14 +2218,14 @@ def test_run_handoff_reply_command_rejects_multiple_pending(monkeypatch) -> None
             session_id="session_new",
             agent_id="agent_demo",
             assignee_user_id="assignee_user",
-            pending_question="新问题",
+            pending_question="Emerging issues",
             status="pending",
             created_at=new_time,
         ))
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_5", text="/回复反馈 解决了")
-        command = ChannelCommand(kind="handoff_reply", query="解决了")
+        inbound = _inbound(event_id="om_hr_5", text="/handoff_reply It’s done")
+        command = ChannelCommand(kind="handoff_reply", query="It’s done")
 
         resumed: list[str] = []
 
@@ -2239,7 +2245,7 @@ def test_run_handoff_reply_command_rejects_multiple_pending(monkeypatch) -> None
         try:
             result = _run_handoff_reply_command(db, binding, inbound, command)
             assert resumed == []
-            assert "多个待处理" in result
+            assert "Multiple pending" in result
         finally:
             intake_mod.external_account_scope = original
 
@@ -2259,22 +2265,22 @@ def test_run_handoff_reply_command_rejects_unknown_parent_id() -> None:
         db.add(handoff)
         db.commit()
 
-        inbound = _inbound(event_id="om_hr_unknown", text="/回复反馈 修好了")
+        inbound = _inbound(event_id="om_hr_unknown", text="/handoff_reply It’s fixed")
         inbound.parent_id = "om_unrelated_message"
-        command = ChannelCommand(kind="handoff_reply", query="修好了")
+        command = ChannelCommand(kind="handoff_reply", query="It’s fixed")
 
         original = intake_mod.external_account_scope
         intake_mod.external_account_scope = lambda _db, _b: ""
         try:
             result = _run_handoff_reply_command(db, binding, inbound, command)
-            assert "未找到" in result
+            assert "Not found" in result
             assert db.get(HumanHandoffRequest, handoff.id).status == "pending"
         finally:
             intake_mod.external_account_scope = original
 
 
 def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
-    """引用通知(parent_id)时,按 notify_message_id 精确匹配 handoff。"""
+    """Match a quoted notice's parent_id to the exact notify_message_id."""
     from datetime import timedelta
 
     import app.channels.service_intake as intake_mod
@@ -2307,7 +2313,7 @@ def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
             session_id="session_p1",
             agent_id="agent_demo",
             assignee_user_id="assignee_user",
-            pending_question="旧问题",
+            pending_question="Old issues",
             status="pending",
             notify_message_id="om_notice_1",
             created_at=old_time,
@@ -2318,7 +2324,7 @@ def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
             session_id="session_p2",
             agent_id="agent_demo",
             assignee_user_id="assignee_user",
-            pending_question="新问题",
+            pending_question="Emerging issues",
             status="pending",
             notify_message_id="om_notice_2",
             created_at=new_time,
@@ -2330,7 +2336,7 @@ def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
                 session_id="handoff:handoff_p1",
                 message_id="om_notice_1",
                 kind="handoff_notice",
-                text="旧通知",
+                text="Old Notices",
                 target_json={
                     "receive_id_type": "open_id",
                     "receive_id": "ou_assignee",
@@ -2342,11 +2348,11 @@ def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
         )
         db.commit()
 
-        # 话题内回复的 parent_id 指向中间消息,应通过 root_id 命中原通知。
-        inbound = _inbound(event_id="om_hr_6", text="/回复反馈 修好了")
+        # If parent_id points to an intermediate message, use root_id to find the notice.
+        inbound = _inbound(event_id="om_hr_6", text="/handoff_reply It’s fixed")
         inbound.parent_id = "om_reply_child"
         inbound.raw = {"message": {"root_id": "om_notice_1"}}
-        command = ChannelCommand(kind="handoff_reply", query="修好了")
+        command = ChannelCommand(kind="handoff_reply", query="It’s fixed")
 
         resumed: list[str] = []
 
@@ -2372,7 +2378,7 @@ def test_run_handoff_reply_command_matches_by_parent_id(monkeypatch) -> None:
 
 
 # ---------------------------------------------------------------------------
-# _apply_handoff_reply 的 source 参数
+# The source argument of _apply_handoff_reply
 # ---------------------------------------------------------------------------
 
 
@@ -2396,7 +2402,7 @@ def test_apply_handoff_reply_records_source_feishu(monkeypatch) -> None:
         _apply_handoff_reply(
             db,
             db.get(HumanHandoffRequest, "handoff_src"),
-            "已处理",
+            "Processed",
             answered_by_user_id="assignee_user",
             source="feishu",
         )
@@ -2427,7 +2433,7 @@ def test_apply_handoff_reply_records_source_web_by_default(monkeypatch) -> None:
         _apply_handoff_reply(
             db,
             db.get(HumanHandoffRequest, "handoff_src2"),
-            "已处理",
+            "Processed",
             answered_by_user_id="admin_user",
         )
         events = db.exec(

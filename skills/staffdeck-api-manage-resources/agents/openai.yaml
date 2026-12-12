@@ -1,4 +1,4 @@
 interface:
-  display_name: "管理 StaffDeck 能力资源"
-  short_description: "通过开放 API 管理知识、技能、工具、MCP 和定时任务"
+  display_name: "Manage StaffDeck resources"
+  short_description: "Manage employee knowledge bases, documents, skills and tools."
   default_prompt: "Use $staffdeck-api-manage-resources to manage StaffDeck agent capabilities."

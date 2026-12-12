@@ -15,16 +15,15 @@
   <br/>
 </p>
 
-**English** | [简体中文](./README.zh.md)
 </div>
 
 ## News
-- **2026-10-22**: We present v1.0.0-preview for a modular architecture upgrade and CLI support.
-- **2026-09-01**: We present v0.5.0 for faster and more stable execution.
-- **2026-08-18**: We present v0.4.0 for multi-staff cooperation and faster runing.
-- **2026-08-06**: We present v0.3.0 for SOP editing and sandbox.
-- **2026-08-03**: We present v0.2.0 for harnessv2 and IM system.
-- **2026-07-15**: StaffDeck is now open source! We welcome your feedback and support with a Star.
+- **2026-10-22**: v1.0.0-preview introduced a modular architecture and CLI support.
+- **2026-09-01**: v0.5.0 improved execution speed and reliability.
+- **2026-08-18**: v0.4.0 added collaboration between digital employees and improved performance.
+- **2026-08-06**: v0.3.0 added SOP editing and sandboxed execution.
+- **2026-08-03**: v0.2.0 introduced Harness v2 and instant messaging integrations.
+- **2026-07-15**: StaffDeck became an open-source project.
 
 # 💡 About StaffDeck
 
@@ -73,7 +72,7 @@ deployments, you can also override the launch at runtime with
 
 ```text
 Read https://raw.githubusercontent.com/OpenBMB/StaffDeck/main/README.md.
-Clone the OpenBMB/StaffDeck repository, prepare Python 3.11 or newer and Node.js 22.19+,
+Clone the OpenBMB/StaffDeck repository, prepare Python 3.11 or newer and Node.js 22.19+ (22.x) or 24+,
 create backend/.venv, install the backend and frontend dependencies, copy
 backend/.env.example to backend/.env, ask me for the OpenAI-compatible model
 endpoint and API key if they are missing, and use the commands documented for
@@ -113,6 +112,8 @@ plus /workspace/gallery before reporting success.
 
 This checkout contains the standalone OSS product and the Harness v3 runtime.
 See [installation and upgrades](INSTALL.md) and the [CLI guide](CLI.md).
+For an existing installation, [preview the English starter content upgrade](INSTALL.md#translate-existing-starter-content)
+before applying it. Fresh installations already use the English defaults.
 Use Python 3.11+ and Node.js **22.19+ within 22.x, or 24+**:
 
 ```sh
@@ -122,7 +123,7 @@ staffdeck serve
 staffdeck login       # fresh installations: admin / admin
 staffdeck agent list
 staffdeck chat
-staffdeck chat --agent 财务
+staffdeck chat --agent Finance
 ```
 
 Fresh installations include IT, HR, Administration, Finance and Legal employees
@@ -137,7 +138,7 @@ Configure a model before chatting; provider credentials are never shipped.
 
 - macOS, Linux, WSL, or Windows PowerShell
 - Python **3.11+**
-- Node.js **20+** and npm
+- Node.js **22.19+ within 22.x, or 24+** and npm
 - An OpenAI-compatible Chat Completions endpoint and API key
 - No CUDA requirement for the application itself; hardware requirements depend on the selected model service
 
@@ -261,24 +262,24 @@ Digital employees can serve users directly over IM channels: users chat with emp
 
 **Capabilities**
 
-- Mount multiple digital employees on one channel account; dispatch with `/员工`, `/切换 <name>`, `/当前`, `/帮助`;
+- Mount multiple digital employees on one channel account; dispatch with `/list`, `/switch <name>`, `/current`, `/help`;
 - Intent auto-routing: each message is classified by an LLM and routed to the best-matching employee (stricter threshold during SOPs; sticky during human handoff and after manual switches);
-- Identity merge: channel users run `/绑定 <one-time code>` to merge their channel identity into an existing StaffDeck account (memory and sessions unified; `/解绑` to revert);
+- Identity merge: channel users run `/bind <one-time code>` to merge their channel identity into an existing StaffDeck account (memory and sessions unified; `/unbind` to revert);
 - Conversation history and delivery logs grouped by day with pagination; admins and employee creators can review all channel conversations per permission;
 - Reliability: inbound idempotency, crash recovery, outbound retry with backoff, token-expiry alerts, and WeChat session self-healing.
 
 **WeChat (personal, iLink protocol)**
 
-1. Open "渠道接入" (Channel Integration) in the sidebar → "接入渠道" → choose "微信" and pick a default employee;
-2. Click "扫码接入" and scan with WeChat (QR expires in ~2 minutes and auto-refreshes);
+1. Open "Channels" in the sidebar → "Connect channel" → choose "WeChat" and pick a default employee;
+2. Click "Scan QR code" and scan with WeChat (QR expires in ~2 minutes and auto-refreshes);
 3. Message the bound WeChat account (DM or group) to chat.
 
 **WeCom (bot WebSocket)**
 
 1. WeCom admin console → Apps → Bot, create a bot and copy its Bot ID and Secret;
-2. "接入渠道" → choose "企业微信", pick a default employee and create;
-3. Enter Bot ID and Secret (optionally fill in 企业 ID/Corp ID to distinguish duplicate userids across enterprises — recommended);
-4. The long connection is established automatically; once it shows "已连接", messages flow.
+2. "Connect channel" → choose "WeCom", pick a default employee and create;
+3. Enter Bot ID and Secret (optionally fill in Corp ID to distinguish duplicate userids across enterprises — recommended);
+4. The long connection is established automatically; once it shows "Connected", messages flow.
 
 **Production checklist**
 
@@ -295,8 +296,7 @@ StaffDeck/
 ├── docs/                     # Tutorials, APIs, schemas, and example flows
 ├── scripts/                  # Single-port service lifecycle and validation scripts
 ├── packaging/                # macOS, Linux, and Windows packaging assets
-├── README.md                 # English
-└── README.zh.md              # Simplified Chinese
+└── README.md                 # English
 ```
 
 
@@ -323,7 +323,7 @@ Marketplace resources are reusable templates. Regular users can copy or bind aut
 <details>
 <summary><strong>How do I upgrade an existing deployment to the latest release?</strong></summary>
 
-For desktop installations, download the latest installer and install it over the existing one; your data directory is preserved and schema changes are applied automatically on first launch. For source deployments, back up the data directory, `backend/skill_agent_loop.db` and `backend/.env`, update the checkout, then restart with `scripts/dev_up.sh` or, for a `staffdeck serve` setup, `python3 prepare.py` first. See the [Upgrade Guide](docs/upgrade-guide.md) for step-by-step instructions.
+For desktop installations, install the latest release over the existing one. The installer preserves your data directory, and StaffDeck updates the schema on first launch. For source deployments, back up the data directory, database and `backend/.env`, then update the checkout. Run `python3 prepare.py` to rebuild the English console and engine before restarting with your usual command. See the [Upgrade Guide](docs/upgrade-guide.md) for step-by-step instructions.
 </details>
 
 ## Roadmap
@@ -335,7 +335,7 @@ For desktop installations, download the latest installer and install it over the
 Roadmap priorities are driven by real deployment needs. Please open an [Issue](https://github.com/OpenBMB/StaffDeck/issues) with a reproducible scenario and expected behavior.
 
 # 💬 Community
-- For bugs and feature requests, please open a [GitHub Issues](https://github.com/OpenBMB/StaffDeck/issues)。
+- For bugs and feature requests, see [GitHub Issues](https://github.com/OpenBMB/StaffDeck/issues).
 - We have temporarily paused business cooperation.
 - Join our community channels:
 
@@ -346,9 +346,9 @@ Roadmap priorities are driven by real deployment needs. Please open an [Issue](h
 <td width="33%" align="center"><b>Discord Community</b></td>
 </tr>
 <tr>
-<td align="center"><img src="packaging/assets/qr-wechat.png" width="200" alt="微信二维码"/></td>
-<td align="center"><img src="packaging/assets/qr-feishu.jpg" width="200" alt="飞书二维码"/></td>
-<td align="center"><img src="packaging/assets/qr-discord.png" width="200" alt="Discord 二维码"/></td>
+<td align="center"><img src="packaging/assets/qr-wechat.png" width="200" alt="WeChat QR code"/></td>
+<td align="center"><img src="packaging/assets/qr-feishu.jpg" width="200" alt="Feishu QR code"/></td>
+<td align="center"><img src="packaging/assets/qr-discord.png" width="200" alt="Discord QR code"/></td>
 </tr>
 </table>
 
@@ -360,7 +360,7 @@ Contributions from collaborators with repository access are welcome:
 - Submit reproducible bugs and permission issues
 - Propose digital employee, knowledge, skill, SOP, or tool workflows
 - Submit focused pull requests with tests and browser validation
-- Improve documentation and Chinese/English translations
+- Improve the English documentation and examples
 
 Keep unrelated worktree changes intact, add tests proportional to the affected behavior, and state the routes and user roles used for UI verification in each pull request.
 

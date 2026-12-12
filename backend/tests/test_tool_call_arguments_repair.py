@@ -1,9 +1,7 @@
-"""chat.completions 历史里畸形 tool_calls.arguments 会在出口被归一。
+"""Repair invalid function.arguments before replaying Chat Completions history.
 
-起因（实测）：模型写出一条非法 JSON 的 function.arguments，引擎把它存进会话历史并逐步重放，
-DashScope 之后**每一步**都回 400 ——
-`The "function.arguments" parameter of the code model must be in JSON format`，
-外在表现是 "Harness stream ended without a complete response"，看起来像上游抖动。
+A malformed JSON argument in a stored tool call can cause DashScope to reject
+every subsequent request with HTTP 400, interrupting the Harness stream.
 """
 import json
 
@@ -51,7 +49,7 @@ def test_truncated_json_degrades_to_empty_object_instead_of_poisoning_history():
 
 
 def test_partial_json_is_salvaged_when_a_complete_object_exists():
-    out = args_of(repair_tool_call_arguments([_assistant('{"a": 1} 后面还有话')]))
+    out = args_of(repair_tool_call_arguments([_assistant('{"a": 1} trailing text')]))
     assert json.loads(out) == {"a": 1}
 
 

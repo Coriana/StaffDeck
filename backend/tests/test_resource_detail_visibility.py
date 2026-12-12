@@ -32,7 +32,7 @@ def test_private_skill_detail_and_versions_require_the_bound_agent_scope() -> No
             tenant_id="tenant_demo",
             skill_id="private_flow",
             version="1.0.0",
-            name="私有流程",
+            name="Private process",
             status="published",
             content_json=_skill_content("private_flow"),
         )
@@ -63,7 +63,7 @@ def test_private_knowledge_details_documents_and_jobs_require_the_bound_agent_sc
         knowledge_base = KnowledgeBase(
             id="kb_private",
             tenant_id="tenant_demo",
-            name="私有知识库",
+            name="Private knowledge base",
         )
         db.add(knowledge_base)
         db.flush()
@@ -127,7 +127,7 @@ def test_visible_knowledge_history_has_consistent_list_and_detail_access() -> No
         knowledge_base = KnowledgeBase(
             id="kb_versioned",
             tenant_id="tenant_demo",
-            name="版本知识库",
+            name="Version Knowledge Base",
         )
         db.add(knowledge_base)
         db.flush()
@@ -206,14 +206,14 @@ def _seed_private_scope(db: Session) -> tuple[AgentProfile, AgentProfile]:
 def _skill_content(skill_id: str) -> dict[str, object]:
     return {
         "skill_id": skill_id,
-        "name": "私有流程",
+        "name": "Private process",
         "version": "1.0.0",
         "nodes": [
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "回复",
-                "instruction": "回复用户",
+                "name": "Reply",
+                "instruction": "Reply to User",
                 "allowed_actions": ["answer_user"],
             }
         ],

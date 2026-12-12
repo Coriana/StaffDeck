@@ -5,9 +5,9 @@ export const COMPUTER_USE_TOOL_ROUTE = '/enterprise/platform/tools/computer-use'
 export const COMPUTER_USE_CATALOG_ENTRY = {
   id: 'builtin:computer-use',
   title: 'StaffDeck Computer Use',
-  description: '查看本机窗口、点击和输入文字。',
-  meta: '内置桌面工具',
-  tags: ['操作电脑', '本机桌面'],
+  description: 'Inspect local windows, click, and type.',
+  meta: 'Built-in desktop tool',
+  tags: ['Computer Use', 'Local desktop'],
 };
 
 export type ComputerUseSetupIssue =
@@ -26,8 +26,8 @@ export type ComputerUseStatus = {
 };
 
 export const MAC_COMPUTER_USE_PERMISSIONS = [
-  ['accessibility', '辅助功能'],
-  ['screen_recording', '录屏与系统录音'],
+  ['accessibility', 'Accessibility'],
+  ['screen_recording', 'Screen & System Audio Recording'],
 ] as const;
 
 export type MacComputerUsePermissions = Record<(typeof MAC_COMPUTER_USE_PERMISSIONS)[number][0], boolean>;

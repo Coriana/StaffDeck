@@ -18,7 +18,7 @@ def test_optional_handoff_action_does_not_force_handoff() -> None:
     requirement = TaskRequirement(
         task_frame_id="task-refund",
         kind="sop",
-        goal="查询退款资格",
+        goal="Checking for refunds",
         sop_context={
             "step": {
                 "node_id": "check_refund_eligibility",
@@ -35,7 +35,7 @@ def test_optional_handoff_action_does_not_force_handoff() -> None:
             action="finish",
             status="completed",
             next_step_id="collect_refund_reason",
-            reply_fragment="请提供退款原因。",
+            reply_fragment="Please provide reasons for the refund.",
         ),
         [],
         [],
@@ -52,13 +52,13 @@ def test_terminal_handoff_node_still_forces_handoff() -> None:
     requirement = TaskRequirement(
         task_frame_id="task-handoff",
         kind="sop",
-        goal="转人工",
+        goal="Hand off to a person",
         sop_context={"step": {"node_id": "handoff", "type": "handoff"}},
     )
 
     result = _finish_result(
         requirement,
-        HarnessAction(action="finish", status="completed", reply_fragment="为您转人工。"),
+        HarnessAction(action="finish", status="completed", reply_fragment="I’ll transfer you."),
         [],
         [],
         [],
@@ -73,7 +73,7 @@ def test_terminal_handoff_node_normalizes_model_failure_to_handoff() -> None:
     requirement = TaskRequirement(
         task_frame_id="task-handoff-failed-model",
         kind="sop",
-        goal="转人工",
+        goal="Hand off to a person",
         sop_context={"step": {"node_id": "handoff", "type": "handoff"}},
     )
 
@@ -82,7 +82,7 @@ def test_terminal_handoff_node_normalizes_model_failure_to_handoff() -> None:
         HarnessAction(
             action="finish",
             status="failed",
-            reply_fragment="当前没有可用的人工转接能力。",
+            reply_fragment="Human handoff is unavailable.",
         ),
         [],
         [],
@@ -138,7 +138,7 @@ def test_mock_refund_updates_order_and_is_idempotent() -> None:
         )
         request = MockOrderRefundRequest(
             order_id=purchase["order_id"],
-            refund_reason="不想要了",
+            refund_reason="I don’t want it anymore",
         )
 
         first = mock_order_refund(request, db)

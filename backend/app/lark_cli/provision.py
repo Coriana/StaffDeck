@@ -1,20 +1,4 @@
-"""lark-cli 二进制供给。
-
-**懒加载**：首次执行飞书能力时才下载对应平台的原生程序。已经配置或下载过的
-程序直接复用。
-
-解析顺序：
-1. ``lark_cli_binary_path``：管理员显式指定（离线部署走这条）。若路径指向官方
-   npm 启动脚本，使用同包内的原生二进制。
-2. 受管副本：``user_data_dir()/lark_cli/runtime/node_modules/@larksuite/cli/bin/``，
-   存在即直接使用，无任何网络动作。
-3. 自动安装（``lark_cli_auto_install`` 为真时）：下载官方原生发布资产并校验。
-
-版本和 SHA-256 来自同一个官方发布。只提取预期的可执行文件，验证成功后
-再放入受管目录。
-
-并发安全：进程内 RLock + 跨进程文件锁，模式照抄 general_skills/runtime_env.py。
-"""
+"""Resolve lark-cli from an explicit path or the managed cache, otherwise install it lazily if enabled. Verify the pinned release checksum under the installation lock."""
 
 from __future__ import annotations
 
@@ -59,20 +43,20 @@ def _managed_binary_path() -> Path:
 
 
 def ensure_lark_cli() -> Path:
-    """返回可执行的 lark-cli 路径；必要时自动安装。"""
+    """Return the path to lark-cli, installing it first if necessary."""
 
     configured = str(get_settings().lark_cli_binary_path or "").strip()
     if configured:
         binary = Path(configured).expanduser()
         if not binary.is_file():
             raise LarkCliProvisionError(
-                f"lark_cli_binary_path 指向的文件不存在：{binary}"
+                f"The executable specified by lark_cli_binary_path does not exist: {binary}"
             )
         resolved = binary.resolve()
         if resolved.parts[-4:] == ("@larksuite", "cli", "scripts", "run.js"):
             native = resolved.parents[1] / "bin" / _BINARY_NAME
             if not native.is_file():
-                raise LarkCliProvisionError("已配置 lark-cli 的 npm 启动脚本，但同包内缺少原生程序。")
+                raise LarkCliProvisionError("The configured lark-cli npm launcher has no native binary in its package.")
             return native
         return binary
     binary = _managed_binary_path()
@@ -80,14 +64,14 @@ def ensure_lark_cli() -> Path:
         return binary
     if not get_settings().lark_cli_auto_install:
         raise LarkCliProvisionError(
-            "lark-cli 未安装且自动安装已关闭；请手动安装后配置 lark_cli_binary_path。"
+            "Automatic installation is disabled. Install lark-cli and set lark_cli_binary_path."
         )
     with _PREPARE_LOCK, provision_file_lock(paths.user_data_dir() / "lark-cli-provision.lock"):
         if binary.is_file():
             return binary
         _install_managed_copy()
     if not binary.is_file():
-        raise LarkCliProvisionError("lark-cli 安装流程结束但未找到二进制。")
+        raise LarkCliProvisionError("Installation finished, but the lark-cli binary was not found.")
     return binary
 
 
@@ -99,7 +83,7 @@ def _install_managed_copy() -> None:
     variant = f"{system}-{arch}.{extension}"
     expected = _RELEASE_SHA256.get(variant)
     if expected is None:
-        raise LarkCliProvisionError(f"未提供适用于 {system}/{machine} 的 lark-cli 原生程序。")
+        raise LarkCliProvisionError(f"No native lark-cli binary is available for {system}/{machine}.")
 
     filename = f"lark-cli-{PINNED_VERSION}-{variant}"
     urls = (
@@ -118,10 +102,10 @@ def _install_managed_copy() -> None:
                 except (OSError, requests.exceptions.RequestException, LarkCliProvisionError):
                     continue
             else:
-                raise LarkCliProvisionError("无法下载或校验官方 lark-cli 安装包。")
+                raise LarkCliProvisionError("Unable to download or verify official lark-cli installer.")
             extracted = Path(temporary) / _BINARY_NAME
             extract_binary(archive, extracted, _BINARY_NAME)
             extracted.chmod(0o755)
             extracted.replace(binary)
     except (OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
-        raise LarkCliProvisionError("无法解包或安装 lark-cli 原生程序。") from exc
+        raise LarkCliProvisionError("Could not extract or install the native lark-cli binary.") from exc

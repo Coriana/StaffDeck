@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] == 'cli':
         args = args[1:]
     if args and args[0] == 'serve' and any(arg in {'-h', '--help'} for arg in args[1:]):
-        print('用法：staffdeck serve\n启动本地服务。使用 staffdeck setup 配置网络。')
+        print('Usage: staffdeck serve\nStart the local service. Use staffdeck setup to configure networking.')
         return 0
     if args and args[0] in {'serve', 'setup'}:
         from staffdeck_harness.distribution.bootstrap import configure_environment

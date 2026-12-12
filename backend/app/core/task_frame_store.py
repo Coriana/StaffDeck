@@ -584,7 +584,7 @@ class TaskFrameStore:
                 "task_frame_id": row.task_id,
                 "status": "action_budget",
                 "task_summary": (
-                    "本轮共享 action budget 已耗尽，TaskFrame 尚未执行并保持排队。"
+                    "The shared action budget for this turn was exhausted. The task is queued."
                 ),
             }
             row.error_json = {"code": "TURN_ACTION_BUDGET_DEFERRED"}
@@ -657,7 +657,7 @@ class TaskFrameStore:
             status="cancelled",
             result={
                 "status": "cancelled",
-                "task_summary": "用户取消了当前 Harness 执行。",
+                "task_summary": "The user canceled this run.",
             },
         )
         rows = self.db.exec(
@@ -679,7 +679,7 @@ class TaskFrameStore:
                 result={
                     "task_frame_id": row.task_id,
                     "status": "cancelled",
-                    "task_summary": "用户取消了当前 Harness 执行。",
+                    "task_summary": "The user canceled this run.",
                 },
             )
             self.finish_agent_loop_for_frame(
@@ -741,8 +741,8 @@ class TaskFrameStore:
         row.result_json = {
             "task_frame_id": row.task_id,
             "status": "blocked",
-            "reply_fragment": "前置任务完成后将自动继续该任务。",
-            "task_summary": "TaskFrame 正在等待前置任务完成。",
+            "reply_fragment": "The task will resume automatically when its dependencies finish.",
+            "task_summary": "Waiting for prerequisite tasks to finish.",
             "action_count": 0,
             "error": {"code": "DEPENDENCY_WAITING"},
         }
@@ -901,7 +901,7 @@ class TaskFrameStore:
                     "task_frame_id": invocation.task_id,
                     "status": "completed",
                     "task_summary": (
-                        f"此前能力 {invocation.tool_name} 的结果与当前任务引用匹配。"
+                        f"The previous result from {invocation.tool_name} matches this task's reference."
                     ),
                     "slot_updates": {},
                     "capability_results": [

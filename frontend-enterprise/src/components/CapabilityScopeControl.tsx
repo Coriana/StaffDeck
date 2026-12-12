@@ -7,17 +7,17 @@ import type { CapabilityScope } from '@/types';
 export type CapabilityScopeResourceType = 'tool' | 'skill' | 'sop' | 'knowledge_base';
 
 const SOP_SPECIFIC_SCOPE_DESCRIPTIONS: Record<CapabilityScopeResourceType, string> = {
-  tool: '仅限SOP：只有在SOP步骤中指定相关工具时方可调用',
-  skill: '仅限SOP：只有在SOP步骤中指定相关技能时方可调用',
-  sop: '仅限 SOP：不参与普通意图匹配和斜杠发现，只能被其他 SOP 节点明确调用。',
-  knowledge_base: '仅限SOP：只有在SOP步骤中指定相关知识库时方可调用',
+  tool: 'SOP Only: the tool can be invoked only when specified in an SOP step.',
+  skill: 'SOP Only: the skill can be invoked only when specified in an SOP step.',
+  sop: 'SOP-only: excluded from general intent matching and slash-command discovery, and callable only when explicitly referenced by another SOP node.',
+  knowledge_base: 'SOP Only: the knowledge base can be invoked only when specified in an SOP step.',
 };
 
 const SOP_SPECIFIC_INLINE_DESCRIPTIONS: Record<CapabilityScopeResourceType, string> = {
-  tool: '仅在 SOP 步骤指定相关工具时可用。',
-  skill: '仅在 SOP 步骤指定相关技能时可用。',
-  sop: '仅能作为子 SOP 被明确调用，不会自动触发。',
-  knowledge_base: '仅在 SOP 步骤指定相关知识库时可用。',
+  tool: 'Available only when the relevant tool is specified in an SOP step.',
+  skill: 'Available only when the relevant skill is specified in an SOP step.',
+  sop: 'Can only be called explicitly as a nested SOP and will not trigger automatically.',
+  knowledge_base: 'Available only when the relevant knowledge base is specified in an SOP step.',
 };
 
 export function normalizeCapabilityScope(value: unknown): CapabilityScope {
@@ -25,7 +25,7 @@ export function normalizeCapabilityScope(value: unknown): CapabilityScope {
 }
 
 export function capabilityScopeLabel(value: unknown): string {
-  return normalizeCapabilityScope(value) === 'sop_specific' ? '仅限 SOP' : '通用';
+  return normalizeCapabilityScope(value) === 'sop_specific' ? 'SOP Only' : 'General';
 }
 
 export function CapabilityScopeBadge({
@@ -77,12 +77,12 @@ export function CapabilityScopeControl({
     >
       <div className="min-w-0">
         <div className="flex items-center gap-[6px]">
-          <span className="text-[13px] font-medium text-[#18181a]">能力范围</span>
+          <span className="text-[13px] font-medium text-[#18181a]">Capability Scope</span>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                aria-label="查看仅限 SOP 说明"
+                aria-label="View SOP-only scope details"
                 className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-[#8b93a7] outline-none transition-colors hover:text-[#18181a] focus-visible:ring-2 focus-visible:ring-[#1a71ff]/40"
               >
                 <InfoCircleOutlined className="size-[14px]" />
@@ -95,22 +95,22 @@ export function CapabilityScopeControl({
         </div>
         {!compact && (
           <p className="mt-[2px] text-[12px] leading-[1.55] text-[#858b9c]">
-            {isSopSpecific ? SOP_SPECIFIC_INLINE_DESCRIPTIONS[resourceType] : '闲聊与 SOP 执行中均可自主调用。'}
+            {isSopSpecific ? SOP_SPECIFIC_INLINE_DESCRIPTIONS[resourceType] : 'Available for autonomous use in chat and SOP execution.'}
           </p>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-[8px]">
         <span className={cn('text-[12px]', !isSopSpecific ? 'font-medium text-[#18181a]' : 'text-[#858b9c]')}>
-          通用
+          General
         </span>
         <Switch
           checked={isSopSpecific}
           disabled={disabled}
-          aria-label="切换能力范围"
+          aria-label="Toggle capability scope"
           onCheckedChange={(checked) => onChange(checked ? 'sop_specific' : 'general')}
         />
         <span className={cn('text-[12px]', isSopSpecific ? 'font-medium text-[#18181a]' : 'text-[#858b9c]')}>
-          仅限 SOP
+          SOP Only
         </span>
       </div>
     </div>

@@ -27,7 +27,7 @@ export class ApiError extends Error {
     const parsed = parseErrorPayload(body);
     const html = /<(?:!doctype|html|head|body)[\s>]/i.test(parsed.message);
     super(html
-      ? `服务暂时不可用，请稍后重试 (HTTP ${status})`
+      ? `Service temporarily unavailable. Please retry later (HTTP ${status})`
       : staffdeckRuntimeText(parsed.message || statusText || `HTTP ${status}`));
     this.name = 'ApiError';
     this.status = status;
@@ -220,7 +220,7 @@ export async function streamPost(
     throw new ApiError(response.status, text, response.statusText);
   }
   if (!response.body) {
-    throw new Error('当前浏览器不支持流式响应');
+    throw new Error('This browser does not support streaming responses.');
   }
 
   const reader = response.body.getReader();
@@ -259,7 +259,7 @@ export async function streamGet(
     throw new ApiError(response.status, text, response.statusText);
   }
   if (!response.body) {
-    throw new Error('当前浏览器不支持流式响应');
+    throw new Error('This browser does not support streaming responses.');
   }
 
   const reader = response.body.getReader();
@@ -329,7 +329,7 @@ function parseErrorPayload(text: string): ParsedApiError {
         message: detail
           .map(formatValidationDetail)
           .filter(Boolean)
-          .join('；'),
+          .join('; '),
         code: topLevelCode,
       };
     }

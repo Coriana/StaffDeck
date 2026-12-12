@@ -6,7 +6,6 @@ import PersonalTwinLearning, {
   twinLearningError, twinLearningState, type TwinLearningDraft,
 } from '@/components/PersonalTwinLearning';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger, notify } from '@/components/ui';
-import { useI18n } from '@/i18n';
 import type { AgentProfileRead } from '@/types';
 import PersonalTwinSharing from './PersonalTwinSharing';
 
@@ -16,7 +15,6 @@ export default function PersonalTwinSync({
   agent: AgentProfileRead;
   onSaved: (agent: AgentProfileRead) => void;
 }) {
-  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const { syncedAt, autoSyncCloud, discoversFeishu } = twinLearningState(agent);
@@ -31,9 +29,9 @@ export default function PersonalTwinSync({
       );
       onSaved(updated);
       setOpen(false);
-      notify.success(t('分身已同步'));
+      notify.success('Personal twin synced');
     } catch (error) {
-      notify.error(t(twinLearningError(error, '同步分身失败，请重试。')));
+      notify.error(twinLearningError(error, 'Could not sync the twin. Try again.'));
     } finally {
       setSaving(false);
     }
@@ -41,21 +39,21 @@ export default function PersonalTwinSync({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
-      <section className="personal-twin-dashboard my-5" aria-label={t('个人分身')}>
+      <section className="personal-twin-dashboard my-5" aria-label="Personal Twin">
         <div className="flex min-w-0 items-center gap-3">
           <span className="personal-twin-dashboard-mark">
             <UserRoundPen size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 className="m-0 text-base font-semibold text-[#173b34]">{t('个人分身')}</h3>
+            <h3 className="m-0 text-base font-semibold text-[#173b34]">Personal Twin</h3>
             <p className="m-0 mt-1 text-sm text-[#46665e]">
               {syncedAt ? (
-                <>{t('上次同步')} <time dateTime={syncedAt}>{new Date(syncedAt).toLocaleString(locale)}</time></>
-              ) : t('同步你的工作资料，更新分身的工作方式。')}
+                <>Last synced <time dateTime={syncedAt}>{new Date(syncedAt).toLocaleString('en-US')}</time></>
+              ) : 'Sync your work materials to update how your twin works.'}
             </p>
             {autoSyncCloud && (
               <p className="m-0 mt-1 text-xs text-[#285e48]">
-                {t(discoversFeishu ? '飞书自动学习已开启' : '云文档自动同步已开启')}
+                {discoversFeishu ? 'Feishu automatic learning is on' : 'Cloud document sync is on'}
               </p>
             )}
           </div>
@@ -65,7 +63,7 @@ export default function PersonalTwinSync({
           <DialogTrigger asChild>
             <Button className="personal-twin-primary">
               <RefreshCw size={15} aria-hidden="true" />
-              {t('同步自己')}
+              Sync my twin
             </Button>
           </DialogTrigger>
         </div>
@@ -77,10 +75,10 @@ export default function PersonalTwinSync({
           onInteractOutside={(event) => event.preventDefault()}
           onEscapeKeyDown={() => { if (!saving) setOpen(false); }}
         >
-          <DialogTitle className="text-lg font-semibold">{t('同步自己')}</DialogTitle>
-          <DialogDescription>{t(discoversFeishu
-            ? '核对自动整理的更新，也可以现在重新学习。'
-            : '再次读取已选的飞书文档，或选择更新后的本地文件。')}</DialogDescription>
+          <DialogTitle className="text-lg font-semibold">Sync my twin</DialogTitle>
+          <DialogDescription>{discoversFeishu
+            ? 'Review automatic updates or run learning again now.'
+            : 'Read the selected Feishu documents again or choose updated local files.'}</DialogDescription>
           <PersonalTwinLearning
             agent={agent}
             saving={saving}

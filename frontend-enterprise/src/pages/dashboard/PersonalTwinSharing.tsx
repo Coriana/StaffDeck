@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 
 import { api, ApiError } from '@/api/client';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger, Input, notify } from '@/components/ui';
-import { useI18n } from '@/i18n';
 import type { AgentProfileRead } from '@/types';
 
 type Member = { id: string; username: string; display_name?: string; source?: string };
@@ -14,7 +13,6 @@ export default function PersonalTwinSharing({
   agent: AgentProfileRead;
   onSaved: (agent: AgentProfileRead) => void;
 }) {
-  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -35,7 +33,7 @@ export default function PersonalTwinSharing({
           member.id !== ownerId && (!member.source || member.source === 'web')
         )));
       })
-      .catch(() => { if (!controller.signal.aborted) setError('暂时无法读取成员名单。'); });
+      .catch(() => { if (!controller.signal.aborted) setError('Could not load the member list.'); });
     return () => controller.abort();
   }, [open, tenantId, ownerId]);
 
@@ -61,11 +59,11 @@ export default function PersonalTwinSharing({
       );
       onSaved(saved);
       setOpen(false);
-      notify.success(t('使用权限已更新'));
+      notify.success('Access updated');
     } catch (cause) {
       setError(cause instanceof ApiError && cause.code === 'TWIN_SHARE_USER_UNAVAILABLE'
-        ? '有成员已不在当前空间，请重新打开后选择。'
-        : '保存使用权限失败，请重试。');
+        ? 'A member is no longer in this workspace. Reopen the list and choose again.'
+        : 'Could not save access. Try again.');
     } finally {
       setSaving(false);
     }
@@ -79,25 +77,25 @@ export default function PersonalTwinSharing({
       <DialogTrigger asChild>
         <Button variant="outline">
           <UsersRound size={16} aria-hidden="true" />
-          {t('共享站内对话')}
+          Share StaffDeck chat access
         </Button>
       </DialogTrigger>
       <DialogContent className="personal-twin-sharing gap-4 p-5 sm:max-w-[512px] sm:p-6" showCloseButton={!saving}>
         <div className="personal-twin-intro">
           <span className="personal-twin-intro-mark"><UsersRound size={19} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <DialogTitle>{t('共享站内对话')}</DialogTitle>
+            <DialogTitle>Share StaffDeck chat access</DialogTitle>
             <DialogDescription>
-              {t('被选中的同事可在 StaffDeck 对话端找到这个分身，各自发起对话。资料和个人飞书由创建者管理。')}
+              Selected colleagues can find this twin in StaffDeck Chat and start their own conversations. The creator manages its materials and personal Feishu account.
             </DialogDescription>
           </div>
         </div>
         <Input
           value={search} onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('搜索成员')} placeholder={t('搜索成员')} disabled={!members || saving}
+          aria-label="Search members" placeholder="Search members" disabled={!members || saving}
         />
         {matching && (
-          <div className="personal-twin-member-list max-h-60 overflow-auto" role="group" aria-label={t('可对话成员')}>
+          <div className="personal-twin-member-list max-h-60 overflow-auto" role="group" aria-label="Members who can chat">
             {matching.map((member) => (
               <label key={member.id} className="personal-twin-member flex cursor-pointer items-center gap-3 px-3 py-2">
                 <span className="personal-twin-member-initial" aria-hidden="true">
@@ -116,14 +114,14 @@ export default function PersonalTwinSharing({
                 />
               </label>
             ))}
-            {matching.length === 0 && <p className="m-0 p-3 text-sm text-muted-foreground">{t('没有匹配的成员')}</p>}
+            {matching.length === 0 && <p className="m-0 p-3 text-sm text-muted-foreground">No matching members</p>}
           </div>
         )}
-        {!members && !error && <p className="m-0 text-sm text-muted-foreground">{t('正在读取成员名单…')}</p>}
-        {error && <p className="m-0 text-sm text-destructive" role="alert">{t(error)}</p>}
+        {!members && !error && <p className="m-0 text-sm text-muted-foreground">Loading members…</p>}
+        {error && <p className="m-0 text-sm text-destructive" role="alert">{error}</p>}
         <div className="personal-twin-actions">
-          <Button variant="outline" disabled={saving} onClick={() => openSharing(false)}>{t('取消')}</Button>
-          <Button className="personal-twin-primary" disabled={saving || !members} onClick={() => void save()}>{t('保存')}</Button>
+          <Button variant="outline" disabled={saving} onClick={() => openSharing(false)}>Cancel</Button>
+          <Button className="personal-twin-primary" disabled={saving || !members} onClick={() => void save()}>Save</Button>
         </div>
       </DialogContent>
     </Dialog>

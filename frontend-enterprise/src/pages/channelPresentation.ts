@@ -10,69 +10,69 @@ export type ChannelPresentation = {
 
 const BUILT_IN_CHANNELS: Record<string, ChannelPresentation> = {
   wechat: {
-    name: '微信',
-    identifierLabel: '机器人 ID',
-    userLabel: '微信用户',
-    blurb: '扫码接入，微信用户直接与数字员工对话。',
-    disconnectDescription: '断开后微信接入将离线，需要重新扫码才能恢复；对话记录保留。确定断开接入吗？',
+    name: 'WeChat',
+    identifierLabel: 'Bot ID',
+    userLabel: 'WeChat user',
+    blurb: 'Connect by scanning a QR code. WeChat users can chat with your employees directly.',
+    disconnectDescription: 'Disconnecting takes the WeChat integration offline and requires scanning the QR code again to restore it. Conversation history is retained. Disconnect now?',
   },
   wecom: {
-    name: '企业微信',
-    identifierLabel: '机器人 ID',
-    userLabel: '企业微信用户',
-    blurb: '填入企业微信智能机器人的凭证完成接入。',
-    disconnectDescription: '断开后企业微信接入将停止服务，需要重新配置凭证才能恢复；对话记录保留。确定断开接入吗？',
+    name: 'WeCom',
+    identifierLabel: 'Bot ID',
+    userLabel: 'WeCom user',
+    blurb: 'Connect with credentials from a WeCom bot.',
+    disconnectDescription: 'Disconnecting stops the WeCom integration and requires reconfiguring credentials to restore it. Conversation history is retained. Disconnect now?',
   },
   wechat_kf: {
-    name: '微信客服',
-    identifierLabel: '客服账号 ID',
-    userLabel: '微信客服用户',
-    blurb: '通过微信客服 API 接入外部用户咨询，并由数字员工自动回复。',
-    disconnectDescription: '断开后微信客服将停止接收和回复咨询；对话记录保留。确定断开接入吗？',
+    name: 'WeChat Customer Service',
+    identifierLabel: 'Customer Service Account ID',
+    userLabel: 'WeChat Customer Service User',
+    blurb: 'Connect external customer inquiries through the WeChat Customer Service API and reply automatically with a digital employee.',
+    disconnectDescription: 'After disconnecting, WeChat Customer Service will stop receiving and replying to inquiries. Conversation history will be retained. Disconnect now?',
   },
   feishu: {
-    name: '飞书',
+    name: 'Feishu',
     identifierLabel: 'App ID',
-    userLabel: '飞书用户',
-    blurb: '填入飞书应用凭证，通过长连接接入数字员工。',
-    disconnectDescription: '断开后飞书接入将停止服务，需要重新配置应用凭证才能恢复；对话记录保留。确定断开接入吗？',
+    userLabel: 'Feishu user',
+    blurb: 'Connect employees through a Feishu app long connection.',
+    disconnectDescription: 'Disconnecting stops the Feishu integration and requires reconfiguring application credentials to restore it. Conversation history is retained. Disconnect now?',
   },
   dingtalk: {
-    name: '钉钉',
+    name: 'DingTalk',
     identifierLabel: 'Client ID',
-    userLabel: '钉钉用户',
-    blurb: '填入钉钉 Stream 应用凭证，通过长连接接入数字员工。',
-    disconnectDescription: '断开后钉钉接入将停止服务，需要重新配置应用凭证才能恢复；对话记录保留。确定断开接入吗？',
+    userLabel: 'DingTalk user',
+    blurb: 'Enter DingTalk Stream application credentials to connect the digital employee through a persistent connection.',
+    disconnectDescription: 'Disconnecting stops the DingTalk integration and requires reconfiguring application credentials to restore it. Conversation history is retained. Disconnect now?',
   },
 };
 
 export function getChannelPresentation(channel: string, configuredName?: string): ChannelPresentation {
   const key = channel.trim().toLowerCase();
   const preset = BUILT_IN_CHANNELS[key];
-  const name = configuredName?.trim() || preset?.name || (key || '渠道');
+  const name = configuredName?.trim() || preset?.name || (key || 'Channels');
   return {
     name,
-    identifierLabel: preset?.identifierLabel || '渠道标识',
-    userLabel: preset?.userLabel || `${name}用户`,
-    blurb: preset?.blurb || `通过${name}与数字员工对话。`,
+    identifierLabel: preset?.identifierLabel || 'Channel identifier',
+    userLabel: preset?.userLabel || `${name} user`,
+    blurb: preset?.blurb || `Chat with a digital employee through ${name}.`,
     disconnectDescription:
       preset?.disconnectDescription ||
-      `断开后${name}接入将停止服务，需要重新配置该渠道才能恢复；对话记录保留。确定断开接入吗？`,
+      `Disconnecting stops the ${name} integration and requires reconfiguring the channel to restore it. Conversation history is retained. Disconnect now?`,
   };
 }
 
 export const ROLE_LABEL: Record<string, string> = {
-  admin: '管理员',
-  owner: '拥有者',
-  collaborator: '协作者',
+  admin: 'Administrator',
+  owner: 'Owner',
+  collaborator: 'Collaborator',
 };
 
-/** 仅创建者与管理员可删除渠道绑定/管理协作者名单 */
+/** Only creators and administrators can delete bindings or manage collaborators. */
 export function canDeleteBinding(binding: Pick<ChannelBindingRead, 'my_role'>): boolean {
   return binding.my_role === 'owner' || binding.my_role === 'admin';
 }
 
-/** 创建者/管理员/协作者可配置凭证、管理挂载员工、启停渠道 */
+/** Collaborators may also edit credentials, manage employees and enable the channel. */
 export function canManageBinding(binding: Pick<ChannelBindingRead, 'my_role'>): boolean {
   return (
     binding.my_role === 'owner' ||

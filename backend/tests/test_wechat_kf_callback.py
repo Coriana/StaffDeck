@@ -21,6 +21,7 @@ from app.channels.adapters.wechat_kf import (
     normalize_wechat_kf_message,
 )
 from app.channels.crypto import encrypt_channel_secret
+from app.channels.media import ChannelMediaTooLargeError
 from app.channels.service_durable_inbox import StageDisposition
 from app.channels.service_wechat_kf_inbox import stage_wechat_kf_inbound
 from app.db.models import ChannelBinding, ChannelInboundEvent, Tenant, WeChatKfAccount
@@ -154,7 +155,7 @@ def test_wechat_kf_callback_returns_400_for_malicious_envelope_xml(monkeypatch) 
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "微信客服回调 XML 无效"
+    assert response.json()["detail"] == "Invalid WeChat callback XML"
 
 
 def test_wechat_kf_callback_returns_400_for_malicious_plaintext_xml(monkeypatch) -> None:
@@ -178,11 +179,11 @@ def test_wechat_kf_callback_returns_400_for_malicious_plaintext_xml(monkeypatch)
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "微信客服回调明文 XML 无效"
+    assert response.json()["detail"] == "Invalid XML in decrypted WeChat response"
 
 
 def test_wechat_kf_callback_rejects_stale_timestamp() -> None:
-    with pytest.raises(HTTPException, match="已过期.*超过 300 秒"):
+    with pytest.raises(HTTPException, match="expired.*more than 300 seconds"):
         wechat_kf_api._verify_callback(
             "token",
             "signature",
@@ -193,14 +194,14 @@ def test_wechat_kf_callback_rejects_stale_timestamp() -> None:
 
 
 def test_wechat_kf_callback_rejects_invalid_timestamp() -> None:
-    with pytest.raises(HTTPException, match="时间戳无效.*Unix 秒级整数"):
+    with pytest.raises(HTTPException, match="timestamp must be an integer in Unix seconds"):
         wechat_kf_api._verify_callback(
             "token", "signature", "not-a-timestamp", "nonce", "ciphertext"
         )
 
 
 def test_wechat_kf_callback_rejects_future_timestamp() -> None:
-    with pytest.raises(HTTPException, match="尚未生效.*检查客户端时钟"):
+    with pytest.raises(HTTPException, match="ahead of server time.*Check the client clock"):
         wechat_kf_api._verify_callback(
             "token",
             "signature",
@@ -234,7 +235,7 @@ def test_wechat_kf_callback_syncs_and_stages_customer_message(monkeypatch) -> No
                         "external_userid": "external-1",
                         "origin": 3,
                         "msgtype": "text",
-                        "text": {"content": "你好"},
+                        "text": {"content": "Hello"},
                     }
                 ],
             }
@@ -284,7 +285,7 @@ def test_wechat_kf_stages_before_cursor_persistence_failure(monkeypatch) -> None
                         "external_userid": "external-1",
                         "origin": 3,
                         "msgtype": "text",
-                        "text": {"content": "先落 durable inbox"},
+                        "text": {"content": "Save this message to the durable inbox."},
                     }
                 ],
             }
@@ -336,7 +337,7 @@ def test_wechat_kf_cursor_advanced_event_is_recovered_by_worker(monkeypatch) -> 
                         "external_userid": "external-1",
                         "origin": 3,
                         "msgtype": "text",
-                        "text": {"content": "等待 worker"},
+                        "text": {"content": "Waiting worker"},
                     }
                 ],
             }
@@ -467,7 +468,7 @@ def test_wechat_kf_replay_accepts_account_scope(monkeypatch) -> None:
                     "session_id": "external-1",
                     "group_id": "",
                     "context_token": open_kfid,
-                    "text": "你好",
+                    "text": "Hello",
                     "is_group": False,
                     "raw": {},
                     "sender_name": "",
@@ -519,7 +520,7 @@ def test_wechat_kf_callback_rejects_unbound_account(monkeypatch) -> None:
     )
 
     assert response.status_code == 403
-    assert response.json()["detail"] == "该客服账号尚未绑定 StaffDeck 渠道"
+    assert response.json()["detail"] == "This customer service account is not linked to a StaffDeck channel."
 
 
 def test_wechat_kf_stage_rejects_account_unbound_after_callback_start(monkeypatch) -> None:
@@ -531,7 +532,7 @@ def test_wechat_kf_stage_rejects_account_unbound_after_callback_start(monkeypatc
             "external_userid": "external-1",
             "origin": 3,
             "msgtype": "text",
-            "text": {"content": "旧回调"},
+            "text": {"content": "Old echo"},
         },
         account_scope=f"{corp_id}:wk1234567890",
     )
@@ -564,7 +565,7 @@ def test_wechat_kf_stage_rejects_binding_reconfiguration(monkeypatch) -> None:
             "external_userid": "external-1",
             "origin": 3,
             "msgtype": "text",
-            "text": {"content": "重配期间消息"},
+            "text": {"content": "Hello"},
         },
         account_scope=f"{corp_id}:wk1234567890",
     )
@@ -611,7 +612,7 @@ def test_wechat_kf_multiple_accounts_stage_with_isolated_targets(monkeypatch) ->
                 "external_userid": f"external-{index}",
                 "origin": 3,
                 "msgtype": "text",
-                "text": {"content": "多账号"},
+                "text": {"content": "Multi-account"},
             },
             account_scope=f"{corp_id}:{open_kfid}",
         )
@@ -644,7 +645,7 @@ def test_wechat_kf_normalize_ignores_servicer_messages() -> None:
         "external_userid": "external-1",
         "origin": 5,
         "msgtype": "text",
-        "text": {"content": "人工回复"},
+        "text": {"content": "Manual response"},
     }
     assert normalize_wechat_kf_message(raw) is None
 
@@ -712,12 +713,12 @@ def test_wechat_kf_normalizes_image_and_file_messages() -> None:
             "external_userid": "external-1",
             "origin": 3,
             "msgtype": "file",
-            "file": {"media_id": "media-file", "filename": "报价单.pdf"},
+            "file": {"media_id": "media-file", "filename": "Request for quotations.pdf"},
         }
     )
     assert file is not None
     assert file.attachments[0].kind == "file"
-    assert file.attachments[0].filename == "报价单.pdf"
+    assert file.attachments[0].filename == "Request for quotations.pdf"
     assert file.attachments[0].download_params["provider_max_bytes"] == 20 * 1024 * 1024
 
 
@@ -729,12 +730,12 @@ def test_wechat_kf_file_metadata_uses_provider_name_and_mime() -> None:
             "external_userid": "external-1",
             "origin": 3,
             "msgtype": "file",
-            "file": {"media_id": "media-file", "name": "报告.docx"},
+            "file": {"media_id": "media-file", "name": "Report.docx"},
         }
     )
     assert inbound is not None
     attachment = inbound.attachments[0]
-    assert attachment.filename == "报告.docx"
+    assert attachment.filename == "Report.docx"
     assert attachment.content_type == (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
@@ -750,14 +751,14 @@ def test_wechat_kf_normalizes_mixed_message() -> None:
             "msgtype": "mixed",
             "mixed": {
                 "msg_item": [
-                    {"msgtype": "text", "text": {"content": "请查收"}},
+                    {"msgtype": "text", "text": {"content": "Check it out"}},
                     {"msgtype": "file", "file": {"media_id": "media-file", "filename": "a.txt"}},
                 ]
             },
         }
     )
     assert inbound is not None
-    assert inbound.text == "请查收"
+    assert inbound.text == "Check it out"
     assert [item.kind for item in inbound.attachments] == ["file"]
 
 
@@ -787,7 +788,8 @@ def test_wechat_kf_replay_restores_attachment_dataclass() -> None:
     assert inbound.attachments[0].media_id == "media-file"
 
 
-def test_wechat_kf_downloads_binary_media(monkeypatch) -> None:
+@pytest.mark.parametrize("declared_length", ["7", ""])
+def test_wechat_kf_downloads_binary_media(monkeypatch, declared_length) -> None:
     adapter = WeChatKfAdapter()
     binding = ChannelBinding(
         tenant_id="tenant_demo",
@@ -801,8 +803,8 @@ def test_wechat_kf_downloads_binary_media(monkeypatch) -> None:
         def __init__(self):
             self.headers = {
                 "content-type": "application/octet-stream",
-                "content-disposition": "attachment; filename*=UTF-8''%E6%8A%A5%E5%91%8A.docx",
-                "content-length": "7",
+                "content-disposition": "attachment; filename*=UTF-8''%52eport.docx",
+                "content-length": declared_length,
             }
 
         def __enter__(self):
@@ -842,7 +844,9 @@ def test_wechat_kf_downloads_binary_media(monkeypatch) -> None:
         }
     ).attachments[0]
     assert adapter.download_media(binding, attachment) == b"payload"
-    assert attachment.filename == "报告.docx"
+    with pytest.raises(ChannelMediaTooLargeError, match="6 bytes"):
+        adapter.download_media(binding, attachment, max_bytes=6)
+    assert attachment.filename == "Report.docx"
     assert attachment.content_type == (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
@@ -911,7 +915,7 @@ def test_wechat_kf_adapter_sends_text_with_stable_msgid(monkeypatch) -> None:
     adapter.send(
         binding,
         {"to_user_id": "external-1", "open_kfid": "wk-1"},
-        "回复内容",
+        "Reply",
         idempotency_key="message-1",
     )
 
@@ -919,14 +923,14 @@ def test_wechat_kf_adapter_sends_text_with_stable_msgid(monkeypatch) -> None:
     assert calls[0][1]["touser"] == "external-1"
     assert calls[0][1]["open_kfid"] == "wk-1"
     assert calls[0][1]["msgtype"] == "text"
-    assert calls[0][1]["text"] == {"content": "回复内容"}
+    assert calls[0][1]["text"] == {"content": "Reply"}
     assert len(calls[0][1]["msgid"]) == 32
 
 
 def test_wechat_kf_text_split_obeys_utf8_byte_limit() -> None:
-    chunks = _split_utf8_text("中" * 1000)
+    chunks = _split_utf8_text("€" * 1000)
     assert len(chunks) == 2
-    assert "".join(chunks) == "中" * 1000
+    assert "".join(chunks) == "€" * 1000
     assert all(len(chunk.encode()) <= 2048 for chunk in chunks)
 
 
@@ -960,7 +964,7 @@ def test_wechat_kf_account_management(monkeypatch) -> None:
         if path == "/kf/account/list":
             return {
                 "account_list": [
-                    {"open_kfid": "wk-1", "name": "售前客服", "manage_privilege": True}
+                    {"open_kfid": "wk-1", "name": "Presales", "manage_privilege": True}
                 ]
             }
         return {"open_kfid": "wk-created"}
@@ -973,13 +977,13 @@ def test_wechat_kf_account_management(monkeypatch) -> None:
     )
 
     accounts = adapter.list_accounts(binding)
-    created = adapter.create_account_with_avatar(binding, "新客服", "media-1")
+    created = adapter.create_account_with_avatar(binding, "Customer support", "media-1")
 
     assert accounts[0]["open_kfid"] == "wk-1"
     assert created == "wk-created"
     assert calls[-1] == (
         "/kf/account/add",
-        {"name": "新客服", "media_id": "media-1"},
+        {"name": "Customer support", "media_id": "media-1"},
     )
 
 
@@ -989,9 +993,9 @@ def test_wechat_kf_create_account_requires_media_id(monkeypatch) -> None:
     binding = ChannelBinding(tenant_id="tenant_demo", agent_id="agent_1", channel="wechat_kf")
 
     with pytest.raises(Exception, match="media_id"):
-        adapter.create_account(binding, "客服")
+        adapter.create_account(binding, "Customer service")
 
-    assert adapter.create_account_with_avatar(binding, "客服", "media-1") == "wk-created"
+    assert adapter.create_account_with_avatar(binding, "Customer service", "media-1") == "wk-created"
 
 
 def test_wechat_kf_update_and_delete_account(monkeypatch) -> None:
@@ -1004,13 +1008,13 @@ def test_wechat_kf_update_and_delete_account(monkeypatch) -> None:
     )
     binding = ChannelBinding(tenant_id="tenant_demo", agent_id="agent_1", channel="wechat_kf")
 
-    adapter.update_account(binding, "wk-1", "新名称", "media-2")
+    adapter.update_account(binding, "wk-1", "New name", "media-2")
     adapter.delete_account(binding, "wk-1")
 
     assert calls == [
         (
             "/kf/account/update",
-            {"open_kfid": "wk-1", "name": "新名称", "media_id": "media-2"},
+            {"open_kfid": "wk-1", "name": "New name", "media_id": "media-2"},
         ),
         ("/kf/account/del", {"open_kfid": "wk-1"}),
     ]

@@ -1,4 +1,4 @@
-"""Per-module tests for ``tool.local`` (业务工具调用, kind A, slot staff.capability).
+"""Per-module tests for ``tool.local`` (Business tool invocation, kind A, slot staff.capability).
 
 One provider serves ``tool.invoke/v1`` / ``mcp.invoke/v1`` / ``a2a.invoke/v1``; the
 facade picks the PEP operation from the Tool row's ``tool_type`` and delegates
@@ -32,7 +32,7 @@ from .conftest import FakeSettings
 
 MODULE_ID = "tool.local"
 OPERATIONS = ["tool.invoke/v1", "mcp.invoke/v1", "a2a.invoke/v1"]
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -125,7 +125,7 @@ def host(db, guard, security_ctx, tmp_path):
 
 def _tool(db, tool_id: str, *, tool_type: str = "http", method: str = "POST", enabled: bool = True, mcp_server_id: str | None = None) -> Tool:
     row = Tool(
-        id=tool_id, tenant_id="t1", name=f"name_{tool_id}", display_name="订单查询", description="按订单号查询", tool_type=tool_type, method=method,
+        id=tool_id, tenant_id="t1", name=f"name_{tool_id}", display_name="Order Lookup", description="Query by order number", tool_type=tool_type, method=method,
         url="http://tools.invalid/query", input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}}, enabled=enabled,
         mcp_server_id=mcp_server_id,
     )
@@ -158,8 +158,8 @@ def test_manifest_tool_local(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == OPERATIONS
     assert d["hooks"] == []
-    assert d["name"] == "业务工具调用"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Business tools"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+", d["version"])
     assert d["contract_version"] == "v1"
     assert d["guarded"] is bool(d["policy_actions"]) is True
@@ -253,11 +253,11 @@ def test_provider_tool_local_executor_error_becomes_module_failure(module, host,
 
     row = _tool(db, "tool_err")
     _bind(db, row.id)
-    fake_executor.outcome = ToolResult(tool_name=row.name, success=False, error=ToolError(code="HTTP_ERROR", message="工具返回异常状态码：502"))
+    fake_executor.outcome = ToolResult(tool_name=row.name, success=False, error=ToolError(code="HTTP_ERROR", message="The tool returned HTTP status 502"))
     provider = module(MODULE_ID).provider
     res = invoke_provider(provider, host({"tool": {row.id}}), invocation("tool.invoke/v1", arguments={"tool_id": row.id}, binding_id=row.id))
     assert res.success is False
-    assert res.error == {"code": "HTTP_ERROR", "message": "工具返回异常状态码：502"}
+    assert res.error == {"code": "HTTP_ERROR", "message": "The tool returned HTTP status 502"}
     assert res.extensions["raw"]["success"] is False
 
 

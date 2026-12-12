@@ -116,8 +116,8 @@ def test_answer_only_does_not_switch_to_another_skill():
         active_skill_id="purchase",
         active_step_id="collect_user_name",
         slots_json={"product_id": "A1"},
-        summary="最近回复：请问姓名和数量",
-        last_agent_question="请问姓名和数量？",
+        summary="Latest reply: Name and number, please",
+        last_agent_question="Name and number, please?",
     )
     runtime = SkillRuntime()
 
@@ -157,8 +157,8 @@ def test_pending_tasks_are_queued_and_selected_explicitly_without_using_skill_st
                     "decision": "start_new_task",
                     "target_skill_id": "purchase",
                     "target_step_id": "collect_user_name",
-                    "user_intent": "退款完成后购买 A3",
-                    "source_message": "退了吧，退完我想买一个a3",
+                    "user_intent": "Purchase upon refund A3",
+                    "source_message": "Request leave, then buy one A3.",
                     "slot_hints": {"product_id": "A3"},
                 }
             ],
@@ -201,7 +201,7 @@ def test_continue_active_does_not_regress_existing_step_from_router_hint():
             decision="continue_active",
             target_skill_id="meeting_room_book",
             target_step_id="collect_info",
-            user_intent="确认会议室预订",
+            user_intent="Confirming room reservations",
         ),
     )
 
@@ -220,9 +220,9 @@ def test_start_new_task_clears_previous_awaiting_input():
             "skill_id": "meeting_room_book",
             "step_id": "confirm_booking",
             "expected_fields": ["confirmation"],
-            "question_summary": "请确认预订",
+            "question_summary": "Please confirm your reservation",
         },
-        last_agent_question="请确认预订",
+        last_agent_question="Please confirm your reservation",
     )
 
     SkillRuntime().apply_decision(
@@ -246,14 +246,14 @@ def test_runtime_never_persists_router_generated_message_content_slots():
         tenant_id="tenant_demo",
         active_skill_id="refund",
         active_step_id="confirm_refund_order",
-        slots_json={"message_content": "旧的模型改写", "order_id": "ORDER-1"},
+        slots_json={"message_content": "Old model rewriting", "order_id": "ORDER-1"},
         pending_tasks_json=[
             {
                 "task_id": "task_purchase_a1",
                 "decision": "start_new_task",
                 "target_skill_id": "purchase",
                 "target_step_id": "collect_user_name",
-                "slot_hints": {"message_content": "pending 改写", "product_id": "A1"},
+                "slot_hints": {"message_content": "pending Rewrite", "product_id": "A1"},
             }
         ],
         skill_stack_json=[
@@ -261,7 +261,7 @@ def test_runtime_never_persists_router_generated_message_content_slots():
                 "task_id": "task_purchase_a3",
                 "skill_id": "purchase",
                 "step_id": "collect_user_name",
-                "slots": {"message_content": "stack 改写", "product_id": "A3"},
+                "slots": {"message_content": "stack Rewrite", "product_id": "A3"},
             }
         ],
     )
@@ -274,7 +274,7 @@ def test_runtime_never_persists_router_generated_message_content_slots():
             selected_task_id="task_purchase_a1",
             target_skill_id="purchase",
             target_step_id="collect_user_name",
-            slot_hints={"message_content": "当前轮改写", "quantity": 1},
+            slot_hints={"message_content": "Current Round Rewrite", "quantity": 1},
         ),
     )
 
@@ -305,7 +305,7 @@ def test_runtime_ignores_message_content_only_task_update():
             task_updates=[
                 {
                     "task_id": "task_purchase_a1",
-                    "slot_hints": {"message_content": "不要覆盖已有任务 slot"},
+                    "slot_hints": {"message_content": "Do not overwrite an existing task slot"},
                 }
             ],
         ),
@@ -326,8 +326,8 @@ def test_pending_task_is_not_claimed_without_selected_task_id():
                 "decision": "start_new_task",
                 "target_skill_id": "purchase",
                 "target_step_id": "collect_user_name",
-                "user_intent": "退款完成后购买 A1",
-                "source_message": "退完再买 A1",
+                "user_intent": "Purchase upon refund A1",
+                "source_message": "I’ll buy A1 once we finish.",
                 "slot_hints": {"user_name": "hm", "product_id": "A1"},
             }
         ],
@@ -362,7 +362,7 @@ def test_semantic_duplicate_pending_task_is_merged_on_append():
                 "status": "pending",
                 "target_skill_id": "after_sales_refund",
                 "target_step_id": "confirm_refund_order",
-                "slot_hints": {"order_id": "ORDER-1", "refund_type": "退款"},
+                "slot_hints": {"order_id": "ORDER-1", "refund_type": "Refund"},
             }
         ],
     )
@@ -377,18 +377,18 @@ def test_semantic_duplicate_pending_task_is_merged_on_append():
                     task_id="preserved_refund_001",
                     target_skill_id="after_sales_refund",
                     target_step_id="collect_order_info",
-                    user_intent="继续当前退款任务",
+                    user_intent="Continue with current refunds",
                     slot_hints={
                         "order_id": "ORDER-1",
-                        "refund_type": "退款",
-                        "refund_reason": "不需要了",
+                        "refund_type": "Refund",
+                        "refund_reason": "I don’t need it",
                     },
                 ),
                 PendingTask(
                     task_id="purchase_a3_001",
                     target_skill_id="purchase",
                     target_step_id="collect_user_name",
-                    user_intent="退款后购买 A3",
+                    user_intent="Purchases after refund A3",
                     slot_hints={"product_id": "A3", "quantity": 1},
                 ),
             ],
@@ -403,8 +403,8 @@ def test_semantic_duplicate_pending_task_is_merged_on_append():
     assert refund_frame["target_step_id"] == "collect_order_info"
     assert refund_frame["slot_hints"] == {
         "order_id": "ORDER-1",
-        "refund_type": "退款",
-        "refund_reason": "不需要了",
+        "refund_type": "Refund",
+        "refund_reason": "I don’t need it",
     }
 
 
@@ -416,9 +416,9 @@ def test_complete_current_skill_drops_equivalent_pending_frames():
         active_step_id="collect_refund_reason",
         slots_json={
             "order_id": "ORDER-1",
-            "refund_type": "退款",
+            "refund_type": "Refund",
             "order_confirmed": True,
-            "refund_reason": "不需要了",
+            "refund_reason": "I don’t need it",
         },
         awaiting_input_json={"task_id": "pending_refund_001"},
         pending_tasks_json=[
@@ -427,7 +427,7 @@ def test_complete_current_skill_drops_equivalent_pending_frames():
                 "status": "pending",
                 "target_skill_id": "after_sales_refund",
                 "target_step_id": "collect_order_info",
-                "slot_hints": {"order_id": "ORDER-1", "refund_type": "退款"},
+                "slot_hints": {"order_id": "ORDER-1", "refund_type": "Refund"},
             },
             {
                 "task_id": "purchase_a3_001",
@@ -453,15 +453,15 @@ def test_selected_pending_task_switch_does_not_suspend_completed_current_skill()
         tenant_id="tenant_demo",
         active_skill_id="refund",
         active_step_id="final_reply",
-        slots_json={"order_id": "ORDER-1", "refund_reason": "买贵了"},
+        slots_json={"order_id": "ORDER-1", "refund_reason": "It’s expensive"},
         pending_tasks_json=[
             {
                 "task_id": "task_purchase_a1",
                 "decision": "start_new_task",
                 "target_skill_id": "purchase",
                 "target_step_id": "collect_user_name",
-                "user_intent": "退款完成后购买 A1",
-                "source_message": "退完再买 A1",
+                "user_intent": "Purchase upon refund A1",
+                "source_message": "I’ll buy A1 once we finish.",
                 "slot_hints": {"product_id": "A1"},
             }
         ],

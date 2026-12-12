@@ -46,7 +46,7 @@
 .personal-twin-intro h3 {
   margin: 0;
   color: inherit;
-  font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  font-family: Georgia, serif;
   font-size: clamp(19px, 2.6vw, 25px);
   font-weight: 700;
   line-height: 1.3;

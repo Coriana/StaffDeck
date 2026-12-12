@@ -28,7 +28,7 @@ def install_connector_assembly(expected_fingerprint):
     from staffdeck_harness.modules.config import load_applied, settings_view
     from staffdeck_harness.modules.registry import build_registry, install_registry
     if not expected_fingerprint or expected_fingerprint != applied_fingerprint():
-        raise ModuleSdkError("渠道子进程装配已过期", code="CHANNEL_ASSEMBLY_CHANGED")
+        raise ModuleSdkError("Channel sub-process assembly expired", code="CHANNEL_ASSEMBLY_CHANGED")
     settings = get_settings()
     registry = build_registry(settings_view(settings, load_applied(settings)))
     install_registry(registry)
@@ -52,7 +52,7 @@ def channel_session(db_engine=None):
             item = registry.provider(SlotName.RUNTIME_SERVICES)
             factory = getattr(item.provider, "background_services", None) if item else None
             if not callable(factory):
-                raise ModuleSdkError("渠道后台运行服务未装配", code="CHANNEL_STORAGE_UNAVAILABLE")
+                raise ModuleSdkError("The channel background service is unavailable.", code="CHANNEL_STORAGE_UNAVAILABLE")
             control.info["staffdeck_registry"] = registry
             services = factory(control)
             with services.session(None, purpose="channel") as db:

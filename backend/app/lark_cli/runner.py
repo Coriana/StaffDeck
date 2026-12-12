@@ -1,9 +1,8 @@
-"""lark-cli 进程执行：每用户 HOME、凭据注入、最小环境、限时限量。
+"""Run lark-cli with an isolated HOME, scoped credentials, minimal environment and timeout.
 
-登录态与密钥全部落在 ``user_data_dir()/lark_cli/homes/<tenant>/<user>/``
-（探针已验证 lark-cli 会把配置写进 ``$HOME/.lark-cli/`` 并把 app secret
-加密进 ``$HOME/Library/Application Support/lark-cli/``，master key 在无钥匙
-串环境自动降级为本地文件），因此按 HOME 隔离即可实现按用户隔离。
+Each tenant and user has a separate directory under user_data_dir()/lark_cli/homes.
+The CLI stores configuration in ~/.lark-cli and encrypted application secrets in
+~/Library/Application Support/lark-cli. A headless host may use a local key file.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ def user_home_dir(tenant_id: str, user_key: str) -> Path:
 
 
 def configured_app_ids(home: Path) -> set[str]:
-    """config.json 中已配置的全部 appId（CLI 支持多 app，匹配任意一个即视为已配置）。"""
+    """Read all configured application IDs from the CLI profile."""
 
     config_path = _profile_path(home, ".lark-cli", "config.json")
     try:
@@ -64,7 +63,7 @@ def configured_app_ids(home: Path) -> set[str]:
         for app in apps:
             if isinstance(app, dict) and str(app.get("appId") or "").strip():
                 found.add(str(app["appId"]).strip())
-    # 兼容旧的单 app 结构。
+    # Also recognize the older single-application format.
     if isinstance(raw, dict) and str(raw.get("appId") or "").strip():
         found.add(str(raw["appId"]).strip())
     return found
@@ -78,7 +77,7 @@ def ensure_configured(
     app_secret: str,
     brand: str = "feishu",
 ) -> None:
-    """幂等注入应用凭据；密钥经 stdin 传入，绝不进 argv 与日志。"""
+    """Configure the application, passing the secret via stdin rather than process arguments or logs."""
 
     if app_id in configured_app_ids(home):
         return
@@ -94,7 +93,7 @@ def ensure_configured(
         detail = _first_error_message(result) or result.stderr.strip()[:500]
         raise LarkCliRunError(
             "LARK_CLI_CONFIG_INIT_FAILED",
-            f"lark-cli 凭据初始化失败：{detail or '未知原因'}",
+            f"lark-cli Initialization failed: {detail or 'Unknown cause'}",
         )
 
 
@@ -125,7 +124,7 @@ def run_lark_cli(
         stdout, stderr = process.communicate()
         raise LarkCliRunError(
             "LARK_CLI_TIMEOUT",
-            f"lark-cli 命令超时（{timeout_seconds:.0f}s）已终止；可稍后重试。",
+            f"The lark-cli command timed out after {timeout_seconds:.0f} seconds. Try again later.",
         ) from None
     stdout = _redact(stdout[:_MAX_OUTPUT_CHARS], redact)
     stderr = _redact(stderr[:_MAX_OUTPUT_CHARS], redact)
@@ -138,7 +137,7 @@ def run_lark_cli(
 
 
 def process_environment(home: Path) -> dict[str, str]:
-    """lark-cli 子进程的最小环境（background.py 的长驻进程也复用）。"""
+    """Build the minimal environment shared by one-shot and background commands."""
 
     tmp = _profile_path(home, "tmp")
     tmp.mkdir(exist_ok=True)
@@ -172,7 +171,7 @@ def _kill_process_tree(process: subprocess.Popen[str]) -> None:
 
 
 def _parse_envelope(text: str) -> dict[str, object] | None:
-    """CLI 输出是一或多个 JSON 块（可能混有提示行）；取最后一个合法 object。"""
+    """Return the last JSON block, ignoring surrounding CLI hints."""
 
     stripped = text.strip()
     if not stripped:
@@ -220,7 +219,7 @@ def _safe_component(value: str) -> str:
     text = _SAFE_KEY_PATTERN.sub("_", str(value or "").strip()) or "default"
     component = text[:80]
     if component in {".", ".."}:
-        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "飞书账号配置路径无效。")
+        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "Invalid Feishu profile path.")
     return component
 
 
@@ -231,7 +230,7 @@ def _profile_path(base: Path, *parts: str) -> Path:
         requested = root.joinpath(*parts)
         resolved = requested.resolve()
     except (OSError, RuntimeError) as exc:
-        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "飞书账号配置路径无效。") from exc
+        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "Invalid Feishu profile path.") from exc
     if resolved == root or not resolved.is_relative_to(root) or resolved != requested:
-        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "飞书账号配置路径无效。")
+        raise LarkCliRunError("LARK_CLI_PROFILE_INVALID", "Invalid Feishu profile path.")
     return resolved

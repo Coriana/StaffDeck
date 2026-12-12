@@ -125,7 +125,7 @@ class ModelGateway:
         model_config = getattr(act.host, "model_config", None)
         act.host.model_error = None
         if model_config is None:
-            return _error(409, "MODEL_NOT_CONFIGURED", "该员工没有可用的默认模型，请先在「模型配置」中设置")
+            return _error(409, "MODEL_NOT_CONFIGURED", "No default model is available for this employee. Set one in Model Configuration.")
         try:
             body = await request.json()
         except Exception:  # noqa: BLE001
@@ -136,19 +136,18 @@ class ModelGateway:
         try:
             client = self._client_factory(model_config)
         except Exception as exc:  # noqa: BLE001 — bad credentials / unsupported protocol
-            return _error(400, "MODEL_CLIENT_ERROR", f"模型配置无法使用：{exc}")
+            return _error(400, "MODEL_CLIENT_ERROR", f"Model configuration not available: {exc}")
         try:
             adapter = adapter_for(client)
         except Exception as exc:  # noqa: BLE001 — unknown protocol / client missing its SDK handle
-            return _error(400, "UNSUPPORTED_PROTOCOL", f"StaffDeck 执行服务无法使用该模型协议：{exc}")
+            return _error(400, "UNSUPPORTED_PROTOCOL", f"Unsupported model protocol: {exc}")
 
         wire = self._wire_request(client, model_config, body)
         wire["messages"] = _vision_messages(wire["messages"], (
             *getattr(act.host, "image_payloads", ()),
             *getattr(act.host, "computer_use_images", ()),
         ))
-        # 净化发生在 _wire_request 里，这里只记录"净化前有几条畸形 arguments"，
-        # 让 llm_call_* 事件能直接指出是哪一步的历史被污染过。
+        # Count malformed arguments for telemetry before _wire_request normalizes the history.
         from app.llm.protocol_drivers import count_invalid_tool_call_arguments
         invalid_arguments = count_invalid_tool_call_arguments(body.get("messages"))
         allowed_names = getattr(act.host, "model_tool_names", None)

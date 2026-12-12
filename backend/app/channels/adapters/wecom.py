@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 RECONCILE_SECONDS = 30.0
 SEND_TIMEOUT_SECONDS = 15.0
-# 企微长连接持续未 connected 超过该阈值时,给绑定创建者发一次性断开告警
+# Notify the binding owner once per prolonged disconnection.
 WECOM_DISCONNECT_ALERT_MINUTES = 15
 WECOM_API_BASE = "https://qyapi.weixin.qq.com/cgi-bin"
 WECOM_TOKEN_REFRESH_SKEW_SECONDS = 300
@@ -104,13 +104,13 @@ async def _download_wecom_media_limited(url: str, aes_key: str) -> tuple[bytes, 
             total += len(chunk)
             if total > MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES:
                 raise ValueError(
-                    f"企微附件超过大小上限: size>{MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES}"
+                    f"WeCom attachment exceeds the size limit: size>{MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES}"
                 )
             chunks.append(chunk)
         encrypted = b"".join(chunks)
         data = decrypt_file(encrypted, aes_key) if aes_key else encrypted
         if len(data) > MAX_CHANNEL_MEDIA_BYTES:
-            raise ValueError(f"企微附件解密后超过大小上限: size={len(data)}")
+            raise ValueError(f"Decrypted WeCom attachment exceeds the size limit: size={len(data)}")
         disposition = response.headers.get("content-disposition", "")
         match = re.search(r"filename\*=UTF-8''([^;\s]+)", disposition, re.IGNORECASE)
         if not match:
@@ -119,7 +119,7 @@ async def _download_wecom_media_limited(url: str, aes_key: str) -> tuple[bytes, 
 
 
 def is_self_frame(frame: dict[str, Any]) -> bool:
-    """机器人自身发送的消息回调(from.userid == aibotid)。"""
+    """Identify a message sent by the bot itself."""
     body = frame.get("body") or {}
     sender = str((body.get("from") or {}).get("userid") or "").strip()
     bot_id = str(body.get("aibotid") or "").strip()
@@ -134,7 +134,7 @@ def _strip_bot_mention(text: str, *, is_group: bool) -> str:
 
 
 def normalize_wecom_frame(frame: dict[str, Any], *, account_scope: str = "") -> ChannelInbound | None:
-    """归一化企微 WS 消息帧；自身消息/非文本语音/缺字段返回 None（丢弃）。"""
+    """Normalize incoming WebSocket messages, ignoring unsupported or incomplete frames."""
     if not isinstance(frame, dict) or is_self_frame(frame):
         return None
     body = frame.get("body") or {}
@@ -144,7 +144,7 @@ def normalize_wecom_frame(frame: dict[str, Any], *, account_scope: str = "") -> 
     if msgtype == "text":
         text = str((body.get("text") or {}).get("content") or "").strip()
     elif msgtype == "voice":
-        # 语音帧 body.voice.content 为微信侧转写文本
+        # Use the transcription supplied by WeCom.
         text = str((body.get("voice") or {}).get("content") or "").strip()
     elif msgtype == "image":
         image = body.get("image") or {}
@@ -232,10 +232,10 @@ def normalize_wecom_frame(frame: dict[str, Any], *, account_scope: str = "") -> 
     chat_id = str(body.get("chatid") or "").strip()
     chattype = str(body.get("chattype") or "").strip()
     if chattype == "group" and not chat_id:
-        # 群消息缺 chatid 时按私聊降级,避免群会话退化为每人一个会话
-        logger.warning("企微群消息缺少 chatid,按私聊降级处理 msgid=%s", body.get("msgid"))
+        # Fall back to direct routing if a group frame lacks a chat ID.
+        logger.warning("Missing WeCom group chatid; treating as a direct message msgid=%s", body.get("msgid"))
         chattype = "single"
-    # 官方文档：chatid 仅群聊返回
+    # The provider supplies chatid for groups only.
     is_group = bool(chat_id)
     if text:
         text = _strip_bot_mention(text, is_group=is_group)
@@ -253,7 +253,7 @@ def normalize_wecom_frame(frame: dict[str, Any], *, account_scope: str = "") -> 
         to_user_id=str(body.get("aibotid") or "").strip(),
         session_id=chat_id or from_user_id,
         group_id=chat_id,
-        # 企微无 context_token 概念：发送仅需 chatid，占位保持内核必填语义
+        # Keep the recipient in the shared context field.
         context_token=chat_id or from_user_id,
         text=text,
         is_group=is_group,
@@ -273,10 +273,10 @@ def _default_client_factory(bot_id: str, secret: str):
 class _StreamState:
     def __init__(self) -> None:
         self.thread: threading.Thread | None = None
-        # 每绑定一个入站工作线程:WS loop 线程只入队,AgentLoop 轮在 worker 里跑,心跳不被阻塞
+        # The socket thread queues work. A dedicated worker executes the turns serially.
         self.worker: threading.Thread | None = None
         self.stop = threading.Event()
-        # join 超时后的强制退役:worker 完成当前条后退出并清理(不再接新消息)
+        # A retiring worker finishes only its current message.
         self.retired = threading.Event()
         self.loop: asyncio.AbstractEventLoop | None = None
         self.client: Any = None
@@ -310,7 +310,7 @@ class WeComStreamReply:
         body = frame.get("body") if isinstance(frame, dict) else None
         self._is_group = bool((body or {}).get("chatid"))
         self._condition = threading.Condition()
-        self._progress: list[tuple[str, str]] = [("status", "📖 正在思考…")]
+        self._progress: list[tuple[str, str]] = [("status", "📖 Thinking…")]
         self._answer = ""
         self._answer_started = False
         self._dirty = False
@@ -399,55 +399,55 @@ class WeComStreamReply:
         """Render the same high-level milestones shown by the Feishu trace UI."""
         if event_type == "router_decision_created":
             intent = str(payload.get("user_intent") or payload.get("intent") or "").strip()
-            return "intent", f"✅ 已判断意图：{intent}" if intent else "⏳ 判断意图…"
+            return "intent", f"✅ Intent: {intent}" if intent else "⏳ Identifying intent…"
         if event_type in {"skill_started", "skill_resumed"}:
             skill_id = _wecom_event_label(payload, "to_skill_id", "from_skill_id", "skill_id")
             name = _wecom_event_label(payload, "skill_name", "skillName", "name")
             name = name or self._skill_names.get(skill_id, "")
-            prefix = "进入流程" if event_type == "skill_started" else "恢复流程"
-            return "skill", f"⏳ {prefix}：{name}…" if name else f"⏳ {prefix}…"
+            prefix = "Starting workflow" if event_type == "skill_started" else "Resuming workflow"
+            return "skill", f"⏳ {prefix}: {name}…" if name else f"⏳ {prefix}…"
         if event_type == "skill_step_changed":
             skill_id = _wecom_event_label(payload, "to_skill_id", "from_skill_id", "skill_id")
             step_id = _wecom_event_label(payload, "to_step_id", "step_id")
             step = _wecom_event_label(payload, "to_step_name", "step_name")
             step = step or self._step_names.get(skill_id, {}).get(step_id, "")
-            return "step", f"⏳ 推进流程：{step}…" if step else "⏳ 推进流程…"
+            return "step", f"⏳ Next step: {step}…" if step else "⏳ Next step…"
         if event_type == "task_frame_started":
             skill_id = _wecom_event_label(payload, "skill_id")
             step_id = _wecom_event_label(payload, "step_id")
             name = _wecom_event_label(payload, "skill_name", "name", "title")
             name = self._step_names.get(skill_id, {}).get(step_id, "") or name
             name = name or self._skill_names.get(skill_id, "")
-            return "task", f"⏳ 正在处理：{name}…" if name else "⏳ 正在处理当前任务…"
+            return "task", f"⏳ Processing: {name}…" if name else "⏳ Working on the current task…"
         if event_type in {"tool_call_started", "capability_started"}:
             name = _wecom_event_label(
                 payload, "toolName", "tool_display_name", "display_name", "name", "toolId"
             )
             name = self._tool_names.get(name, name)
-            return "tool", f"⏳ 调用工具：{name}…" if name else "⏳ 调用工具…"
+            return "tool", f"⏳ Calling tool: {name}…" if name else "⏳ Calling tool…"
         if event_type in {"tool_result", "tool_call_finished", "capability_completed"}:
             name = _wecom_event_label(
                 payload, "toolName", "tool_display_name", "display_name", "tool_name", "name"
             )
             name = self._tool_names.get(name, name)
             failed = payload.get("isError") is True or payload.get("success") is False
-            prefix = "❌ 能力调用失败" if failed else "✅ 能力调用完成"
-            return "tool", f"{prefix}：{name}" if name else prefix
+            prefix = "❌ Capability call failed" if failed else "✅ Capability call completed"
+            return "tool", f"{prefix}: {name}" if name else prefix
         if event_type in {"knowledge_query_started", "knowledge_search_started"}:
             query = payload.get("query")
             if isinstance(query, dict):
                 query = query.get("query")
             query_text = str(query or payload.get("text") or "").strip()[:80]
-            return "knowledge", f"⏳ 查询业务资料：{query_text}…" if query_text else "⏳ 查询业务资料…"
+            return "knowledge", f"⏳ Searching the knowledge base: {query_text}…" if query_text else "⏳ Searching the knowledge base…"
         if event_type in {"knowledge_query_finished", "knowledge_result", "knowledge_search_completed"}:
             chunks = payload.get("chunks")
-            detail = f"，读取 {len(chunks)} 个资料片段" if isinstance(chunks, list) else ""
-            return "knowledge", f"✅ 读取业务资料完成{detail}"
+            detail = f". Passages retrieved: {len(chunks)}" if isinstance(chunks, list) else ""
+            return "knowledge", f"✅ Knowledge search complete{detail}"
         fixed = {
-            "handoff_requested": ("status", "⏳ 转接人工处理…"),
-            "awaiting_user": ("status", "📖 流程已暂停，等待补充信息"),
-            "skill_completed": ("skill", "✅ 完成流程"),
-            "error_occurred": ("status", "❌ 流程未完成，正在整理结果…"),
+            "handoff_requested": ("status", "⏳ Requesting human review…"),
+            "awaiting_user": ("status", "📖 The workflow is paused until you provide more information."),
+            "skill_completed": ("skill", "✅ Workflow complete"),
+            "error_occurred": ("status", "❌ The workflow did not finish. Preparing the results…"),
         }
         return fixed.get(event_type)
 
@@ -471,7 +471,7 @@ class WeComStreamReply:
                 self._finished = True
                 self._condition.notify_all()
                 return False
-            self._upsert_progress("status", "✅ 流程已结束")
+            self._upsert_progress("status", "✅ Processing complete")
             self._finished = True
             self._animation_enabled = False
             self._processing_key = None
@@ -509,7 +509,7 @@ class WeComStreamReply:
                         elif not self._answer:
                             self._upsert_progress(
                                 "status",
-                                f"{WECOM_PROGRESS_FRAMES[self._animation_frame % len(WECOM_PROGRESS_FRAMES)]} 正在思考…",
+                                f"{WECOM_PROGRESS_FRAMES[self._animation_frame % len(WECOM_PROGRESS_FRAMES)]} Thinking…",
                             )
                         self._dirty = True
                 if not self._dirty and not self._finished:
@@ -533,7 +533,7 @@ class WeComStreamReply:
                     continue
                 if len(content.encode("utf-8")) > WECOM_STREAM_MAX_BYTES:
                     logger.warning(
-                        "企微流式消息超过移动端安全长度，降级普通消息 binding=%s bytes=%s",
+                        "WeCom stream exceeds the mobile message limit. Sending a regular message binding=%s bytes=%s",
                         self._binding.id,
                         len(content.encode("utf-8")),
                     )
@@ -558,7 +558,7 @@ class WeComStreamReply:
                     else:
                         self._last_answer_sent = content
                 except Exception:
-                    logger.exception("企微流式回复失败 binding=%s", self._binding.id)
+                    logger.exception("WeCom stream reply failed binding=%s", self._binding.id)
                     with self._condition:
                         self._failed = True
                     return
@@ -583,7 +583,7 @@ class WeComStreamReply:
 
 
 class WeComStreamManager:
-    """每个 active 企微绑定一个专属线程跑独立 event loop + WSClient，reconcile 热启停。"""
+    """Maintain an event loop and WebSocket client for each active binding."""
 
     def __init__(
         self,
@@ -644,7 +644,7 @@ class WeComStreamManager:
             if worker and worker.is_alive():
                 worker.join(timeout=max(0.0, deadline - time.monotonic()))
             if worker and worker.is_alive():
-                # join 超时:强制退役,worker 完成当前条后自行退出清理
+                # A worker that missed the join deadline cleans up after its current turn.
                 state.retired.set()
         if reconcile_thread and reconcile_thread.is_alive():
             reconcile_thread.join(timeout=max(0.0, deadline - time.monotonic()))
@@ -667,9 +667,7 @@ class WeComStreamManager:
             if state and state.thread and state.thread.is_alive():
                 return
             if state and state.worker and state.worker.is_alive():
-                # stream 死 + worker 活:视为待回收——强制退役让 worker 完成当前条后
-                # 退出并清理(退出路径会从 _streams 清除该 state),本轮不新建,
-                # 下轮 reconcile 即可正常重建
+                # Retire the orphaned worker before a subsequent reconciliation starts a replacement.
                 state.retired.set()
                 return
             state = _StreamState()
@@ -696,7 +694,7 @@ class WeComStreamManager:
             state = self._streams.get(binding_id)
         if state:
             state.stop.set()
-            # 这里只拒绝新 callback 并停止 producer；worker sentinel 必须等 producer barrier。
+            # Stop the producer before signaling the worker to exit.
             self._stop_loop(state)
 
     def pause_binding(self, binding_id: str) -> None:
@@ -713,11 +711,11 @@ class WeComStreamManager:
     def _join_worker(self, state: _StreamState) -> None:
         worker = state.worker
         if worker and worker.is_alive():
-            # 容忍超时:进行中的对话轮可能很长,worker 是 daemon,不阻塞停机
+            # A long-running turn must not hold up process shutdown.
             worker.join(timeout=5.0)
 
     def wait_binding_stopped(self, binding_id: str, timeout_seconds: float = 5.0) -> bool:
-        """有界等待 stream/worker 线程退出(重配凭证前调用),返回是否已停止。"""
+        """Wait for the stream and its worker to stop before rotating credentials."""
         with self._lock:
             state = self._streams.get(binding_id)
         if not state:
@@ -728,20 +726,19 @@ class WeComStreamManager:
             remaining = max(0.0, deadline - time.monotonic())
             if remaining <= 0:
                 break
-            # 覆盖 loop 发布/启动边界上的 stop 调度竞态，并给 worker 留出 deadline。
+            # Allow for a stop request racing with event loop publication.
             self._stop_loop(state)
             thread.join(timeout=min(0.1, remaining))
         if thread and thread.is_alive():
             return False
         if not self._signal_worker_after_producers(state, deadline):
-            # worker 在 deadline 内未收尾:强制退役,完成当前条后自行退出清理
+            # Retire the busy worker when the common deadline expires.
             state.retired.set()
             return False
         worker = state.worker
         if worker and worker.is_alive():
             worker.join(timeout=max(0.0, deadline - time.monotonic()))
         if worker and worker.is_alive():
-            # join 超时:强制退役,不挂死后续重建
             state.retired.set()
             return False
         return True
@@ -775,7 +772,7 @@ class WeComStreamManager:
             }
 
     def get_stream(self, binding_id: str):
-        """出站发送用:返回 (client, loop),未就绪返回 None。"""
+        """Return the client and its event loop when both are ready."""
         with self._lock:
             state = self._streams.get(binding_id)
         if state and state.client is not None and state.loop is not None and state.loop.is_running():
@@ -783,7 +780,7 @@ class WeComStreamManager:
         return None
 
     def reconcile_once(self) -> None:
-        """对比 DB 中 active 企微绑定与运行中线程，热启停 + connected 状态对账。"""
+        """Start and stop streams according to the current database bindings."""
         with channel_session(self._engine) as db:
             rows = db.exec(
                 select(ChannelBinding).where(
@@ -800,7 +797,7 @@ class WeComStreamManager:
             self.ensure_binding(binding_id)
         for binding_id in self.running_binding_ids() - active_ids:
             self.stop_binding(binding_id)
-        # connected 对账:运行中按 SDK 实况对齐(无变化时 _set_connected 不写库),未运行置 False
+        # Write connection status only when the SDK reports a change.
         running_ids = self.running_binding_ids()
         for row in rows:
             with self._lock:
@@ -823,11 +820,11 @@ class WeComStreamManager:
                 self._stream_connected(row.id) if row.id in running_ids else False,
                 config_revision=row.config_revision,
             )
-            # 断开超时主动告警(一次性,重连后允许再次告警)
+            # Notify once per outage, resetting after a successful connection.
             self._maybe_alert_disconnect_timeout(row.id)
 
     def _stream_connected(self, binding_id: str) -> bool:
-        """运行中绑定的 SDK 实况连接状态(client 缺失或未暴露 is_connected 视为 False)。"""
+        """Return false if the client or its connection indicator is unavailable."""
         with self._lock:
             state = self._streams.get(binding_id)
         client = state.client if state else None
@@ -840,7 +837,7 @@ class WeComStreamManager:
             try:
                 self.reconcile_once()
             except Exception:
-                logger.exception("企微 stream reconcile 失败")
+                logger.exception("Failed to reconcile WeCom streams")
             self._stopped.wait(self._reconcile_seconds)
 
     def _stop_loop(self, state: _StreamState) -> None:
@@ -854,11 +851,11 @@ class WeComStreamManager:
                 if should_disconnect:
                     state.disconnect_sent = True
             if should_disconnect:
-                # SDK v1.0.2 的 disconnect 是同步方法,须调度到 loop 线程执行
+                # The SDK disconnect method must run on its event loop thread.
                 loop.call_soon_threadsafe(client.disconnect)
             loop.call_soon_threadsafe(loop.stop)
         except Exception:
-            logger.debug("企微 disconnect 调度失败(忽略)", exc_info=True)
+            logger.debug("Could not schedule a WeCom disconnect; continuing", exc_info=True)
 
     def _set_connected(
         self,
@@ -880,22 +877,22 @@ class WeComStreamManager:
                 statement = statement.where(ChannelBinding.connected != connected)
                 values: dict[str, Any] = {"connected": connected, "updated_at": utc_now()}
                 if connected:
-                    # 记录最近一次成功连接时间(断开超时告警的时间基准)
+                    # Track the last successful connection for the outage timer.
                     values["last_connected_at"] = utc_now()
                 result = db.exec(statement.values(**values))
                 if result.rowcount == 1:
                     if connected:
-                        # 断开告警标记在重连成功时清除(允许下次再告警)
+                        # Reset the outage notification after reconnecting.
                         from app.channels.config_store import patch_binding_config
                         patch_binding_config(db, binding_id, remove_keys=("disconnect_alerted_at",))
                     db.commit()
                 else:
                     db.rollback()
         except Exception:
-            logger.exception("企微连接状态落库失败 binding=%s", binding_id)
+            logger.exception("WeCom connection failed binding=%s", binding_id)
 
     def _maybe_alert_disconnect_timeout(self, binding_id: str) -> None:
-        """active 但持续未 connected 超阈值:给绑定创建者发一次性断开告警(config 标记防重复)。"""
+        """Notify the binding creator once when an active stream stays disconnected."""
         try:
             with channel_session(self._engine) as db:
                 binding = db.get(ChannelBinding, binding_id)
@@ -904,7 +901,7 @@ class WeComStreamManager:
                 config = dict(binding.config_json or {})
                 if config.get("disconnect_alerted_at"):
                     return
-                # 时间基准:最近成功连接时间;从未连上过则以最近更新(保存凭证)时刻起算
+                # Use the binding update time until the first successful connection.
                 baseline = binding.last_connected_at or binding.updated_at
                 if not baseline or utc_now() - baseline < timedelta(
                     minutes=WECOM_DISCONNECT_ALERT_MINUTES
@@ -920,10 +917,10 @@ class WeComStreamManager:
                 notify_binding_creator(
                     db,
                     binding,
-                    "企业微信渠道长连接已断开超过 15 分钟，请在渠道接入页检查机器人配置或网络。",
+                    "WeCom has been disconnected for more than 15 minutes. Check the bot settings on the Channels page and the network connection.",
                 )
         except Exception:
-            logger.exception("企微断开超时告警失败 binding=%s", binding_id)
+            logger.exception("Failed to send the disconnection alert binding=%s", binding_id)
 
     def _wire_client(self, binding_id: str, client, state: _StreamState, account_scope: str = "") -> None:
         def on_authenticated(*_args) -> None:
@@ -967,7 +964,7 @@ class WeComStreamManager:
                         break
                     if self._stopped.is_set():
                         logger.error(
-                            "企微服务停机时 inbox 仍不可写，终止当前回调 binding=%s event=%s",
+                            "WeCom stopped before inbox commit. Abandoning acknowledgment binding=%s event=%s",
                             binding_id,
                             inbound.event_id,
                         )
@@ -975,7 +972,7 @@ class WeComStreamManager:
                     # The pinned SDK swallows listener exceptions and has no callback NACK.
                     # Keep the frame in this callback and apply backpressure until durable.
                     logger.warning(
-                        "企微 inbox 暂不可写，保留当前消息并重试 binding=%s event=%s error=%s",
+                        "Could not write to the WeCom inbox. Retaining message for retry binding=%s event=%s error=%s",
                         binding_id,
                         inbound.event_id,
                         result.error_code,
@@ -985,7 +982,7 @@ class WeComStreamManager:
                 if result.disposition is StageDisposition.STAGED and result.event_pk:
                     state.queue.put_nowait(result.event_pk)
             except Exception:
-                logger.exception("企微入站消息入队失败 binding=%s", binding_id)
+                logger.exception("WeCom intake failed binding=%s", binding_id)
                 raise
             finally:
                 with state.callback_condition:
@@ -997,12 +994,12 @@ class WeComStreamManager:
         client.on("message", on_frame)
 
     def _run_worker(self, binding_id: str, state: _StreamState) -> None:
-        """单 worker 串行消费本绑定入站消息(与同会话串行锁语义一致)。"""
+        """Process the binding's inbound messages in arrival order."""
         from app.channels.service_intake import process_staged_inbound
 
         try:
             while True:
-                # 强制退役:完成当前条后退出,不再接新消息
+                # Stop after the current turn on forced retirement.
                 if state.retired.is_set():
                     return
                 item = state.queue.get()
@@ -1011,10 +1008,9 @@ class WeComStreamManager:
                 try:
                     process_staged_inbound(item, db_engine=self._intake_engine)
                 except Exception:
-                    logger.exception("企微入站消息处理失败 binding=%s", binding_id)
+                    logger.exception("Failed to process inbound WeCom message binding=%s", binding_id)
         finally:
-            # 退出路径清理死 state(identity 守卫,不清除已被替换的新 state),
-            # 下轮 reconcile 才能正常重建
+            # Remove this worker's state only if no replacement has taken its place.
             with self._lock:
                 current = self._streams.get(binding_id)
                 if current is state and not (state.thread and state.thread.is_alive()):
@@ -1023,8 +1019,7 @@ class WeComStreamManager:
     def _run_stream(self, binding_id: str, state: _StreamState) -> None:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        # 先发布 loop 再检查 stop，覆盖 ensure_binding 后立即 stop 的启动竞态。
-        # stop 若更早发生，Event 会阻止连接；若更晚发生，则可调度 loop.stop。
+        # Recheck the stop flag after publishing the loop to cover shutdown during startup.
         state.loop = loop
         try:
             if state.stop.is_set() or self._stopped.is_set():
@@ -1041,7 +1036,7 @@ class WeComStreamManager:
                 if state.config_revision != binding.config_revision:
                     return
             if not bot_id or not secret:
-                logger.warning("企微绑定缺少凭证,stream 退出 binding=%s", binding_id)
+                logger.warning("Missing WeCom credentials. Stopping stream binding=%s", binding_id)
                 return
             from app.channels.service_identity import external_account_scope
 
@@ -1054,9 +1049,9 @@ class WeComStreamManager:
             loop.run_until_complete(client.connect())
             loop.run_forever()
         except Exception:
-            logger.exception("企微 stream 线程异常 binding=%s", binding_id)
+            logger.exception("WeCom stream worker failed binding=%s", binding_id)
         finally:
-            # 封闭 producer 注册窗口后再等待已登记 callback，sentinel 后不得再入队。
+            # Let registered callbacks finish before signaling the worker to stop.
             state.stop.set()
             state.loop = None
             state.client = None
@@ -1065,7 +1060,7 @@ class WeComStreamManager:
                 loop.close()
             except Exception:
                 # Cleanup must not mask the worker's original failure, but it must be observable.
-                logger.warning("企微事件循环关闭失败 binding=%s", binding_id, exc_info=True)
+                logger.warning("Failed to close the WeCom event loop binding=%s", binding_id, exc_info=True)
 
 
 class WeComAdapter(ManagedIngressLifecycle):
@@ -1073,10 +1068,7 @@ class WeComAdapter(ManagedIngressLifecycle):
     def handoff_target(external_user_id: str, handoff_id: str) -> dict[str, Any]:
         return {"to_user_id": external_user_id, "handoff_id": handoff_id}
 
-    """企微适配器:归一化 + 出站 send_message(run_coroutine_threadsafe)+ ingress。
-
-    官方 SDK 无 typing 能力,故不实现 send_typing。
-    """
+    """Run WeCom ingress and schedule outbound sends on the client event loop."""
 
     def normalize(self, raw: dict[str, Any]) -> ChannelInbound | None:
         return normalize_wecom_frame(raw)
@@ -1098,12 +1090,12 @@ class WeComAdapter(ManagedIngressLifecycle):
         media_url = str(attachment.download_params.get("url") or "").strip()
         if media_url:
             if not validate_wecom_media_url(media_url):
-                raise ValueError("企微媒体 URL 域名不受信任")
+                raise ValueError("Untrusted WeCom media host")
             from app.channels import get_wecom_stream_manager
 
             stream = get_wecom_stream_manager().get_stream(binding.id)
             if not stream:
-                raise RuntimeError(f"企微连接未就绪 binding={binding.id}")
+                raise RuntimeError(f"WeCom connection is not ready binding={binding.id}")
             client, loop = stream
             future = asyncio.run_coroutine_threadsafe(
                 _download_wecom_media_limited(
@@ -1133,7 +1125,7 @@ class WeComAdapter(ManagedIngressLifecycle):
                         for chunk in response.iter_bytes(64 * 1024):
                             total += len(chunk)
                             if total > MAX_CHANNEL_MEDIA_BYTES:
-                                raise ValueError("企微附件超过大小上限")
+                                raise ValueError("WeCom attachment exceeds the size limit")
                             chunks.append(chunk)
                         return b"".join(chunks)
                     chunks = []
@@ -1141,23 +1133,23 @@ class WeComAdapter(ManagedIngressLifecycle):
                     for chunk in response.iter_bytes(64 * 1024):
                         total += len(chunk)
                         if total > MAX_CHANNEL_MEDIA_BYTES:
-                            raise ValueError("企微媒体响应超过大小上限")
+                            raise ValueError("WeCom media response exceeds the size limit")
                         chunks.append(chunk)
                     raw = b"".join(chunks)
             except httpx.HTTPError as exc:
-                raise WeComTokenError("企微媒体下载请求失败") from exc
+                raise WeComTokenError("WeCom media download failed") from exc
             try:
                 data = json.loads(raw)
             except ValueError as exc:
-                raise WeComTokenError("企微 media/get 响应格式无效") from exc
+                raise WeComTokenError("Invalid WeCom media/get response") from exc
             errcode = int(data.get("errcode") or 0)
             if errcode in {40014, 42001} and attempt == 0:
                 token = provider.get(binding, force_refresh=True)
                 continue
             raise WeComTokenError(
-                f"企微 media/get 错误: errcode={errcode} msg={data.get('errmsg')}"
+                f"WeCom media/get error: errcode={errcode} msg={data.get('errmsg')}"
             )
-        raise WeComTokenError("企微 media/get 下载失败")
+        raise WeComTokenError("WeCom media/get download failed")
 
     def send(
         self,
@@ -1169,20 +1161,20 @@ class WeComAdapter(ManagedIngressLifecycle):
     ) -> None:
         chat_id = str(target.get("to_user_id") or "").strip()
         if not chat_id:
-            raise ValueError("企微投递目标缺少 to_user_id(chatid)")
-        # idempotency_key:企微 WS 协议的 req_id 由 SDK 内部生成,无客户端幂等标识可注入,仅保留签名一致
+            raise ValueError("WeCom delivery requires to_user_id (chatid).")
+        # The SDK generates req_id internally and does not accept a client idempotency key.
         from app.channels import get_wecom_stream_manager
 
         stream = get_wecom_stream_manager().get_stream(binding.id)
         if not stream:
-            raise RuntimeError(f"企微连接未就绪 binding={binding.id}")
+            raise RuntimeError(f"WeCom connection is not ready binding={binding.id}")
         client, loop = stream
         reply_to_user_id = str(target.get("reply_to_user_id") or "").strip()
         is_group = bool(target.get("is_group") and reply_to_user_id)
         quote = target.get("reply_quote") if isinstance(target.get("reply_quote"), dict) else {}
         quote_sender = str(quote.get("sender_name") or reply_to_user_id).strip()
         quote_text = str(quote.get("text") or "").strip().replace("\n", " ")
-        quote_prefix = f"> {quote_sender}：{quote_text[:240]}\n\n" if is_group and quote_text else ""
+        quote_prefix = f"> {quote_sender}: {quote_text[:240]}\n\n" if is_group and quote_text else ""
         quote_prefix_bytes = len(quote_prefix.encode("utf-8"))
         content_limit = max(1, 1800 - quote_prefix_bytes)
         for chunk in _split_wecom_text(text, max_bytes=content_limit):
@@ -1245,7 +1237,7 @@ class WeComTokenProvider:
         config = dict(binding.config_json or {})
         corp_id = str(config.get("corp_id") or "").strip()
         if not corp_id or not binding.credentials_enc:
-            raise WeComTokenError("企微绑定缺少 corp_id 或 secret")
+            raise WeComTokenError("The WeCom binding is missing its corp_id or secret.")
         secret = decrypt_channel_secret(binding.credentials_enc)
         try:
             with self._client_factory() as client:
@@ -1255,15 +1247,15 @@ class WeComTokenProvider:
                 )
                 data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise WeComTokenError("企微 token 请求失败") from exc
+            raise WeComTokenError("WeCom token request failed") from exc
         if response.status_code >= 400 or int(data.get("errcode", -1)) != 0:
             raise WeComTokenError(
-                f"企微 token 请求失败: errcode={data.get('errcode')} msg={data.get('errmsg')}"
+                f"WeCom token request failed: errcode={data.get('errcode')} msg={data.get('errmsg')}"
             )
         token = str(data.get("access_token") or "").strip()
         expires_in = int(data.get("expires_in") or 0)
         if not token or expires_in <= 0:
-            raise WeComTokenError("企微 token 响应缺少必要字段")
+            raise WeComTokenError("WeCom token response is missing required fields.")
         with self._lock:
             self._cache[key] = (
                 token,
@@ -1272,5 +1264,4 @@ class WeComTokenProvider:
         return token
 
 
-# 模块导入即注册企微适配器(渠道内核按注册表发现渠道)
 register_channel_adapter("wecom", WeComAdapter())

@@ -54,7 +54,7 @@ describe('dsh run with Agent Teams enabled', () => {
       ].join('\n'))
       const launch = resolveExampleLaunch({
         srcBin: dshBinScript,
-        configArgs: ['--profile', 'headless', '请明确使用 Agent Teams，把调研和实现拆给两个 teammate，等待完成后汇总。'],
+        configArgs: ['--profile', 'headless', 'Use them clearly Agent Teams, Dismantling research and realization to two teammate, Summarize pending completion.'],
         tsconfigPath,
         env: {
           DSH_HOME: home,

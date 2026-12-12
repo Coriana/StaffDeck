@@ -46,7 +46,7 @@ class FakeAdapter:
         self.dedupe_keys.append(idempotency_key)
         if self.fail_times > 0:
             self.fail_times -= 1
-            raise RuntimeError("模拟发送失败")
+            raise RuntimeError("Simulator Sending Failed")
         self.sent.append((binding.id, target, text))
 
 
@@ -147,7 +147,7 @@ def _channel_session(binding: ChannelBinding) -> ChatSession:
     )
 
 
-def _assistant_message(session_id: str, message_id: str, content: str = "回复内容") -> Message:
+def _assistant_message(session_id: str, message_id: str, content: str = "Reply") -> Message:
     return Message(
         id=message_id,
         tenant_id="tenant_demo",
@@ -245,7 +245,7 @@ def test_channel_session_stages_delivery_in_same_transaction() -> None:
         db.add(message)
         db.commit()
 
-        # staging 不 commit,随主事务一起落库
+        # Staging does not commit. Roll it back with the business transaction.
         stage_channel_delivery(db, chat_session, message)
         db.commit()
 
@@ -321,7 +321,7 @@ def test_staging_is_idempotent_per_inbound_turn() -> None:
 def test_channel_staging_failure_propagates() -> None:
     class BrokenDb:
         def exec(self, _statement):
-            raise RuntimeError("db 炸了")
+            raise RuntimeError("database unavailable")
 
     chat_session = ChatSession(
         id="session_chan",
@@ -332,7 +332,7 @@ def test_channel_staging_failure_propagates() -> None:
         channel_account_key="fake:account",
     )
     message = _assistant_message("session_chan", "msg_x")
-    with pytest.raises(RuntimeError, match="db 炸了"):
+    with pytest.raises(RuntimeError, match="database unavailable"):
         stage_channel_delivery(BrokenDb(), chat_session, message)
 
 
@@ -351,14 +351,14 @@ def test_legacy_session_claim_conflict_fails_channel_transaction() -> None:
         db.add(message)
         db.commit()
 
-        with pytest.raises(RuntimeError, match="认领冲突"):
+        with pytest.raises(RuntimeError, match="Conflicting legacy channel binding"):
             stage_channel_delivery(db, legacy, message)
         db.rollback()
 
         db.refresh(legacy)
         assert legacy.channel_binding_id is None
         assert db.exec(select(ChannelDelivery)).all() == []
-        assert db.get(Message, message.id).content == "回复内容"
+        assert db.get(Message, message.id).content == "Reply"
 
 
 def test_missing_target_stages_failed_delivery_for_audit() -> None:
@@ -388,7 +388,7 @@ def _make_delivery(db: Session, binding: ChannelBinding, **overrides) -> Channel
         "message_id": "msg_chan",
         "target_json": {"to_user_id": "u1", "context_token": "ctx"},
         "kind": "reply",
-        "text": "回复内容",
+        "text": "Reply",
         "status": "pending",
         "next_attempt_at": utc_now(),
         "idempotency_key": "msg_chan",
@@ -429,7 +429,7 @@ def test_daemon_delivers_pending() -> None:
         assert delivery.status == "delivered"
         assert delivery.delivered_at is not None
         assert delivery.attempts == 1
-    assert adapter.sent == [(binding_id, {"to_user_id": "u1", "context_token": "ctx"}, "回复内容")]
+    assert adapter.sent == [(binding_id, {"to_user_id": "u1", "context_token": "ctx"}, "Reply")]
 
 
 def test_daemon_rejects_reply_when_session_account_does_not_match_binding() -> None:
@@ -450,7 +450,7 @@ def test_daemon_rejects_reply_when_session_account_does_not_match_binding() -> N
     with Session(engine) as db:
         delivery = db.get(ChannelDelivery, delivery_id)
         assert delivery.status == "failed"
-        assert delivery.last_error == "渠道会话与绑定账号不一致"
+        assert delivery.last_error == "Channel session and binding accounts do not match."
     assert adapter.sent == []
 
 
@@ -471,12 +471,12 @@ def test_daemon_retries_with_backoff_then_fails(monkeypatch) -> None:
         delivery = db.get(ChannelDelivery, delivery_id)
         assert delivery.status == "pending"
         assert delivery.attempts == 1
-        assert delivery.last_error == "模拟发送失败"
+        assert delivery.last_error == "Simulator Sending Failed"
         assert delivery.next_attempt_at > utc_now()
         backoff = (delivery.next_attempt_at - utc_now()).total_seconds()
         assert 0 < backoff <= 4
 
-        # 到期后重试,达到最大次数置 failed
+        # Retry when due and mark the delivery failed once attempts are exhausted.
         delivery.next_attempt_at = utc_now() - timedelta(seconds=1)
         db.add(delivery)
         db.commit()
@@ -547,7 +547,7 @@ def test_daemon_fails_delivery_for_inactive_binding() -> None:
     with Session(engine) as db:
         delivery = db.get(ChannelDelivery, delivery_id)
         assert delivery.status == "failed"
-        assert "停用" in (delivery.last_error or "")
+        assert "disabled" in (delivery.last_error or "")
     assert adapter.sent == []
 
 
@@ -582,7 +582,7 @@ def test_unregistered_channel_marks_failed_eventually(monkeypatch) -> None:
     with Session(engine) as db:
         delivery = db.get(ChannelDelivery, delivery_id)
         assert delivery.status == "failed"
-        assert "未注册" in (delivery.last_error or "")
+        assert delivery.last_error == "Unregistered channel adapter: unknown_channel"
 
 
 def _seed_feishu_reaction_event(db: Session, binding: ChannelBinding) -> ChannelInboundEvent:
@@ -620,7 +620,7 @@ def _seed_feishu_delivery(
         session_id=f"event:{event.id}",
         target_json=target,
         kind=kind,
-        text="Get" if kind == "reaction_add" else "处理完成",
+        text="Get" if kind == "reaction_add" else "Processing completed",
         status=status,
         next_attempt_at=utc_now() if status == "pending" else None,
         delivered_at=utc_now() if status == "delivered" else None,
@@ -666,7 +666,7 @@ def test_feishu_reaction_is_removed_after_response_delivery(monkeypatch) -> None
         assert cleanup.status == "delivered"
     assert adapter.calls == [
         ("add", "om_feishu", "Get"),
-        ("send", "om_feishu", "处理完成"),
+       ("send", "om_feishu", "Processing completed"),
         ("remove", "om_feishu", "reaction_123"),
     ]
 
@@ -731,7 +731,7 @@ def test_feishu_reaction_failure_does_not_block_response(monkeypatch) -> None:
         ).all() == []
     assert adapter.calls == [
         ("add", "om_feishu", "Get"),
-        ("send", "om_feishu", "处理完成"),
+       ("send", "om_feishu", "Processing completed"),
     ]
 
 
@@ -752,7 +752,7 @@ def test_content_lane_does_not_wait_for_pending_reaction(monkeypatch) -> None:
     with Session(engine) as db:
         assert db.get(ChannelDelivery, reaction_add_id).status == "pending"
         assert db.get(ChannelDelivery, response_id).status == "delivered"
-    assert adapter.calls == [("send", "om_feishu", "处理完成")]
+    assert adapter.calls == [("send", "om_feishu", "Processing completed")]
 
 
 def test_reaction_retry_recovers_remote_reaction_before_readding(monkeypatch) -> None:
@@ -944,13 +944,11 @@ def test_binding_delete_cleanup_reconciles_unknown_reaction(
 
 
 class FakeDingTalkAdapter(FakeAdapter):
-    """钉钉没有"查询我加过的表情"接口。
-
-    这个假适配器刻意不提供 find_own_reaction，用来固定"声明重挂幂等的渠道不得走
-    回查路径"这条契约——否则 outbox 会抛"不支持 reaction 恢复"。
+    """DingTalk cannot look up a reaction by sender. Omit find_own_reaction to verify that
+    idempotent adapters skip lookup during outbox recovery.
     """
 
-    reaction_token = "🤔思考中"
+    reaction_token = "🤔 Thinking…"
     reaction_attach_idempotent = True
 
     def __init__(self):
@@ -1002,7 +1000,7 @@ def _seed_dingtalk_delivery(
         session_id=f"event:{event.id}",
         target_json=target,
         kind=kind,
-        text="🤔思考中" if kind == "reaction_add" else "处理完成",
+        text="🤔 Thinking…" if kind == "reaction_add" else "Processing completed",
         status=status,
         next_attempt_at=utc_now() if status == "pending" else None,
         idempotency_key=f"test:{kind}",
@@ -1027,7 +1025,7 @@ def test_dingtalk_reaction_is_recalled_after_response_delivery(monkeypatch) -> N
     with Session(engine) as db:
         assert db.get(ChannelInboundEvent, event_id).reaction_id == "emotion:2659900"
 
-    # 最终回复送达后才登记撤回，撤回本身走 reaction lane。
+    # Queue removal on the reaction lane after delivering the final reply.
     run_delivery_daemon(once=True, db_engine=engine)
     run_reaction_delivery_daemon(once=True, db_engine=engine)
 
@@ -1038,10 +1036,10 @@ def test_dingtalk_reaction_is_recalled_after_response_delivery(monkeypatch) -> N
         ).first()
         assert removal.status == "delivered"
         assert removal.idempotency_key.startswith("dingtalk-reaction-remove:")
-        # 撤回目标必须带上 openConversationId，否则钉钉 emotion 接口定位不到消息。
+        # Preserve openConversationId so DingTalk can locate the message.
         assert removal.target_json["conversation_id"] == "conv_dingtalk"
     assert adapter.calls == [
-        ("add", "msg_dingtalk", "🤔思考中"),
+       ("add", "msg_dingtalk", "🤔 Thinking…"),
         ("remove", "msg_dingtalk", "emotion:2659900"),
     ]
 
@@ -1065,7 +1063,7 @@ def test_dingtalk_reaction_retry_reattaches_without_query(monkeypatch) -> None:
     with Session(engine) as db:
         assert db.get(ChannelDelivery, delivery_id).status == "delivered"
         assert db.get(ChannelInboundEvent, event_id).reaction_id == "emotion:2659900"
-    assert adapter.calls == [("add", "msg_dingtalk", "🤔思考中")]
+    assert adapter.calls == [("add", "msg_dingtalk", "🤔 Thinking…")]
 
 
 def test_dingtalk_binding_delete_cleanup_recalls_without_query(monkeypatch) -> None:
@@ -1084,7 +1082,7 @@ def test_dingtalk_binding_delete_cleanup_recalls_without_query(monkeypatch) -> N
 
         cleanup_channel_reactions_before_binding_delete(db, binding)
 
-    # 挂没挂上无从查证，只能按与挂上对称的参数无条件撤回。
+    # Without lookup support, remove the reaction using its original parameters.
     assert adapter.calls == [("remove", "msg_dingtalk", "")]
 
 
@@ -1158,7 +1156,7 @@ def _clean_adapter_registry():
     _adapters.pop("unknown_channel", None)
 
 
-# ---------- 原子 claim 与确定性幂等 ----------
+# ---------- Atomic claims and idempotency ----------
 
 
 def test_concurrent_daemons_claim_disjoint_deliveries(tmp_path) -> None:
@@ -1198,7 +1196,7 @@ def test_concurrent_daemons_claim_disjoint_deliveries(tmp_path) -> None:
         thread.join(timeout=30)
 
     assert len(claimed) == 2
-    # 两个并发守护拿到互不重叠的行集,且合起来覆盖全部到期投递
+    # The two workers claim disjoint sets of rows.
     assert claimed[0].isdisjoint(claimed[1])
     assert claimed[0] | claimed[1] == all_ids
 
@@ -1224,7 +1222,7 @@ def test_delivery_retries_pass_same_dedupe_key() -> None:
     run_delivery_daemon(once=True, db_engine=engine)
     with Session(engine) as db:
         assert db.get(ChannelDelivery, delivery_id).status == "delivered"
-    # 同一投递的每次重试都把 idempotency_key 作为 dedupe_key 传给适配器
+    # Pass the same delivery idempotency_key as the adapter's dedupe_key on every retry.
     assert adapter.dedupe_keys == [idem, idem]
 
 
@@ -1253,13 +1251,13 @@ def test_claim_orders_by_next_attempt_at() -> None:
     run_delivery_daemon(once=True, db_engine=engine)
     with Session(engine) as db:
         assert db.get(ChannelDelivery, early_id).status == "delivered"
-        # 未到期的不被 claim
+        # Do not claim deliveries before their due time.
         late = db.exec(select(ChannelDelivery).where(ChannelDelivery.idempotency_key == "msg_late")).one()
         assert late.status == "pending"
         assert late.sending_since is None
 
 
-# ---------- 渠道异常主动告警 ----------
+# ---------- Notifying the creator about an unhealthy binding ----------
 
 
 def _seed_alertable_wechat_binding(engine, *, with_identity: bool, with_session: bool) -> str:
@@ -1286,7 +1284,7 @@ def _seed_alertable_wechat_binding(engine, *, with_identity: bool, with_session:
                     external_account_scope="",
                     external_user_id="wxid_creator",
                     staffdeck_user_id="user_web",
-                    display_name="张三",
+                    display_name="Sam Lee",
                 )
             )
         if with_session:
@@ -1320,9 +1318,9 @@ def test_wechat_expired_alerts_creator_via_admin_alert() -> None:
         ).all()
         assert len(alerts) == 1
         alert = alerts[0]
-        assert "微信渠道 token 已失效" in alert.text
+        assert "The WeChat token expired" in alert.text
         assert alert.binding_id == binding_id
-        # 目标取创建者最近私聊会话的 channel_target_json
+        # Use channel_target_json from the creator's latest direct conversation.
         assert alert.target_json == {"to_user_id": "wxid_creator", "context_token": "ctx_1"}
         assert alert.session_id == "s_creator"
         assert db.get(ChannelBinding, binding_id).status == "expired"
@@ -1334,7 +1332,7 @@ def test_notify_skips_when_creator_has_no_identity() -> None:
     engine = _test_engine()
     binding_id = _seed_alertable_wechat_binding(engine, with_identity=False, with_session=False)
     manager = WeChatPollManager(db_engine=engine)
-    # 无身份:跳过仅记日志,不影响主流程(过期标记照常落)
+    # Log a missing identity and continue marking the binding as expired.
     manager._mark_session_expired(binding_id)
     with Session(engine) as db:
         assert db.exec(select(ChannelDelivery)).all() == []
@@ -1353,12 +1351,12 @@ def test_notify_uses_identity_basics_without_session() -> None:
             select(ChannelDelivery).where(ChannelDelivery.kind == "admin_alert")
         ).all()
         assert len(alerts) == 1
-        # 无会话:按身份基本信息构造 to_user_id
+        # Without a conversation, derive to_user_id from the channel identity.
         assert alerts[0].target_json["to_user_id"] == "wxid_creator"
         assert alerts[0].session_id.startswith("alert:")
 
 
-# ---------- sending 重置陈旧阈值 ----------
+# ---------- Resetting stale deliveries ----------
 
 
 def test_reset_stuck_only_resets_stale_sending() -> None:
@@ -1380,11 +1378,11 @@ def test_reset_stuck_only_resets_stale_sending() -> None:
 
         _reset_stuck_deliveries(db)
 
-        # 阈值内的在飞发送不重置(避免交错启动重复投递)
+        # Do not reset recent sends. Staggered worker startups could duplicate them.
         fresh = db.get(ChannelDelivery, fresh_id)
         assert fresh.status == "sending"
         assert fresh.sending_since is not None
-        # 陈旧与空 sending_since 的远端结果不可判定，禁止自动重发。
+        # A stale or missing sending_since leaves the remote outcome unknown. Do not resend.
         for row_id in (stale_id, empty_id):
             row = db.get(ChannelDelivery, row_id)
             assert row.status == "failed"
@@ -1392,7 +1390,7 @@ def test_reset_stuck_only_resets_stale_sending() -> None:
             assert row.next_attempt_at is None
 
 
-# ---------- 创建者告警会话限定 binding ----------
+# ---------- Limit creator notification targets to the current binding ----------
 
 
 def test_notify_scopes_session_lookup_to_own_binding() -> None:
@@ -1426,7 +1424,7 @@ def test_notify_scopes_session_lookup_to_own_binding() -> None:
                 staffdeck_user_id="user_web",
             )
         )
-        # 同一创建者在两个微信账号下各有私聊会话(目标地址不同)
+        # The creator has direct chats with different target addresses on two WeChat accounts.
         db.add(
             ChatSession(
                 id="s_a",
@@ -1455,18 +1453,20 @@ def test_notify_scopes_session_lookup_to_own_binding() -> None:
 
         from app.channels.service_outbox import notify_binding_creator
 
-        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "测试告警")
+        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "Test alert")
         alert = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "admin_alert")).one()
-        # 只取本绑定(B)会话的目标,绝不串到 A 账号
+        # Use only the target from binding B, never the address from account A.
         assert alert.target_json == {"to_user_id": "wxid_B", "context_token": "ctx_B"}
         assert alert.session_id == "s_b"
 
 
-# ---------- 创建者告警身份 fallback 限定 scope ----------
+# ---------- Limit the creator identity fallback to the current scope ----------
 
 
 def test_notify_identity_fallback_uses_own_binding_scope() -> None:
-    """corpA/corpB 两条身份:从 corpB binding 触发,fallback 目标必须是 corpB 的 external_user_id。"""
+    """For a creator with two corporate identities, a corpB binding must use the corpB
+    external_user_id.
+    """
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
@@ -1503,15 +1503,15 @@ def test_notify_identity_fallback_uses_own_binding_scope() -> None:
 
         from app.channels.service_outbox import notify_binding_creator
 
-        # 无会话:走身份 fallback;不得拿 corpA 的 external_user_id 经 corpB 发送
-        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "测试告警")
+        # Fall back to the corpB identity. Never send the corpA external_user_id through corpB.
+        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "Test alert")
         alert = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "admin_alert")).one()
         assert alert.target_json["to_user_id"] == "zhangsan_corp_b"
         assert alert.binding_id == binding_b.id
 
 
 def test_notify_identity_fallback_skips_when_scope_missing() -> None:
-    """创建者只有其他 scope 的身份:跳过告警,不跨 scope 投递。"""
+    """Skip the notification if the creator only has an identity in a different scope."""
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
@@ -1526,7 +1526,7 @@ def test_notify_identity_fallback_skips_when_scope_missing() -> None:
         )
         db.add(binding_b)
         db.flush()
-        # 创建者只有 corpA 身份,与 corpB binding 的 scope 不匹配
+        # The creator's only identity belongs to corpA rather than the binding's corpB scope.
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
@@ -1540,7 +1540,7 @@ def test_notify_identity_fallback_skips_when_scope_missing() -> None:
 
         from app.channels.service_outbox import notify_binding_creator
 
-        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "测试告警")
+        notify_binding_creator(db, db.get(ChannelBinding, binding_b.id), "Test alert")
         assert db.exec(select(ChannelDelivery)).all() == []
 
 
@@ -1565,5 +1565,5 @@ def test_daemon_resets_stuck_sending_rows_between_batches(monkeypatch) -> None:
         run_delivery_daemon(poll_seconds=0.01, db_engine=engine)
     finally:
         outbox._delivery_stop.clear()
-    # 启动一次，之后每批之前再做：不必等下次重启。
+    # Run at startup and before each batch so recovery does not require a restart.
     assert calls == [False, False, False]

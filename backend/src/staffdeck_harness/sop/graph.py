@@ -25,7 +25,7 @@ class GraphRules:
             "retry_policy": node.get("retry_policy") or {},
             "metadata": node.get("metadata") or {},
             "sub_sop_id": node.get("sub_sop_id"),
-            # handoff 节点可指定处理人;未指定时回退到渠道默认/owner/admin。
+            # Prefer the node's assignee before falling back to the channel default, owner or administrator.
             "assignee_user_id": node.get("assignee_user_id"),
             "assignee_notify_channel": node.get("assignee_notify_channel"),
         }
@@ -320,17 +320,7 @@ class GraphRules:
         content: dict[str, Any],
         active_step_id: str | None = None,
     ) -> str | None:
-        """查找 SOP 中从当前节点可达的 handoff 节点。
-
-        优先从 active_step_id 出发沿 edges BFS,仅在目标唯一时返回 handoff 节点。
-        若 active_step_id 为空或无可达 handoff 节点,回退到 start_node_id 做 BFS。
-        若仍无结果,回退到 nodes 数组中第一个 handoff 节点(兼容无 edges 的简单 SOP)。
-
-        BFS 分两阶段:
-        1. 仅沿无条件边(condition 为空/default/else)搜索,避免误入未命中的条件分支;
-        2. 若未命中,沿所有边搜索(含条件边);多个 handoff 可达时返回 None,
-           由调用方要求显式目标,避免猜错条件分支。
-        """
+        """Find a handoff by breadth-first search. Prefer unconditional edges, searching from the active node before the start node."""
         nodes = cls.nodes(content)
         nodes_by_id = {
             str(node.get("node_id") or ""): node for node in nodes if node.get("node_id")
@@ -369,14 +359,14 @@ class GraphRules:
             matches = _bfs(start, unconditional_only)
             return (matches[0], False) if len(matches) == 1 else (None, len(matches) > 1)
 
-        # 1a. 从当前节点沿无条件边 BFS
+        # Search unconditional edges from the current node.
         if active_step_id:
             found, ambiguous = _unique_bfs(active_step_id, unconditional_only=True)
             if found:
                 return found
             if ambiguous:
                 return None
-        # 1b. 从 start_node_id 沿无条件边 BFS
+        # Retry from the start node.
         start = str(content.get("start_node_id") or "").strip()
         if start and start != active_step_id:
             found, ambiguous = _unique_bfs(start, unconditional_only=True)
@@ -384,21 +374,21 @@ class GraphRules:
                 return found
             if ambiguous:
                 return None
-        # 2a. 从当前节点沿所有边 BFS(含条件边)
+        # Include conditional edges, beginning at the current node.
         if active_step_id:
             found, ambiguous = _unique_bfs(active_step_id, unconditional_only=False)
             if found:
                 return found
             if ambiguous:
                 return None
-        # 2b. 从 start_node_id 沿所有边 BFS
+        # Search all edges from the start node.
         if start and start != active_step_id:
             found, ambiguous = _unique_bfs(start, unconditional_only=False)
             if found:
                 return found
             if ambiguous:
                 return None
-        # 3. 仅无 edges 的旧 SOP 回退到数组顺序。
+        # Use array order for older SOPs without graph edges.
         if outgoing:
             return None
         for node in nodes:

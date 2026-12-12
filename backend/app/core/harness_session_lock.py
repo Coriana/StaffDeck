@@ -19,7 +19,7 @@ def acquire_harness_session(session_id: str) -> Lock:
         lock = _session_locks.setdefault(normalized, Lock())
     if not lock.acquire(blocking=False):
         raise HarnessSessionBusy(
-            "该会话已有一个 Harness 执行正在进行，请等待其结束后重试。"
+            "Another run is in progress in this session. Wait for it to finish before trying again."
         )
     return lock
 

@@ -32,6 +32,7 @@ import {
   employeeCreatorName,
   employeeDisplayName,
   employeeProfile,
+  isEmptyDefaultKnowledgeBase,
   isMyEmployeeAgent,
   preferredEmployeeAgent,
   staffdeckDisplayText,
@@ -53,8 +54,8 @@ import { persistSharedAgentScope, isTeamScope, readEmployeeScope } from '../../l
 
 const ENTERPRISE_AGENT_STORAGE_KEY = 'ultrarag_enterprise_agent_scope';
 const PANEL_LABELS: Record<string, string> = {
-  skills: 'SOP', generalSkills: '技能', knowledge: '知识库', models: '模型',
-  tools: '工具', sessions: '对话日志', feedback: '反馈', tasks: '定时任务', work: '工作记录',
+  skills: 'SOP', generalSkills: 'Skills', knowledge: 'Knowledge Base', models: 'Model',
+  tools: 'Tools', sessions: 'Conversation Logs', feedback: 'Feedback', tasks: 'Scheduled Tasks', work: 'Work Record',
 };
 
 export default function DashboardPage({
@@ -154,7 +155,7 @@ export default function DashboardPage({
             setPanelStates((state) => ({ ...state, [key]: 'ready' }));
           } catch (error) {
             if (cancelled) return;
-            const message = error instanceof Error ? error.message : '加载失败，请重试';
+            const message = error instanceof Error ? error.message : 'Failed to load. Please retry.';
             setPanelStates((state) => ({ ...state, [key]: 'error' }));
             setPanelErrors((state) => ({ ...state, [key]: message }));
             notify.error(message);
@@ -172,7 +173,7 @@ export default function DashboardPage({
         ]);
       })
       .catch((error) => {
-        if (!cancelled) notify.error(error instanceof Error ? error.message : '加载数字员工档案失败');
+        if (!cancelled) notify.error(error instanceof Error ? error.message : 'Failed to load digital employee profile');
       })
       .finally(() => {
         if (!cancelled && !switchingAgent) setLoaded(true);
@@ -209,8 +210,8 @@ export default function DashboardPage({
         if (cancelled) return;
         setActivityEvents([]);
         setPanelStates((state) => ({ ...state, work: 'error' }));
-        setPanelErrors((state) => ({ ...state, work: error instanceof Error ? error.message : '加载员工工作记录失败' }));
-        notify.error(error instanceof Error ? error.message : '加载员工工作记录失败');
+        setPanelErrors((state) => ({ ...state, work: error instanceof Error ? error.message : 'Failed to load employee work records' }));
+        notify.error(error instanceof Error ? error.message : 'Failed to load employee work records');
       }
     }
     void loadWorkRecord();
@@ -224,7 +225,7 @@ export default function DashboardPage({
   const negativeFeedback = skills.reduce((sum, item) => sum + (item.total_negative_feedback_count || 0), 0);
   const visibleKnowledgeBases = knowledgeBases.filter((item) => !isEmptyDefaultKnowledgeBase(item));
 
-  // Avoid flashing the 开放广场 / empty state before the agents API resolves,
+  // Avoid flashing the Public gallery / empty state before the agents API resolves,
   // which would otherwise briefly render before the employee profile appears.
   if (!loaded && agents.length === 0) {
     return <div className="page dashboard-page" />;
@@ -234,13 +235,13 @@ export default function DashboardPage({
     return (
       <div className="page dashboard-page">
         <div className="empty-workspace-card p-[24px]">
-          <h3 className="m-0 text-[20px] font-semibold text-foreground">还没有数字员工</h3>
+          <h3 className="m-0 text-[20px] font-semibold text-foreground">No digital employees</h3>
           <p className="mt-[8px] text-[14px] text-muted-foreground">
-            点击左下角「新建数字员工」开始创建，或前往员工广场选择已发布的员工。
+            Click “New Digital Employee” in the lower-left corner, or choose a published employee from the Employee Marketplace.
           </p>
           <div className="mt-[16px] flex gap-[8px]">
-            <UiButton onClick={() => navigate('/enterprise/agents')}>查看我的数字员工</UiButton>
-            <UiButton variant="outline" onClick={() => navigate('/enterprise/feedback')}>查看对话日志</UiButton>
+            <UiButton onClick={() => navigate('/enterprise/agents')}>View My Employees</UiButton>
+            <UiButton variant="outline" onClick={() => navigate('/enterprise/feedback')}>View Conversation Logs</UiButton>
           </div>
         </div>
       </div>
@@ -251,35 +252,35 @@ export default function DashboardPage({
     return (
       <div className="page dashboard-page">
         <div className="page-title">
-          <h3>开放广场</h3>
+          <h3>Marketplace</h3>
         </div>
         <section className="employee-hero org-hero">
           <div>
-            <span className="section-kicker">开放广场</span>
-            <h2 className="ui-typography">开放广场</h2>
+            <span className="section-kicker">Marketplace</span>
+            <h2 className="ui-typography">Marketplace</h2>
             <p className="ui-typography">
-              汇集所有可共享的 SOP、知识库、技能和工具，新建数字员工时可以从这里复制配置作为起点。
+              Collect all shared SOPs, knowledge bases, skills, and tools so new digital employees can copy them as a starting point.
             </p>
           </div>
           <div className="employee-hero-metrics">
-            <MetricTile label="员工" value={agents.filter((item) => !item.is_overall).length} />
-            <MetricTile label="对话" value={sessions.length} />
-            <MetricTile label="反馈" value={feedbackSummary?.total_feedback || 0} />
+            <MetricTile label="Employee" value={agents.filter((item) => !item.is_overall).length} />
+            <MetricTile label="Conversation" value={sessions.length} />
+            <MetricTile label="Feedback" value={feedbackSummary?.total_feedback || 0} />
           </div>
         </section>
         <div className="org-dashboard-grid">
-          <DashboardStat title="SOP" value={skills.length} icon={<StaffdeckIcon name="filter" />} />
-          <DashboardStat title="技能" value={generalSkills.length} icon={<StaffdeckIcon name="spark" />} />
-          <DashboardStat title="知识库" value={visibleKnowledgeBases.length} icon={<StaffdeckIcon name="file" />} />
-          <DashboardStat title="可用工具" value={tools.filter((item) => item.enabled).length} icon={<StaffdeckIcon name="tool" />} />
-          <DashboardStat title="SOP 调用" value={totalCalls} icon={<StaffdeckIcon name="chat" />} />
-          <DashboardStat title="好评" value={positiveFeedback || feedbackSummary?.up_count || 0} icon={<StaffdeckIcon name="chat" />} />
-          <DashboardStat title="差评" value={negativeFeedback || feedbackSummary?.down_count || 0} icon={<StaffdeckIcon name="chat" />} />
+          <DashboardStat title="SOPs" value={skills.length} icon={<StaffdeckIcon name="filter" />} />
+          <DashboardStat title="Skills" value={generalSkills.length} icon={<StaffdeckIcon name="spark" />} />
+          <DashboardStat title="Knowledge Base" value={visibleKnowledgeBases.length} icon={<StaffdeckIcon name="file" />} />
+          <DashboardStat title="Available Tools" value={tools.filter((item) => item.enabled).length} icon={<StaffdeckIcon name="tool" />} />
+          <DashboardStat title="SOP Call" value={totalCalls} icon={<StaffdeckIcon name="chat" />} />
+          <DashboardStat title="Positive" value={positiveFeedback || feedbackSummary?.up_count || 0} icon={<StaffdeckIcon name="chat" />} />
+          <DashboardStat title="Negative" value={negativeFeedback || feedbackSummary?.down_count || 0} icon={<StaffdeckIcon name="chat" />} />
           <div className="org-dashboard-card">
             <div className="ui-card-body p-[24px]">
               <span className="org-dashboard-icon"><StaffdeckIcon name="model" /></span>
-              <span className="text-[13px] text-muted-foreground">默认模型</span>
-              <span className="text-[15px] text-foreground">{defaultModel ? `${defaultModel.name} / ${defaultModel.model}` : '未配置'}</span>
+              <span className="text-[13px] text-muted-foreground">Default Model</span>
+              <span className="text-[15px] text-foreground">{defaultModel ? `${defaultModel.name} / ${defaultModel.model}` : 'Not Configured'}</span>
             </div>
           </div>
         </div>
@@ -310,7 +311,7 @@ export default function DashboardPage({
     ? systemPromptSummary || selectedAgent.description || selectedAgent.persona_prompt
     : selectedAgent.persona_prompt || systemPromptSummary || selectedAgent.description;
   const systemSummary = compactSummary(
-    staffdeckDisplayText(profileSummary || `${employee.roleName}，负责接收任务、调用知识库、执行 SOP 并沉淀对话质量反馈。`),
+    staffdeckDisplayText(profileSummary || 'This employee handles requests, searches the knowledge base, runs SOPs and records feedback.'),
     132,
   );
 
@@ -339,13 +340,13 @@ export default function DashboardPage({
                 <button
                   type="button"
                   onClick={() => setAvatarEditorOpen(true)}
-                  aria-label="更换头像"
+                  aria-label="Change Avatar"
                   className="group relative block cursor-pointer border-0 bg-transparent p-0"
                 >
                   {heroAvatar}
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/45 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100">
                     <IconAccount className="size-3" />
-                    更换头像
+                    Change Avatar
                   </span>
                 </button>
               ) : (
@@ -358,7 +359,7 @@ export default function DashboardPage({
                   onClick={() => { window.location.href = `${import.meta.env.BASE_URL}workspace/chat`; }}
                 >
                   <IconChat className="size-[14px]" />
-                  去对话
+                  Open Chat
                 </UiButton>
                 {canEditSelectedAgent && (
                   <UiButton
@@ -367,7 +368,7 @@ export default function DashboardPage({
                     onClick={() => setProfileEditorOpen(true)}
                   >
                     <IconEdit className="size-[14px]" />
-                    编辑资料
+                    Edit profile
                   </UiButton>
                 )}
               </div>
@@ -388,11 +389,11 @@ export default function DashboardPage({
                     style={{ background: selectedAgent.status === 'active' ? '#22c55e' : '#c4c9d4' }}
                   />
                   <span className="text-[12px] text-[#757f9c]">
-                    {selectedAgent.status === 'active' ? '在线' : '下线'}
+                    {selectedAgent.status === 'active' ? 'Online' : 'Offline'}
                   </span>
                 </span>
-                <span className="text-[12px] text-[#757f9c]">创建者：{employeeCreator}</span>
-                <span className="text-[12px] text-[#757f9c]">入职时间：{employee.onboardedAt}</span>
+                <span className="text-[12px] text-[#757f9c]">Creator: {employeeCreator}</span>
+                <span className="text-[12px] text-[#757f9c]">Start Date: {employee.onboardedAt}</span>
                 <div className="flex flex-wrap items-center gap-3">
                   {employee.workStyles.slice(0, 3).map((item) => (
                     <Badge
@@ -411,10 +412,10 @@ export default function DashboardPage({
               </p>
 
               <div className="flex w-full max-w-[514px] gap-3">
-                <HeroMetric value={panelStates.knowledge === 'ready' ? selectedKnowledgeCount : '—'} label="资料" />
-                <HeroMetric value={selectedGeneralSkillCount} label="技能" />
-                <HeroMetric value={selectedSkillCount} label="SOP" />
-                <HeroMetric value={panelStates.tasks === 'ready' ? activeScheduledTasks.length : '—'} label="定时任务" />
+                <HeroMetric value={panelStates.knowledge === 'ready' ? selectedKnowledgeCount : '—'} label="Knowledge" />
+                <HeroMetric value={selectedGeneralSkillCount} label="Skills" />
+                <HeroMetric value={selectedSkillCount} label="SOPs" />
+                <HeroMetric value={panelStates.tasks === 'ready' ? activeScheduledTasks.length : '—'} label="Scheduled Tasks" />
               </div>
             </div>
           </div>
@@ -430,9 +431,9 @@ export default function DashboardPage({
       <EmployeeProfileTabs activeKey={profileTab} />
       {Object.keys(panelErrors).length > 0 && (
         <div role="alert" className="my-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>部分数据加载失败，其他模块仍可使用</p>
-          {Object.entries(panelErrors).map(([key, message]) => <p key={key}>{PANEL_LABELS[key]}：{message}</p>)}
-          <UiButton variant="outline" onClick={() => setReload((value) => value + 1)}>重新加载</UiButton>
+          <p>Some data failed to load. Other modules remain available.</p>
+          {Object.entries(panelErrors).map(([key, message]) => <p key={key}>{PANEL_LABELS[key]}: {message}</p>)}
+          <UiButton variant="outline" onClick={() => setReload((value) => value + 1)}>Reload</UiButton>
         </div>
       )}
       {profileTab === 'work' && (
@@ -487,19 +488,6 @@ function DashboardStat({ title, value, icon }: { title: string; value: number; i
   );
 }
 
-function isEmptyDefaultKnowledgeBase(item: KnowledgeBaseRead): boolean {
-  const hasRuntimeKnowledge = item.document_count > 0 || item.bucket_count > 0 || item.chunk_count > 0;
-  if (!hasRuntimeKnowledge && item.metadata?.created_from_document_upload && !item.metadata?.source_document_id) {
-    return true;
-  }
-  return (
-    item.name === '默认知识库'
-    && item.document_count === 0
-    && item.bucket_count === 0
-    && item.chunk_count === 0
-  );
-}
-
 function MetricTile({ label, value }: { label: string; value: number }) {
   return (
     <div className="employee-metric-tile">
@@ -517,10 +505,10 @@ const PROFILE_TABS: {
   Icon: ComponentType<SVGProps<SVGSVGElement>>;
   route: EnterpriseRoute;
 }[] = [
-  { key: 'work', label: '工作记录', Icon: IconProfileFile, route: EnterpriseRoute.Dashboard },
-  { key: 'scheduled', label: '定时任务', Icon: IconProfileAlarm, route: EnterpriseRoute.ScheduledTasks },
-  { key: 'memories', label: '记忆', Icon: IconProfileHistory, route: EnterpriseRoute.Memories },
-  { key: 'logs', label: '对话日志', Icon: IconProfileCalendar, route: EnterpriseRoute.Feedback },
+  { key: 'work', label: 'Work Record', Icon: IconProfileFile, route: EnterpriseRoute.Dashboard },
+  { key: 'scheduled', label: 'Scheduled Tasks', Icon: IconProfileAlarm, route: EnterpriseRoute.ScheduledTasks },
+  { key: 'memories', label: 'Memory', Icon: IconProfileHistory, route: EnterpriseRoute.Memories },
+  { key: 'logs', label: 'Conversation Logs', Icon: IconProfileCalendar, route: EnterpriseRoute.Feedback },
 ];
 
 function EmployeeProfileTabs({ activeKey = 'work' }: { activeKey?: ProfileTabKey }) {
@@ -535,7 +523,7 @@ function EmployeeProfileTabs({ activeKey = 'work' }: { activeKey?: ProfileTabKey
       className="flex w-full flex-col items-center"
     >
       <TabsList
-        aria-label="个人档案分区"
+        aria-label="Personal Profile Section"
         className="h-[35px]! w-[504px] max-w-full gap-2 rounded-none bg-transparent p-0"
       >
         {PROFILE_TABS.map(({ key, label, Icon }) => (

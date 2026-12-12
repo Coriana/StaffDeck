@@ -7,11 +7,11 @@ import IconChevronDown from '../../assets/icons/chevron-down.svg?react';
 export type PlatformColumnProps = {
   /** Small 14px glyph shown before the title. */
   icon: ReactNode;
-  /** Column title, e.g. 数字员工广场. */
+  /** Column title, e.g. Employee gallery. */
   title: ReactNode;
   /** Count shown on the right of the header. */
   count: number;
-  /** Unit label rendered after the count, e.g. 员工 / 内容. */
+  /** Unit label rendered after the count, e.g. Employee / Content. */
   countLabel: string;
   /** Filter chips rendered under the title. */
   filters?: string[];
@@ -22,7 +22,7 @@ export type PlatformColumnProps = {
   isEmpty?: boolean;
   /** Text for the empty placeholder. */
   emptyText?: string;
-  /** Fired when the "查看全部" button is pressed. */
+  /** Fired when the "View all" button is pressed. */
   onViewAll?: () => void;
   /** The column's cards. */
   children?: ReactNode;
@@ -30,10 +30,10 @@ export type PlatformColumnProps = {
 };
 
 /**
- * Shared shell for a single 开放广场 column. It captures the parts that repeat
- * across all five modules (数字员工 / 知识库 / 技能 / SOP / 工具): the icon+title
+ * Shared shell for a single Public gallery column. It captures the parts that repeat
+ * across all five modules (Digital employees / Knowledge base / Skills / SOP / Tools): the icon+title
  * header with a count, the filter chip row, the divider, the card list (or an
- * empty placeholder) and the "查看全部" footer button. Each module only supplies
+ * empty placeholder) and the "View all" footer button. Each module only supplies
  * its own cards via `children`.
  */
 export default function PlatformColumn({
@@ -45,7 +45,7 @@ export default function PlatformColumn({
   loading = false,
   error,
   isEmpty = false,
-  emptyText = '暂无开放内容',
+  emptyText = 'No published content',
   onViewAll,
   children,
   className,
@@ -103,7 +103,7 @@ export default function PlatformColumn({
                   {emptyText}
                 </p>
                 <p className="mt-[4px] text-[10px] leading-[16px] text-[#a7adbb]">
-                  发布内容后会在这里展示
+                  Published content will appear here.
                 </p>
               </div>
             </div>
@@ -122,7 +122,7 @@ export default function PlatformColumn({
             onClick={onViewAll}
             className="flex w-[120px] shrink-0 items-center justify-center gap-[2px] rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-[20px] py-[8px] text-[12px] text-[#757f9c] transition-colors hover:text-[#18181a]"
           >
-            查看全部
+            View All
             <IconChevronDown className="size-[14px] shrink-0 -rotate-90" />
           </button>
         </>

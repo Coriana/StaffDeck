@@ -611,12 +611,12 @@ describe('create', () => {
     b.api.onCreate = () => Promise.resolve(ok({ sessionId: sid('fresh') }))
     await expect(b.svc.create({ cwd: '/w', sessionId: sid('fresh') })).resolves.toBe('fresh')
     expect(b.api.callsOf('session.create')).toEqual([{ cwd: '/w', sessionId: 'fresh' }])
-    b.api.onCreate = () => Promise.resolve(err(new RemoteError('gateway/internal', '爆了', {})))
+    b.api.onCreate = () => Promise.resolve(err(new RemoteError('gateway/internal', 'It’s gone', {})))
     const failure = await b.svc.create({ sessionId: sid('candidate') }).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(SessionCreateError)
     expect(failure).toMatchObject({
       requestedSessionId: 'candidate',
-      rpcError: { code: 'gateway/internal', message: '爆了' },
+      rpcError: { code: 'gateway/internal', message: 'It’s gone' },
     })
   })
 
@@ -657,8 +657,8 @@ describe('fork', () => {
   it.each([
     ['Roadmap', 'Roadmap (1)'],
     ['Roadmap (1)', 'Roadmap (2)'],
-    ['计划（1）', '计划（2）'],
-    ['计划 （9）', '计划 （10）'],
+    ['Plan (1)', 'Plan (2)'],
+    ['Plan (9)', 'Plan (10)'],
   ])('increments the durable title %j after the child is published', async (sourceTitle, childTitle) => {
     const b = bench()
     b.svc.handleControlFrame({

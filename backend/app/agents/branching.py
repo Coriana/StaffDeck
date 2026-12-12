@@ -598,7 +598,7 @@ def ensure_agent_skill_branch(
     )
     db.add(branch)
     db.flush()
-    _ensure_branch_version(db, branch, "初始化分支")
+    _ensure_branch_version(db, branch, "Initialize branch")
     return branch
 
 
@@ -608,7 +608,7 @@ def update_branch_skill(
     agent_id: str,
     skill: Skill,
     content: dict[str, Any],
-    change_summary: str = "分支改写",
+    change_summary: str = "Edit branch",
 ) -> AgentSkillBranch:
     branch = ensure_agent_skill_branch(db, tenant_id, agent_id, skill)
     previous_status = branch.status
@@ -640,7 +640,7 @@ def sync_branch_from_overall(
     branch.status = "active" if skill.status == "published" else "inactive"
     branch.sync_state = "synced"
     branch.updated_at = utc_now()
-    _ensure_branch_version(db, branch, "同步整体版本")
+    _ensure_branch_version(db, branch, "Sync with the shared version")
     return branch
 
 
@@ -687,7 +687,7 @@ def promote_branch_to_overall(db: Session, tenant_id: str, branch: AgentSkillBra
     branch.content_json = content
     branch.sync_state = "synced"
     branch.updated_at = utc_now()
-    _ensure_branch_version(db, branch, "推送到整体")
+    _ensure_branch_version(db, branch, "Publish the branch to the shared version")
     return skill
 
 

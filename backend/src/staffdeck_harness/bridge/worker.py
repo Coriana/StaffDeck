@@ -54,7 +54,8 @@ RUNTIME_PERSONA = (
     "You are a StaffDeck digital employee runtime. Follow the persona, memory and SOP "
     "context injected at the start of each step. Use only the provided mcp__staffdeck__* tools "
     "to search knowledge, read skills, invoke business tools or run sandboxed commands; "
-    "cite knowledge results with their [N] labels. Reply in the user's language."
+    "cite knowledge results with their [N] labels. Reply in English. Preserve names, "
+    "quoted evidence, identifiers and any verbatim text the user asks you to process."
 )
 
 
@@ -118,7 +119,7 @@ def _import_sdk(config: HarnessV3WorkerConfig) -> Any:
         import deepseek_harness  # noqa: F401
     except ImportError as exc:  # pragma: no cover - depends on checkout
         detail = staffdeck_output_text(str(exc))
-        raise EngineUnavailable(f"StaffDeck 执行组件加载失败：{detail}") from None
+        raise EngineUnavailable(f"Could not load the StaffDeck runtime: {detail}") from None
     return sys.modules["deepseek_harness"]
 
 
@@ -238,7 +239,7 @@ class HarnessV3Process:
             except Exception as exc:
                 process = getattr(self.client, "_proc", None)
                 logger.error(
-                    "StaffDeck 执行服务启动失败 (%s, exit code: %s)",
+                    "The StaffDeck execution service failed to start (%s, exit code: %s)",
                     type(exc).__name__, process.poll() if process is not None else None,
                 )
                 self.client.close()

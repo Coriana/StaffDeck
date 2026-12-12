@@ -35,7 +35,7 @@ def server_timezone():
         except (ZoneInfoNotFoundError, ValueError):
             continue
     raise HTTPException(503, {'code':'SERVER_TIMEZONE_UNAVAILABLE',
-                             'message':'无法确定投递日志时区，请配置服务器 TZ 为 IANA 时区'})
+                             'message':'Could not determine the time zone for delivery logs. Set TZ to an IANA time zone.'})
 
 
 def delivery_day_bucket(db):
@@ -50,4 +50,4 @@ def delivery_day_bucket(db):
         # before taking the date, including historical DST offsets.
         return cast(func.timezone(server_timezone(), func.timezone('UTC', ChannelDelivery.created_at)), Date)
     raise HTTPException(503, {'code':'STORAGE_DIALECT_UNSUPPORTED',
-                             'message':'当前存储不支持投递日志日期分组'})
+                             'message':'The current storage backend cannot group delivery logs by date.'})

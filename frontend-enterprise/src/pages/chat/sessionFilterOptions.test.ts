@@ -39,7 +39,7 @@ describe('chat session filter options', () => {
     ];
 
     expect(buildSessionFilterOptions(agents, sessions)).toEqual([
-      { value: 'all', label: '全部会话 · 3' },
+      { value: 'all', label: 'All Chats · 3' },
       { value: 'agent-a', label: 'Alpha · 2' },
       { value: 'agent-b', label: 'Beta · 1' },
     ]);
@@ -61,12 +61,12 @@ describe('chat session filter options', () => {
     const group = {
       ...session('session-team', 'agent-a'),
       team_id: 'team-1',
-      team_name: '增长团队',
+      team_name: 'Growth Team',
     };
 
     expect(buildSessionFilterOptions([agent('agent-a', 'Alpha')], [group])).toEqual([
-      { value: 'all', label: '全部会话 · 1' },
-      { value: 'team:team-1', label: '增长团队 · 1' },
+      { value: 'all', label: 'All Chats · 1' },
+      { value: 'team:team-1', label: 'Growth Team · 1' },
     ]);
   });
 });

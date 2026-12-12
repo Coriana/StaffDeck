@@ -38,7 +38,7 @@ def _graph_raw(raw: dict) -> dict:
                 "source_node_id": nodes[index]["node_id"],
                 "next_node_id": nodes[index + 1]["node_id"],
                 "priority": index,
-                "label": "默认推进",
+                "label": "Continue",
             }
             for index in range(len(nodes) - 1)
         ]
@@ -52,8 +52,8 @@ def _graph_raw(raw: dict) -> dict:
 def test_fallback_card_is_not_domain_hardcoded_for_commerce_text() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="购买商品",
-        raw_content="获取用户姓名，查询商品是否存在，生成对应订单号，反馈给用户",
+        title="Buy a product",
+        raw_content="Collect the user’s name, check product availability, generate an order number, report the result",
         available_tools=[
             {"name": "product.purchase", "input_schema": {"required": ["product_id"]}, "requires_confirmation": True},
             {"name": "order.add", "input_schema": {"required": ["product_id"]}, "requires_confirmation": True},
@@ -74,21 +74,21 @@ def test_fallback_card_is_not_domain_hardcoded_for_commerce_text() -> None:
 def test_model_input_uses_plain_text_and_compacts_available_tools() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="新SOP",
-        raw_content="差旅报销申请，收集事由和金额后提交审批。",
+        title="New SOP",
+        raw_content="Collect the reason and amount for a travel expense claim, then submit it for approval.",
         available_tools=[
             {
                 "id": "tool_internal_id",
                 "name": "expense.submit",
-                "display_name": "提交报销单",
-                "description": "提交差旅报销申请。",
+                "display_name": "Submit a claim",
+                "description": "Submit a travel expense claim.",
                 "method": "POST",
                 "url": "http://localhost:5173/api/mock/expense/submit",
                 "input_schema": {
                     "type": "object",
                     "properties": {
-                        "reason": {"type": "string", "description": "报销事由"},
-                        "amount": {"type": "number", "description": "报销金额"},
+                        "reason": {"type": "string", "description": "Reason for reimbursement"},
+                        "amount": {"type": "number", "description": "Claim amount"},
                     },
                     "required": ["reason", "amount"],
                 },
@@ -115,71 +115,71 @@ def test_model_input_uses_plain_text_and_compacts_available_tools() -> None:
     assert "output_schema" not in json.dumps(payload, ensure_ascii=False)
     assert "ID=tool_internal_id" in model_input
     assert "localhost:5173" not in model_input
-    assert model_input.startswith("技能标题：新SOP\n原始流程：")
-    assert "expense.submit（提交报销单）" in model_input
-    assert "reason (string, 必填)" in model_input
+    assert model_input.startswith("SOP title: New SOP\nOriginal workflow:")
+    assert "expense.submit (Submit a claim)" in model_input
+    assert "reason (string, required)" in model_input
     assert not model_input.lstrip().startswith("{")
 
 
 def test_distill_preserves_and_resolves_capability_references() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="每日科技新闻入 Excel",
-        raw_content="获取每日科技新闻，整理后写入 Excel。",
+        title="Daily science news spreadsheet",
+        raw_content="Retrieve the daily science news, summarize it and save it to Excel.",
         available_tools=[
             {
                 "id": "tool_news",
                 "name": "news.fetch",
-                "display_name": "科技新闻获取",
-                "description": "获取当天科技新闻。",
+                "display_name": "Access to science and technology news",
+                "description": "Get the technology news of the day.",
             },
             {
                 "id": "tool_excel",
                 "name": "excel.write",
-                "display_name": "Excel 写入",
-                "description": "把结构化数据写入 Excel。",
+                "display_name": "Excel Writing",
+                "description": "Write structured data Excel.",
             },
         ],
         available_general_skills=[
             {
                 "id": "genskill_news",
                 "slug": "news-summary",
-                "name": "科技新闻整理",
-                "description": "筛选并整理科技新闻。",
+                "name": "Science and technology news organization",
+                "description": "Sift and organize science news.",
             }
         ],
         available_knowledge_bases=[
             {
                 "id": "kb_news_rules",
-                "name": "新闻筛选规范",
-                "description": "科技新闻筛选标准。",
+                "name": "Press screening norms",
+                "description": "Criteria for the screening of science and technology news.",
             }
         ],
     )
     raw = {
         "draft_skill": {
             "skill_id": "daily_tech_news_excel",
-            "name": "每日科技新闻入 Excel",
+            "name": "Daily science news spreadsheet",
             "nodes": [
                 {
                     "node_id": "collect_news",
                     "type": "tool_call",
-                    "name": "获取并整理新闻",
-                    "instruction": "获取科技新闻并按规范整理。",
+                    "name": "Get and sort the news",
+                    "instruction": "Access to and regularization of scientific and technological news.",
                     "allowed_actions": ["call_tool:news.fetch"],
                     "capability_refs": {
                         "general_skill_ids": ["general_skill.news-summary"],
                         "required_general_skill_ids": ["genskill_news"],
                         "tool_ids": ["news.fetch"],
                         "required_tool_ids": ["tool_news"],
-                        "knowledge_base_ids": ["新闻筛选规范"],
+                        "knowledge_base_ids": ["Press screening norms"],
                     },
                 },
                 {
                     "node_id": "write_excel",
                     "type": "tool_call",
-                    "name": "写入 Excel",
-                    "instruction": "将整理结果写入 Excel。",
+                    "name": "Writing Excel",
+                    "instruction": "Write the results of the cleanup Excel.",
                     "allowed_actions": ["call_tool:excel.write"],
                     "capability_refs": {},
                 },
@@ -205,7 +205,7 @@ def test_distill_preserves_and_resolves_capability_references() -> None:
     assert collect_refs.required_tool_ids == ["tool_news"]
     assert collect_refs.knowledge_base_ids == ["kb_news_rules"]
     assert response.draft_skill.nodes[1].capability_refs.tool_ids == ["tool_excel"]
-    assert not any("不可用的能力" in warning for warning in response.warnings)
+    assert not any("capabilities unavailable to this employee" in warning for warning in response.warnings)
 
     model_input = SkillDistiller()._model_input(request)  # noqa: SLF001
     assert "ID=tool_news" in model_input
@@ -217,49 +217,49 @@ def test_distill_preserves_and_resolves_capability_references() -> None:
 def test_distill_infers_explicit_catalog_capabilities_when_model_omits_refs() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="在职证明开具",
+        title="Request Proof of Employment",
         raw_content=(
-            "必须使用证明文书生成技能，先检索员工证明规范知识库，"
-            "再必须调用 hr.cert_issue 工具正式开具证明。"
+            "You must use Generate Employment Letters. First search the Staff certification standard knowledge base. "
+            "Then you have to call hr.cert_issue to issue the letter."
         ),
         available_tools=[
             {
                 "id": "tool_cert_issue",
                 "name": "hr.cert_issue",
-                "display_name": "在职收入证明开具",
+                "display_name": "Issue Employment or Income Letter",
             }
         ],
         available_general_skills=[
             {
                 "id": "genskill_proof",
                 "slug": "document-generation-for-proofs",
-                "name": "证明文书生成",
+                "name": "Generate Employment Letters",
             }
         ],
         available_knowledge_bases=[
             {
                 "id": "kb_proof_rules",
-                "name": "员工证明规范知识库",
+                "name": "Staff certification standard knowledge base",
             }
         ],
     )
     raw = {
         "draft_skill": {
             "skill_id": "employee_cert_issue",
-            "name": "在职证明开具",
+            "name": "Request Proof of Employment",
             "nodes": [
                 {
                     "node_id": "search_rules",
                     "type": "knowledge_search",
-                    "name": "检索证明规范",
-                    "instruction": "检索证明规范后准备开具参数。",
+                    "name": "Find letter requirements",
+                    "instruction": "Check the rules and gather the required fields.",
                     "allowed_actions": ["continue_flow"],
                 },
                 {
                     "node_id": "issue_cert",
                     "type": "tool_call",
-                    "name": "调用 hr.cert_issue 开具证明",
-                    "instruction": "调用工具正式开具证明。",
+                    "name": "Issue the letter with hr.cert_issue",
+                    "instruction": "Call tool to officially issue a certificate.",
                     "allowed_actions": ["call_tool:hr.cert_issue"],
                 },
             ],
@@ -288,19 +288,19 @@ def test_distill_infers_explicit_catalog_capabilities_when_model_omits_refs() ->
 def test_slot_policy_targets_model_generated_fields() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="设备报修",
-        raw_content="收集设备编号和问题描述，创建维修工单",
+        title="Equipment for repair",
+        raw_content="Collect the equipment ID and issue description, then create a repair ticket.",
     )
     raw = {
         "draft_skill": {
             "skill_id": "repair_ticket",
-            "name": "设备报修",
+            "name": "Equipment for repair",
             "required_info": ["asset_id"],
             "steps": [
                 {
                     "step_id": "collect_repair_info",
-                    "name": "收集报修信息",
-                    "instruction": "同时抽取设备编号和问题描述。",
+                    "name": "Collecting information for review",
+                    "instruction": "Extract the equipment ID and issue description together.",
                     "expected_user_info": ["asset_id", "issue_desc"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 }
@@ -316,8 +316,8 @@ def test_slot_policy_targets_model_generated_fields() -> None:
 def test_normalize_response_does_not_infer_tool_or_confirmation_from_raw_words() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="退款处理",
-        raw_content="获取订单号，核实订单是否符合退款条件，处理退款并反馈给用户",
+        title="Refund processing",
+        raw_content="Get the order number, process the refund and report the result",
         available_tools=[
             {
                 "name": "order.query",
@@ -328,13 +328,13 @@ def test_normalize_response_does_not_infer_tool_or_confirmation_from_raw_words()
     raw = {
         "draft_skill": {
             "skill_id": "refund",
-            "name": "退款处理",
+            "name": "Refund processing",
             "required_info": ["order_id"],
             "steps": [
                 {
                     "step_id": "collect_order",
-                    "name": "收集订单",
-                    "instruction": "收集订单号。",
+                    "name": "Collecting orders",
+                    "instruction": "Collect order numbers.",
                     "expected_user_info": ["order_id"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 }
@@ -352,17 +352,17 @@ def test_normalize_response_does_not_infer_tool_or_confirmation_from_raw_words()
     )
     assert all("operation_confirmed" not in node.expected_user_info for node in nodes)
     assert "answer_user" in nodes[-1].allowed_actions
-    assert any("不得把" in rule and "请稍候" in rule for rule in response.draft_skill.response_rules)
-    assert any("自适应推进" in rule for rule in response.draft_skill.response_rules)
-    assert not any("确认关键对象" in rule for rule in response.draft_skill.response_rules)
-    assert all("目标而不是固定话术" in node.instruction for node in nodes)
+    assert any("Never end with" in rule and "Please wait" in rule for rule in response.draft_skill.response_rules)
+    assert any("Adapt the workflow" in rule for rule in response.draft_skill.response_rules)
+    assert not any("confirm the target, scope and action" in rule for rule in response.draft_skill.response_rules)
+    assert all("Treat this step as a goal" in node.instruction for node in nodes)
 
 
 def test_normalize_response_preserves_model_declared_tool_and_confirmation() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="退款处理",
-        raw_content="获取订单号，核实订单是否符合退款条件，处理退款并反馈给用户",
+        title="Refund processing",
+        raw_content="Get the order number, process the refund and report the result",
         available_tools=[
             {
                 "name": "order.query",
@@ -373,27 +373,27 @@ def test_normalize_response_preserves_model_declared_tool_and_confirmation() -> 
     raw = {
         "draft_skill": {
             "skill_id": "refund",
-            "name": "退款处理",
+            "name": "Refund processing",
             "required_info": ["order_id"],
             "steps": [
                 {
                     "step_id": "collect_order",
-                    "name": "收集订单",
-                    "instruction": "收集订单号。",
+                    "name": "Collecting orders",
+                    "instruction": "Collect order numbers.",
                     "expected_user_info": ["order_id"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 },
                 {
                     "step_id": "confirm_operation",
-                    "name": "确认操作",
-                    "instruction": "确认关键对象和操作内容。",
+                    "name": "Confirm Operation",
+                    "instruction": "Ask the user to confirm the target, scope and action.",
                     "expected_user_info": ["operation_confirmed"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 },
                 {
                     "step_id": "query_order",
-                    "name": "查询订单",
-                    "instruction": "调用工具查询订单状态。",
+                    "name": "Query orders",
+                    "instruction": "Call the tool to check the order status.",
                     "expected_user_info": [],
                     "allowed_actions": ["continue_flow", "call_tool:order.query"],
                 }
@@ -417,35 +417,35 @@ def test_normalize_response_preserves_model_declared_tool_and_confirmation() -> 
     assert confirm_index < tool_index
     assert "operation_confirmed=true" in nodes[tool_index].instruction
     assert "answer_user" in nodes[-1].allowed_actions
-    assert any("不得把" in rule and "请稍候" in rule for rule in response.draft_skill.response_rules)
-    assert any("自适应推进" in rule for rule in response.draft_skill.response_rules)
-    assert any("确认关键对象" in rule for rule in response.draft_skill.response_rules)
-    assert all("目标而不是固定话术" in node.instruction for node in nodes)
+    assert any("Never end with" in rule and "Please wait" in rule for rule in response.draft_skill.response_rules)
+    assert any("Adapt the workflow" in rule for rule in response.draft_skill.response_rules)
+    assert any("confirm the target, scope and action" in rule for rule in response.draft_skill.response_rules)
+    assert all("Treat this step as a goal" in node.instruction for node in nodes)
 
 
 def test_normalize_response_makes_duplicate_step_ids_unique() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="购买商品",
-        raw_content="获取用户姓名，生成订单号，反馈给用户",
+        title="Buy a product",
+        raw_content="Get the customer name, create an order number, report the result",
     )
     raw = {
         "draft_skill": {
             "skill_id": "purchase",
-            "name": "购买商品",
+            "name": "Buy a product",
             "required_info": ["user_name"],
             "steps": [
                 {
                     "step_id": "reply_result",
-                    "name": "创建订单",
-                    "instruction": "创建订单。",
+                    "name": "Create an order",
+                    "instruction": "Create an order.",
                     "expected_user_info": ["user_name"],
                     "allowed_actions": ["continue_flow"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈订单",
-                    "instruction": "反馈订单结果。",
+                    "name": "Order confirmation",
+                    "instruction": "Report the order result.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -465,26 +465,26 @@ def test_normalize_response_makes_duplicate_step_ids_unique() -> None:
 def test_normalize_response_turns_steps_into_adaptive_goals() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="资料审核",
-        raw_content="收集姓名和资料编号，审核资料状态，反馈给用户",
+        title="Information validation",
+        raw_content="Collect names and record IDs, check review status, report the result",
     )
     raw = {
         "draft_skill": {
             "skill_id": "document_review",
-            "name": "资料审核",
+            "name": "Information validation",
             "required_info": ["user_name", "document_id"],
             "steps": [
                 {
                     "step_id": "collect_info",
-                    "name": "收集信息",
-                    "instruction": "询问用户姓名和资料编号。",
+                    "name": "Collect Information",
+                    "instruction": "Ask for the user name and record ID.",
                     "expected_user_info": ["user_name", "document_id"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈审核结果。",
+                    "name": "Feedback results",
+                    "instruction": "Feedback on audit results.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -497,14 +497,14 @@ def test_normalize_response_turns_steps_into_adaptive_goals() -> None:
 
     assert response.draft_skill.slot_filling_policy["multi_slot_per_turn"] is True
     assert response.draft_skill.slot_filling_policy["skip_satisfied_steps"] is True
-    assert all("目标而不是固定话术" in node.instruction for node in response.draft_skill.nodes)
+    assert all("Treat this step as a goal" in node.instruction for node in response.draft_skill.nodes)
 
 
 def test_fallback_card_uses_conservative_adaptive_steps() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="预约服务",
-        raw_content="获取用户姓名，确认预约人数，创建预约记录并反馈给用户",
+        title="Appointments service",
+        raw_content="Collect the user name, confirm the party size, book the appointment and report the result",
     )
 
     card = SkillDistiller()._fallback_card(request)  # noqa: SLF001
@@ -514,33 +514,33 @@ def test_fallback_card_uses_conservative_adaptive_steps() -> None:
         not any(action.startswith("call_tool:") for action in node.allowed_actions)
         for node in card.nodes
     )
-    assert any("目标而不是固定话术" in node.instruction for node in card.nodes)
+    assert any("Treat this step as a goal" in node.instruction for node in card.nodes)
 
 
 def test_normalize_response_removes_unknown_actions_without_default_tool_suggestion() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="商品比价",
-        raw_content="用户提供两个商品名称，调用 product.compare 工具查询价格并反馈比价结果",
+        title="Commodity prices",
+        raw_content="Collect two product names, call product.compare and report the price difference",
         available_tools=[],
     )
     raw = {
         "draft_skill": {
             "skill_id": "compare_products",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "required_info": ["product_name_1", "product_name_2"],
             "steps": [
                 {
                     "step_id": "compare",
-                    "name": "查询比价",
-                    "instruction": "调用工具查询两个商品价格。",
+                    "name": "Query value",
+                    "instruction": "Call the tool to compare two product prices.",
                     "expected_user_info": ["product_name_1", "product_name_2"],
                     "allowed_actions": ["continue_flow", "call_tool:product.compare"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈比价结果。",
+                    "name": "Feedback results",
+                    "instruction": "Report the price comparison.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -556,33 +556,33 @@ def test_normalize_response_removes_unknown_actions_without_default_tool_suggest
         for node in response.draft_skill.nodes
     )
     assert response.tool_suggestions == []
-    assert any("未配置工具 product.compare" in warning for warning in response.warnings)
+    assert any("Removed unconfigured tool product.compare" in warning for warning in response.warnings)
 
 
 def test_normalize_response_resolves_tool_mentions_as_new_candidates() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="商品比价",
-        raw_content="用户提供两个商品名称，POST /api/mock/product/compare 使用两个商品名返回比价信息。",
+        title="Commodity prices",
+        raw_content="Ask for two product names. POST /api/mock/product/compare takes two product names and returns pricing.",
         available_tools=[],
     )
     raw = {
         "draft_skill": {
             "skill_id": "compare_products",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "required_info": ["product_name_1", "product_name_2"],
             "steps": [
                 {
                     "step_id": "compare",
-                    "name": "查询比价",
-                    "instruction": "调用工具查询两个商品价格。",
+                    "name": "Query value",
+                    "instruction": "Call the tool to compare two product prices.",
                     "expected_user_info": ["product_name_1", "product_name_2"],
                     "allowed_actions": ["continue_flow", "call_tool:product.compare"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈比价结果。",
+                    "name": "Feedback results",
+                    "instruction": "Report the price comparison.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -592,8 +592,8 @@ def test_normalize_response_resolves_tool_mentions_as_new_candidates() -> None:
         "tool_mentions": [
             {
                 "name": "product.compare",
-                "display_name": "商品比价查询",
-                "description": "根据两个商品名称查询价格并返回对比信息。",
+                "display_name": "Commodity value query",
+                "description": "Look up two products by name and return a price comparison.",
                 "method": "POST",
                 "url": "/api/mock/product/compare",
                 "input_schema": {
@@ -609,8 +609,8 @@ def test_normalize_response_resolves_tool_mentions_as_new_candidates() -> None:
                     "properties": {"success": {"type": "boolean"}, "data": {"type": "object"}},
                 },
                 "sample_arguments": {"product_name_1": "A1", "product_name_2": "A3"},
-                "source_excerpt": "POST /api/mock/product/compare 使用两个商品名返回比价信息。",
-                "reason": "原始流程需要商品比价能力，但当前没有对应工具。",
+                "source_excerpt": "POST /api/mock/product/compare takes two product names and returns pricing.",
+                "reason": "The workflow requires a price lookup, but no matching tool is available.",
             }
         ],
     }
@@ -622,21 +622,21 @@ def test_normalize_response_resolves_tool_mentions_as_new_candidates() -> None:
     assert response.tool_suggestions[0].resolution_status == "new_candidate"
     assert response.tool_suggestions[0].input_schema["required"] == ["product_name_1", "product_name_2"]
     assert response.tool_suggestions[0].sample_arguments == {"product_name_1": "A1", "product_name_2": "A3"}
-    assert response.tool_suggestions[0].source_excerpt == "POST /api/mock/product/compare 使用两个商品名返回比价信息。"
-    assert not any("未配置工具 product.compare" in warning and "已移出" in warning for warning in response.warnings)
+    assert response.tool_suggestions[0].source_excerpt == "POST /api/mock/product/compare takes two product names and returns pricing."
+    assert not any("Removed unconfigured tool product.compare" in warning and "from allowed_actions" in warning for warning in response.warnings)
 
 
 def test_normalize_response_resolves_tool_mentions_as_existing_tools() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="商品比价",
-        raw_content="用户提供两个商品名称，POST /api/mock/product/compare 使用两个商品名返回比价信息。",
+        title="Commodity prices",
+        raw_content="Ask for two product names. POST /api/mock/product/compare takes two product names and returns pricing.",
         available_tools=[
             {
                 "id": "tool_1",
                 "name": "product.compare",
-                "display_name": "商品比价查询",
-                "description": "根据两个商品名称查询价格并返回对比信息。",
+                "display_name": "Commodity value query",
+                "description": "Look up two products by name and return a price comparison.",
                 "method": "POST",
                 "url": "/api/mock/product/compare",
                 "input_schema": {
@@ -657,20 +657,20 @@ def test_normalize_response_resolves_tool_mentions_as_existing_tools() -> None:
     raw = {
         "draft_skill": {
             "skill_id": "compare_products",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "required_info": ["product_name_1", "product_name_2"],
             "steps": [
                 {
                     "step_id": "compare",
-                    "name": "查询比价",
-                    "instruction": "调用工具查询两个商品价格。",
+                    "name": "Query value",
+                    "instruction": "Call the tool to compare two product prices.",
                     "expected_user_info": ["product_name_1", "product_name_2"],
                     "allowed_actions": ["continue_flow", "call_tool:product.compare"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈比价结果。",
+                    "name": "Feedback results",
+                    "instruction": "Report the price comparison.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -680,8 +680,8 @@ def test_normalize_response_resolves_tool_mentions_as_existing_tools() -> None:
         "tool_mentions": [
             {
                 "name": "product.compare",
-                "display_name": "商品比价查询",
-                "description": "根据两个商品名称查询价格并返回对比信息。",
+                "display_name": "Commodity value query",
+                "description": "Look up two products by name and return a price comparison.",
                 "method": "POST",
                 "url": "/api/mock/product/compare",
                 "input_schema": {
@@ -697,8 +697,8 @@ def test_normalize_response_resolves_tool_mentions_as_existing_tools() -> None:
                     "properties": {"success": {"type": "boolean"}, "data": {"type": "object"}},
                 },
                 "sample_arguments": {"product_name_1": "A1", "product_name_2": "A3"},
-                "source_excerpt": "POST /api/mock/product/compare 使用两个商品名返回比价信息。",
-                "reason": "原始流程明确提到商品比价接口。",
+                "source_excerpt": "POST /api/mock/product/compare takes two product names and returns pricing.",
+                "reason": "The original process explicitly refers to the commodity price interface.",
             }
         ],
     }
@@ -715,27 +715,27 @@ def test_normalize_response_resolves_tool_mentions_as_existing_tools() -> None:
 def test_normalize_response_drops_tool_suggestion_when_url_not_in_source() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="会员权益补发",
-        raw_content="核对会员权益差异，必要时补发权益并反馈处理结果。",
+        title="Restore missing membership benefits",
+        raw_content="Check for missing membership benefits, restore them and report the outcome, if necessary.",
         available_tools=[],
     )
     raw = {
         "draft_skill": {
             "skill_id": "member_benefit",
-            "name": "会员权益补发",
+            "name": "Restore missing membership benefits",
             "required_info": ["user_id", "order_id"],
             "steps": [
                 {
                     "step_id": "issue_benefit",
-                    "name": "补发权益",
-                    "instruction": "补发会员权益。",
+                    "name": "Compensatory rights",
+                    "instruction": "Supplementary membership rights.",
                     "expected_user_info": ["user_id", "order_id"],
                     "allowed_actions": ["call_tool:member.issue_benefit"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈处理结果。",
+                    "name": "Feedback results",
+                    "instruction": "Results of feedback processing.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -745,8 +745,8 @@ def test_normalize_response_drops_tool_suggestion_when_url_not_in_source() -> No
         "tool_mentions": [
             {
                 "name": "member.issue_benefit",
-                "display_name": "补发会员权益",
-                "description": "补发会员权益。",
+                "display_name": "Supplementary membership rights",
+                "description": "Supplementary membership rights.",
                 "method": "POST",
                 "url": "/api/member/issue-benefit",
                 "input_schema": {
@@ -762,8 +762,8 @@ def test_normalize_response_drops_tool_suggestion_when_url_not_in_source() -> No
                     "properties": {"success": {"type": "boolean"}},
                 },
                 "sample_arguments": {"user_id": "user_demo", "order_id": "A12345"},
-                "source_excerpt": "补发会员权益。",
-                "reason": "文档描述了补发权益动作。",
+                "source_excerpt": "Supplementary membership rights.",
+                "reason": "The document describes the right-to-do actions.",
             }
         ],
     }
@@ -775,34 +775,34 @@ def test_normalize_response_drops_tool_suggestion_when_url_not_in_source() -> No
         for node in response.draft_skill.nodes
     )
     assert response.tool_suggestions == []
-    assert any("未配置工具 member.issue_benefit" in warning for warning in response.warnings)
-    assert any("当前不能新增" in warning for warning in response.warnings)
+    assert any("Removed unconfigured tool member.issue_benefit" in warning for warning in response.warnings)
+    assert any("Cannot add the suggested tool" in warning for warning in response.warnings)
 
 
 def test_normalize_response_does_not_suggest_tool_from_raw_text_only() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="商品比价",
-        raw_content="用户提供两个商品名称，使用 product.compare 工具查询价格并反馈比价结果",
+        title="Commodity prices",
+        raw_content="Ask for two product names, use product.compare and report the price difference",
         available_tools=[],
     )
     raw = {
         "draft_skill": {
             "skill_id": "compare_products",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "required_info": ["product_name_1", "product_name_2"],
             "steps": [
                 {
                     "step_id": "collect",
-                    "name": "收集商品",
-                    "instruction": "收集两个商品名称。",
+                    "name": "Collection of commodities",
+                    "instruction": "Collection of two trade names.",
                     "expected_user_info": ["product_name_1", "product_name_2"],
                     "allowed_actions": ["ask_user"],
                 },
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈比价结果。",
+                    "name": "Feedback results",
+                    "instruction": "Report the price comparison.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -819,20 +819,20 @@ def test_normalize_response_does_not_suggest_tool_from_raw_text_only() -> None:
 def test_normalize_response_drops_incomplete_model_tool_suggestion() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="商品比价",
-        raw_content="用户提供两个商品名称，访问接口查询价格并反馈比价结果",
+        title="Commodity prices",
+        raw_content="Ask for two product names, call the pricing API and summarize the comparison",
         available_tools=[],
     )
     raw = {
         "draft_skill": {
             "skill_id": "compare_products",
-            "name": "商品比价",
+            "name": "Commodity prices",
             "required_info": ["product_name_1", "product_name_2"],
             "steps": [
                 {
                     "step_id": "reply_result",
-                    "name": "反馈结果",
-                    "instruction": "反馈比价结果。",
+                    "name": "Feedback results",
+                    "instruction": "Report the price comparison.",
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user"],
                 },
@@ -850,8 +850,8 @@ def test_normalize_response_drops_incomplete_model_tool_suggestion() -> None:
 def test_skill_card_serializes_response_rules_before_nodes() -> None:
     request = SkillDistillRequest(
         tenant_id="tenant_demo",
-        title="资料审核",
-        raw_content="收集资料编号，审核状态，反馈给用户",
+        title="Information validation",
+        raw_content="Collect the record ID, check the review status, report the result",
     )
 
     card = SkillDistiller()._fallback_card(request)  # noqa: SLF001

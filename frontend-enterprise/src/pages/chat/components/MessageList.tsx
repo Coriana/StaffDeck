@@ -141,7 +141,7 @@ export default function MessageList({
           const stoppedStatusOnly = Boolean(
             item.role === 'system'
             && item.id.startsWith('local_interrupt_')
-            && visibleContent === '已停止生成',
+            && visibleContent === 'Generation stopped',
           );
           const attachments = messageAttachments(item);
           const harnessArtifacts = item.role === 'assistant'

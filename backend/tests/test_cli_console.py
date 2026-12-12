@@ -20,8 +20,8 @@ def client(monkeypatch):
     mock = MagicMock()
     mock.__enter__.return_value = mock
     mock.agents.list.return_value = APIResponse({'data': [
-        {'id': 'overall', 'name': '整体智能体', 'is_overall': True, 'status': 'active'},
-        {'id': 'employee', 'name': '财务助手', 'status': 'active'},
+        {'id': 'overall', 'name': 'Overall employee', 'is_overall': True, 'status': 'active'},
+        {'id': 'employee', 'name': 'Finance Assistant', 'status': 'active'},
     ]}, 200)
     monkeypatch.setattr(console, 'StaffDeck', lambda **kwargs: mock)
     return mock
@@ -37,31 +37,31 @@ def test_empty_command_and_auth_help_need_no_connection(capsys):
 def test_singular_agent_alias_is_readable(client, capsys):
     assert console.main(['agent', 'list']) == 0
     out = capsys.readouterr().out
-    assert '财务助手' in out and 'employee' in out and '整体智能体' not in out
+    assert 'Finance Assistant' in out and 'employee' in out and 'Overall employee' not in out
     assert 'secret-do-not-print' not in out
 
 
 def test_interactive_chat_keeps_session_until_new_command(client, monkeypatch, capsys):
     monkeypatch.setattr('sys.stdin', TerminalInput())
-    messages = iter(['80元', '100元', '/new', '120元', '/exit'])
+    messages = iter(['80 CNY', '100 CNY', '/new', '120 CNY', '/exit'])
     monkeypatch.setattr('builtins.input', lambda prompt: next(messages))
     client.runs.create.side_effect = [APIResponse({'id': f'run{i}'}, 202) for i in range(3)]
-    client.runs.wait.side_effect = [APIResponse({'reply': f'回复{i}', 'session_id': f's{i}'}, 200)
+    client.runs.wait.side_effect = [APIResponse({'reply': f'Reply {i}', 'session_id': f's{i}'}, 200)
                                     for i in range(3)]
     assert console.main(['--chat']) == 0
     bodies = [call.args[1] for call in client.runs.create.call_args_list]
-    assert bodies[0] == {'input': '80元', 'session_mode': 'stateful'}
+    assert bodies[0] == {'input': '80 CNY', 'session_mode': 'stateful'}
     assert bodies[1]['session_id'] == 's0'
     assert 'session_id' not in bodies[2]
     out = capsys.readouterr().out
-    assert '财务助手' in out and '回复2' in out and '已退出对话' in out
+    assert 'Finance Assistant' in out and 'Reply 2' in out and 'Chat ended' in out
     assert '"status_code"' not in out
 
 
 def test_multiple_employees_require_a_real_selection(client, monkeypatch):
     client.agents.list.return_value = APIResponse({'data': [
-        {'id': 'finance', 'name': '财务助手', 'status': 'active'},
-        {'id': 'legal', 'name': '法务助手', 'status': 'active'},
+        {'id': 'finance', 'name': 'Finance Assistant', 'status': 'active'},
+        {'id': 'legal', 'name': 'Legal', 'status': 'active'},
     ]}, 200)
     monkeypatch.setattr('sys.stdin', TerminalInput())
     answers = iter(['2', '/exit'])
@@ -70,14 +70,15 @@ def test_multiple_employees_require_a_real_selection(client, monkeypatch):
     client.runs.create.assert_not_called()
 
 
-def test_named_one_shot_and_pipe(client, monkeypatch):
+@pytest.mark.parametrize('name', ['Finance', 'Finance Assistant'])
+def test_named_one_shot_and_pipe(client, monkeypatch, name):
     client.runs.create.return_value = APIResponse({'id': 'run'}, 202)
-    client.runs.wait.return_value = APIResponse({'reply': '你好', 'session_id': 'session'}, 200)
-    assert console.main(['chat', '--agent', '财务助手', '你好']) == 0
-    client.runs.create.assert_called_with('employee', {'input': '你好', 'session_mode': 'stateful'})
-    monkeypatch.setattr('sys.stdin', io.StringIO('管道输入'))
+    client.runs.wait.return_value = APIResponse({'reply': 'Hello', 'session_id': 'session'}, 200)
+    assert console.main(['chat', '--agent', name, 'Hello']) == 0
+    client.runs.create.assert_called_with('employee', {'input': 'Hello', 'session_mode': 'stateful'})
+    monkeypatch.setattr('sys.stdin', io.StringIO('Pipe Input'))
     assert console.main(['chat']) == 0
-    assert client.runs.create.call_args.args[1]['input'] == '管道输入'
+    assert client.runs.create.call_args.args[1]['input'] == 'Pipe Input'
 
 
 def test_install_registers_an_executable_without_replacing_another_command(tmp_path):
@@ -131,7 +132,7 @@ def test_login_discovers_shipped_tenant_and_saved_local_port(tmp_path, monkeypat
         print(json.dumps({'user':{'username':'admin'}}));return 0
     monkeypatch.setattr(console.api_cli,'_auth',auth)
     assert console.main(['login','--password-stdin'])==0
-    assert '登录成功' in capsys.readouterr().out
+    assert 'Signed in' in capsys.readouterr().out
 
 
 def test_login_follows_the_actual_port_after_a_server_collision(tmp_path, monkeypatch):

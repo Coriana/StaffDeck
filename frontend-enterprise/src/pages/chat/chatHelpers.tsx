@@ -52,12 +52,12 @@ export const STREAM_TERMINAL_EVENTS = new Set(['complete', 'done', 'stream_end',
 export const HIDDEN_GENERAL_SKILL_TRACE_PHASES = new Set(['replying']);
 const DRAFT_SCHEDULE_TYPES = new Set<DraftScheduleType>(['once', 'daily', 'weekly', 'monthly']);
 const DRAFT_SCHEDULE_TYPE_LABELS: Record<DraftScheduleType, string> = {
-  once: '一次性',
-  daily: '每天',
-  weekly: '每周',
-  monthly: '每月',
+  once: 'One-time',
+  daily: 'Daily',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
 };
-const DRAFT_WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+const DRAFT_WEEKDAY_LABELS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export function sessionReadStorageKey(userId: string): string {
   return `${SESSION_READ_STORAGE_PREFIX}:${userId || 'anonymous'}`;
@@ -113,12 +113,12 @@ export function modelStorageKey(tenantId: string): string {
 }
 
 export function modelDisplayName(model: { name?: string; model?: string }): string {
-  return (model.name || model.model || '模型').trim();
+  return (model.name || model.model || 'Model').trim();
 }
 
 export function modelDetailText(model: { name?: string; model?: string; provider?: string; is_default?: boolean }): string {
   const detail = model.model && model.model !== model.name ? model.model : model.provider || '';
-  return model.is_default ? `${detail} · 默认` : detail;
+  return model.is_default ? `${detail} · Default` : detail;
 }
 
 export function normalizeMessageText(value?: string): string {
@@ -218,7 +218,7 @@ function ExternalMarkdownImage({ alt, src }: { alt: string; src: string }) {
       href={src}
       target="_blank"
       rel="noreferrer"
-      aria-label={`查看图片：${alt}`}
+      aria-label={`View image: ${alt}`}
     >
       <img
         className={CHAT_MARKDOWN_IMAGE_CLASS}
@@ -257,7 +257,7 @@ export function renderInlineMarkdown(
     } else {
       const image = token.match(/^!\[([^\]]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)$/);
       if (image) {
-        const alt = image[1].trim() || '图片';
+        const alt = image[1].trim() || 'Image';
         const src = safeExternalHttpUrl(image[2].trim());
         if (src) {
           nodes.push(
@@ -1085,11 +1085,11 @@ export function computeMergedMessages(slot: SessionSlot, activeTurnId?: string |
 function publicStreamPhase(data: Record<string, unknown>): string {
   const phase = typeof data.phase === 'string' ? data.phase : '';
   const text = typeof data.text === 'string' ? data.text : '';
-  if (phase === 'error') return text || '请求失败';
-  if (phase === 'preparing') return text || '正在整理上下文';
-  if (phase === 'scheduled_task_draft') return text || '生成定时任务草案';
+  if (phase === 'error') return text || 'Request Failed';
+  if (phase === 'preparing') return text || 'Preparing conversation context';
+  if (phase === 'scheduled_task_draft') return text || 'Draft the scheduled task';
   if (isKnowledgeTracePhase(phase)) return text || knowledgeTraceText(data);
-  return '正在思考';
+  return 'Thinking';
 }
 
 export { publicStreamPhase };
@@ -1164,7 +1164,7 @@ export function knowledgeTraceText(data: Record<string, unknown>): string {
     : typeof data.text === 'string'
       ? data.text
       : '';
-  if (!raw) return '检索知识库';
+  if (!raw) return 'Retrieve Knowledge Base';
   return raw;
 }
 
@@ -1181,11 +1181,11 @@ export function knowledgeTraceLineId(data: Record<string, unknown>): string {
 export function knowledgeTraceDetail(data: Record<string, unknown>): string | undefined {
   const query = isPlainRecord(data.query) && typeof data.query.query === 'string' ? data.query.query : '';
   const parts = [
-    query ? `查询：${query}` : '',
-    typeof data.selected_count === 'number' ? `命中知识图谱 ${data.selected_count} 个` : '',
-    typeof data.candidate_count === 'number' ? `候选 ${data.candidate_count} 个` : '',
-    typeof data.chunk_count === 'number' ? `读取 ${data.chunk_count} 个片段` : '',
-    typeof data.evidence_count === 'number' ? `整理 ${data.evidence_count} 条证据` : '',
+    query ? `Query: ${query}` : '',
+    typeof data.selected_count === 'number' ? `Knowledge graph matches: ${data.selected_count}` : '',
+    typeof data.candidate_count === 'number' ? `Candidates: ${data.candidate_count}` : '',
+    typeof data.chunk_count === 'number' ? `Passages read: ${data.chunk_count}` : '',
+    typeof data.evidence_count === 'number' ? `Evidence passages: ${data.evidence_count}` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : undefined;
 }
@@ -1195,9 +1195,9 @@ export function knowledgeResultTraceDetail(data: Record<string, unknown>): strin
   const chunks = Array.isArray(data.chunks) ? data.chunks.length : 0;
   const evidence = Array.isArray(data.evidence_pack) ? data.evidence_pack.length : 0;
   const parts = [
-    concepts ? `命中知识图谱 ${concepts} 个` : '',
-    chunks ? `读取 ${chunks} 个片段` : '',
-    evidence ? `生成 ${evidence} 条引用候选` : '',
+    concepts ? `Knowledge graph matches: ${concepts}` : '',
+    chunks ? `Passages read: ${chunks}` : '',
+    evidence ? `Citation candidates: ${evidence}` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : undefined;
 }
@@ -1216,21 +1216,21 @@ export function normalizeTraceSkill(value: unknown): TraceSkill | null {
 }
 
 export function streamSkillLabel(data: Record<string, unknown>, skill: TraceSkill): string {
-  if (skill.state === 'suspended') return '挂起SOP';
-  if (skill.state === 'pending') return '等待SOP';
+  if (skill.state === 'suspended') return 'Suspend SOP';
+  if (skill.state === 'pending') return 'Waiting for SOP';
   const decision = typeof data.runtimeDecision === 'string' ? data.runtimeDecision : '';
   const fromSkillId = typeof data.fromSkillId === 'string' ? data.fromSkillId : '';
   const toSkillId = typeof data.toSkillId === 'string' ? data.toSkillId : '';
-  if (decision === 'start_skill' || decision === 'start_new_task') return '选择SOP';
-  if (decision === 'suspend_current_and_start_new_skill') return '切换SOP';
+  if (decision === 'start_skill' || decision === 'start_new_task') return 'Select SOP';
+  if (decision === 'suspend_current_and_start_new_skill') return 'Switch SOP';
   if (
     (decision === 'answer_related_question_then_resume' || decision === 'answer_chitchat_then_resume')
     && fromSkillId
     && toSkillId
     && fromSkillId !== toSkillId
-  ) return '切换SOP';
-  if (decision === 'exit_current_skill') return '恢复SOP';
-  return '推进SOP';
+  ) return 'Switch SOP';
+  if (decision === 'exit_current_skill') return 'Resume SOP';
+  return 'Advance SOP';
 }
 
 export function normalizeTraceTool(value: unknown): TraceTool | null {
@@ -1261,7 +1261,7 @@ export function toolTraceDetail(tool: TraceTool): string | undefined {
   const parts = [
     tool.rawToolName && tool.rawToolName !== tool.toolName ? tool.rawToolName : '',
     shortTraceValue(data?.source),
-    data?.found === false ? '未命中' : data?.found === true ? '已命中' : '',
+    data?.found === false ? 'No Match' : data?.found === true ? 'Match' : '',
     shortTraceValue(data?.miss_reason),
     shortTraceValue(data?.recommendation),
   ].filter(Boolean);
@@ -1271,20 +1271,20 @@ export function toolTraceDetail(tool: TraceTool): string | undefined {
 export function reflectionTraceDetail(data: Record<string, unknown>): string | undefined {
   const parts = [
     typeof data.reason === 'string' ? data.reason : '',
-    typeof data.target_tool_name === 'string' ? `工具 ${data.target_tool_name}` : '',
+    typeof data.target_tool_name === 'string' ? `Tool ${data.target_tool_name}` : '',
     typeof data.target_skill_id === 'string' ? `SOP ${data.target_skill_id}` : '',
-    typeof data.target_step_id === 'string' ? `步骤 ${data.target_step_id}` : '',
+    typeof data.target_step_id === 'string' ? `Step ${data.target_step_id}` : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
 function streamErrorText(data: Record<string, unknown>, eventName: string): string {
   const code = typeof data.code === 'string' ? data.code.trim() : '';
-  if (code === 'LLM_ERROR') return '模型调用失败';
-  if (eventName === 'stream_interrupted') return '响应生成中断';
-  if (code) return `执行失败 ${code}`;
+  if (code === 'LLM_ERROR') return 'Model call failed';
+  if (eventName === 'stream_interrupted') return 'Response interrupted';
+  if (code) return `Execution failed: ${code}`;
   const errorType = typeof data.error_type === 'string' ? data.error_type.trim() : '';
-  return errorType ? `执行失败 ${errorType}` : '执行失败';
+  return errorType ? `Execution failed: ${errorType}` : 'Execution failed';
 }
 
 function streamErrorDetail(data: Record<string, unknown>): string | undefined {
@@ -1319,13 +1319,13 @@ export function routerDecisionTraceLine(data: Record<string, unknown>): TraceLin
   const skillId = typeof data.target_skill_id === 'string' ? data.target_skill_id.trim() : '';
   const stepId = typeof data.target_step_id === 'string' ? data.target_step_id.trim() : '';
   const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
-  const detail = [reason, skillId ? `目标SOP ${skillId}` : '', stepId ? `目标节点 ${stepId}` : '']
+  const detail = [reason, skillId ? `Target SOP: ${skillId}` : '', stepId ? `Target step: ${stepId}` : '']
     .filter(Boolean)
     .join(' · ');
   return {
     id: 'decision_router',
     kind: 'decision',
-    text: intent ? `判断意图 ${intent}` : decision ? `判断意图 ${decision}` : '判断意图',
+    text: intent ? `Intent: ${intent}` : decision ? `Decision: ${decision}` : 'Intent identified',
     detail: detail || undefined,
     state: 'completed',
     icon: 'judge',
@@ -1340,8 +1340,8 @@ export function stepResultTraceLine(data: Record<string, unknown>): TraceLine {
   const toolName = typeof toolCall?.name === 'string' ? toolCall.name.trim() : '';
   const knowledgeQueryText = typeof knowledgeQuery?.query === 'string' ? knowledgeQuery.query.trim() : '';
   const detail = [
-    nextStepId ? `下一节点 ${nextStepId}` : '',
-    knowledgeQueryText ? `查询：${knowledgeQueryText}` : '',
+    nextStepId ? `Next step: ${nextStepId}` : '',
+    knowledgeQueryText ? `Query: ${knowledgeQueryText}` : '',
     !toolName && !knowledgeQueryText && reply ? reply.slice(0, 80) : '',
   ].filter(Boolean).join(' · ');
 
@@ -1349,7 +1349,7 @@ export function stepResultTraceLine(data: Record<string, unknown>): TraceLine {
     return {
       id: `decision_step_tool_${toolName}`,
       kind: 'decision',
-      text: `决定调用工具 ${toolName}`,
+      text: `Use tool: ${toolName}`,
       detail: detail || undefined,
       state: 'running',
       icon: 'tool',
@@ -1359,7 +1359,7 @@ export function stepResultTraceLine(data: Record<string, unknown>): TraceLine {
     return {
       id: 'decision_step_knowledge',
       kind: 'decision',
-      text: '决定查询知识库',
+      text: 'Search the knowledge base',
       detail: detail || undefined,
       state: 'running',
       icon: 'advance',
@@ -1368,7 +1368,7 @@ export function stepResultTraceLine(data: Record<string, unknown>): TraceLine {
   return {
     id: 'decision_step_result',
     kind: 'decision',
-    text: nextStepId ? '决定下一步' : '完成步骤判断',
+    text: nextStepId ? 'Choose the next step' : 'Step decision complete',
     detail: detail || undefined,
     state: 'completed',
     icon: 'advance',
@@ -1475,15 +1475,15 @@ export function harnessEventTraceLine(
     return {
       id: `harness_frame_${frameId}`,
       kind: kind === 'sop' ? 'skill' : 'decision',
-      text: kind === 'sop' && skillName ? `开始SOP ${skillName}` : '开始执行任务',
+      text: kind === 'sop' && skillName ? `Start SOP ${skillName}` : 'Start task execution',
       detail: [
-        kind === 'sop' ? 'SOP TaskFrame' : '对话 TaskFrame',
-        stepId ? `步骤 ${stepId}` : '',
+        kind === 'sop' ? 'SOP TaskFrame' : 'Conversation TaskFrame',
+        stepId ? `Step ${stepId}` : '',
         typeof data.step_timeout_seconds === 'number'
-          ? `单步上限 ${data.step_timeout_seconds} 秒`
+          ? `Step limit: ${data.step_timeout_seconds} seconds`
           : '',
         typeof data.harness_max_actions === 'number'
-          ? `Harness 最多 ${data.harness_max_actions} 轮`
+          ? `Harness maximum: ${data.harness_max_actions} actions`
           : '',
       ]
         .filter(Boolean)
@@ -1498,10 +1498,10 @@ export function harnessEventTraceLine(
     return {
       id: `harness_timeout_${frameId}`,
       kind: 'skill',
-      text: 'SOP 单步运行超时',
+      text: 'SOP step timed out',
       detail: [
-        timeoutSeconds === undefined ? '' : `上限 ${timeoutSeconds} 秒`,
-        actionCount === undefined ? '' : `已执行 ${actionCount} 个动作`,
+        timeoutSeconds === undefined ? '' : `Limit: ${timeoutSeconds} seconds`,
+        actionCount === undefined ? '' : `Executed ${actionCount} ${actionCount === 1 ? 'action' : 'actions'}`,
       ].filter(Boolean).join(' · '),
       state: 'failed',
       icon: 'loading',
@@ -1518,19 +1518,19 @@ export function harnessEventTraceLine(
     const actionCount = typeof data.action_count === 'number' ? data.action_count : undefined;
     const text = kind === 'sop' && skillName
       ? (failed
-        ? `SOP执行失败 ${skillName}`
+        ? `SOP execution failed: ${skillName}`
         : (status === 'awaiting_user'
-          ? `等待用户补充 ${skillName}`
-          : `SOP任务执行完成 ${skillName}`))
-      : (failed ? '任务执行失败' : '任务执行完成');
+          ? `Awaiting user input: ${skillName}`
+          : `SOP task completed: ${skillName}`))
+      : (failed ? 'Task execution failed' : 'Task execution completed');
     return {
       id: `harness_frame_${frameId}`,
       kind: kind === 'sop' ? 'skill' : 'decision',
       text,
       detail: [
-        `状态 ${status}`,
-        stepId ? `步骤 ${stepId}` : '',
-        actionCount === undefined ? '' : `执行 ${actionCount} 个动作`,
+        `Status ${status}`,
+        stepId ? `Step ${stepId}` : '',
+        actionCount === undefined ? '' : `Executed ${actionCount} ${actionCount === 1 ? 'action' : 'actions'}`,
       ]
         .filter(Boolean)
         .join(' · '),
@@ -1544,7 +1544,7 @@ export function harnessEventTraceLine(
     return {
       id: `harness_action_${frameId}_${iteration || 'current'}`,
       kind: 'tool',
-      text: recovered ? `已展开能力 ${toolName}，等待参数校正` : `能力调用受阻 ${toolName}`,
+      text: recovered ? `Capability ${toolName} expanded; awaiting corrected arguments` : `Capability call blocked: ${toolName}`,
       detail: [typeof error.code === 'string' ? error.code : '', typeof error.message === 'string' ? error.message : ''].filter(Boolean).join(' · '),
       state: recovered ? 'completed' : 'failed',
       icon: 'tool',
@@ -1559,7 +1559,7 @@ export function harnessEventTraceLine(
       return {
         id: `harness_finish_${frameId}_${iteration || 'current'}`,
         kind: 'decision',
-        text: '提交步骤结果',
+        text: 'Submit step result',
         state: 'completed',
         icon: 'advance',
       };
@@ -1568,8 +1568,8 @@ export function harnessEventTraceLine(
       return {
         id: `harness_action_${frameId}_${toolCallId || iteration || 'current'}`,
         kind: 'tool',
-        text: toolName ? `调用能力 ${toolName}` : '调用能力',
-        detail: iteration ? `第 ${iteration} 个动作` : undefined,
+        text: toolName ? `Call capability ${toolName}` : 'Call capability',
+        detail: iteration ? `Action ${iteration}` : undefined,
         state: 'running',
         icon: 'tool',
       };
@@ -1578,8 +1578,8 @@ export function harnessEventTraceLine(
       return {
         id: `harness_finish_${frameId}_${iteration || 'current'}`,
         kind: 'decision',
-        text: '整理任务结果',
-        detail: iteration ? `第 ${iteration} 个动作` : undefined,
+        text: 'Compile task results',
+        detail: iteration ? `Action ${iteration}` : undefined,
         state: 'completed',
         icon: 'advance',
       };
@@ -1590,19 +1590,19 @@ export function harnessEventTraceLine(
     return {
       id: `capability_provider_${frameId}_${(typeof data.operation === 'string' ? data.operation : 'op')}_${(typeof data.module_id === 'string' ? data.module_id : '')}`,
       kind: 'decision',
-      text: `${typeof data.operation === 'string' ? operationLabel(data.operation) : '能力'} · 由「${typeof data.module_id === 'string' ? moduleLabel(data.module_id) : ''}」处理`,
+      text: `${typeof data.operation === 'string' ? operationLabel(data.operation) : 'Capabilities'} · handled by "${typeof data.module_id === 'string' ? moduleLabel(data.module_id) : ''}"`,
       detail: typeof data.operation === 'string' ? data.operation : undefined,
       state: 'completed',
       icon: 'advance',
     };
   }
   if (eventName === 'capability_denied') {
-    const reason = typeof data.reason === 'string' ? data.reason : '权限不足';
+    const reason = typeof data.reason === 'string' ? data.reason : 'Insufficient permissions';
     const op = typeof data.operation === 'string' ? data.operation : '';
     return {
       id: `capability_denied_${frameId}_${op}_${reason}`,
       kind: 'decision',
-      text: `无权限：${op ? operationLabel(op) : '该操作'}`,
+      text: `No permission: ${op ? operationLabel(op) : 'this operation'}`,
       detail: reason,
       state: 'failed',
       icon: 'loading',
@@ -1613,8 +1613,8 @@ export function harnessEventTraceLine(
     return {
       id: `composition_snapshot_${frameId}`,
       kind: 'decision',
-      text: '已加载员工配置',
-      detail: grants === undefined ? undefined : `${grants} 项能力 · ${Array.isArray(data.sops) ? data.sops.length : 0} 个流程`,
+      text: 'Staff settings loaded',
+      detail: grants === undefined ? undefined : `${grants} capabilities · ${Array.isArray(data.sops) ? data.sops.length : 0} workflows`,
       state: 'completed',
       icon: 'advance',
     };
@@ -1622,12 +1622,12 @@ export function harnessEventTraceLine(
   if (eventName === 'harness_v3_process_started') {
     const model = typeof data.model === 'string' ? data.model : '';
     const bootMs = typeof data.boot_ms === 'number' ? `${data.boot_ms}ms` : '';
-    const thinking = typeof data.thinking === 'string' && data.thinking !== 'provider_default' ? (data.thinking === 'disabled' ? '不思考' : '思考模式') : '';
+    const thinking = typeof data.thinking === 'string' && data.thinking !== 'provider_default' ? (data.thinking === 'disabled' ? 'No thinking' : 'Thinking mode') : '';
     return {
       id: `harness_v3_process_${frameId}`,
       kind: 'decision',
-      text: '执行服务已就绪',
-      detail: [model, thinking, bootMs ? `启动 ${bootMs}` : ''].filter(Boolean).join(' · '),
+      text: 'Execution service ready',
+      detail: [model, thinking, bootMs ? `Boot ${bootMs}` : ''].filter(Boolean).join(' · '),
       state: 'completed',
       icon: 'execute',
     };
@@ -1637,7 +1637,7 @@ export function harnessEventTraceLine(
     return {
       id: `harness_v3_finish_${frameId}`,
       kind: 'decision',
-      text: `引擎提交结果 · ${status === 'completed' ? '完成' : status === 'handoff' ? '需要人工处理' : status === 'failed' ? '失败' : status}`,
+      text: `Engine submitted result · ${status === 'completed' ? 'Complete' : status === 'handoff' ? 'Needs human handling' : status === 'failed' ? 'Failed' : status}`,
       state: status === 'handoff' ? 'running' : status === 'failed' ? 'failed' : 'completed',
       icon: 'advance',
     };
@@ -1651,8 +1651,8 @@ export function harnessEventTraceLine(
     return {
       id: `harness_mcp_app_${frameId}_${appToolName || 'view'}`,
       kind: 'tool',
-      text: appToolName ? `展示 MCP App ${appToolName}` : '展示 MCP App',
-      detail: '隔离视图；加载失败时保留文本结果',
+      text: appToolName ? `Display MCP App ${appToolName}` : 'Display MCP App',
+      detail: 'Isolated view. Text results remain available if loading fails.',
       mcpApp,
       state: 'completed',
       icon: 'tool',
@@ -1675,14 +1675,14 @@ export function harnessEventTraceLine(
       id: `harness_action_${frameId}_${toolCallId || iteration || 'current'}`,
       kind: 'tool',
       text: toolName
-        ? `${success ? '能力调用完成' : '能力调用失败'} ${toolName}`
-        : success ? '能力调用完成' : '能力调用失败',
+        ? `${success ? 'Capability call completed' : 'Capability call failed'} ${toolName}`
+        : success ? 'Capability call completed' : 'Capability call failed',
       detail,
       output: output || undefined,
       code: data.arguments ? (typeof data.arguments === 'string' ? data.arguments : JSON.stringify(data.arguments, null, 2)) : undefined,
       language: 'json',
       outputLanguage: output ? tracePayloadLanguage(output) : undefined,
-      outputTitle: output ? '查看能力结果' : undefined,
+      outputTitle: output ? 'View capability result' : undefined,
       collapsible: Boolean(output),
       mcpApp,
       state: success ? 'completed' : 'failed',
@@ -1718,11 +1718,11 @@ export function generalSkillTraceOutput(data: Record<string, unknown>, phase: st
 } {
   if (phase === 'stdout_chunk') {
     const output = formatTracePayload(accumulatedText || data.stdout_preview || data.text);
-    return output ? { output, language: tracePayloadLanguage(output), title: '查看运行输出' } : {};
+    return output ? { output, language: tracePayloadLanguage(output), title: 'View Run Output' } : {};
   }
   if (phase === 'stderr_chunk') {
     const output = formatTracePayload(accumulatedText || data.stderr_preview || data.text);
-    return output ? { output, language: tracePayloadLanguage(output), title: '查看错误输出' } : {};
+    return output ? { output, language: tracePayloadLanguage(output), title: 'View Error Output' } : {};
   }
   if (phase === 'code_finished' || phase === 'code_timeout') {
     const result: Record<string, unknown> = {};
@@ -1733,7 +1733,7 @@ export function generalSkillTraceOutput(data: Record<string, unknown>, phase: st
     const output = Object.keys(result).length > 0
       ? formatTracePayload(result)
       : formatTracePayload(data.stdout_preview || data.stderr_preview || data.text);
-    return output ? { output, language: tracePayloadLanguage(output), title: phase === 'code_timeout' ? '查看超时结果' : '查看执行结果' } : {};
+    return output ? { output, language: tracePayloadLanguage(output), title: phase === 'code_timeout' ? 'View Timeout Result' : 'View Execution Result' } : {};
   }
   if (phase.startsWith('reflection_')) {
     const result: Record<string, unknown> = {};
@@ -1742,7 +1742,7 @@ export function generalSkillTraceOutput(data: Record<string, unknown>, phase: st
     if (typeof data.stdout_preview === 'string' && data.stdout_preview.trim()) result.stdout = data.stdout_preview;
     if (typeof data.stderr_preview === 'string' && data.stderr_preview.trim()) result.stderr = data.stderr_preview;
     const output = Object.keys(result).length > 0 ? formatTracePayload(result) : '';
-    return output ? { output, language: tracePayloadLanguage(output), title: '查看校验详情' } : {};
+    return output ? { output, language: tracePayloadLanguage(output), title: 'View Validation Details' } : {};
   }
   return {};
 }
@@ -1759,24 +1759,24 @@ export function traceLineAllowed(line: TraceLine, config: UIConfigRead): boolean
 export function traceSummary(trace: TurnTrace, lines: TraceLine[]): { text: string; state: TraceLine['state'] } {
   if (trace.completedAt) {
     if (lines.some((line) => line.state === 'failed')) {
-      return { text: '执行遇到问题', state: 'failed' };
+      return { text: 'Execution Encountered an Issue', state: 'failed' };
     }
-    return { text: '执行记录', state: 'completed' };
+    return { text: 'Execution Record', state: 'completed' };
   }
   if (lines.some((line) => line.state === 'running')) {
-    return { text: '执行记录', state: 'running' };
+    return { text: 'Execution Record', state: 'running' };
   }
   if (lines.some((line) => line.state === 'failed')) {
-    return { text: '执行遇到问题', state: 'failed' };
+    return { text: 'Execution Encountered an Issue', state: 'failed' };
   }
-  return { text: '执行记录', state: 'completed' };
+  return { text: 'Execution Record', state: 'completed' };
 }
 
 export function normalizePersistedTraceLine(line: TraceLine): TraceLine {
   // Old snapshots store rendered text rather than the original control event.
   // Normalize only the exact legacy labels, keeping the underlying audit intact.
-  if (/^调用能力 mcp__staffdeck__(?:finish_task|submit_step_result)$/.test(line.text)) {
-    return { ...line, kind: 'decision', text: '提交步骤结果', icon: 'advance' };
+  if (/^Call capability mcp__staffdeck__(?:finish_task|submit_step_result)$/.test(line.text)) {
+    return { ...line, kind: 'decision', text: 'Submit step result', icon: 'advance' };
   }
   return line;
 }
@@ -1804,13 +1804,13 @@ export function canRateMessage(item: ChatMessage): boolean {
 }
 
 export function stripTrailingCitationSummary(content: string): string {
-  const citationHeading = '(?:参考来源|参考资料|引用来源|资料来源)';
+  const citationHeading = '(?:References|Reference materials|Citation sources|Sources)';
   const labelFooter = new RegExp(
-    `(?:^|\\n)\\s*${citationHeading}\\s*[:：]\\s*(?:\\[\\d+\\]\\s*)+\\s*$`,
+    `(?:^|\\n)\\s*${citationHeading}\\s*:\\s*(?:\\[\\d+\\]\\s*)+\\s*$`,
     'u',
   );
   const citationSection = new RegExp(
-    `(?:^|\\n)\\s{0,3}(?:#{1,6}\\s*)?${citationHeading}\\s*[:：]?\\s*`
+    `(?:^|\\n)\\s{0,3}(?:#{1,6}\\s*)?${citationHeading}\\s*:?\\s*`
       + `(?:\\n\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?\\[\\d+\\][^\\n]*)+\\s*$`,
     'u',
   );
@@ -1901,14 +1901,14 @@ export function isScheduledTaskPrompt(item: ChatMessage): boolean {
 }
 
 export function citationKindLabel(citation: KnowledgeCitation): string {
-  if (citation.kind === 'concept') return '知识图谱';
-  if (citation.kind === 'okf') return '知识图谱引用';
-  return '引用来源';
+  if (citation.kind === 'concept') return 'Knowledge Graph';
+  if (citation.kind === 'okf') return 'Knowledge Graph Citations';
+  return 'Citation Sources';
 }
 
 export function citationDisplayTitle(citation: KnowledgeCitation): string {
-  const raw = citation.title || citation.section_path || citation.source_path || citation.concept_id || '知识引用';
-  return !citation.title && !citation.section_path && /^\d+$/.test(raw.trim()) ? '知识引用' : raw.trim() || '知识引用';
+  const raw = citation.title || citation.section_path || citation.source_path || citation.concept_id || 'Knowledge Citation';
+  return !citation.title && !citation.section_path && /^\d+$/.test(raw.trim()) ? 'Knowledge Citation' : raw.trim() || 'Knowledge Citation';
 }
 
 export function citationSourceLabel(citation: KnowledgeCitation): string {
@@ -2250,10 +2250,10 @@ export function attachmentTypeLabel(attachment: ChatAttachmentRead): string {
   const type = attachment.kind === 'pdf'
     ? 'PDF'
     : attachment.kind === 'image'
-      ? '图片'
+      ? 'Image'
       : attachment.kind === 'text'
-        ? '文本'
-        : '文件';
+        ? 'Text'
+        : 'File';
   return `${type}${size ? ` · ${size}` : ''}`;
 }
 
@@ -2272,21 +2272,21 @@ export function formatDraftSchedule(draft: ScheduledTaskDraftRead): string {
   const scheduleType = normalizeDraftScheduleType(draft.schedule_type);
   if (scheduleType === 'weekly') {
     const weekdays = Array.isArray(schedule.weekdays)
-      ? schedule.weekdays.map((item) => DRAFT_WEEKDAY_LABELS[Number(item)]).filter(Boolean).join('、')
-      : '周一';
-    return `每周 ${weekdays} ${schedule.time || '09:00'}`;
+      ? schedule.weekdays.map((item) => DRAFT_WEEKDAY_LABELS[Number(item)]).filter(Boolean).join(', ')
+      : 'Monday';
+    return `Weekly on ${weekdays || 'Monday'} at ${schedule.time || '09:00'}`;
   }
   if (scheduleType === 'monthly') {
-    return `每月 ${schedule.day_of_month || 1} 号 ${schedule.time || '09:00'}`;
+    return `Monthly on day ${schedule.day_of_month || 1} at ${schedule.time || '09:00'}`;
   }
   if (scheduleType === 'once') {
     const value = String(schedule.run_at || '');
     const formatted = formatClientDateTime(value, '');
     return formatted
-      ? `一次性 ${formatted}`
-      : '一次性';
+      ? `One-time · ${formatted}`
+      : 'One-time';
   }
-  return `每天 ${schedule.time || '09:00'}`;
+  return `Daily at ${schedule.time || '09:00'}`;
 }
 
 export function scheduleTypeLabel(type: ScheduledTaskDraftRead['schedule_type']): string {

@@ -8,7 +8,6 @@ import {
   ENTERPRISE_AUTH_STORAGE_KEY,
   type EnterpriseAuthSession,
 } from '../auth';
-import { I18nProvider } from '../i18n';
 
 import LoginPage from './LoginPage';
 
@@ -33,9 +32,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function renderLogin(onLogin = vi.fn()) {
   render(
-    <I18nProvider>
+    <>
       <LoginPage onLogin={onLogin} />
-    </I18nProvider>,
+    </>,
   );
   return onLogin;
 }
@@ -45,9 +44,9 @@ async function showFormAndEnterCredentials(
   username = 'admin',
   password = 'secret',
 ) {
-  await user.click(screen.getByRole('button', { name: '登录' }));
-  await user.type(screen.getByLabelText('账号'), username);
-  await user.type(screen.getByLabelText('密码'), password);
+  await user.click(screen.getByRole('button', { name: 'Log in' }));
+  await user.type(screen.getByLabelText('Username'), username);
+  await user.type(screen.getByLabelText('Password'), password);
 }
 
 afterEach(() => {
@@ -61,26 +60,26 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLogin();
 
-    expect(screen.getByText('我们来做什么？')).toBeTruthy();
-    expect(screen.getByAltText('StaffDeck 产品预览')).toBeTruthy();
-    expect(screen.queryByLabelText('账号')).toBeNull();
+    expect(screen.getByText('What will we build today?')).toBeTruthy();
+    expect(screen.getByAltText('StaffDeck Product Preview')).toBeTruthy();
+    expect(screen.queryByLabelText('Username')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: '登录' }));
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(screen.getByLabelText('账号')).toBeTruthy();
-    expect(screen.getByLabelText('密码')).toBeTruthy();
+    expect(screen.getByLabelText('Username')).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toBeTruthy();
   });
 
   it('toggles the password between hidden and visible text', async () => {
     const user = userEvent.setup();
     renderLogin();
-    await user.click(screen.getByRole('button', { name: '登录' }));
-    const password = screen.getByLabelText('密码');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    const password = screen.getByLabelText('Password');
 
     expect(password.getAttribute('type')).toBe('password');
-    await user.click(screen.getByRole('button', { name: '显示密码' }));
+    await user.click(screen.getByRole('button', { name: 'Show Password' }));
     expect(password.getAttribute('type')).toBe('text');
-    await user.click(screen.getByRole('button', { name: '隐藏密码' }));
+    await user.click(screen.getByRole('button', { name: 'Hide Password' }));
     expect(password.getAttribute('type')).toBe('password');
   });
 
@@ -91,7 +90,7 @@ describe('LoginPage', () => {
     renderLogin();
 
     await showFormAndEnterCredentials(user, '  admin  ', '  secret  ');
-    await user.click(screen.getByRole('button', { name: '登录' }));
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({
@@ -110,7 +109,7 @@ describe('LoginPage', () => {
     const onLogin = renderLogin();
 
     await showFormAndEnterCredentials(user);
-    await user.click(screen.getByRole('button', { name: '登录' }));
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
 
     await waitFor(() => expect(onLogin).toHaveBeenCalledWith(session));
     expect(JSON.parse(window.localStorage.getItem(ENTERPRISE_AUTH_STORAGE_KEY) || 'null'))

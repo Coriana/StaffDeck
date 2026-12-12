@@ -7,7 +7,7 @@
 
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { findReferenceViolations, uniqueRepoFiles, type ReferenceViolation as Violation } from './repo-files.ts'
+import { findReferenceViolations, isOmittedMaintainerDoc, uniqueRepoFiles, type ReferenceViolation as Violation } from './repo-files.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -23,7 +23,10 @@ const DOC_REF = /(?:\bdocs|\.agents\/notes)\/[A-Za-z0-9._/-]+\.md/g
 
 /** Find every broken root-relative documentation reference in one TypeScript file. */
 function findViolations(absPath: string): Violation[] {
-  return findReferenceViolations(root, absPath, DOC_REF, ref => ref, ref => !existsSync(resolve(root, ref)))
+  return findReferenceViolations(root, absPath, DOC_REF, ref => ref, ref => {
+    const target = resolve(root, ref)
+    return !existsSync(target) && !isOmittedMaintainerDoc(root, target)
+  })
 }
 
 const files = uniqueRepoFiles(root, PATTERNS, isExcluded)

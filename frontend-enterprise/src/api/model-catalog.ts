@@ -18,11 +18,11 @@ export async function loadModelCatalog(tenantId: string, signal: AbortSignal): P
           signal.addEventListener('abort', cancel, { once: true });
           timer = setTimeout(() => {
             controller.abort();
-            reject(new Error('模型配置加载超时，请重试'));
+            reject(new Error('Model configuration loading timed out. Please retry.'));
           }, MODEL_CATALOG_TIMEOUT_MS);
         }),
       ]);
-      if (!Array.isArray(rows)) throw new Error('模型配置响应格式错误');
+      if (!Array.isArray(rows)) throw new Error('Invalid model configuration response.');
       return rows;
     } catch (error) {
       if (signal.aborted || isAuthError(error) || attempt === 1) throw error;
@@ -31,5 +31,5 @@ export async function loadModelCatalog(tenantId: string, signal: AbortSignal): P
       signal.removeEventListener('abort', cancel);
     }
   }
-  throw new Error('模型配置加载失败');
+  throw new Error('Failed to load model configs');
 }

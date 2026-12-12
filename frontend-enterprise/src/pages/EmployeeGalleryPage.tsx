@@ -66,7 +66,7 @@ export default function EmployeeGalleryPage({
       setAgents(rows);
     } catch (error) {
       if (generation === loadGeneration.current) {
-        const message = error instanceof Error ? error.message : '加载员工失败';
+        const message = error instanceof Error ? error.message : 'Failed to load employee';
         setLoadError(message);
         notify.error(message);
       }
@@ -82,7 +82,7 @@ export default function EmployeeGalleryPage({
       setTeamsLoadFailed(false);
     } catch (error) {
       setTeamsLoadFailed(true);
-      notify.error(error instanceof Error ? error.message : '加载团队失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load teams');
     }
   }
 
@@ -96,10 +96,10 @@ export default function EmployeeGalleryPage({
   }, []);
 
   // Keep these tabs aligned with the rest of the app:
-  // - 所有员工: employees the current user can access and chat with
-  // - 我的数字员工: employees the current user can manage/edit
-  // - 团队对话: teams the backend has authorized for the current tenant
-  // - 数字员工广场: the authoritative public directory, including my public employees
+  // - All employees: employees the current user can access and chat with
+  // - My employees: employees the current user can manage/edit
+  // - Team conversations: teams the backend has authorized for the current tenant
+  // - Employee gallery: the authoritative public directory, including my public employees
   // Directory membership is decided by the shared server contract, not inferred
   // from owner/public flags in a partial list. Public owners remain in the gallery.
   const availableAgents = agents;
@@ -139,7 +139,7 @@ export default function EmployeeGalleryPage({
       }
       navigate(`/workspace/chat/draft/${row.id}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '发起对话失败');
+      notify.error(error instanceof Error ? error.message : 'Could not start the conversation.');
     } finally {
       setStartingAgentId(null);
     }
@@ -153,10 +153,10 @@ export default function EmployeeGalleryPage({
         `/api/enterprise/teams/${team.id}/tl/session`,
         { tenant_id: TENANT_ID },
       );
-      if (!result.session_id) throw new Error('未返回团队群聊');
+      if (!result.session_id) throw new Error('Could not open the team chat.');
       navigate(`/workspace/chat/${result.session_id}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '发起团队对话失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to start the team chat');
     } finally {
       setStartingTeamId(null);
     }
@@ -168,11 +168,11 @@ export default function EmployeeGalleryPage({
         tenant_id: TENANT_ID,
         status,
       });
-      notify.success(status === 'active' ? '员工已上线' : '员工已下线');
+      notify.success(status === 'active' ? 'Employee is online' : 'Employee is offline');
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新员工状态失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update employee status');
     }
   }
 
@@ -195,11 +195,11 @@ export default function EmployeeGalleryPage({
         tenant_id: TENANT_ID,
         metadata,
       });
-      notify.success(published ? '已发布到广场' : '已从广场下架');
+      notify.success(published ? 'Published to Marketplace' : 'Unpublished from Marketplace');
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新广场状态失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update marketplace status');
     }
   }
 
@@ -220,12 +220,12 @@ export default function EmployeeGalleryPage({
           window.dispatchEvent(new CustomEvent('ultrarag-enterprise-agent-scope-change', { detail: { agentId: '' } }));
         }
       }
-      notify.success('员工已删除');
+      notify.success('Employee deleted');
       setDeleteTarget(null);
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '删除员工失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to delete employee');
     } finally {
       setDeleting(false);
     }
@@ -237,11 +237,11 @@ export default function EmployeeGalleryPage({
   }
 
   const galleryTabs: UnderlineTabItem<GalleryScope>[] = [
-    { value: 'all', label: '所有员工' },
-    { value: 'mine', label: '我的数字员工' },
-    { value: 'teams', label: '团队对话' },
-    { value: 'gallery', label: '数字员工广场' },
-    { value: 'shared', label: '共享给我' },
+    { value: 'all', label: 'All Employees' },
+    { value: 'mine', label: 'My Employees' },
+    { value: 'teams', label: 'Team Chat' },
+    { value: 'gallery', label: 'Employee Gallery' },
+    { value: 'shared', label: 'Shared with me' },
   ];
 
   function changeScope(nextScope: GalleryScope) {
@@ -252,14 +252,14 @@ export default function EmployeeGalleryPage({
   }
 
   const hasSearchTerm = Boolean(searchTerm.trim());
-  const emptyText = hasSearchTerm ? '没有匹配的数字员工' : '暂无数字员工';
+  const emptyText = hasSearchTerm ? 'No matching digital employees' : 'No digital employees';
   const emptyDescription = hasSearchTerm
-    ? '换个关键词，或切换员工分类再试试'
-    : '当前分类还没有可用员工';
-  const teamsEmptyText = hasSearchTerm ? '没有匹配的团队' : '暂无团队';
+    ? 'Try another keyword or switch the employee category.'
+    : 'No employees are available in this category.';
+  const teamsEmptyText = hasSearchTerm ? 'No matching teams' : 'No teams yet';
   const teamsEmptyDescription = hasSearchTerm
-    ? '换个关键词再试试'
-    : '请先在管理端创建团队并设置项目领导';
+    ? 'Try another keyword'
+    : 'Create a team and assign its project lead in Admin first';
 
   return (
     <div className="min-h-full box-border px-[48px] pt-[32px] pb-[43px] max-[900px]:px-[16px]" aria-busy={loading}>
@@ -276,8 +276,8 @@ export default function EmployeeGalleryPage({
               data-bwignore="true"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="搜索"
-              aria-label="搜索数字员工"
+              placeholder="Search"
+              aria-label="Search Digital Employee"
               className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[#18181A] outline-none placeholder:text-[#757F9C]"
             />
           </div>
@@ -286,15 +286,15 @@ export default function EmployeeGalleryPage({
 
       <UnderlineTabs
         className="mt-[36px] mb-[16px] max-[560px]:w-full"
-        aria-label="数字员工分类"
+        aria-label="Digital Employee Category"
         value={scope}
         onChange={changeScope}
         items={galleryTabs}
-        tabClassName="max-[560px]:min-h-[54px] max-[560px]:w-auto max-[560px]:flex-1 max-[560px]:px-[6px] max-[560px]:text-[12px] max-[560px]:leading-[16px]"
+        tabClassName="max-[560px]:px-[10px] max-[560px]:text-[12px] max-[560px]:leading-[16px]"
       />
 
       {scope === 'teams' ? (
-        <section aria-label="团队">
+        <section aria-label="Teams">
           <div className="grid grid-cols-1 content-start gap-[32px] sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 max-[900px]:gap-[18px]">
             {filteredTeams.map((team) => (
               <TeamCard
@@ -329,7 +329,7 @@ export default function EmployeeGalleryPage({
             />
           ))}
           {!filteredEmployees.length && (
-            <EmployeeGalleryEmptyState title={loadError ? '员工目录暂不可用' : emptyText} description={loadError || emptyDescription} />
+            <EmployeeGalleryEmptyState title={loadError ? 'Employee directory is temporarily unavailable' : emptyText} description={loadError || emptyDescription} />
           )}
         </div>
       )}
@@ -353,8 +353,8 @@ export default function EmployeeGalleryPage({
           if (!open) setDeleteTarget(null);
         }}
         loading={deleting}
-        title={`删除员工「${deleteTarget ? employeeDisplayName(deleteTarget) : ''}」？`}
-        description="删除后该员工的所有配置将一并移除，操作不可撤销。"
+        title={`Delete employee “${deleteTarget ? employeeDisplayName(deleteTarget) : ''}”?`}
+        description="Deleting this employee also removes all of its configuration. This action cannot be undone."
         onConfirm={() => void confirmDelete()}
       />
     </div>

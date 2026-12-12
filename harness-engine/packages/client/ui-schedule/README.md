@@ -5,8 +5,6 @@ kind: "package-reference"
 
 # @deepseek-ai/dsh-client-ui-schedule
 
-English | [中文](README.zh.md)
-
 ## Summary
 
 This package renders a read-only catalog of the current Session's active Schedule reminders in the Web header. It reads the complete `schedule` projection and issues no RPC or mutation. The browser derives status, local time, relative time, and ordering without adding those presentation values to durable state. The shipped Web bundle keeps the plugin disabled until the explicit Schedule overlay enables both the Host Schedule services and this client row.
@@ -55,7 +53,7 @@ The browser plugin contributes `schedule-catalog` to `conversation.session.heade
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | Browser entry: locale registration and Session-header slot contribution |
 | [`src/client/ScheduleCatalogAction.tsx`](src/client/ScheduleCatalogAction.tsx) | Visibility, ordering, formatting, popover, and keyboard behavior |
-| [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese catalog copy |
+| [`src/client/locales.ts`](src/client/locales.ts) | English catalog copy |
 | [`src/index.ts`](src/index.ts) | Empty Host apply that keeps the optional browser feature addressable by Loader |
 | [`src/invariant.ts`](src/invariant.ts) | Invariant companion; the package owns no mutable cross-plugin state |
 

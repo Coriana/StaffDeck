@@ -42,7 +42,7 @@ def enforce_required_slots(
         return result
     result.status = "awaiting_user"
     # Do not retain a model's "submitted/completed" claim after rejecting the completion.
-    result.reply_fragment = "当前步骤尚未完成，还需要您补充：" + "、".join(missing) + "。"
+    result.reply_fragment = f"To finish this step, please provide: {', '.join(missing)}."
     result.error = {"code": "REQUIRED_SLOT_MISSING", "message": result.reply_fragment,
                     "details": {"missing_slots": missing}}
     result.next_step_id = None

@@ -159,7 +159,7 @@ def stage_payload(
             "instructions": instructions.strip(),
             "output_contract": output_contract,
             "memory": memory_text,
-            "turn_time": str(turn_time or "未提供"),
+            "turn_time": str(turn_time or "Not provided"),
         },
         "user_message": user_message,
         "conversation_context": (
@@ -192,22 +192,22 @@ def render_stage_user_message(
     if include_turn_header:
         sections.extend(
             [
-                f"用户记忆：\n{stage.get('memory') or '无'}",
-                f"本轮时间：\n{stage.get('turn_time') or '未提供'}",
-                f"本轮用户输入：\n{user_message or '（空）'}",
+                f"User memory:\n{stage.get('memory') or 'None'}",
+                f"Turn time:\n{stage.get('turn_time') or 'Not provided'}",
+                f"Current user input:\n{user_message or '(Empty)'}",
             ]
         )
     sections.extend(
         [
-            f"当前阶段：\n{stage.get('phase') or '未指定'}",
+            f"Current stage:\n{stage.get('phase') or 'Unspecified'}",
             (
-                "思考要求：\n保留完成当前阶段所需的简短思考；不要复述上下文、逐字段展开检查、"
-                "罗列无关备选方案或反复验证已明确的信息。得到可靠结论后立即按输出约束作答。"
+                "Reasoning guidance:\nFocus only on the current stage. Avoid repeating the context, checking every field, "
+                "listing irrelevant options or confirming information that is already clear. Return the requested format once you have a reliable conclusion."
             ),
-            f"阶段规则：\n{str(stage.get('instructions') or '').strip()}",
-            "当前阶段独有内容：\n"
+            f"Stage rules:\n{str(stage.get('instructions') or '').strip()}",
+            "Stage-specific data:\n"
             + json.dumps(projected, ensure_ascii=False, separators=(",", ":")),
-            f"输出约束：\n{output_contract}",
+            f"Required output:\n{output_contract}",
         ]
     )
     return "\n\n".join(sections)

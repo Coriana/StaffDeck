@@ -23,13 +23,13 @@ afterEach(cleanup)
 const ROSTER_READY: AgentPresetSettingsState = {
   status: 'ready',
   error: null,
-  options: [{ id: 'standard', trust: 'system', name: '标准模式' }, { id: 'mine', trust: 'user' }],
+  options: [{ id: 'standard', trust: 'system', name: 'Standard mode' }, { id: 'mine', trust: 'user' }],
 }
 
 const SEAT_READY: AgentPresetSeatState = {
   current: 'standard',
   options: [
-    { id: 'standard', trust: 'system', name: '标准模式', description: '完整的编码 agent。' },
+    { id: 'standard', trust: 'system', name: 'Standard mode', description: 'Full Encoding agent.' },
     { id: 'mine', trust: 'user' },
   ],
   busy: false,
@@ -232,12 +232,12 @@ describe('the chip introduce cue', () => {
     expect(delayedChars()).toHaveLength(0)
   })
 
-  it('keeps the per-tick cap for a short CJK name', () => {
+  it('keeps the per-tick cap for a short name', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
     vi.useFakeTimers()
     renderSeat({
       current: 'creator',
-      options: [{ id: 'creator', trust: 'user', name: '创造模式' }],
+      options: [{ id: 'creator', trust: 'user', name: 'Edit' }],
       introduce: true,
     })
 

@@ -74,6 +74,31 @@ describe('documentAnchors', () => {
 })
 
 describe('findViolations fragments', () => {
+  it('checks bundled notes and their fragments even without upstream maintainer collections', () => {
+    const local = '.agents/notes/implemented/architecture/2026-12-12-staffdeck-example.md'
+    const missing = local.replace('example', 'missing')
+    const root = layout({
+      'a.md': `[note](${local}#missing) [lost](${missing}) [upstream](.agents/notes/README.md) [skill](.agents/skills/x/SKILL.md)`,
+      [local]: '# Agent Note: Example\n',
+    })
+    expect(violationsIn(root, 'a.md')).toEqual([
+      { url: `${local}#missing`, reason: 'anchor' },
+      { url: missing, reason: 'target' },
+    ])
+  })
+
+  it('rejects missing references in installed maintainer collections', () => {
+    const root = layout({
+      'a.md': '[note](.agents/notes/missing.md) [skill](.agents/skills/x/SKILL.md)',
+      '.agents/notes/README.md': '# Notes\n',
+      '.agents/skills/other/SKILL.md': '# Other\n',
+    })
+    expect(violationsIn(root, 'a.md')).toEqual([
+      { url: '.agents/notes/missing.md', reason: 'target' },
+      { url: '.agents/skills/x/SKILL.md', reason: 'target' },
+    ])
+  })
+
   it('accepts resolving same-file and cross-file fragments, non-md fragments, and externals', () => {
     const root = layout({
       'a.md': '# A\n\n## Deferred work\n\n[self](#deferred-work) [b](b.md#part-two) [code](x.ts#L10) [ext](https://x.example/#frag)\n',

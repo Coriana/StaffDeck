@@ -112,7 +112,7 @@ class UsageError(Exception):
 class Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         # argparse's default includes raw user input, which may contain secrets.
-        raise UsageError("参数不完整或命令不正确；运行 staffdeck --help 查看示例，或使用对应子命令 --help。")
+        raise UsageError("Invalid command or missing arguments. Run staffdeck --help or add --help to the subcommand.")
 
 
 def _parser() -> argparse.ArgumentParser:

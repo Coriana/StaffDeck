@@ -1,4 +1,4 @@
-"""Module test: ``engine.harness_v3`` (Harness v3 引擎, trusted, slot runtime.engine).
+"""Module test: ``engine.harness_v3`` (Harness v3 Engine, trusted, slot runtime.engine).
 
 Provider ``HarnessV3BridgeEngine.open(loop, request, agent_id)`` returns a
 ``HarnessV3Engine`` (a ``HarnessV2Engine`` whose step executor is the external Harness v3 engine
@@ -23,7 +23,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, SlotConflict, dis
 from staffdeck_harness.modules.taxonomy import FIXED_SLOTS, tree
 
 MODULE_ID = "engine.harness_v3"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -100,8 +100,8 @@ def test_manifest_engine_harness_v3(registry, module):
     d = _described(registry)
     assert d["kind"] == "T"
     assert d["slot"] == "runtime.engine"
-    assert d["name"] == "StaffDeck 执行服务"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "StaffDeck execution service"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+$", d["version"])
     assert d["provides"] == ["runtime.turn/v1"]
     assert d["policy_actions"] == ["staff.use/v1"]
@@ -156,7 +156,7 @@ def test_disable_engine_harness_v3_not_switchable(registry):
     d = _described(registry)
     assert d["kind"] == "T"
     assert d["switchable"] is False
-    assert d["slot"] == "runtime.engine", "admin: 通过选择引擎切换，不能单独停用"
+    assert d["slot"] == "runtime.engine", "Select another engine before disabling this one."
 
 
 def test_disable_engine_harness_v3_activated_by_harness_v3_enabled(settings):
@@ -402,7 +402,7 @@ def test_harness_v3_process_uses_bridge_gateway_not_provider_credentials(module,
     model_config = SimpleNamespace(id="m1", model="qwen-x", base_url="https://real-provider/v1", api_key_encrypted="enc", legacy_extra_body={"thinking": {"type": "disabled"}}, protocol_options={}, max_output_tokens=512, temperature=0.1)
     from app.core.task_request_compiler import TaskRequirement
 
-    requirement = TaskRequirement(task_frame_id="tf1", kind="conversation", goal="回答问题")
+    requirement = TaskRequirement(task_frame_id="tf1", kind="conversation", goal="Answer the question")
     result = agent.run(requirement, model_config, lambda *a, **k: None, max_actions=3, trace_sink=lambda e, p: None, is_cancelled=lambda: False)
     assert result.status == "failed"
     cfg = captured["cfg"]

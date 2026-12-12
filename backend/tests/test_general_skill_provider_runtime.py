@@ -21,8 +21,8 @@ def _skill() -> GeneralSkill:
         id="genskill_weather",
         tenant_id="tenant_demo",
         slug="weather",
-        name="天气",
-        description="查询天气",
+        name="Weather",
+        description="Check the weather",
         skill_markdown="# Weather",
         skill_files_json=[
             {

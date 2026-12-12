@@ -52,28 +52,28 @@ def _verify_callback(
     except (TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=403,
-            detail="微信客服回调时间戳无效：必须是 Unix 秒级整数",
+            detail="The WeChat callback timestamp must be an integer in Unix seconds.",
         ) from exc
     age_seconds = time.time() - callback_timestamp
     if age_seconds > CALLBACK_TIMESTAMP_MAX_AGE_SECONDS:
         raise HTTPException(
             status_code=403,
             detail=(
-                "微信客服回调已过期：timestamp 与服务器时间相差超过 "
-                f"{CALLBACK_TIMESTAMP_MAX_AGE_SECONDS} 秒"
+                "The WeChat callback has expired. The timestamp is behind server time by more than "
+                f"{CALLBACK_TIMESTAMP_MAX_AGE_SECONDS} seconds"
             ),
         )
     if age_seconds < -CALLBACK_TIMESTAMP_MAX_AGE_SECONDS:
         raise HTTPException(
             status_code=403,
             detail=(
-                "微信客服回调时间戳尚未生效：请求时间超前服务器时间超过 "
-                f"{CALLBACK_TIMESTAMP_MAX_AGE_SECONDS} 秒，请检查客户端时钟"
+                "The WeChat callback timestamp is ahead of server time by more than "
+                f"{CALLBACK_TIMESTAMP_MAX_AGE_SECONDS} seconds. Check the client clock."
             ),
         )
     expected = _callback_signature(token, timestamp, nonce, ciphertext)
     if not hmac.compare_digest(expected, msg_signature):
-        raise HTTPException(status_code=403, detail="微信客服回调签名无效")
+        raise HTTPException(status_code=403, detail="Invalid WeChat callback signature")
 
 
 def _decrypt_callback_message(ciphertext: str, aes_key: str, corp_id: str) -> str:
@@ -96,7 +96,7 @@ def _decrypt_callback_message(ciphertext: str, aes_key: str, corp_id: str) -> st
             raise ValueError("unexpected receive id")
         return content.decode("utf-8")
     except (ValueError, IndexError, struct.error, UnicodeDecodeError) as exc:
-        raise HTTPException(status_code=403, detail="微信客服回调消息解密失败") from exc
+        raise HTTPException(status_code=403, detail="Could not decrypt the WeChat callback.") from exc
 
 
 def _callback_binding(
@@ -108,7 +108,7 @@ def _callback_binding(
         if allow_pending:
             allowed_status.add("pending")
         if not binding or binding.channel != "wechat_kf" or binding.status not in allowed_status:
-            raise HTTPException(status_code=404, detail="微信客服渠道绑定不存在或未启用")
+            raise HTTPException(status_code=404, detail="WeChat Customer Service channel not found or disabled")
         credentials = wechat_kf_credentials(binding)
         db.expunge(binding)
     return binding, credentials
@@ -122,9 +122,9 @@ def verify_callback_url(
     nonce: str = Query(""),
     echostr: str = Query(""),
 ) -> Response:
-    """微信客服后台配置回调 URL 时的 GET 校验入口。"""
+    """Verify the WeChat Customer Service callback URL."""
     if not all((msg_signature, timestamp, nonce, echostr)):
-        raise HTTPException(status_code=400, detail="缺少微信客服回调校验参数")
+        raise HTTPException(status_code=400, detail="Missing WeChat callback verification parameters")
     binding, credentials = _callback_binding(binding_id, allow_pending=True)
     token = credentials.get("callback_token", "")
     aes_key = credentials.get("encoding_aes_key", "")
@@ -186,19 +186,19 @@ async def receive_callback(
     timestamp: str = Query(""),
     nonce: str = Query(""),
 ) -> Response:
-    """验签并拉取微信客服消息，持久化后立即确认回调。"""
+    """Verify and decrypt the callback. Acknowledge it after durable storage."""
     if not all((msg_signature, timestamp, nonce)):
-        raise HTTPException(status_code=400, detail="缺少微信客服回调参数")
+        raise HTTPException(status_code=400, detail="Missing WeChat callback parameters")
     binding, credentials = _callback_binding(binding_id, allow_pending=True)
     callback_config_revision = binding.config_revision
-    logger.info("微信客服回调收到 binding=%s", binding_id)
+    logger.info("Received WeChat callback binding=%s", binding_id)
     try:
         envelope = _parse_callback_xml(await request.body())
     except (ET.ParseError, DefusedXmlException, ValueError) as exc:
-        raise HTTPException(status_code=400, detail="微信客服回调 XML 无效") from exc
+        raise HTTPException(status_code=400, detail="Invalid WeChat callback XML") from exc
     ciphertext = _xml_text(envelope, "Encrypt")
     if not ciphertext:
-        raise HTTPException(status_code=400, detail="微信客服回调缺少 Encrypt")
+        raise HTTPException(status_code=400, detail="Missing Encrypt field in WeChat callback")
     _verify_callback(
         credentials.get("callback_token", ""),
         msg_signature,
@@ -215,21 +215,21 @@ async def receive_callback(
     try:
         event = _parse_callback_xml(plaintext)
     except (ET.ParseError, DefusedXmlException, ValueError) as exc:
-        raise HTTPException(status_code=400, detail="微信客服回调明文 XML 无效") from exc
+        raise HTTPException(status_code=400, detail="Invalid XML in decrypted WeChat response") from exc
     if _xml_text(event, "Event") != "kf_msg_or_event":
         return Response(content="success", media_type="text/plain")
     callback_token = _xml_text(event, "Token")
     open_kfid = _xml_text(event, "OpenKfId")
     if not callback_token or not open_kfid:
-        raise HTTPException(status_code=403, detail="微信客服回调账号不匹配")
+        raise HTTPException(status_code=403, detail="The WeChat callback does not match this binding.")
 
     with binding_lifecycle_lock(binding_id):
-        # 并发回调必须在锁内重读游标，否则两个请求会从同一 cursor 重复拉取。
+        # Re-read the cursor under the lock so concurrent callbacks cannot fetch the same page.
         binding, _credentials = _callback_binding(binding_id, allow_pending=True)
         if binding.config_revision != callback_config_revision:
             raise HTTPException(
                 status_code=409,
-                detail="微信客服渠道配置已变更，请重新触发回调",
+                detail="The WeChat Customer Service channel changed. Retry the callback.",
             )
         with channel_session(engine) as db:
             account = db.exec(
@@ -241,14 +241,14 @@ async def receive_callback(
             ).first()
         if not account:
             logger.warning(
-                "微信客服账号未绑定 binding=%s open_kfid=%s",
+                "WeChat customer service account is unlinked binding=%s open_kfid=%s",
                 binding.id,
                 open_kfid,
             )
-            raise HTTPException(status_code=403, detail="该客服账号尚未绑定 StaffDeck 渠道")
+            raise HTTPException(status_code=403, detail="This customer service account is not linked to a StaffDeck channel.")
         adapter = get_channel_adapter("wechat_kf")
         if not isinstance(adapter, WeChatKfAdapter):
-            raise HTTPException(status_code=503, detail="微信客服适配器不可用")
+            raise HTTPException(status_code=503, detail="The WeChat Customer Service adapter is unavailable.")
         cursor = str(account.sync_cursor or "")
         corp_id = str((binding.config_json or {}).get("corp_id") or "").strip()
         scope = f"{corp_id}:{open_kfid}" if corp_id else external_account_scope(None, binding)
@@ -264,20 +264,20 @@ async def receive_callback(
             except Exception as exc:
                 _save_account_error(account.id, str(exc))
                 logger.exception(
-                    "微信客服 sync_msg 失败 binding=%s open_kfid=%s",
+                    "WeChat Customer Service sync_msg failed binding=%s open_kfid=%s",
                     binding.id,
                     open_kfid,
                 )
                 raise
             if not isinstance(data, dict):
-                error = "微信客服 sync_msg 响应格式无效"
+                error = "Invalid WeChat Customer Service sync_msg response"
                 _save_account_error(account.id, error)
                 raise HTTPException(status_code=503, detail=error)
             raw_messages = data.get("msg_list")
             if not isinstance(raw_messages, list):
-                raise HTTPException(status_code=503, detail="微信客服消息列表格式无效")
+                raise HTTPException(status_code=503, detail="Invalid WeChat Customer Service message list")
             logger.info(
-                "微信客服 sync_msg 成功 binding=%s open_kfid=%s messages=%s has_more=%s",
+                "WeChat Customer Service sync_msg succeeded binding=%s open_kfid=%s messages=%s has_more=%s",
                 binding.id,
                 open_kfid,
                 len(raw_messages),
@@ -286,7 +286,7 @@ async def receive_callback(
             for raw in raw_messages:
                 if not isinstance(raw, dict):
                     logger.warning(
-                        "微信客服消息帧格式无效 binding=%s open_kfid=%s",
+                        "Invalid WeChat message frame binding=%s open_kfid=%s",
                         binding.id,
                         open_kfid,
                     )
@@ -294,7 +294,7 @@ async def receive_callback(
                 inbound = normalize_wechat_kf_message(raw, account_scope=scope)
                 if inbound is None:
                     logger.info(
-                        "微信客服消息跳过 binding=%s open_kfid=%s msgid=%s msgtype=%s origin=%s",
+                        "Received WeChat message binding=%s open_kfid=%s msgid=%s msgtype=%s origin=%s",
                         binding.id,
                         open_kfid,
                         raw.get("msgid"),
@@ -314,15 +314,15 @@ async def receive_callback(
                     StageDisposition.DUPLICATE,
                 }:
                     logger.error(
-                        "微信客服消息暂存失败 binding=%s open_kfid=%s event=%s error=%s",
+                        "Failed to stage WeChat message binding=%s open_kfid=%s event=%s error=%s",
                         binding.id,
                         open_kfid,
                         inbound.event_id,
                         result.error_code,
                     )
-                    raise HTTPException(status_code=503, detail="微信客服消息暂存失败")
+                    raise HTTPException(status_code=503, detail="Could not stage the WeChat Customer Service message.")
                 logger.info(
-                    "微信客服消息已暂存 binding=%s open_kfid=%s event=%s disposition=%s",
+                    "Staged WeChat message binding=%s open_kfid=%s event=%s disposition=%s",
                     binding.id,
                     open_kfid,
                     inbound.event_id,
@@ -332,10 +332,10 @@ async def receive_callback(
             try:
                 has_more = int(data.get("has_more") or 0)
             except (TypeError, ValueError) as exc:
-                _save_account_error(account.id, "微信客服 sync_msg has_more 格式无效")
+                _save_account_error(account.id, "Invalid has_more value in WeChat Customer Service sync_msg")
                 raise HTTPException(
                     status_code=503,
-                    detail="微信客服消息分页字段格式无效",
+                    detail="Invalid WeChat message pagination fields",
                 ) from exc
             # Validate pagination metadata before advancing the per-account cursor.
             # A malformed provider response must be retried from the previous cursor.
@@ -346,7 +346,7 @@ async def receive_callback(
             if has_more != 1:
                 break
         else:
-            raise HTTPException(status_code=503, detail="微信客服消息分页超过安全上限")
+            raise HTTPException(status_code=503, detail="WeChat sync exceeded the maximum number of pages.")
     if staged:
         wake_staged_inbound_worker()
     return Response(content="success", media_type="text/plain")

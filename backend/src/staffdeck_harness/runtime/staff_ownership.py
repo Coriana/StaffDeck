@@ -35,7 +35,7 @@ def handoff_staff(db, tenant_id, staff_id, *, legacy_profile=None) -> StaffProfi
     except HTTPException as exc:
         if registry is None and exc.status_code == 404:
             return None  # Unassembled callers retain the original missing-employee behavior.
-        raise ModuleSdkError("无法确认转交员工及负责人，请恢复员工来源后重试",
+        raise ModuleSdkError("Could not confirm the employee and owner for this handoff. Try again when the directory is available.",
                              code="HANDOFF_STAFF_UNAVAILABLE") from exc
 
 
@@ -45,7 +45,7 @@ def owner_candidates(staff, *, require_complete=True) -> tuple[str, ...]:
     attributes = dict(getattr(getattr(staff, "ref", None), "attributes", {}) or {})
     metadata = dict(getattr(staff, "metadata_json", {}) or {})
     if require_complete and metadata.get("ownership_resolved") is False:
-        raise ModuleSdkError("员工来源尚未提供完整负责人事实，请升级来源接口或明确指定处理人",
+        raise ModuleSdkError("The employee source did not return complete ownership information. Update the directory integration or specify an assignee.",
                              code="HANDOFF_OWNER_FACTS_UNAVAILABLE")
     return tuple(dict.fromkeys(str(value).strip() for key in OWNER_KEYS
         for value in (attributes.get(key, metadata.get(key)),) if value and str(value).strip()))
@@ -75,7 +75,7 @@ def staff_owner_id(db, tenant_id, staff, *, profile=None):
     if candidates and selected_registry(db) is not None:
         # A known remote owner may not have been projected locally yet. Do not
         # silently disclose their pending question to the first local admin.
-        raise ModuleSdkError("员工负责人尚无有效的内部身份映射，请明确指定处理人或同步身份",
+        raise ModuleSdkError("The employee owner has no active internal identity. Specify an assignee or synchronize identities.",
                              code="HANDOFF_OWNER_UNAVAILABLE")
     return None
 

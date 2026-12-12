@@ -49,83 +49,83 @@ class BigModule:
 
 TAXONOMY: tuple[BigModule, ...] = (
     BigModule(
-        id="staff", name="数字员工管理与装配", root="数字员工定义与装配", order=1,
-        description="定义每位数字员工：岗位与人设、使用的模型、绑定的能力、流程、渠道和团队，以及发布上线。",
+        id="staff", name="Employee management", root="Employee definition and assembly", order=1,
+        description="Configure roles, models, capabilities, workflows, channels and teams, then publish employees.",
         subs=(
-            SubModule("staff.profile", "岗位、人设与模型", "员工是谁、怎么说话、用哪个模型。", "C", slots=(SlotName.STAFF_MODEL_ROUTE,), module_ids=("staff.persona", "staff.model_route"), legacy=("app.agents", "app.api.agents", "app.api.model_configs")),
-            SubModule("staff.binding", "能力、流程、渠道与团队绑定", "员工能用什么、按什么流程做事、在哪些渠道工作、属于哪个团队；修改后下一轮对话生效。", "C", slots=(SlotName.STAFF_SOP,), module_ids=("composition.projection", "source.staff.local", "source.sop.local", "source.identity.local", "resource.catalog.local"), legacy=("agent_resource_bindings", "agent_model_bindings", "channel_bindings")),
-            SubModule("staff.publish", "发布与版本", "发布前校验配置是否完整，生成对话时实际使用的版本，支持上下线。", "K", module_ids=("composition.compiler",), legacy=("staffdeck_harness.composition.compiler",)),
+            SubModule("staff.profile", "Employee profile", "Configure roles, communication styles and model selection.", "C", slots=(SlotName.STAFF_MODEL_ROUTE,), module_ids=("staff.persona", "staff.model_route"), legacy=("app.agents", "app.api.agents", "app.api.model_configs")),
+            SubModule("staff.binding", "Resource assignments", "Assign capabilities, workflows, channels and teams. Changes take effect on the next turn.", "C", slots=(SlotName.STAFF_SOP,), module_ids=("composition.projection", "source.staff.local", "source.sop.local", "source.identity.local", "resource.catalog.local"), legacy=("agent_resource_bindings", "agent_model_bindings", "channel_bindings")),
+            SubModule("staff.publish", "Publication and versions", "Validate configurations and publish or withdraw a version.", "K", module_ids=("composition.compiler",), legacy=("staffdeck_harness.composition.compiler",)),
         ),
-        edges=(("sop", "装配流程"), ("interaction", "装配交互能力"), ("runtime", "提交执行")),
+        edges=(("sop", "Assign workflows"), ("interaction", "Configure interactions"), ("runtime", "Start execution")),
     ),
     BigModule(
-        id="sop", name="流程与 SOP", root="SOP 管理与运行", order=2,
-        description="让员工按既定流程办事：定义步骤，逐步推进，执行中把关。",
+        id="sop", name="Workflows", root="SOP management and execution", order=2,
+        description="Define procedures and control how employees progress through them.",
         subs=(
-            SubModule("sop.definition", "流程定义与版本", "步骤、走向、触发条件和每一步所需的能力；支持草稿、发布与分享。", "C", slots=(SlotName.SOP_SLOT_KNOWLEDGE, SlotName.SOP_SLOT_SKILL, SlotName.SOP_SLOT_ACTION, SlotName.SOP_SLOT_CONTROL), module_ids=("sop.definition", "sop.slots"), legacy=("app.skills", "app.api.skills")),
-            SubModule("sop.runtime", "流程执行与恢复", "独立管理流程实例、节点推进和挂起恢复；启动时可替换。", "T", slots=(SlotName.RUNTIME_SOP,), module_ids=("sop.runtime",), legacy=("staffdeck_harness.sop",)),
-            SubModule("sop.supervision", "执行前准备与执行后把关", "回答前载入当前流程步骤；回答后检查输出是否符合流程要求。", "T", slots=(SlotName.STAFF_INTERACTION,), module_ids=("interaction.default",), legacy=("staffdeck_harness.interactions",)),
+            SubModule("sop.definition", "Workflow definitions", "Draft, publish and share steps, transitions, triggers and required capabilities.", "C", slots=(SlotName.SOP_SLOT_KNOWLEDGE, SlotName.SOP_SLOT_SKILL, SlotName.SOP_SLOT_ACTION, SlotName.SOP_SLOT_CONTROL), module_ids=("sop.definition", "sop.slots"), legacy=("app.skills", "app.api.skills")),
+            SubModule("sop.runtime", "Execution and recovery", "Manage workflow instances, advance nodes and resume suspended tasks.", "T", slots=(SlotName.RUNTIME_SOP,), module_ids=("sop.runtime",), legacy=("staffdeck_harness.sop",)),
+            SubModule("sop.supervision", "Workflow supervision", "Load the current step before execution and validate its output afterward.", "T", slots=(SlotName.STAFF_INTERACTION,), module_ids=("interaction.default",), legacy=("staffdeck_harness.interactions",)),
         ),
-        edges=(("capability", "装配所需能力"), ("runtime", "流程上下文与监管")),
+        edges=(("capability", "Resolve requirements"), ("runtime", "Provide step context")),
     ),
     BigModule(
-        id="capability", name="业务能力中心", root="统一能力中心", order=3,
-        description="员工可以使用的所有能力：查知识库、用技能、调工具、执行命令与文件操作。每次调用都会检查权限并留下记录。",
+        id="capability", name="Capabilities", root="Capability center", order=3,
+        description="Search knowledge, use skills and tools, run commands and manage files. Every call is authorized and recorded.",
         subs=(
-            SubModule("capability.knowledge", "知识库", "导入资料、建立索引、检索并标注引用来源。", "A", module_ids=("knowledge.local",), legacy=("app.knowledge",)),
-            SubModule("capability.skill", "通用技能", "以技能包的形式扩展员工会做的事。", "A", module_ids=("general_skill.local",), legacy=("app.general_skills",)),
-            SubModule("capability.tool", "工具调用", "调用 HTTP 接口、MCP 服务或其他智能体。", "A", module_ids=("tool.local",), legacy=("app.tools",)),
-            SubModule("capability.memory", "记忆", "按用户与员工召回已有记忆，对话后写入新记忆；可替换或关闭。", "T", slots=(SlotName.RUNTIME_MEMORY,), module_ids=("memory.default",), legacy=("app.memory",)),
-            SubModule("capability.execution", "执行环境与工作产物", "受控地执行命令和文件操作、输出工作产物。", "T", module_ids=("sandbox.local",), legacy=("app.harness",)),
-        ),
-    ),
-    BigModule(
-        id="interaction", name="交互与协作", root="统一交互与协作", order=4,
-        description="需要人参与的环节：通知处理人、转人工、等待回复后继续，以及团队内协作。",
-        subs=(
-            SubModule("interaction.notification", "通知与回复渠道", "通过站内、飞书、钉钉、企业微信、微信通知处理人并接收回复。", "A", slots=(SlotName.HANDOFF_NOTIFIER, SlotName.HANDOFF_REPLY_ENDPOINT)),
-            SubModule("interaction.human_task", "转人工任务与指派", "任务从发起、指派、处理到关闭的全过程。", "T", slots=(SlotName.HANDOFF_ASSIGNMENT,), legacy=("app.core.human_handoff_service",)),
-            SubModule("interaction.resume", "等待、中断与恢复", "等待人工回复期间可以中断，收到回复后自动继续。", "T", module_ids=("handoff.core", "runtime.cancellation"), legacy=("app.api.chat._apply_handoff_reply",)),
-            SubModule("interaction.team", "团队协作", "把任务派给团队中的其他数字员工共同完成。", "A", slots=(SlotName.STAFF_TEAM,), module_ids=("team.provider",), legacy=("app.teams",)),
+            SubModule("capability.knowledge", "Knowledge bases", "Index documents, retrieve relevant facts and cite sources.", "A", module_ids=("knowledge.local",), legacy=("app.knowledge",)),
+            SubModule("capability.skill", "General skills", "Extend employee capabilities with skill packages.", "A", module_ids=("general_skill.local",), legacy=("app.general_skills",)),
+            SubModule("capability.tool", "Business tools", "Call HTTP endpoints, MCP services or other agents.", "A", module_ids=("tool.local",), legacy=("app.tools",)),
+            SubModule("capability.memory", "Memory", "Recall user and employee context and save new memories after chat.", "T", slots=(SlotName.RUNTIME_MEMORY,), module_ids=("memory.default",), legacy=("app.memory",)),
+            SubModule("capability.execution", "Workspace and artifacts", "Control command execution, file access and artifact collection.", "T", module_ids=("sandbox.local",), legacy=("app.harness",)),
         ),
     ),
     BigModule(
-        id="channel", name="渠道接入与任务触发", root="统一接入与投递", order=5,
-        description="用户从哪里找到员工：飞书、钉钉、企业微信、微信、网页、开放接口，以及定时任务。",
+        id="interaction", name="Interaction and collaboration", root="Human and team support", order=4,
+        description="Assign work, notify handlers, wait for replies and coordinate teams.",
         subs=(
-            SubModule("channel.im", "飞书、钉钉、企业微信与微信", "接入各个即时通讯平台，处理消息、附件与卡片。", "A", slots=(SlotName.STAFF_CHANNEL,), legacy=("app.channels.adapters",)),
-            SubModule("channel.external", "网页与开放接口", "网页对话、开放接口与命令行入口。", "A", slots=(SlotName.STAFF_INGRESS,), module_ids=("ingress.web", "ingress.public_api"), legacy=("app.api.chat", "app.public_api")),
-            SubModule("channel.scheduler", "定时任务", "按设定时间自动发起任务。", "A", module_ids=("ingress.scheduler",), legacy=("app.scheduled_tasks",)),
-            SubModule("channel.message", "消息收发", "统一接收消息、去重，并把回复投递到对应渠道。", "T", module_ids=("channel.host",), legacy=("app.channels.service_durable_inbox", "app.channels.service_outbox")),
-        ),
-        edges=(("staff", "选择数字员工"),),
-    ),
-    BigModule(
-        id="runtime", name="对话与执行引擎", root="统一运行协调", order=6,
-        description="员工回答问题时背后的执行引擎：接收请求、规划步骤、调用能力、生成回复。",
-        subs=(
-            SubModule("runtime.coordinator", "对话调度", "管理会话与每轮对话，协调流程推进与回复生成。", "K", slots=(SlotName.RUNTIME_KERNEL,), module_ids=("runtime.coordinator",), legacy=("app.core.agent_loop", "app.core.harness_v2_engine")),
-            SubModule("runtime.bridge", "执行引擎", "统一 AgentLoop 执行接口，同一时间只启用一个实现。", "T", slots=(SlotName.RUNTIME_ENGINE,), legacy=("staffdeck_harness.bridge",)),
-            SubModule("runtime.services", "运行数据与服务接线", "为运行线程提供事务、租户上下文和数据映射。", "T", slots=(SlotName.RUNTIME_SERVICES, SlotName.RUNTIME_TRANSPORT, SlotName.RUNTIME_WORKSPACE, SlotName.RUNTIME_EXECUTION)),
-            SubModule("runtime.agentloop", "执行核心", "StaffDeck 执行服务以独立进程运行。", "K", module_ids=("harness_v3.core",)),
-        ),
-        edges=(("capability", "调用能力"), ("interaction", "通知、转发或等待回复"), ("channel", "输出消息"), ("governance", "投影运行事件")),
-    ),
-    BigModule(
-        id="governance", name="运行治理", root="运行治理", order=7,
-        description="记录运行过程，收集反馈，处理异常。",
-        subs=(
-            SubModule("governance.trace", "执行轨迹", "把每轮对话的执行过程记录下来，随时可以回看。", "T", module_ids=("observer.trace",), legacy=("app.observability", "app.api.traces")),
-            SubModule("governance.feedback", "反馈与改进", "收集用户反馈，供分析与能力改进。", "A", module_ids=("observer.feedback",), legacy=("app.feedback", "app.api.evolution")),
-            SubModule("governance.monitoring", "调用记录与异常处理", "记录每次能力调用；结果不明时可以人工确认。", "T", module_ids=("ledger.invocation",), legacy=("harness_invocations", "app.core.harness_recovery")),
+            SubModule("interaction.notification", "Notifications and replies", "Notify handlers and receive replies through the console and messaging channels.", "A", slots=(SlotName.HANDOFF_NOTIFIER, SlotName.HANDOFF_REPLY_ENDPOINT)),
+            SubModule("interaction.human_task", "Handoff assignments", "Create tasks that require a human decision and assign a handler.", "T", slots=(SlotName.HANDOFF_ASSIGNMENT,), legacy=("app.core.human_handoff_service",)),
+            SubModule("interaction.resume", "Interruption and resumption", "Pause while waiting for human input and resume when the reply arrives.", "T", module_ids=("handoff.core", "runtime.cancellation"), legacy=("app.api.chat._apply_handoff_reply",)),
+            SubModule("interaction.team", "Team collaboration", "Delegate work to other employees in the team.", "A", slots=(SlotName.STAFF_TEAM,), module_ids=("team.provider",), legacy=("app.teams",)),
         ),
     ),
     BigModule(
-        id="permission", name="统一权限", root="统一 PEP 接口", order=8, pep=False,
-        description="决定谁能使用什么，贯穿所有模块。按部署版本二选一，任何模块都不能绕过。",
+        id="channel", name="Channels and triggers", root="Message delivery", order=5,
+        description="Connect messaging platforms, the console, API and scheduled tasks.",
         subs=(
-            SubModule("permission.oss_local", "开源版 · 本地权限", "按租户、角色、员工归属和绑定关系判断。", "K", module_ids=("security.oss_local",), legacy=("app.security.permissions",)),
-            SubModule("permission.business_base", "企业版 · 统一权限中心", "由企业权限中心判定；权限中心不可用时拒绝访问，不会放行。", "K", module_ids=("security.business_base",)),
+            SubModule("channel.im", "Messaging platforms", "Connect Feishu, DingTalk, WeCom and WeChat.", "A", slots=(SlotName.STAFF_CHANNEL,), legacy=("app.channels.adapters",)),
+            SubModule("channel.external", "Web, API and CLI", "Accept requests from web chat, the public API and the command line.", "A", slots=(SlotName.STAFF_INGRESS,), module_ids=("ingress.web", "ingress.public_api"), legacy=("app.api.chat", "app.public_api")),
+            SubModule("channel.scheduler", "Scheduled tasks", "Start work at configured times.", "A", module_ids=("ingress.scheduler",), legacy=("app.scheduled_tasks",)),
+            SubModule("channel.message", "Message delivery", "Receive, deduplicate and route messages and deliver replies.", "T", module_ids=("channel.host",), legacy=("app.channels.service_durable_inbox", "app.channels.service_outbox")),
+        ),
+        edges=(("staff", "Select digital employee"),),
+    ),
+    BigModule(
+        id="runtime", name="Conversation runtime", root="Execution coordinator", order=6,
+        description="Receive requests, plan tasks, invoke capabilities and generate replies.",
+        subs=(
+            SubModule("runtime.coordinator", "Conversation coordinator", "Manage sessions, turns, workflow progress and responses.", "K", slots=(SlotName.RUNTIME_KERNEL,), module_ids=("runtime.coordinator",), legacy=("app.core.agent_loop", "app.core.harness_v2_engine")),
+            SubModule("runtime.bridge", "Execution engine", "Provide a common AgentLoop interface with one active implementation.", "T", slots=(SlotName.RUNTIME_ENGINE,), legacy=("staffdeck_harness.bridge",)),
+            SubModule("runtime.services", "Runtime services", "Provide session storage, tenant context and service connections.", "T", slots=(SlotName.RUNTIME_SERVICES, SlotName.RUNTIME_TRANSPORT, SlotName.RUNTIME_WORKSPACE, SlotName.RUNTIME_EXECUTION)),
+            SubModule("runtime.agentloop", "Execution core", "Run the StaffDeck execution service in a separate process.", "K", module_ids=("harness_v3.core",)),
+        ),
+        edges=(("capability", "Invoke capability"), ("interaction", "Notification, forwarding or awaiting response"), ("channel", "Deliver reply"), ("governance", "Record events")),
+    ),
+    BigModule(
+        id="governance", name="Operations", root="Monitoring and feedback", order=7,
+        description="Review execution records, collect feedback and resolve incidents.",
+        subs=(
+            SubModule("governance.trace", "Execution traces", "Review how each turn was processed.", "T", module_ids=("observer.trace",), legacy=("app.observability", "app.api.traces")),
+            SubModule("governance.feedback", "Feedback and improvement", "Collect feedback for analysis and improvement.", "A", module_ids=("observer.feedback",), legacy=("app.feedback", "app.api.evolution")),
+            SubModule("governance.monitoring", "Invocation monitoring", "Record capability calls and review uncertain outcomes.", "T", module_ids=("ledger.invocation",), legacy=("harness_invocations", "app.core.harness_recovery")),
+        ),
+    ),
+    BigModule(
+        id="permission", name="Authorization", root="Policy enforcement", order=8, pep=False,
+        description="Apply the selected deployment policy to every module.",
+        subs=(
+            SubModule("permission.oss_local", "Local authorization", "Check tenant, role, ownership and bindings.", "K", module_ids=("security.oss_local",), legacy=("app.security.permissions",)),
+            SubModule("permission.business_base", "Enterprise authorization", "Delegate access decisions to the enterprise permission service.", "K", module_ids=("security.business_base",)),
         ),
     ),
 )
@@ -222,9 +222,9 @@ def tree(registry_modules: Iterable[dict], placements: Mapping[str, str] | None 
         })
     if unplaced:
         out.append({
-            "id": UNPLACED_BIG, "name": "未归类模块", "root": "未归类", "order": 99, "pep": False, "edges": [], "hint": "placeable",
-            "description": "已安装但尚未归入任何类目的模块。在每一行选择所属类目后立即生效，不需要重启。",
-            "subs": [{"id": UNPLACED_SUB, "name": "未归类", "description": "", "kind": "A", "slots": [], "legacy": [], "modules": unplaced, "enabled": sum(1 for x in unplaced if x.get("enabled")), "total": len(unplaced)}],
+            "id": UNPLACED_BIG, "name": "Uncategorized modules", "root": "Uncategorized", "order": 99, "pep": False, "edges": [], "hint": "placeable",
+            "description": "These installed modules have no category. Choose a category for each module. Changes take effect immediately.",
+            "subs": [{"id": UNPLACED_SUB, "name": "Uncategorized", "description": "", "kind": "A", "slots": [], "legacy": [], "modules": unplaced, "enabled": sum(1 for x in unplaced if x.get("enabled")), "total": len(unplaced)}],
             "enabled": sum(1 for x in unplaced if x.get("enabled")), "total": len(unplaced),
         })
     return out

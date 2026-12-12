@@ -104,7 +104,7 @@ export default function ScheduledTasksTab() {
       setRows(result);
       setAllRunRows(runResult);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载定时任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load scheduled tasks');
     } finally {
       setLoading(false);
     }
@@ -112,11 +112,11 @@ export default function ScheduledTasksTab() {
 
   async function toggleStatus(row: ScheduledTaskRead) {
     if (row.status === 'archived') {
-      notify.warning('已删除的定时任务不能重新启用');
+      notify.warning('Deleted scheduled tasks cannot be re-enabled');
       return;
     }
     if (row.status === 'completed') {
-      notify.warning('已完成的定时任务可编辑后重新启用');
+      notify.warning('Completed scheduled tasks can be edited and re-enabled.');
       return;
     }
     const nextStatus = row.status === 'active' ? 'paused' : 'active';
@@ -125,26 +125,26 @@ export default function ScheduledTasksTab() {
         tenant_id: TENANT_ID,
         status: nextStatus,
       });
-      notify.success(nextStatus === 'active' ? '定时任务已启用' : '定时任务已暂停');
+      notify.success(nextStatus === 'active' ? 'Scheduled task resumed.' : 'Scheduled task paused.');
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新定时任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update scheduled tasks');
     }
   }
 
   async function runNow(row: ScheduledTaskRead) {
     if (row.status === 'archived') {
-      notify.warning('已删除的定时任务不能运行');
+      notify.warning('Deleted scheduled tasks cannot run');
       return;
     }
     try {
       const run = await api.post<ScheduledTaskRunRead>(
         `/api/enterprise/scheduled-tasks/${row.id}/run-now?tenant_id=${TENANT_ID}`,
       );
-      notify.success(run.session_id ? '已创建独立任务会话，后台开始执行' : '已触发后台执行');
+      notify.success(run.session_id ? 'Started the task in a separate conversation.' : 'Started the task in the background.');
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '立即执行失败');
+      notify.error(error instanceof Error ? error.message : 'Could not start the task.');
     }
   }
 
@@ -157,11 +157,11 @@ export default function ScheduledTasksTab() {
     setDeleting(true);
     try {
       await api.delete(`/api/enterprise/scheduled-tasks/${deleteTarget.id}?tenant_id=${TENANT_ID}`);
-      notify.success('已删除');
+      notify.success('Deleted');
       setDeleteTarget(null);
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '删除定时任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to delete scheduled tasks');
     } finally {
       setDeleting(false);
     }
@@ -176,7 +176,7 @@ export default function ScheduledTasksTab() {
       );
       setRunRows(result);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载执行记录失败');
+      notify.error(error instanceof Error ? error.message : 'Could not load run history.');
     } finally {
       setRunLoading(false);
     }
@@ -211,7 +211,7 @@ export default function ScheduledTasksTab() {
   const taskColumns: DataTableColumn<ScheduledTaskRead>[] = [
     {
       key: 'title',
-      title: '定时任务',
+      title: 'Task',
       className: 'whitespace-normal',
       render: (row) => (
         <div className="flex min-w-0 flex-col gap-[4px]">
@@ -222,32 +222,32 @@ export default function ScheduledTasksTab() {
     },
     {
       key: 'schedule',
-      title: '计划',
+      title: 'Schedule',
       width: 200,
       className: 'whitespace-normal [overflow-wrap:anywhere]',
       render: (row) => formatSchedule(row),
     },
-    { key: 'status', title: '状态', width: 120, render: (row) => <TaskStatusBadge status={row.status} /> },
-    { key: 'next', title: '下次执行', width: 160, render: (row) => formatTime(row.next_run_at) },
-    { key: 'runCount', title: '已执行', width: 120, render: (row) => `${row.run_count || 0} 次` },
+    { key: 'status', title: 'Status', width: 120, render: (row) => <TaskStatusBadge status={row.status} /> },
+    { key: 'next', title: 'Next Run', width: 160, render: (row) => formatTime(row.next_run_at) },
+    { key: 'runCount', title: 'Runs', width: 120, render: (row) => row.run_count || 0 },
     {
       key: 'lastResult',
-      title: '最近结果',
+      title: 'Latest Result',
       width: 120,
       render: (row) =>
         row.last_status ? (
           <TaskRunResultBadge status={row.last_status} />
         ) : (
-          <span>暂无</span>
+          <span>None</span>
         ),
     },
-    { key: 'actions', title: '操作', width: 100, render: renderTaskActions },
+    { key: 'actions', title: 'Actions', width: 100, render: renderTaskActions },
   ];
 
   const runColumns: DataTableColumn<ScheduledTaskRunRead>[] = [
     {
       key: 'task',
-      title: '定时任务',
+      title: 'Task',
       width: 240,
       className: 'whitespace-normal',
       render: (row) => (
@@ -257,30 +257,30 @@ export default function ScheduledTasksTab() {
         </div>
       ),
     },
-    { key: 'status', title: '状态', width: 120, render: (row) => <TaskRunResultBadge status={row.status} /> },
+    { key: 'status', title: 'Status', width: 120, render: (row) => <TaskRunResultBadge status={row.status} /> },
     {
       key: 'scheduled',
-      title: '计划时间',
+      title: 'Scheduled Time',
       width: 160,
       render: (row) => formatTime(row.scheduled_for),
     },
     {
       key: 'finished',
-      title: '完成时间',
+      title: 'Completed At',
       width: 160,
       render: (row) => formatTime(row.finished_at),
     },
     {
       key: 'result',
-      title: '结果',
+      title: 'Result',
       className: 'whitespace-normal',
       render: (row) => (
-        <span className="wrap-break-word">{row.result_summary || row.error || '暂无'}</span>
+        <span className="wrap-break-word">{row.result_summary || row.error || 'None'}</span>
       ),
     },
     {
       key: 'actions',
-      title: '操作',
+      title: 'Actions',
       width: 100,
       render: (row) => (
         <UIButton
@@ -289,7 +289,7 @@ export default function ScheduledTasksTab() {
           onClick={() => openChatSession(row.session_id)}
           className="h-auto p-0 text-[12px] font-normal text-[#1a71ff] hover:text-[#4a8dff] hover:no-underline disabled:text-[#c0c6d4]"
         >
-          查看会话
+          View Conversation
         </UIButton>
       ),
     },
@@ -298,14 +298,14 @@ export default function ScheduledTasksTab() {
   const runModalColumns: DataTableColumn<ScheduledTaskRunRead>[] = [
     {
       key: 'scheduled',
-      title: '计划时间',
+      title: 'Scheduled Time',
       width: 170,
       render: (row) => formatTime(row.scheduled_for),
     },
-    { key: 'status', title: '状态', width: 100, render: (row) => <TaskRunResultBadge status={row.status} /> },
+    { key: 'status', title: 'Status', width: 100, render: (row) => <TaskRunResultBadge status={row.status} /> },
     {
       key: 'session',
-      title: '会话',
+      title: 'Conversation',
       width: 200,
       className: 'whitespace-normal',
       render: (row) =>
@@ -318,15 +318,15 @@ export default function ScheduledTasksTab() {
             {row.session_id}
           </button>
         ) : (
-          '未生成'
+          'Not Generated'
         ),
     },
     {
       key: 'result',
-      title: '结果',
+      title: 'Result',
       className: 'whitespace-normal',
       render: (row) => (
-        <span className="wrap-break-word">{row.result_summary || row.error || '暂无'}</span>
+        <span className="wrap-break-word">{row.result_summary || row.error || 'None'}</span>
       ),
     },
   ];
@@ -340,20 +340,20 @@ export default function ScheduledTasksTab() {
       <p className={MOBILE_SUMMARY_CLASS}>{row.prompt}</p>
       <div className={MOBILE_META_CLASS}>
         <span>
-          <b>计划</b>
+          <b>Schedule</b>
           {formatSchedule(row)}
         </span>
         <span>
-          <b>下次</b>
+          <b>Next run</b>
           {formatTime(row.next_run_at)}
         </span>
         <span>
-          <b>已执行</b>
-          {row.run_count || 0} 次
+          <b>Runs</b>
+          {row.run_count || 0}
         </span>
         <span>
-          <b>最近</b>
-          {row.last_status ? <TaskRunResultBadge status={row.last_status} /> : '暂无'}
+          <b>Latest result</b>
+          {row.last_status ? <TaskRunResultBadge status={row.last_status} /> : 'None'}
         </span>
       </div>
       <div className="mt-[12px] flex justify-end">{renderTaskActions(row)}</div>
@@ -373,15 +373,15 @@ export default function ScheduledTasksTab() {
       )}
       <div className={MOBILE_META_CLASS}>
         <span>
-          <b>计划时间</b>
+          <b>Scheduled Time</b>
           {formatTime(row.scheduled_for)}
         </span>
         <span>
-          <b>完成时间</b>
+          <b>Completed At</b>
           {formatTime(row.finished_at)}
         </span>
       </div>
-      <p className={MOBILE_SUMMARY_CLASS}>{row.result_summary || row.error || '暂无结果'}</p>
+      <p className={MOBILE_SUMMARY_CLASS}>{row.result_summary || row.error || 'No results'}</p>
       <div className="mt-[12px] flex justify-end">
         <UIButton
           variant="link"
@@ -390,7 +390,7 @@ export default function ScheduledTasksTab() {
           className="h-auto gap-1 p-0 text-[12px] font-normal text-[#1a71ff] hover:text-[#4a8dff] hover:no-underline disabled:text-[#c0c6d4]"
         >
           <IconSearch className="size-3.5" />
-          查看会话
+          View Conversation
         </UIButton>
       </div>
     </article>
@@ -405,27 +405,27 @@ export default function ScheduledTasksTab() {
         className="h-8 w-[100px] gap-1 rounded-[10px] bg-[#18181a] px-5 text-[12px] font-normal text-white hover:bg-[#303030]"
       >
         <IconAdd className="size-3.5" />
-        新增任务
+        Add Task
       </UIButton>
     </div>
   );
 
   const scheduledBody = selectedAgent?.is_overall ? (
     <div className="flex min-h-[200px] items-center justify-center rounded-[14px] bg-[#f6f6f6] text-[13px] text-[#858b9c]">
-      请先选择一个数字员工再配置定时任务。
+      Select a digital employee before setting up scheduled tasks.
     </div>
   ) : (
     <>
-      <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="定时任务统计">
-        <StatCard label="待完成" value={activeRows.length} className="basis-[220px]" />
-        <StatCard label="已完成" value={completedCount} className="basis-[220px]" />
-        <StatCard label="执行记录" value={allRunRows.length} className="basis-[220px]" />
+      <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="Scheduled Task Statistics">
+        <StatCard label="Active" value={activeRows.length} className="basis-[220px]" />
+        <StatCard label="Completed" value={completedCount} className="basis-[220px]" />
+        <StatCard label="Recent Runs" value={allRunRows.length} className="basis-[220px]" />
       </div>
 
       <div className="flex flex-col gap-[24px]">
         <TaskSection
           icon={<IconAlarm className="size-[14px] shrink-0" />}
-          title="任务列表"
+          title="Task List"
           filterTabs={TASK_FILTER_TABS}
           filter={taskFilter}
           onFilterChange={setTaskFilter}
@@ -434,7 +434,7 @@ export default function ScheduledTasksTab() {
           columns={taskColumns}
           rowKey={(row) => row.id}
           loading={loading}
-          emptyText="暂无定时任务"
+          emptyText="No scheduled tasks"
           page={taskPagination.page}
           pageCount={taskPagination.pageCount}
           onPageChange={taskPagination.setPage}
@@ -443,7 +443,7 @@ export default function ScheduledTasksTab() {
 
         <TaskSection
           icon={<IconAlignJustify className="size-[14px] shrink-0" />}
-          title="执行记录"
+          title="Run History"
           filterTabs={RUN_FILTER_TABS}
           filter={runFilter}
           onFilterChange={setRunFilter}
@@ -452,7 +452,7 @@ export default function ScheduledTasksTab() {
           columns={runColumns}
           rowKey={(row) => row.id}
           loading={loading}
-          emptyText="暂无执行记录"
+          emptyText="No runs yet"
           tableSize="compact"
           striped
           bordered
@@ -483,17 +483,17 @@ export default function ScheduledTasksTab() {
           <div className="flex items-center gap-[6px] px-[12px] text-[#757f9c]">
             <IconAlignJustify className="size-[14px] shrink-0" />
             <DialogTitle className="text-[14px] font-normal leading-none text-[#757f9c]">
-              执行记录
+              Run History
             </DialogTitle>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <DataTable
-              aria-label="执行记录"
+              aria-label="Run History"
               columns={runModalColumns}
               data={runsModalPagination.pagedItems}
               rowKey={(row) => row.id}
               loading={runLoading}
-              emptyText="暂无执行记录"
+              emptyText="No runs yet"
               size="compact"
               striped
               bordered
@@ -501,7 +501,7 @@ export default function ScheduledTasksTab() {
           </div>
           {runRows.length > 0 && (
             <Paginator
-              aria-label="执行记录分页"
+              aria-label="Run history pagination"
               className="mt-0"
               page={runsModalPagination.page}
               pageCount={runsModalPagination.pageCount}
@@ -517,8 +517,8 @@ export default function ScheduledTasksTab() {
           if (!open) setDeleteTarget(null);
         }}
         loading={deleting}
-        title={`删除定时任务「${deleteTarget?.title ?? ''}」？`}
-        description="删除后不再唤醒该员工，历史执行记录会继续保留。"
+        title={`Delete scheduled task “${deleteTarget?.title ?? ''}”?`}
+        description="This stops future runs. Previous runs will still appear in the history."
         onConfirm={() => void confirmDelete()}
       />
     </>
@@ -527,6 +527,6 @@ export default function ScheduledTasksTab() {
 
 function ArchivedTag() {
   return (
-    <StatusBadge tone="gray">任务已删除</StatusBadge>
+    <StatusBadge tone="gray">Task Deleted</StatusBadge>
   );
 }

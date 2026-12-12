@@ -30,26 +30,32 @@ MODEL_TOOL_CATALOG_CHAR_LIMIT = 12000
 MODEL_TOOL_DESCRIPTION_CHAR_LIMIT = 240
 MODEL_TOOL_PARAMETER_LIMIT = 12
 CLOSED_LOOP_RESPONSE_RULE = (
-    "流程必须形成闭环：不得把“请稍候/正在处理/稍后反馈”作为最终回复；"
-    "需要外部事实、外部状态或外部副作用时必须调用已配置工具或转人工，并向用户给出明确结果。"
+    "Give a clear outcome. Never end with “Please wait”, “Processing” or a promise to follow up. "
+    "When external facts, status or actions are needed, use a configured tool or hand off to a human."
 )
 ADAPTIVE_FLOW_RESPONSE_RULE = (
-    "步骤是可自适应推进的目标，不是固定问答脚本；已由当前用户消息、历史信息或路由意图满足的内容"
-    "不得重复追问，应直接推进到下一缺失信息、工具调用或最终回复。"
+    "Adapt the workflow to the information available. Do not ask again for details already "
+    "provided by the current message, history or routing intent. Move to the next missing "
+    "detail, tool call or final response."
 )
 CONFIRMATION_FLOW_RESPONSE_RULE = (
-    "涉及外部系统写入、用户资产变更、不可逆操作或明确需要确认的处理时，"
-    "调用工具或执行处理前必须先让用户确认关键对象、范围和操作内容。"
+    "Ask the user to confirm the target, scope and action before calling a tool or proceeding "
+    "with external writes, changes to user assets, irreversible operations or any action that "
+    "requires confirmation."
 )
 TOOL_STEP_INSTRUCTION_SUFFIX = (
-    "工具参数满足时直接调用工具；工具成功后必须基于工具结果进入最终回复，"
-    "不要停留在“请稍候”或“正在处理”。"
+    "Call the tool when its arguments and any required confirmation are ready. After success, "
+    "base the final response on the result. Do not stop at a progress update."
 )
 ADAPTIVE_STEP_INSTRUCTION_SUFFIX = (
-    "将本步骤作为目标而不是固定话术；如果用户当前消息、历史 slots 或路由意图已满足本步骤，"
-    "直接写入对应 slot 并继续到下一缺失信息、工具调用或最终回复，不要重复确认。"
+    "Treat this step as a goal, not a script. If the message, saved slots or routing intent "
+    "already satisfy it, fill the relevant slots and proceed to the next missing detail, "
+    "tool call or final response. Do not ask for the same confirmation twice."
 )
-FINAL_RESPONSE_INSTRUCTION_SUFFIX = "给用户明确最终回复；无法闭环时转人工，不要只说请稍候。"
+FINAL_RESPONSE_INSTRUCTION_SUFFIX = (
+    "Give the user a clear outcome. If the task cannot be completed, hand it off to a human "
+    "instead of asking the user to wait."
+)
 
 
 class SkillDistiller:
@@ -70,37 +76,37 @@ class SkillDistiller:
         prompt = PROMPT_PATH.read_text(encoding="utf-8")
         client = LLMClient(skill_model_config(model_config))
         try:
-            yield {"event": "status", "data": {"text": "模型正在规划技能结构"}}
+            yield {"event": "status", "data": {"text": "The model is planning the skill structure"}}
             for chunk in client.generate_text_stream(prompt, model_input):
                 chunks.append(chunk)
                 yield {"event": "chunk", "data": {"content": chunk}}
-            yield {"event": "status", "data": {"text": "正在校验模型输出结构"}}
+            yield {"event": "status", "data": {"text": "Validating model output"}}
             response = self._response_from_text("".join(chunks), request)
         except (LLMError, json.JSONDecodeError, TypeError, ValueError) as exc:
             try:
-                yield {"event": "status", "data": {"text": "模型输出需要修复，正在重试"}}
+                yield {"event": "status", "data": {"text": "Repairing model output"}}
                 response = self._repair_response(
                     client, prompt, payload, "".join(chunks), str(exc), request
                 )
             except (LLMError, json.JSONDecodeError, TypeError, ValueError) as repair_exc:
                 try:
-                    yield {"event": "status", "data": {"text": "模型修复失败，改用分段生成"}}
+                    yield {"event": "status", "data": {"text": "Repair failed. Generating the workflow in stages."}}
                     response = self._staged_response(
                         client, prompt, payload, request, str(repair_exc)
                     )
                 except (LLMError, json.JSONDecodeError, TypeError, ValueError) as staged_exc:
                     yield {
                         "event": "status",
-                        "data": {"text": "模型多轮生成失败，使用最低可运行草稿"},
+                        "data": {"text": "Generation failed. Using a minimal draft."},
                     }
                     response = self._fallback_response(
-                        request, f"模型多轮生成未能完成，已使用最低可运行草稿：{staged_exc}"
+                        request, f"Staged generation failed. Using a minimal draft: {staged_exc}"
                     )
             yield {"event": "chunk_reset", "data": {}}
             for chunk in _chunk_text(_serialize_response_for_stream(response)):
                 yield {"event": "chunk", "data": {"content": chunk}}
                 sleep(STREAM_INTERVAL_SECONDS)
-        yield {"event": "status", "data": {"text": "正在校验步骤闭环与工具接入"}}
+        yield {"event": "status", "data": {"text": "Checking completion paths and tool access"}}
         before_reflection = response.model_dump(mode="json")
         response = yield from reflect_skill_response_stream(
             client=client,
@@ -112,13 +118,13 @@ class SkillDistiller:
             tool_suggestions=response.tool_suggestions,
             normalize_response=lambda raw: self._normalize_response(raw, request),
         )
-        yield {"event": "status", "data": {"text": "正在整理校验后的技能草稿"}}
+        yield {"event": "status", "data": {"text": "Preparing the validated skill draft"}}
         if response.model_dump(mode="json") != before_reflection:
             yield {"event": "chunk_reset", "data": {}}
             for chunk in _chunk_text(_serialize_response_for_stream(response)):
                 yield {"event": "chunk", "data": {"content": chunk}}
                 sleep(STREAM_INTERVAL_SECONDS)
-        yield {"event": "status", "data": {"text": "校验完成，已完成 Skill Card 结构化"}}
+        yield {"event": "status", "data": {"text": "Skill Card validation complete"}}
         yield {"event": "complete", "data": response.model_dump(mode="json")}
 
     def _generate_response(
@@ -142,7 +148,7 @@ class SkillDistiller:
                     )
                 except (LLMError, json.JSONDecodeError, TypeError, ValueError) as staged_exc:
                     response = self._fallback_response(
-                        request, f"模型多轮生成未能完成，已使用最低可运行草稿：{staged_exc}"
+                        request, f"Staged generation failed. Using a minimal draft: {staged_exc}"
                     )
         return reflect_skill_response(
             client=client,
@@ -177,8 +183,9 @@ class SkillDistiller:
                 "previous_error": error,
                 "repair_attempt": attempt + 1,
                 "repair_instruction": (
-                    "上一次输出无法解析或未通过 Skill Card graph 校验。请修复为完整合法 JSON。"
-                    "不要解释，不要使用代码围栏。必须保留原始流程中的节点、边、工具建议和闭环约束。"
+                    "The previous output failed parsing or Skill Card graph validation. Return "
+                    "complete, valid JSON without explanations or code fences. Preserve the "
+                    "original nodes, edges, suggested tools and completion requirements."
                 ),
             }
             output = client.generate_text(prompt, repair_payload)
@@ -203,9 +210,9 @@ class SkillDistiller:
                 "generation_mode": "outline_only",
                 "previous_error": previous_error,
                 "generation_instruction": (
-                    "先生成完整但紧凑的 Skill Card graph 大纲。nodes/edges 必须覆盖原始流程全部节点与条件推进关系，"
-                    "每个 instruction 只写一句目标说明；保留 response_rules、slot_filling_policy、"
-                    "interruption_policy 和 tool_mentions。只输出 JSON。"
+                    "Return a concise Skill Card outline as JSON. Include all workflow nodes and "
+                    "conditional edges. Give each node a one-sentence instruction. Preserve "
+                    "response_rules, slot_filling_policy, interruption_policy and tool_mentions."
                 ),
             },
         )
@@ -225,10 +232,10 @@ class SkillDistiller:
                     "target_node_index": index,
                     "target_node": node,
                     "generation_instruction": (
-                        '只扩写 target_node。输出 JSON：{"node": {...}, "warnings": [], '
-                        '"tool_mentions": []}。node 必须包含 node_id、type、name、instruction、'
-                        "expected_user_info、allowed_actions、capability_refs。capability_refs 中"
-                        "允许能力与 required_*_ids 强制能力必须区分；不要输出完整技能。"
+                        'Expand only target_node. Output JSON: {"node": {...}, "warnings": [], '
+                        '"tool_mentions": []}. Include node_id, type, name, instruction, '
+                        "expected_user_info, allowed_actions and capability_refs. Distinguish "
+                        "allowed capabilities from mandatory required_*_ids. Omit other nodes."
                     ),
                 },
             )
@@ -246,7 +253,7 @@ class SkillDistiller:
                         item for item in node_raw["tool_mentions"] if isinstance(item, dict)
                     )
             except (json.JSONDecodeError, TypeError, ValueError) as exc:
-                warnings.append(f"模型未能扩写节点 {index + 1}，已保留大纲节点：{exc}")
+                warnings.append(f"Could not expand node {index + 1}. Kept the outline: {exc}")
 
         draft_data["nodes"] = nodes
         reviewed = self._normalize_response(
@@ -260,8 +267,9 @@ class SkillDistiller:
                 "generation_mode": "final_review",
                 "current_draft": reviewed.draft_skill.model_dump(mode="json"),
                 "generation_instruction": (
-                    "检查 current_draft 是否遗漏原始流程、闭环回复、工具建议或中断策略。"
-                    "如需修正，返回完整 draft_skill；如果无需修正，也返回完整 draft_skill。只输出 JSON。"
+                    "Review current_draft for missing steps, outcomes, tool suggestions and "
+                    "interruption rules. Correct any omissions and return the complete draft_skill "
+                    "as JSON, even if no changes were needed."
                 ),
             },
         )
@@ -328,7 +336,7 @@ class SkillDistiller:
         start_node_id = _string(draft.get("start_node_id"), fallback.start_node_id)
         if start_node_id not in node_id_map:
             start_node_id = nodes[0]["node_id"]
-            warnings.append("模型输出的 start_node_id 不存在，已改为第一个节点。")
+            warnings.append("Invalid start_node_id. Using the first node.")
         terminal_node_ids = _string_list(draft.get("terminal_node_ids"), fallback.terminal_node_ids)
         terminal_node_ids = [
             node_id for node_id in terminal_node_ids if node_id in node_id_map
@@ -348,8 +356,8 @@ class SkillDistiller:
         warnings.extend(capability_warnings)
         for tool_name in missing_tool_names:
             warnings.append(
-                f"技能草稿引用了未配置工具 {tool_name}，已移出 allowed_actions；"
-                "如确需该工具，模型必须在 tool_mentions 中提供来自原文的完整工具提及。"
+                f"Removed unconfigured tool {tool_name} from allowed_actions. "
+                "To suggest it, include the full tool definition from the source in tool_mentions."
             )
         response_rules = _string_list(draft.get("response_rules"), fallback.response_rules)
         if CLOSED_LOOP_RESPONSE_RULE not in response_rules:
@@ -439,17 +447,17 @@ class SkillDistiller:
                 {
                     "node_id": _unique_step_id(normalized_nodes, "reply_final_result"),
                     "type": "response",
-                    "name": "反馈最终结果",
+                    "name": "Final feedback",
                     "instruction": (
-                        "基于已收集信息和工具结果给用户明确最终回复；"
-                        "信息不足时追问缺失信息，无法闭环时转人工，不要只说请稍候；"
+                        "Give the user a clear answer based on the collected information and tool results. "
+                        "Ask for missing information. Hand off unresolved cases instead of asking the user to wait. "
                         f"{ADAPTIVE_STEP_INSTRUCTION_SUFFIX}"
                     ),
                     "expected_user_info": [],
                     "allowed_actions": ["answer_user", "handoff_human"],
                 }
             )
-            warnings.append("原始改写缺少最终回复节点，已补充闭环反馈节点。")
+            warnings.append("Added a final response node to the draft.")
         else:
             last_step = normalized_nodes[-1]
             _append_instruction_suffix(last_step, FINAL_RESPONSE_INSTRUCTION_SUFFIX)
@@ -541,7 +549,7 @@ class SkillDistiller:
                 "source_node_id": nodes[index]["node_id"],
                 "next_node_id": nodes[index + 1]["node_id"],
                 "priority": index,
-                "label": "默认推进",
+                "label": "Continue",
             }
             for index in range(len(nodes) - 1)
         ]
@@ -554,17 +562,17 @@ class SkillDistiller:
         )
 
     def _fallback_card(self, request: SkillDistillRequest) -> SkillCard:
-        title = request.title.strip() or "新技能"
+        title = request.title.strip() or "New skills"
         raw = request.raw_content
         required_info: list[str] = []
         nodes = [
             SkillGraphNode(
                 node_id="understand_request",
                 type="decision",
-                name="理解原始流程",
+                name="Understand original process",
                 instruction=(
-                    "根据原始流程文档理解用户目标、缺失信息和下一步处理方式；"
-                    "不要基于固定话术推进，信息不足时追问，涉及外部事实或外部副作用时转人工或等待人工补充工具配置；"
+                    "Use the original workflow to identify the goal, missing information and next action. "
+                    "Ask for missing details. For external facts or actions, hand off to a human or wait for the required tool to be configured. "
                     f"{ADAPTIVE_STEP_INSTRUCTION_SUFFIX}"
                 ),
                 expected_user_info=[],
@@ -573,9 +581,9 @@ class SkillDistiller:
             SkillGraphNode(
                 node_id="reply_result",
                 type="response",
-                name="反馈结果",
+                name="Feedback results",
                 instruction=(
-                    "根据已收集的信息和工具结果给用户明确回复；信息不足时继续追问，不要编造事实；"
+                    "Answer using the collected information and tool results. Ask for missing details rather than inventing them. "
                     f"{ADAPTIVE_STEP_INSTRUCTION_SUFFIX}"
                 ),
                 expected_user_info=[],
@@ -587,14 +595,14 @@ class SkillDistiller:
             name=title,
             version="1.0.0",
             business_domain=request.business_domain or "general",
-            description=raw[:120] or "根据原始技能文本生成的流程。",
+            description=raw[:120] or "Workflow generated from the original skill description.",
             trigger_intents=[title],
             user_utterance_examples=[title],
             goal=_infer_goals(raw),
             required_info=required_info,
             slot_filling_policy=_default_slot_filling_policy(required_info),
             response_rules=[
-                "信息不足时先追问，不要编造事实。",
+                "Ask for missing information. Do not invent it.",
                 ADAPTIVE_FLOW_RESPONSE_RULE,
             ],
             nodes=nodes,
@@ -603,16 +611,16 @@ class SkillDistiller:
                     "source_node_id": "understand_request",
                     "next_node_id": "reply_result",
                     "priority": 0,
-                    "label": "默认推进",
+                    "label": "Continue",
                 }
             ],
             start_node_id="understand_request",
             terminal_node_ids=["reply_result"],
             interruption_policy={
-                "related_question": "回答相关问题后回到当前流程。",
-                "unrelated_business": "可切换新流程并保留当前进度。",
-                "chitchat": "简短回应后引导用户继续当前流程。",
-                "user_wants_human": "直接转人工。",
+                "related_question": "Answer the questions and return to the current process.",
+                "unrelated_business": "Save progress before switching to a new workflow.",
+                "chitchat": "Following a brief response, direct the user to continue the current process.",
+                "user_wants_human": "Direct transfer.",
             },
         )
 
@@ -635,7 +643,7 @@ def _append_instruction_suffix(step: dict[str, Any], suffix: str) -> None:
     instruction = str(step.get("instruction") or "")
     if suffix in instruction:
         return
-    step["instruction"] = f"{instruction}{suffix}"
+    step["instruction"] = f"{instruction.rstrip()} {suffix}".strip()
 
 
 def _confirmation_fields(steps: list[dict[str, Any]]) -> list[str]:
@@ -667,8 +675,8 @@ def _append_tool_confirmation_instruction(
 ) -> None:
     if not confirmation_fields:
         return
-    field_text = "、".join(f"{field}=true" for field in confirmation_fields)
-    _append_instruction_suffix(step, f"调用工具前必须确认字段已满足：{field_text}。")
+    field_text = ", ".join(f"{field}=true" for field in confirmation_fields)
+    _append_instruction_suffix(step, f"Before calling the tool, verify that {field_text}.")
 
 
 def _last_step_allows_answer(steps: list[dict[str, Any]]) -> bool:
@@ -713,7 +721,7 @@ def _ensure_linear_reachability(
                 "source_node_id": source,
                 "next_node_id": target,
                 "priority": index,
-                "label": "默认推进",
+                "label": "Continue",
             }
         )
         existing.add(pair)
@@ -739,10 +747,9 @@ def _compact_warnings(warnings: list[str]) -> list[str]:
 def _compact_warning(warning: str) -> str:
     text = warning.strip()
     replacements = (
-        ("原始改写未包含工具步骤，已按可用工具补充闭环执行步骤。", "已补充工具执行步骤。"),
-        ("原始改写缺少执行前确认步骤，已补充确认步骤。", "已补充执行前确认步骤。"),
-        ("原始改写缺少最终回复步骤，已补充闭环反馈步骤。", "已补充最终回复步骤。"),
-        ("模型未生成步骤，已使用规则生成默认步骤。", "已生成默认步骤。"),
+        ("Added a missing execution step using the available tools.", "Added a tool call."),
+        ("Added a confirmation step before execution.", "Added a confirmation step."),
+        ("The model returned no steps. A default step was generated from the rules.", "Added a default step."),
     )
     for source, target in replacements:
         if text == source:
@@ -762,19 +769,19 @@ def _distill_model_input(
     available_knowledge_bases: Any,
     total_knowledge_base_count: int,
 ) -> str:
-    sections = [f"技能标题：{title.strip() or '新SOP'}"]
+    sections = [f"SOP title: {title.strip() or 'New SOP'}"]
     if business_domain and business_domain.strip():
-        sections.append(f"业务领域：{business_domain.strip()}")
-    sections.extend(("原始流程：", raw_content.strip()))
+        sections.append(f"Business domain: {business_domain.strip()}")
+    sections.extend(("Original workflow:", raw_content.strip()))
 
     tools = (
         [item for item in available_tools if isinstance(item, dict)]
         if isinstance(available_tools, list)
         else []
     )
-    sections.append("可用工具（只选择与原始流程语义匹配的工具）：")
+    sections.append("Available tools (use only tools that match the original workflow):")
     if not tools:
-        sections.append("无可用工具。流程需要外部接口时，请指出缺少的接口，不要臆造工具。")
+        sections.append("No tools available. List missing interfaces if needed. Do not invent tools.")
     else:
         for tool in tools:
             tool_id = str(tool.get("id") or tool.get("name") or "").strip()
@@ -783,21 +790,21 @@ def _distill_model_input(
             description = str(tool.get("description") or "").strip()
             heading = name
             if display_name and display_name != name:
-                heading = f"{name}（{display_name}）"
-            line = f"- ID={tool_id}；调用名={heading}"
+                heading = f"{name} ({display_name})"
+            line = f"- ID={tool_id}; Tool={heading}"
             if description:
-                line += f"；说明={description}"
+                line += f"; Description={description}"
             sections.append(line)
             parameter_text = _model_tool_parameter_text(tool.get("input_schema"))
             if parameter_text:
-                sections.append(f"  输入参数：{parameter_text}")
+                sections.append(f"  Input Parameters: {parameter_text}")
             if tool.get("requires_confirmation") is True:
-                sections.append("  调用前需要用户确认。")
+                sections.append("  User confirmation is required before calling.")
 
     omitted = max(0, total_tool_count - len(tools))
     if omitted:
         sections.append(
-            f"另有 {omitted} 个与当前流程相关性较低的工具未展开；不得猜测或调用未列出的工具。"
+            f"Omitted {omitted} less relevant tools. Do not guess or call unlisted tools."
         )
 
     general_skills = (
@@ -805,45 +812,45 @@ def _distill_model_input(
         if isinstance(available_general_skills, list)
         else []
     )
-    sections.append("可用通用技能（capability_refs.general_skill_ids 必须填写对应 ID）：")
+    sections.append("Available general skills (use their IDs in capability_refs.general_skill_ids):")
     if not general_skills:
-        sections.append("无可用通用技能。")
+        sections.append("No general skills available.")
     else:
         for skill in general_skills:
             skill_id = str(skill.get("id") or skill.get("slug") or "").strip()
             slug = str(skill.get("slug") or "").strip()
             name = str(skill.get("name") or slug).strip()
             description = str(skill.get("description") or "").strip()
-            line = f"- ID={skill_id}；技能名={name}"
+            line = f"- ID={skill_id}; Name={name}"
             if slug:
-                line += f"；调用名=general_skill.{slug}"
+                line += f"; invocation name=general_skill.{slug}"
             if description:
-                line += f"；说明={description}"
+                line += f"; Description={description}"
             sections.append(line)
     omitted_general_skills = max(0, total_general_skill_count - len(general_skills))
     if omitted_general_skills:
-        sections.append(f"另有 {omitted_general_skills} 个低相关通用技能未展开。")
+        sections.append(f"Omitted {omitted_general_skills} less relevant skills.")
 
     knowledge_bases = (
         [item for item in available_knowledge_bases if isinstance(item, dict)]
         if isinstance(available_knowledge_bases, list)
         else []
     )
-    sections.append("可用知识库（capability_refs.knowledge_base_ids 必须填写对应 ID）：")
+    sections.append("Available knowledge bases (use their IDs in capability_refs.knowledge_base_ids):")
     if not knowledge_bases:
-        sections.append("无可用知识库。")
+        sections.append("No knowledge base available.")
     else:
         for knowledge in knowledge_bases:
             knowledge_id = str(knowledge.get("id") or knowledge.get("name") or "").strip()
             name = str(knowledge.get("name") or knowledge_id).strip()
             description = str(knowledge.get("description") or "").strip()
-            line = f"- ID={knowledge_id}；名称={name}"
+            line = f"- ID={knowledge_id}; Name={name}"
             if description:
-                line += f"；说明={description}"
+                line += f"; Description={description}"
             sections.append(line)
     omitted_knowledge_bases = max(0, total_knowledge_base_count - len(knowledge_bases))
     if omitted_knowledge_bases:
-        sections.append(f"另有 {omitted_knowledge_bases} 个低相关知识库未展开。")
+        sections.append(f"Other knowledge bases omitted due to low relevance: {omitted_knowledge_bases}.")
     return "\n".join(sections)
 
 
@@ -999,13 +1006,13 @@ def _model_tool_parameter_text(value: Any) -> str:
     for name, raw_property in properties.items():
         property_data = raw_property if isinstance(raw_property, dict) else {}
         kind = str(property_data.get("type") or "any")
-        marker = "必填" if name in required else "可选"
+        marker = "required" if name in required else "optional"
         description = str(property_data.get("description") or "").strip()
         part = f"{name} ({kind}, {marker})"
         if description:
             part += f" - {description}"
         parts.append(part)
-    return "；".join(parts)
+    return "; ".join(parts)
 
 
 def _tool_relevance_terms(value: str) -> set[str]:
@@ -1032,7 +1039,7 @@ def _request_title(request: Any) -> str:
         return title.strip()
     current_skill = getattr(request, "current_skill", None)
     name = getattr(current_skill, "name", None)
-    return str(name or "新技能").strip()
+    return str(name or "New skills").strip()
 
 
 def _request_raw_content(request: Any) -> str:
@@ -1059,7 +1066,7 @@ def _extract_json(text: str) -> str:
 def _raw_json_from_text(text: str) -> dict[str, Any]:
     raw = json.loads(_extract_json(text))
     if not isinstance(raw, dict):
-        raise ValueError("模型输出不是 JSON object")
+        raise ValueError("The model did not return a JSON object.")
     return raw
 
 
@@ -1128,7 +1135,7 @@ def _default_slot_filling_policy(expected_infos: list[str]) -> dict[str, Any]:
         "multi_slot_per_turn": True,
         "extract_scope": "all_skill_expected_user_info",
         "skip_satisfied_steps": True,
-        "description": "每轮用户消息都应同时抽取所有可识别的信息；如果用户一次提供多个字段，必须一次性写入 slot_updates，不要按步骤重复追问。",
+        "description": "Extract all available fields from each message in one pass. Include every supplied field in slot_updates. Do not ask for the same information again.",
         "target_info": expected_infos,
     }
 
@@ -1276,10 +1283,10 @@ def _normalize_node_capability_refs(
         normalized_nodes.append(normalized)
         unique_unknown = list(dict.fromkeys(node_unknown))
         if unique_unknown:
-            node_label = str(node.get("name") or node.get("node_id") or "未命名节点")
+            node_label = str(node.get("name") or node.get("node_id") or "Unnamed Node")
             warnings.append(
-                f"节点「{node_label}」引用了当前员工不可用的能力，已移除："
-                + "、".join(unique_unknown)
+                f"Removed capabilities unavailable to this employee from “{node_label}”: "
+                + ", ".join(unique_unknown)
             )
     explicit_mentions = {
         "general_skill_ids": _explicit_capability_mentions(
@@ -1362,10 +1369,13 @@ def _explicit_capability_mentions(
 
 
 def _capability_mention_is_required(source_text: str, start: int, length: int) -> bool:
-    window = source_text[max(0, start - 24) : min(len(source_text), start + length + 24)]
-    return any(
-        marker in window
-        for marker in ("必须", "务必", "应当", "需要使用", "需使用", "依次", "must", "required")
+    before = re.split(r"[.;!?\n,]", source_text[max(0, start - 64):start])[-1]
+    after = source_text[start + length:start + length + 32]
+    if re.search(r"\b(?:not|never|optional|may)\b", before):
+        return False
+    return bool(
+        re.search(r"\b(?:must|have to|need to|required to|mandatory)\b", before)
+        or re.match(r"\s+(?:is\s+)?(?:required|mandatory)\b", after)
     )
 
 
@@ -1425,7 +1435,7 @@ def _capability_target_node_index(
                     str(nodes[index].get("instruction") or ""),
                 ]
             ).lower()
-            if any(token in node_text for token in ("knowledge", "search", "知识", "检索")):
+            if any(token in node_text for token in ("knowledge", "search", "Knowledge", "Retrieve")):
                 return index
     return best_index
 
@@ -1499,8 +1509,8 @@ def _tool_resolution_warnings(suggestions: list[ToolSuggestion]) -> list[str]:
         if suggestion.resolution_status != "incomplete":
             continue
         label = suggestion.display_name or suggestion.name
-        reason = suggestion.missing_reason or "缺少完整接口信息"
-        warnings.append(f"模型提到了可能的工具「{label}」，但当前不能新增：{reason}。")
+        reason = suggestion.missing_reason or "Full interface information is missing"
+        warnings.append(f"Cannot add the suggested tool “{label}”: {reason}.")
     return warnings
 
 
@@ -1516,7 +1526,7 @@ def _tool_mention_to_resolution(item: dict[str, Any], request: Any) -> ToolSugge
     reason = (
         _string(item.get("reason"), "")
         or _string(item.get("purpose"), "")
-        or "模型从技能文档中抽取到该工具提及。"
+        or "The model extracts references from the skills document."
     )
 
     matched_tool = _match_available_tool(name, url, request.available_tools)
@@ -1541,7 +1551,7 @@ def _tool_mention_to_resolution(item: dict[str, Any], request: Any) -> ToolSugge
             probe_result=item.get("probe_result")
             if isinstance(item.get("probe_result"), dict)
             else None,
-            reason="已匹配到现有工具配置。",
+            reason="Matched with existing tool configuration.",
             resolution_status="existing",
             matched_tool_id=_string(matched_tool.get("id"), "") or None,
             matched_tool_name=matched_name,
@@ -1555,7 +1565,7 @@ def _tool_mention_to_resolution(item: dict[str, Any], request: Any) -> ToolSugge
     if missing_reasons:
         return ToolSuggestion(
             name=name or _tool_name_from_url(url) or display_name or "incomplete_tool",
-            display_name=display_name or name or _tool_name_from_url(url) or "未完整配置的工具",
+            display_name=display_name or name or _tool_name_from_url(url) or "Incompletely configured tool",
             description=description,
             method=method,
             url=url if _tool_suggestion_url_in_source(url, request) else "",
@@ -1570,7 +1580,7 @@ def _tool_mention_to_resolution(item: dict[str, Any], request: Any) -> ToolSugge
             else None,
             reason=reason,
             resolution_status="incomplete",
-            missing_reason="；".join(missing_reasons),
+            missing_reason="; ".join(missing_reasons),
         )
 
     return ToolSuggestion(
@@ -1598,13 +1608,13 @@ def _tool_mention_missing_reasons(
 ) -> list[str]:
     reasons: list[str] = []
     if not url:
-        reasons.append("缺少可访问接口地址或路径")
+        reasons.append("Missing endpoint URL or path")
     elif not _tool_suggestion_url_in_source(url, request):
-        reasons.append("接口地址未在技能原文或改写上下文中出现")
+        reasons.append("The endpoint was not in the original skill or revision context")
     if not isinstance(input_schema, dict) or not input_schema:
-        reasons.append("缺少输入参数结构")
+        reasons.append("Missing input parameter structure")
     if not isinstance(output_schema, dict) or not output_schema:
-        reasons.append("缺少返回结果结构")
+        reasons.append("Missing output schema")
     return reasons
 
 
@@ -1685,18 +1695,16 @@ def _tool_method(value: Any, fallback: str = "POST") -> str:
 
 def _infer_goals(raw: str) -> list[str]:
     clauses = [clause.strip() for clause in _split_clauses(raw) if clause.strip()]
-    return clauses or ["理解用户诉求", "收集必要信息", "完成流程处理", "向用户反馈结果"]
+    return clauses or [
+        "Understand the request",
+        "Collect the required information",
+        "Complete the workflow",
+        "Report the result to the user",
+    ]
 
 
 def _split_clauses(text: str) -> list[str]:
-    normalized = (
-        text.replace("\n", "，")
-        .replace("；", "，")
-        .replace(";", "，")
-        .replace(",", "，")
-        .replace("。", "，")
-    )
-    return [part.strip() for part in normalized.split("，")]
+    return [part.strip() for part in re.split(r"[\n,;，；。]", text)]
 
 
 def _slugify(title: str, raw: str) -> str:

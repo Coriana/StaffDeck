@@ -26,7 +26,7 @@ from test_teams_bidding import (
 from app.api import chat as chat_api
 from app.api import teams as teams_api
 from app.core import AgentLoop
-from app.db.models import AgentEvent, ChatSession, Message, TeamTask, TeamWakeEvent
+from app.db.models import AgentEvent, AgentProfile, ChatSession, Message, TeamTask, TeamWakeEvent
 from app.session.session_schema import ChatTurnRequest, ChatTurnResponse, SessionPublic
 from app.teams import wakeup
 from app.teams.schema import TeamTLChatRequest
@@ -42,6 +42,7 @@ def _make_session(
     agent_id: str,
     title: str,
     created_at: datetime,
+    kind: str = "member_task",
 ) -> ChatSession:
     session = ChatSession(
         id=session_id,
@@ -51,6 +52,7 @@ def _make_session(
         title=title,
         status="active",
         team_id=team_id,
+        team_conversation_kind=kind if team_id else None,
         created_at=created_at,
     )
     db.add(session)
@@ -80,11 +82,11 @@ def _make_message(
     return row
 
 
-# ---------- 四类团队会话 team_id 落库 ----------
+# Team sessions created by background work
 
 
 def test_member_task_and_tl_review_sessions_carry_team_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """成员任务执行与 TL 验收创建的会话都绑定 team_id。"""
+    """The task and the leader's review belong to the originating team."""
     with _test_session() as db:
         team = _seed_team(db)
         task = _make_task(db, team)
@@ -92,8 +94,8 @@ def test_member_task_and_tl_review_sessions_carry_team_id(monkeypatch: pytest.Mo
 
         def fake_turn(*args, **kw):
             if kw["agent"].id == "agent_tl":
-                return '验收通过\n```json\n{"team_review": {"verdict": "approve", "comment": "通过"}}\n```'
-            return "执行报告:已完成"
+                return 'Review Approved\n```json\n{"team_review": {"verdict": "approve", "comment": "Approve"}}\n```'
+            return "Execution report: Completed"
 
         monkeypatch.setattr(wakeup, "run_agent_turn", fake_turn)
         monkeypatch.setattr(wakeup, "_team_harness_outcome", lambda *a, **kw: "completed")
@@ -117,24 +119,24 @@ def test_member_task_and_tl_review_sessions_carry_team_id(monkeypatch: pytest.Mo
 
         sessions = db.exec(select(ChatSession).where(ChatSession.team_id == team.id)).all()
         titles = {item.title for item in sessions}
-        assert f"团队任务:{task.title}" in titles
-        assert f"团队任务验收:{task.title}" in titles
+        assert f"Team task: {task.title}" in titles
+        assert f"Team task review: {task.title}" in titles
         db.refresh(task)
         assert task.status == "done"
 
 
 def test_bid_request_and_award_sessions_carry_team_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """竞标陈述会话与 TL 裁决会话都绑定 team_id(辩论关闭,陈述后直接裁决)。"""
+    """Without rebuttal rounds, submissions go straight to an award in the same team."""
     with _test_session() as db:
         team = _seed_pool_team(db, config={"bid_rebuttal_rounds": 0})
-        task = _make_pool_task(db, team, title="调研")
+        task = _make_pool_task(db, team, title="Research")
         _stub_start_wakeup(monkeypatch)
 
         def fake_turn(*args, **kw):
             agent_id = kw["agent"].id
             if agent_id == "agent_tl":
                 return _award_reply("agent_a")
-            return _bid_reply(f"{agent_id} 的方案")
+            return _bid_reply(f"Proposal from {agent_id}")
 
         monkeypatch.setattr(wakeup, "run_agent_turn", fake_turn)
         wakeup.start_bidding(db, team, task)
@@ -143,7 +145,7 @@ def test_bid_request_and_award_sessions_carry_team_id(monkeypatch: pytest.Monkey
         for wake in wakes:
             _run_wake(db, wake.id)
         bid_sessions = db.exec(
-            select(ChatSession).where(ChatSession.title.like("团队竞标:%"))
+            select(ChatSession).where(ChatSession.title.like("Team bidding:%"))
         ).all()
         assert len(bid_sessions) == 2
         assert all(item.team_id == team.id for item in bid_sessions)
@@ -153,24 +155,25 @@ def test_bid_request_and_award_sessions_carry_team_id(monkeypatch: pytest.Monkey
         assert judge[0].payload_json["mode"] == "award"
         _run_wake(db, judge[0].id)
         award_sessions = db.exec(
-            select(ChatSession).where(ChatSession.title.like("团队竞标裁决:%"))
+            select(ChatSession).where(ChatSession.title.like("Team bid award:%"))
         ).all()
         assert len(award_sessions) == 1
         assert award_sessions[0].team_id == team.id
+        assert teams_api._conversation_kind(award_sessions[0]) == "member_bid"
 
 
 def test_bid_score_session_carries_team_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """默认 3 轮血条赛制下,TL 每轮打分会话也绑定 team_id。"""
+    """Each round of bid scoring belongs to the originating team."""
     with _test_session() as db:
         team = _seed_pool_team(db)
-        task = _make_pool_task(db, team, title="调研")
+        task = _make_pool_task(db, team, title="Research")
         _stub_start_wakeup(monkeypatch)
 
         def fake_turn(*args, **kw):
             agent_id = kw["agent"].id
             if agent_id == "agent_tl":
                 return _score_reply(("agent_a", 9.0), ("agent_b", 8.0))
-            return _bid_reply(f"{agent_id} 的方案")
+            return _bid_reply(f"Proposal from {agent_id}")
 
         monkeypatch.setattr(wakeup, "run_agent_turn", fake_turn)
         wakeup.start_bidding(db, team, task)
@@ -181,41 +184,42 @@ def test_bid_score_session_carries_team_id(monkeypatch: pytest.MonkeyPatch) -> N
         assert judge[0].payload_json["mode"] == "score"
         _run_wake(db, judge[0].id)
         score_sessions = db.exec(
-            select(ChatSession).where(ChatSession.title.like("团队竞标打分:%"))
+            select(ChatSession).where(ChatSession.title.like("Team bid scores:%"))
         ).all()
         assert len(score_sessions) == 1
         assert score_sessions[0].team_id == team.id
+        assert teams_api._conversation_kind(score_sessions[0]) == "member_bid"
 
 
-# ---------- 团队会话列表端点 ----------
+# Conversation list
 
 
 def test_conversations_endpoint_kinds_preview_order_isolation() -> None:
-    """kind 分类、preview 截取 80 字、updated_at 倒序;两个团队交叉验证不串。"""
+    """Check conversation kinds, preview length, activity order and team isolation."""
     with _test_session() as db:
         team = _seed_team(db)
         base = datetime(2026, 1, 1, 12, 0, 0)
         s_tl = _make_session(
             db, session_id="sess_tl", team_id=team.id, agent_id="agent_tl",
-            title=f"团队 {team.name} · TL 对话", created_at=base,
+            title=f"Team {team.name} · TL Chat", kind="tl_chat", created_at=base,
         )
         s_task = _make_session(
             db, session_id="sess_task", team_id=team.id, agent_id="agent_worker",
-            title="团队任务:写方案", created_at=base,
+            title="Team task: Draft a proposal", created_at=base,
         )
         s_review = _make_session(
             db, session_id="sess_review", team_id=team.id, agent_id="agent_tl",
-            title="团队任务验收:写方案", created_at=base + timedelta(minutes=1),
+            title="Team task review: Draft a proposal", kind="tl_review", created_at=base + timedelta(minutes=1),
         )
         s_bid = _make_session(
             db, session_id="sess_bid", team_id=team.id, agent_id="agent_worker",
-            title="团队竞标:写方案", created_at=base,
+            title="Team bidding: Draft a proposal", kind="member_bid", created_at=base,
         )
-        # member_task 会话由 task.session_id 反向关联任务
+        # Associate the task with the member's execution session.
         task = TeamTask(
             team_id=team.id,
             tenant_id="tenant_demo",
-            title="写方案",
+            title="Draft a proposal",
             status="in_progress",
             created_by_user_id="user_admin",
             created_by_tl=True,
@@ -223,35 +227,35 @@ def test_conversations_endpoint_kinds_preview_order_isolation() -> None:
             session_id=s_task.id,
         )
         db.add(task)
-        # 第二团队:交叉验证物理隔离
+        # The other team's more recent conversation must not appear.
         team2 = create_team(
-            db, tenant_id="tenant_demo", name="另一个团队",
+            db, tenant_id="tenant_demo", name="Another team",
             description=None, owner_user_id="user_admin",
         )
         add_member(db, team2, agent_id="agent_worker2", role="leader")
         s_other = _make_session(
             db, session_id="sess_other", team_id=team2.id, agent_id="agent_worker2",
-            title="团队任务:别的任务", created_at=base + timedelta(minutes=10),
+            title="Team task: Other tasks", created_at=base + timedelta(minutes=10),
         )
         _make_message(
             db, session_id=s_other.id, message_id="msg_other",
-            role="assistant", content="外团队消息", created_at=base + timedelta(minutes=10),
+            role="assistant", content="External team message", created_at=base + timedelta(minutes=10),
         )
         _make_message(
             db, session_id=s_tl.id, message_id="msg_tl", role="user",
-            content="你好 TL", created_at=base + timedelta(minutes=4),
+            content="Hello TL", created_at=base + timedelta(minutes=4),
         )
         _make_message(
             db, session_id=s_task.id, message_id="msg_task", role="assistant",
-            content="执" * 100, created_at=base + timedelta(minutes=2),
+            content="A" * 100, created_at=base + timedelta(minutes=2),
         )
         _make_message(
             db, session_id=s_bid.id, message_id="msg_bid", role="assistant",
-            content="我的竞标方案", created_at=base + timedelta(minutes=3),
+            content="My bid", created_at=base + timedelta(minutes=3),
         )
         db.commit()
 
-        # 本租户普通成员可读(对齐 GET tasks)
+        # Ordinary members of this tenant can read the team's conversations.
         response = teams_api.list_team_conversations(team.id, "tenant_demo", db, _member_user())
         assert response.team_id == team.id
         assert response.team_name == team.name
@@ -261,7 +265,6 @@ def test_conversations_endpoint_kinds_preview_order_isolation() -> None:
         assert response.tl.session_id == s_tl.id
 
         by_id = {item.session_id: item for item in response.conversations}
-        # 只含本团队会话,不串 team2
         assert set(by_id) == {s_tl.id, s_task.id, s_review.id, s_bid.id}
         assert by_id[s_tl.id].kind == "tl_chat"
         assert by_id[s_task.id].kind == "member_task"
@@ -275,10 +278,10 @@ def test_conversations_endpoint_kinds_preview_order_isolation() -> None:
         assert by_id[s_task.id].pending_question is None
         assert by_id[s_bid.id].task_id is None
         assert by_id[s_task.id].created_at == base
-        # preview 为末条消息截取 80 字;无消息则空串
-        assert by_id[s_task.id].preview == "执" * 80
+        # Previews contain at most 80 characters and are empty for a new session.
+        assert by_id[s_task.id].preview == "A" * 80
         assert by_id[s_review.id].preview == ""
-        # 按 updated_at(末条消息时间或会话创建时间)倒序
+        # Order by last activity, falling back to the session creation time.
         assert [item.session_id for item in response.conversations] == [
             s_tl.id,
             s_bid.id,
@@ -286,7 +289,7 @@ def test_conversations_endpoint_kinds_preview_order_isolation() -> None:
             s_review.id,
         ]
 
-        # team2 视角:只有自己的会话;有 TL 但无 TL 会话时 session_id 为 None
+        # The other team has a leader but has not opened its leader chat.
         other = teams_api.list_team_conversations(team2.id, "tenant_demo", db, _member_user())
         assert [item.session_id for item in other.conversations] == [s_other.id]
         assert other.tl is not None
@@ -303,13 +306,13 @@ def test_conversations_expose_member_question_waiting_for_user_input() -> None:
             session_id="sess_needs_input",
             team_id=team.id,
             agent_id="agent_worker",
-            title="团队任务:采购物品",
+            title="Team task: Procurement of goods",
             created_at=base,
         )
         task = TeamTask(
             team_id=team.id,
             tenant_id="tenant_demo",
-            title="采购物品",
+            title="Procurement of goods",
             status="escalated",
             created_by_user_id="user_admin",
             created_by_tl=True,
@@ -317,7 +320,7 @@ def test_conversations_expose_member_question_waiting_for_user_input() -> None:
             session_id=session.id,
             report_json={
                 "needs_input": True,
-                "full_reply": "请提供员工工号和物品清单。",
+                "full_reply": "Please provide a list of staff numbers and items.",
             },
         )
         db.add(task)
@@ -326,7 +329,7 @@ def test_conversations_expose_member_question_waiting_for_user_input() -> None:
             session_id=session.id,
             message_id="msg_needs_input_prompt",
             role="user",
-            content="你是团队成员，请完成以下团队任务。任务标题:采购物品",
+            content="Complete the following team task: Procurement of goods.",
             created_at=base + timedelta(seconds=1),
         )
         db.commit()
@@ -338,8 +341,8 @@ def test_conversations_expose_member_question_waiting_for_user_input() -> None:
 
         assert row.task_status == "escalated"
         assert row.needs_input is True
-        assert row.pending_question == "请提供员工工号和物品清单。"
-        # 注入给成员的任务提示不是成员回复，不能出现在群聊摘要中。
+        assert row.pending_question == "Please provide a list of staff numbers and items."
+        # Omit internal task prompts from the member's reply preview.
         assert row.preview == ""
 
 
@@ -352,7 +355,7 @@ def test_conversation_stream_returns_incremental_member_reply() -> None:
             session_id="sess_streaming_member",
             team_id=team.id,
             agent_id="agent_worker",
-            title="团队任务:实时整理",
+            title="Team task: Organize the purchase list",
             created_at=base,
         )
         db.add_all(
@@ -368,14 +371,14 @@ def test_conversation_stream_returns_incremental_member_reply() -> None:
                     tenant_id="tenant_demo",
                     session_id=session.id,
                     event_type="stream_delta",
-                    payload_json={"turn_id": "turn_stream", "content": "正在整理"},
+                    payload_json={"turn_id": "turn_stream", "content": "Organizing "},
                     created_at=base + timedelta(seconds=2),
                 ),
                 AgentEvent(
                     tenant_id="tenant_demo",
                     session_id=session.id,
                     event_type="stream_delta",
-                    payload_json={"turn_id": "turn_stream", "content": "采购清单"},
+                    payload_json={"turn_id": "turn_stream", "content": "the purchase list"},
                     created_at=base + timedelta(seconds=3),
                 ),
             ]
@@ -386,7 +389,7 @@ def test_conversation_stream_returns_incremental_member_reply() -> None:
             team.id, session.id, "tenant_demo", db, _member_user()
         )
         assert running.status == "running"
-        assert running.content == "正在整理采购清单"
+        assert running.content == "Organizing the purchase list"
 
         db.add(
             AgentEvent(
@@ -403,41 +406,41 @@ def test_conversation_stream_returns_incremental_member_reply() -> None:
             team.id, session.id, "tenant_demo", db, _member_user()
         )
         assert completed.status == "completed"
-        assert completed.content == "正在整理采购清单"
+        assert completed.content == "Organizing the purchase list"
 
 
-# ---------- 团队会话消息端点 ----------
+# Conversation messages
 
 
 def test_conversation_messages_endpoint_order_and_isolation() -> None:
-    """消息按 created_at 正序;跨团队/无 team_id 的 sessionId 一律 404。"""
+    """Sort by creation time and reject unrelated conversations with HTTP 404."""
     with _test_session() as db:
         team = _seed_team(db)
         base = datetime(2026, 1, 1, 12, 0, 0)
         session = _make_session(
             db, session_id="sess_msg", team_id=team.id, agent_id="agent_worker",
-            title="团队任务:写方案", created_at=base,
+            title="Team task: Draft a proposal", created_at=base,
         )
-        # 乱序插入,验证端点按 created_at 正序返回
+        # Insert out of order to check the endpoint's sorting.
         _make_message(
             db, session_id=session.id, message_id="m2", role="assistant",
-            content="第二条", created_at=base + timedelta(minutes=2),
+            content="Article II", created_at=base + timedelta(minutes=2),
         )
         _make_message(
             db, session_id=session.id, message_id="m1", role="user",
-            content="第一条", created_at=base + timedelta(minutes=1),
+            content="Article I", created_at=base + timedelta(minutes=1),
         )
         team2 = create_team(
-            db, tenant_id="tenant_demo", name="隔离团队",
+            db, tenant_id="tenant_demo", name="Isolation team",
             description=None, owner_user_id="user_admin",
         )
         other = _make_session(
             db, session_id="sess_x", team_id=team2.id, agent_id="agent_worker",
-            title="团队任务:外部", created_at=base,
+            title="Team task: External", created_at=base,
         )
         plain = _make_session(
             db, session_id="sess_plain", team_id=None, agent_id="agent_worker",
-            title="普通会话", created_at=base,
+            title="Normal Session", created_at=base,
         )
         db.commit()
 
@@ -446,7 +449,7 @@ def test_conversation_messages_endpoint_order_and_isolation() -> None:
         )
         assert [row.id for row in rows] == ["m1", "m2"]
         assert rows[0].role == "user"
-        assert rows[0].content == "第一条"
+        assert rows[0].content == "Article I"
         assert rows[1].role == "assistant"
 
         with pytest.raises(HTTPException) as exc_info:
@@ -477,7 +480,7 @@ def test_conversation_messages_reuse_chat_metadata_and_hide_only_team_control_js
             session_id="sess_structured_reply",
             team_id=team.id,
             agent_id="agent_worker",
-            title="团队任务:整理制度",
+            title="Team task: Organize policies",
             created_at=base,
         )
         _make_message(
@@ -486,14 +489,14 @@ def test_conversation_messages_reuse_chat_metadata_and_hide_only_team_control_js
             message_id="msg_structured_reply",
             role="assistant",
             content=(
-                "## 制度结论\n\n依据资料 [1]。\n"
+                "## Policy summary\n\nSubmit your receipts within 30 days [1].\n"
                 '```json\n{"example": true}\n```\n'
-                '```json\n{"team_tasks": [{"title": "内部控制块"}]}\n```'
+                '```json\n{"team_tasks": [{"title": "Internal control block"}]}\n```'
             ),
             metadata={
                 "turn_id": "turn_structured_reply",
                 "knowledge_citations": [
-                    {"id": "1", "label": "1", "title": "报销制度", "excerpt": "制度正文"}
+                    {"id": "1", "label": "1", "title": "Reimbursement policy", "excerpt": "Policy text"}
                 ],
                 "harness_artifacts": [
                     {
@@ -512,29 +515,34 @@ def test_conversation_messages_reuse_chat_metadata_and_hide_only_team_control_js
         )
 
         assert row.turn_id == "turn_structured_reply"
-        assert row.metadata["knowledge_citations"][0]["title"] == "报销制度"
+        assert row.metadata["knowledge_citations"][0]["title"] == "Reimbursement policy"
         assert row.metadata["harness_artifacts"][0]["path"] == "results/policy.md"
         assert '"example": true' in row.content
         assert "team_tasks" not in row.content
 
-# ---------- 发送复用:团队会话对本租户成员放行 ----------
+# Interactive team chat
 
 
 def test_chat_turn_allows_tenant_member_on_team_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """团队会话(team_id 非空)允许本租户非创建者发言;普通会话仍仅创建者可见。"""
+    """A member with access to the lead can use the team chat but not another user's private chat."""
     with _test_session() as db:
         team = _seed_team(db)
+        leader = db.get(AgentProfile, "agent_tl")
+        leader.metadata_json = {"owner_user_id": "user_admin", "published_to_gallery": True}
+        db.add(leader)
         session = _make_session(
             db, session_id="sess_shared_tl", team_id=team.id, agent_id="agent_tl",
-            title=f"团队 {team.name} · TL 对话", created_at=datetime(2026, 1, 1),
+            title="Operations planning", kind="tl_chat", created_at=datetime(2026, 1, 1),
         )
+        member = _member_user()
+        db.add(member)
         db.commit()
         _stub_start_wakeup(monkeypatch)
         monkeypatch.setattr(chat_api, "_schedule_session_title_summary", lambda *a, **kw: None)
 
         def fake_handle_turn(self, request):
             return ChatTurnResponse(
-                reply="收到,先讨论。",
+                reply="Understood. Let us discuss the plan first.",
                 session_id=request.session_id,
                 session_state=SessionPublic(
                     session_id=request.session_id, tenant_id=request.tenant_id
@@ -542,22 +550,22 @@ def test_chat_turn_allows_tenant_member_on_team_session(monkeypatch: pytest.Monk
             )
 
         monkeypatch.setattr(AgentLoop, "handle_turn", fake_handle_turn)
-        # 会话 user_id 是 user_admin,同租户成员 user_member 发言不再被所有权校验挡住
+        # This conversation was created by an administrator in the same tenant.
         response = chat_api.chat_turn(
             ChatTurnRequest(
                 tenant_id="tenant_demo",
                 session_id=session.id,
                 client_turn_id="ct_member_1",
-                message="聊聊规划",
+                message="Let’s talk about planning",
             ),
-            _member_user(),
+            member,
             db,
         )
-        assert response.reply.startswith("收到")
+        assert response.reply == "Understood. Let us discuss the plan first."
 
         private = _make_session(
             db, session_id="sess_private", team_id=None, agent_id="agent_tl",
-            title="私聊", created_at=datetime(2026, 1, 1),
+            title="Direct message", created_at=datetime(2026, 1, 1),
         )
         db.commit()
         with pytest.raises(HTTPException) as exc_info:
@@ -566,34 +574,34 @@ def test_chat_turn_allows_tenant_member_on_team_session(monkeypatch: pytest.Monk
                     tenant_id="tenant_demo",
                     session_id=private.id,
                     client_turn_id="ct_member_2",
-                    message="你好",
+                    message="Hello",
                 ),
-                _member_user(),
+                member,
                 db,
             )
         assert exc_info.value.status_code == 404
 
 
-# ---------- 团队会话写入权限与共享 TL 隔离 ----------
+# Write access and isolation for teams with a shared leader
 
 
 def test_chat_turn_and_stream_reject_non_tl_team_sessions() -> None:
-    """任务执行/竞标/验收会话仅可查看:人工 /turn、/stream 一律 403,TL 对话不受影响。"""
+    """Task, bid and review sessions must reject both regular and streamed messages."""
     with _test_session() as db:
         team = _seed_team(db)
         base = datetime(2026, 1, 1, 12, 0, 0)
         sessions = [
             _make_session(
                 db, session_id="sess_ro_task", team_id=team.id, agent_id="agent_worker",
-                title="团队任务:写方案", created_at=base,
+                title="Team task: Document TL Chat", created_at=base,
             ),
             _make_session(
                 db, session_id="sess_ro_review", team_id=team.id, agent_id="agent_tl",
-                title="团队任务验收:写方案", created_at=base,
+                title="Team task review: Draft a proposal", kind="tl_review", created_at=base,
             ),
             _make_session(
                 db, session_id="sess_ro_bid", team_id=team.id, agent_id="agent_worker",
-                title="团队竞标:写方案", created_at=base,
+                title="Team bidding: Draft a proposal", kind="member_bid", created_at=base,
             ),
         ]
         db.commit()
@@ -605,7 +613,7 @@ def test_chat_turn_and_stream_reject_non_tl_team_sessions() -> None:
                         tenant_id="tenant_demo",
                         session_id=session.id,
                         client_turn_id=f"ct_ro_{session.id}",
-                        message="插一句话",
+                        message="I would like to add a comment.",
                     ),
                     _member_user(),
                     db,
@@ -617,7 +625,7 @@ def test_chat_turn_and_stream_reject_non_tl_team_sessions() -> None:
                         tenant_id="tenant_demo",
                         session_id=session.id,
                         client_turn_id=f"cs_ro_{session.id}",
-                        message="插一句话",
+                        message="I would like to add a comment.",
                     ),
                     _member_user(),
                     db,
@@ -626,17 +634,17 @@ def test_chat_turn_and_stream_reject_non_tl_team_sessions() -> None:
 
 
 def test_tl_chat_rejects_session_from_other_team_with_shared_tl() -> None:
-    """共享 TL 场景:不能把 A 团队的 TL 会话传给 B 团队的 /tl/chat。"""
+    """A shared leader does not allow one team to reuse another team's conversation."""
     with _test_session() as db:
         team_a = _seed_team(db)
         team_b = create_team(
-            db, tenant_id="tenant_demo", name="共享TL团队B",
+            db, tenant_id="tenant_demo", name="Share TL Team B",
             description=None, owner_user_id="user_admin",
         )
         add_member(db, team_b, agent_id="agent_tl", role="leader")
         session_a = _make_session(
             db, session_id="sess_tl_a", team_id=team_a.id, agent_id="agent_tl",
-            title=f"团队 {team_a.name} · TL 对话", created_at=datetime(2026, 1, 1),
+            title=f"Team {team_a.name} · TL Chat", kind="tl_chat", created_at=datetime(2026, 1, 1),
         )
         db.commit()
 
@@ -645,7 +653,7 @@ def test_tl_chat_rejects_session_from_other_team_with_shared_tl() -> None:
                 team_b.id,
                 TeamTLChatRequest(
                     tenant_id="tenant_demo",
-                    message="给 B 团队派个任务",
+                    message="Assign a task to team B.",
                     session_id=session_a.id,
                 ),
                 db,
@@ -655,22 +663,22 @@ def test_tl_chat_rejects_session_from_other_team_with_shared_tl() -> None:
 
 
 def test_team_threads_scope_tl_sessions_by_team_with_shared_tl() -> None:
-    """共享 TL 场景:统一线程列表按 team_id 归属,同一会话不会以两个团队名重复出现。"""
+    """Each leader conversation must appear only once, under its own team."""
     with _test_session() as db:
         team_a = _seed_team(db)
         team_b = create_team(
-            db, tenant_id="tenant_demo", name="共享TL团队B",
+            db, tenant_id="tenant_demo", name="Share TL Team B",
             description=None, owner_user_id="user_admin",
         )
         add_member(db, team_b, agent_id="agent_tl", role="leader")
         base = datetime(2026, 1, 1, 12, 0, 0)
         session_a = _make_session(
             db, session_id="sess_thread_a", team_id=team_a.id, agent_id="agent_tl",
-            title=f"团队 {team_a.name} · TL 对话", created_at=base,
+            title=f"Team {team_a.name} · TL Chat", kind="tl_chat", created_at=base,
         )
         session_b = _make_session(
             db, session_id="sess_thread_b", team_id=team_b.id, agent_id="agent_tl",
-            title=f"团队 {team_b.name} · TL 对话", created_at=base,
+            title=f"Team {team_b.name} · TL Chat", kind="tl_chat", created_at=base,
         )
         db.commit()
 

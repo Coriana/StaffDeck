@@ -22,7 +22,7 @@ const DONE = 'PRODUCED_FILES_DONE'
 
 /** Short leading names plus a long third name make the narrow lane deterministically show two. */
 const PRODUCED = [
-  '关于我.md',
+  'About me.md',
   'index.html',
   'long-generated-experience-specification-for-produced-files-overflow.md',
   'styles.css',
@@ -142,7 +142,7 @@ describe('web e2e: a finished turn ends with the files it produced', () => {
     await row.waitFor({ timeout: 15_000 })
     const chips = row.getByRole('button')
     await expect.poll(() => chips.count()).toBe(2)
-    expect(await chips.nth(0).innerText()).toBe('关于我.md')
+    expect(await chips.nth(0).innerText()).toBe('About me.md')
     expect(await chips.nth(1).innerText()).toBe('index.html')
     expect(await row.getByText('+ 8 files', { exact: true }).count()).toBe(1)
     const showFolder = page.getByRole('button', { name: 'Show in folder', exact: true })

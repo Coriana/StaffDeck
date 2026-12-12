@@ -15,6 +15,7 @@ from app.api.chat import (
     list_slash_commands,
     list_chat_sessions,
 )
+from app.config import get_settings
 from app.core.agent_loop import AgentLoop, AgentLoopPreconditionError
 from app.db.models import (
     AgentEvent,
@@ -43,8 +44,8 @@ def test_existing_chat_session_cannot_switch_agent() -> None:
             id="user_demo", tenant_id="tenant_demo", username="demo", password_hash="x"
         )
         db.add(current_user)
-        db.add(AgentProfile(id="agent_a", tenant_id="tenant_demo", name="客服 A", is_overall=False))
-        db.add(AgentProfile(id="agent_b", tenant_id="tenant_demo", name="客服 B", is_overall=False))
+        db.add(AgentProfile(id="agent_a", tenant_id="tenant_demo", name="Customer service A", is_overall=False))
+        db.add(AgentProfile(id="agent_b", tenant_id="tenant_demo", name="Customer service B", is_overall=False))
         session = ChatSession(
             id="session_bound",
             tenant_id="tenant_demo",
@@ -59,7 +60,7 @@ def test_existing_chat_session_cannot_switch_agent() -> None:
             session_id=session.id,
             user_id="user_demo",
             agent_id="agent_b",
-            message="你好",
+            message="Hello",
         )
 
         with pytest.raises(HTTPException) as exc_info:
@@ -77,13 +78,13 @@ def test_chat_agent_must_be_active_non_overall_agent() -> None:
         )
         db.add(current_user)
         db.add(
-            AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体", is_overall=True)
+            AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Overall", is_overall=True)
         )
         db.add(
             AgentProfile(
                 id="agent_archived",
                 tenant_id="tenant_demo",
-                name="已归档",
+                name="Archived",
                 is_overall=False,
                 status="archived",
             )
@@ -102,7 +103,9 @@ def test_chat_agent_must_be_active_non_overall_agent() -> None:
         assert archived.value.status_code == 404
 
 
-def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
+@pytest.mark.parametrize("lark_enabled", [False, True])
+def test_chat_slash_commands_only_list_executable_resources(monkeypatch, lark_enabled) -> None:
+    monkeypatch.setattr(get_settings(), "lark_cli_enabled", lark_enabled)
     with _test_session() as db:
         current_user = User(
             id="user_demo", tenant_id="tenant_demo", username="demo", password_hash="x"
@@ -113,7 +116,7 @@ def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
             AgentProfile(
                 id="agent_demo",
                 tenant_id="tenant_demo",
-                name="客服",
+                name="Customer service",
                 is_overall=False,
                 metadata_json={"owner_user_id": current_user.id},
             )
@@ -121,14 +124,14 @@ def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
         sop = Skill(
             tenant_id="tenant_demo",
             skill_id="refund_v1",
-            name="退款流程",
+            name="Refund workflow",
             status="published",
             content_json={"start_node_id": "start", "nodes": [{"node_id": "start"}]},
         )
         general_skill = GeneralSkill(
             tenant_id="tenant_demo",
             slug="weather",
-            name="天气查询",
+            name="Weather lookup",
             status="published",
             capability_scope="general",
             skill_markdown="# Weather",
@@ -136,7 +139,7 @@ def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
         hidden_skill = GeneralSkill(
             tenant_id="tenant_demo",
             slug="sop-only",
-            name="仅 SOP 技能",
+            name="SOP-only skill",
             status="published",
             capability_scope="sop_specific",
             skill_markdown="# SOP only",
@@ -144,7 +147,7 @@ def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
         tool = Tool(
             tenant_id="tenant_demo",
             name="price_query",
-            display_name="价格查询",
+            display_name="Price lookup",
             method="GET",
             url="https://example.test/prices",
             enabled=True,
@@ -180,11 +183,14 @@ def test_chat_slash_commands_only_list_bound_executable_resources() -> None:
             db=db,
         )
 
-        assert {(row.kind, row.target) for row in rows} == {
+        expected = {
             ("sop", "refund_v1"),
             ("skill", "weather"),
             ("tool", "price_query"),
         }
+        if lark_enabled:
+            expected.add(("tool", "lark_cli"))
+        assert {(row.kind, row.target) for row in rows} == expected
 
 
 def test_create_chat_session_always_creates_new_agent_session() -> None:
@@ -198,7 +204,7 @@ def test_create_chat_session_always_creates_new_agent_session() -> None:
             AgentProfile(
                 id="agent_demo",
                 tenant_id="tenant_demo",
-                name="研发",
+                name="R&D",
                 is_overall=False,
                 metadata_json={"owner_user_id": "user_demo"},
             )
@@ -244,7 +250,7 @@ def test_chat_session_list_exposes_scheduled_origin_without_title_inference() ->
                 id="session_normal",
                 tenant_id="tenant_demo",
                 user_id="user_demo",
-                title="定时任务：手动命名",
+                title="Scheduled task: Manual Naming",
             )
         )
         db.add(
@@ -252,7 +258,7 @@ def test_chat_session_list_exposes_scheduled_origin_without_title_inference() ->
                 id="session_scheduled",
                 tenant_id="tenant_demo",
                 user_id="user_demo",
-                title="已重命名",
+                title="Rename",
             )
         )
         db.add(
@@ -288,7 +294,7 @@ def test_chat_session_list_hides_pilotdeck_sessions_from_all_supported_origins()
                     id="session_visible",
                     tenant_id="tenant_demo",
                     user_id=current_user.id,
-                    title="普通对话",
+                    title="Ordinary conversation",
                 ),
                 ChatSession(
                     id="session_pilotdeck_api",
@@ -348,7 +354,7 @@ def test_agent_loop_persists_pilotdeck_origin_on_legacy_session() -> None:
                 tenant_id="tenant_demo",
                 user_id="user_demo",
                 agent_id="agent_demo",
-                message="请处理",
+                message="Please take care of it",
                 channel="pilotdeck_group_chat",
             )
         )
@@ -367,7 +373,7 @@ def test_session_title_summary_uses_first_user_message_when_title_empty(monkeypa
                 tenant_id="tenant_demo",
                 session_id="session_title",
                 role="user",
-                content="请查询北京今天的天气。",
+                content="Please check today’s weather in Beijing.",
             )
         )
         db.commit()
@@ -384,9 +390,9 @@ def test_session_title_summary_uses_first_user_message_when_title_empty(monkeypa
         ).first()
 
     assert row is not None
-    assert row.title == "请查询北京今天的天气"
+    assert row.title == "Please check today’s weather in Beijing"
     assert event is not None
-    assert event.payload_json["title"] == "请查询北京今天的天气"
+    assert event.payload_json["title"] == "Please check today’s weather in Beijing"
 
 
 def test_session_title_summary_does_not_override_existing_title(monkeypatch) -> None:
@@ -398,7 +404,7 @@ def test_session_title_summary_does_not_override_existing_title(monkeypatch) -> 
                 id="session_manual_title",
                 tenant_id="tenant_demo",
                 user_id="user_demo",
-                title="手动标题",
+                title="Manual Title",
             )
         )
         db.add(
@@ -407,7 +413,7 @@ def test_session_title_summary_does_not_override_existing_title(monkeypatch) -> 
                 tenant_id="tenant_demo",
                 session_id="session_manual_title",
                 role="user",
-                content="请查询北京今天的天气。",
+                content="Please check today’s weather in Beijing.",
             )
         )
         db.commit()
@@ -421,7 +427,7 @@ def test_session_title_summary_does_not_override_existing_title(monkeypatch) -> 
         ).all()
 
     assert row is not None
-    assert row.title == "手动标题"
+    assert row.title == "Manual Title"
     assert events == []
 
 
@@ -431,7 +437,7 @@ def test_scheduled_task_chat_turn_marks_user_message_metadata() -> None:
         session_id="session_demo",
         user_id="user_demo",
         agent_id="agent_demo",
-        message="每天18点复盘差评",
+        message="Daily 18 A double-check assessment",
         interaction_mode="scheduled_task",
     )
 
@@ -444,7 +450,7 @@ def test_normal_chat_turn_user_message_metadata_is_empty() -> None:
         session_id="session_demo",
         user_id="user_demo",
         agent_id="agent_demo",
-        message="每天18点复盘差评",
+        message="Daily 18 A double-check assessment",
     )
 
     assert _user_message_metadata(request) == {}
@@ -457,7 +463,7 @@ def test_chat_turn_can_select_enabled_model_config() -> None:
             ModelConfig(
                 id="model_default",
                 tenant_id="tenant_demo",
-                name="默认模型",
+                name="Default Model",
                 api_key_encrypted="",
                 model="default-model",
                 is_default=True,
@@ -467,7 +473,7 @@ def test_chat_turn_can_select_enabled_model_config() -> None:
             ModelConfig(
                 id="model_selected",
                 tenant_id="tenant_demo",
-                name="选择模型",
+                name="Select Model",
                 api_key_encrypted="",
                 model="selected-model",
             )
@@ -480,7 +486,7 @@ def test_chat_turn_can_select_enabled_model_config() -> None:
                 tenant_id="tenant_demo",
                 agent_id="agent_demo",
                 model_config_id="model_selected",
-                message="你好",
+                message="Hello",
             )
         )
 
@@ -495,7 +501,7 @@ def test_chat_turn_rejects_disabled_selected_model_config() -> None:
             ModelConfig(
                 id="model_disabled",
                 tenant_id="tenant_demo",
-                name="停用模型",
+                name="Disable model",
                 api_key_encrypted="",
                 model="disabled-model",
                 enabled=False,
@@ -510,7 +516,7 @@ def test_chat_turn_rejects_disabled_selected_model_config() -> None:
                     tenant_id="tenant_demo",
                     agent_id="agent_demo",
                     model_config_id="model_disabled",
-                    message="你好",
+                    message="Hello",
                 )
             )
 
@@ -524,14 +530,14 @@ def test_agent_persona_prompt_includes_employee_identity_and_metadata() -> None:
             AgentProfile(
                 id="agent_dev",
                 tenant_id="tenant_demo",
-                name="研发员工",
-                description="负责研发资料查询、SOP 执行和交付记录沉淀。",
+                name="R&D Employee",
+                description="Find technical references, run SOPs and document deliveries.",
                 is_overall=False,
                 metadata_json={
-                    "role_name": "研发",
-                    "work_styles": ["目标明确", "证据优先"],
-                    "expertise_tags": ["代码检索", "SOP 执行"],
-                    "work_modes": ["理解需求", "推进执行"],
+                    "role_name": "R&D",
+                    "work_styles": ["Goal-oriented", "Evidence-based"],
+                    "expertise_tags": ["Code search", "SOP execution"],
+                    "work_modes": ["Clarify requirements", "Track implementation"],
                     "owner_user_id": "user_demo",
                 },
             )
@@ -541,12 +547,13 @@ def test_agent_persona_prompt_includes_employee_identity_and_metadata() -> None:
         prompt = AgentLoop(db)._get_persona_prompt("tenant_demo", "agent_dev")
 
         assert prompt is not None
-        assert "员工名称：研发员工" in prompt
-        assert "员工描述：负责研发资料查询、SOP 执行和交付记录沉淀。" in prompt
-        assert "岗位：研发" in prompt
-        assert "工作风格：目标明确、证据优先" in prompt
-        assert "擅长领域：代码检索、SOP 执行" in prompt
-        assert "工作方式：理解需求、推进执行" in prompt
+        assert "Employee name: R&D Employee" in prompt
+        assert "Respond in English" in prompt
+        assert "Responsibilities: Find technical references, run SOPs and document deliveries." in prompt
+        assert "Role: R&D" in prompt
+        assert "Work style: Goal-oriented, Evidence-based" in prompt
+        assert "Expertise: Code search, SOP execution" in prompt
+        assert "Working methods: Clarify requirements, Track implementation" in prompt
         assert "owner_user_id" not in prompt
         assert "user_demo" not in prompt
 
@@ -554,16 +561,16 @@ def test_agent_persona_prompt_includes_employee_identity_and_metadata() -> None:
 def test_agent_persona_prompt_keeps_custom_prompt_with_identity() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(PersonaConfig(tenant_id="tenant_demo", system_prompt="全局员工设定"))
+        db.add(PersonaConfig(tenant_id="tenant_demo", system_prompt="Global employee setup"))
         db.add(
             AgentProfile(
                 id="agent_finance",
                 tenant_id="tenant_demo",
-                name="财务员工",
-                description="负责报销核对。",
-                persona_prompt="只能在有证据时给结论。\n必要时先追问缺失凭证。",
+                name="Finance Employee",
+                description="Responsible for claims reconciliation.",
+                persona_prompt="We can only conclude when there’s evidence.\nIf necessary, ask for missing documents.",
                 is_overall=False,
-                metadata_json={"role_name": "财务"},
+                metadata_json={"role_name": "Finance"},
             )
         )
         db.commit()
@@ -571,11 +578,11 @@ def test_agent_persona_prompt_keeps_custom_prompt_with_identity() -> None:
         prompt = AgentLoop(db)._get_persona_prompt("tenant_demo", "agent_finance")
 
         assert prompt is not None
-        assert "员工名称：财务员工" in prompt
-        assert "岗位：财务" in prompt
-        assert "员工角色补充要求：" in prompt
-        assert "只能在有证据时给结论。\n必要时先追问缺失凭证。" in prompt
-        assert "全局员工设定" not in prompt
+        assert "Employee name: Finance Employee" in prompt
+        assert "Role: Finance" in prompt
+        assert "Supplementary employee role requirements:" in prompt
+        assert "We can only conclude when there’s evidence.\nIf necessary, ask for missing documents." in prompt
+        assert "Global employee setup" not in prompt
 
 
 def _test_session() -> Session:
@@ -599,15 +606,15 @@ def test_history_sessions_include_employee_names_without_expanding_visibility() 
         db.add(caller)
         db.add_all(
             [
-                AgentProfile(id="agent_named", tenant_id="tenant_demo", name="合同审阅助手"),
+                AgentProfile(id="agent_named", tenant_id="tenant_demo", name="Contract Review Assistant"),
                 AgentProfile(
                     id="agent_archived_name",
                     tenant_id="tenant_demo",
-                    name="历史客服",
+                    name="Historic customer service",
                     status="archived",
                 ),
                 AgentProfile(
-                    id="agent_foreign_name", tenant_id="tenant_other", name="不可泄露的员工名"
+                    id="agent_foreign_name", tenant_id="tenant_other", name="Name of employee not to be disclosed"
                 ),
             ]
         )
@@ -643,11 +650,11 @@ def test_history_sessions_include_employee_names_without_expanding_visibility() 
         rows = {
             row.id: row for row in list_chat_sessions("tenant_demo", current_user=caller, db=db)
         }
-        assert rows["session_name"].model_dump()["agent_name"] == "合同审阅助手"
-        assert rows["session_archived_name"].agent_name == "历史客服"
+        assert rows["session_name"].model_dump()["agent_name"] == "Contract Review Assistant"
+        assert rows["session_archived_name"].agent_name == "Historic customer service"
         assert rows["session_foreign_ref"].agent_name is None
         assert "session_other_user_name" not in rows
         detail = chat_api.get_chat_session(
             "session_name", tenant_id="tenant_demo", current_user=caller, db=db
         )
-        assert detail.agent_name == "合同审阅助手"
+        assert detail.agent_name == "Contract Review Assistant"

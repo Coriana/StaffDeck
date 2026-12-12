@@ -46,17 +46,20 @@ EXPANDED_FIXTURE_PATH = (
     Path(__file__).resolve().parent / "seed_fixtures" / "staffdeck_expanded_gallery_seed.json"
 )
 
-SELECTED_AGENT_NAMES = {
-    "IT",
-    "人事",
-    "法务",
-    "行政",
-    "财务",
-    "销售",
-    "市场",
-    "采购",
-    "项目管理",
-    "数据分析",
+DEFAULT_AGENT_IDS = {
+    "it": "agent_258e75c664b34151",
+    "hr": "agent_9d3d1fdf171049ed",
+    "administration": "agent_30b8f623c6fe445b",
+    "finance": "agent_f2828efc2a2a476d",
+    "legal": "agent_7d062081c03b4e16",
+}
+SELECTED_AGENT_IDS = {
+    *DEFAULT_AGENT_IDS.values(),
+    "agent_preset_sales_001",
+    "agent_preset_marketing_001",
+    "agent_preset_procurement_001",
+    "agent_preset_project_001",
+    "agent_preset_data_001",
 }
 USER_EDITABLE_AGENT_METADATA_KEYS = {
     "avatar_image",
@@ -90,7 +93,7 @@ def seed_staffdeck_admin_gallery(session: Session, *, include_expanded: bool = T
     }
 
     agents = [
-        row for row in data.get("agent_profiles", []) if row.get("name") in SELECTED_AGENT_NAMES
+        row for row in data.get("agent_profiles", []) if row.get("id") in SELECTED_AGENT_IDS
     ]
     selected_agent_ids = {str(row.get("id") or "") for row in agents}
     active_bindings = [
@@ -338,7 +341,7 @@ def _seed_tools(
             "name": name,
             "display_name": row.get("display_name"),
             "description": row.get("description"),
-            "bucket": row.get("bucket") or "未分桶",
+            "bucket": row.get("bucket") or "Uncategorized",
             "tool_type": row.get("tool_type") or "http",
             "method": row.get("method") or "POST",
             "url": row.get("url") or "",

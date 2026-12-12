@@ -97,11 +97,11 @@ describe('KnowledgeGraphVisualization', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByLabelText('知识图谱统计').textContent).toContain('1'));
+    await waitFor(() => expect(screen.getByLabelText('Knowledge graph statistics').textContent).toContain('1'));
     expect(screen.queryByText('Archived Topic')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: '显示已归档' }));
-    await waitFor(() => expect(screen.getByLabelText('知识图谱统计').textContent).toContain('2'));
+    await userEvent.click(screen.getByRole('button', { name: 'Show archived' }));
+    await waitFor(() => expect(screen.getByLabelText('Knowledge graph statistics').textContent).toContain('2'));
   });
 
   it('opens the existing full concept viewer from the selected node detail', async () => {
@@ -115,7 +115,7 @@ describe('KnowledgeGraphVisualization', () => {
       />,
     );
 
-    const button = await screen.findByRole('button', { name: '查看完整内容' });
+    const button = await screen.findByRole('button', { name: 'View full content' });
     await userEvent.click(button);
     expect(onViewConcept).toHaveBeenCalledWith(selected);
   });
@@ -171,11 +171,11 @@ describe('KnowledgeGraphVisualization', () => {
     const gate = document.querySelector('.kgv-scope-gate');
     expect(gate?.textContent).toContain(String(concepts.length));
     expect(cytoscapeMock).not.toHaveBeenCalled();
-    await userEvent.type(screen.getByRole('searchbox', { name: '搜索知识图谱' }), 'only-match');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search knowledge graph' }), 'only-match');
     const drawButton = gate?.querySelector('button');
     expect(drawButton).toBeTruthy();
     await userEvent.click(drawButton as HTMLButtonElement);
     await waitFor(() => expect(cytoscapeMock).toHaveBeenCalledOnce());
-    expect(screen.getByText(/当前绘制筛选后的 1 个节点/)).toBeTruthy();
+    expect(screen.getByText(/Showing 1 filtered node/)).toBeTruthy();
   });
 });

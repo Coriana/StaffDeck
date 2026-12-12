@@ -52,7 +52,12 @@ from app.db.models import (
     Tool,
     User,
 )
-from app.db.seed import EXCHANGE_SKILL, REFUND_SKILL, _publish_seeded_system_resources
+from app.db.seed import (
+    EXCHANGE_SKILL,
+    REFUND_SKILL,
+    _normalize_seed_system_agents,
+    _publish_seeded_system_resources,
+)
 from app.knowledge.okf import upsert_concepts
 from app.knowledge.schema import KnowledgeBaseUpdateRequest
 from app.skills.skill_schema import SkillCard, SkillUpdateRequest
@@ -81,14 +86,14 @@ def test_management_and_chat_agent_lists_share_one_access_scope() -> None:
         db.add(member)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
             )
         )
         db.add(
             AgentProfile(
                 id="agent_owned",
                 tenant_id="tenant_demo",
-                name="本人员工",
+                name="My own staff",
                 metadata_json={"owner_user_id": member.id},
             )
         )
@@ -96,7 +101,7 @@ def test_management_and_chat_agent_lists_share_one_access_scope() -> None:
             AgentProfile(
                 id="agent_gallery_unused",
                 tenant_id="tenant_demo",
-                name="未使用广场员工",
+                name="Unpublished employee",
                 metadata_json={"published_to_gallery": True, "owner_user_id": "other"},
             )
         )
@@ -104,7 +109,7 @@ def test_management_and_chat_agent_lists_share_one_access_scope() -> None:
             AgentProfile(
                 id="agent_gallery_used",
                 tenant_id="tenant_demo",
-                name="已使用广场员工",
+                name="Employee already added from the gallery",
                 metadata_json={"published_to_gallery": True, "owner_user_id": "other"},
             )
         )
@@ -112,7 +117,7 @@ def test_management_and_chat_agent_lists_share_one_access_scope() -> None:
             AgentProfile(
                 id="agent_private_other",
                 tenant_id="tenant_demo",
-                name="他人私有员工",
+                name="Private employees of others",
                 metadata_json={"owner_user_id": "other"},
             )
         )
@@ -145,18 +150,18 @@ def test_seed_publishing_writes_explicit_admin_owner_without_backfilling_user_re
         overall = AgentProfile(
             id="agent_tenant_demo_overall",
             tenant_id="tenant_demo",
-            name="开放广场",
+            name="Marketplace",
             is_overall=True,
         )
         default_agent = AgentProfile(
             id="agent_tenant_demo_default",
             tenant_id="tenant_demo",
-            name="默认员工",
+            name="Default employee",
         )
         user_agent = AgentProfile(
             id="agent_user_owned",
             tenant_id="tenant_demo",
-            name="用户员工",
+            name="User employee",
             metadata_json={"owner_user_id": "user_member"},
         )
         seeded_active = Skill(
@@ -164,7 +169,7 @@ def test_seed_publishing_writes_explicit_admin_owner_without_backfilling_user_re
             tenant_id="tenant_demo",
             skill_id=str(REFUND_SKILL["skill_id"]),
             version="1.0.0",
-            name="系统退款流程",
+            name="System refund process",
             content_json=dict(REFUND_SKILL),
             status="published",
         )
@@ -173,7 +178,7 @@ def test_seed_publishing_writes_explicit_admin_owner_without_backfilling_user_re
             tenant_id="tenant_demo",
             skill_id=str(EXCHANGE_SKILL["skill_id"]),
             version="1.0.0",
-            name="已从广场删除的系统流程",
+            name="System workflow removed from the Marketplace",
             content_json=dict(EXCHANGE_SKILL),
             status="published",
         )
@@ -182,8 +187,8 @@ def test_seed_publishing_writes_explicit_admin_owner_without_backfilling_user_re
             tenant_id="tenant_demo",
             skill_id="user_skill",
             version="1.0.0",
-            name="用户流程",
-            content_json={"skill_id": "user_skill", "name": "用户流程", "nodes": []},
+            name="User Process",
+            content_json={"skill_id": "user_skill", "name": "User Process", "nodes": []},
             status="published",
         )
         db.add(Tenant(id="tenant_demo", name="Demo"))
@@ -198,6 +203,7 @@ def test_seed_publishing_writes_explicit_admin_owner_without_backfilling_user_re
         db.commit()
 
         _publish_seeded_system_resources(db)
+        _normalize_seed_system_agents(db)
         db.commit()
 
         active_binding = db.exec(
@@ -238,21 +244,21 @@ def test_agent_skill_branch_is_copy_on_write_and_reports_branch_state() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
         skill = Skill(
             tenant_id="tenant_demo",
             skill_id="skill_purchase",
             version="1.0.0",
-            name="购买流程",
-            business_domain="电商",
-            description="购买商品",
+            name="Purchase process",
+            business_domain="Electrician",
+            description="Buy a product",
             status="published",
-            content_json=_graph("购买流程", "1.0.0"),
+            content_json=_graph("Purchase process", "1.0.0"),
         )
         db.add(agent)
         db.add(skill)
@@ -270,15 +276,15 @@ def test_agent_skill_branch_is_copy_on_write_and_reports_branch_state() -> None:
         assert branch_read["branch_head_version"] == "1.0.0"
 
         update_branch_skill(
-            db, "tenant_demo", agent.id, skill, _graph("分支购买流程", "1.0.0-branch.1")
+            db, "tenant_demo", agent.id, skill, _graph("Branch purchasing process", "1.0.0-branch.1")
         )
         db.commit()
 
         branch_visible = visible_skill_rows(db, "tenant_demo", agent.id)[0]
         global_skill = db.exec(select(Skill).where(Skill.skill_id == "skill_purchase")).first()
-        assert branch_visible.name == "分支购买流程"
+        assert branch_visible.name == "Branch purchasing process"
         assert global_skill is not None
-        assert global_skill.name == "购买流程"
+        assert global_skill.name == "Purchase process"
         assert _skill_branch_read(branch_visible)["branch_sync_state"] == "diverged"
 
 
@@ -287,12 +293,12 @@ def test_open_gallery_delete_skill_hides_gallery_without_removing_agent_binding(
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         db.add(
             AgentProfile(
-                id="agent_branch", tenant_id="tenant_demo", name="研发员工", is_overall=False
+                id="agent_branch", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
             )
         )
         skill = Skill(
@@ -300,11 +306,11 @@ def test_open_gallery_delete_skill_hides_gallery_without_removing_agent_binding(
             tenant_id="tenant_demo",
             skill_id="skill_weather",
             version="1.0.0",
-            name="天气查询流程",
-            business_domain="工具",
-            description="查询天气",
+            name="Weather query process",
+            business_domain="Tool",
+            description="Check the weather",
             status="published",
-            content_json=_graph("天气查询流程", "1.0.0"),
+            content_json=_graph("Weather query process", "1.0.0"),
         )
         db.add(skill)
         db.add(
@@ -348,7 +354,7 @@ def test_open_gallery_deleted_skill_binding_is_not_restored_by_ensure() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         skill = Skill(
@@ -356,11 +362,11 @@ def test_open_gallery_deleted_skill_binding_is_not_restored_by_ensure() -> None:
             tenant_id="tenant_demo",
             skill_id="skill_deleted_gallery",
             version="1.0.0",
-            name="已从广场移除的流程",
-            business_domain="工具",
-            description="删除后不应被旧同步逻辑恢复",
+            name="Workflow removed from the Marketplace",
+            business_domain="Tool",
+            description="Legacy sync must not restore this deleted workflow.",
             status="published",
-            content_json=_graph("已从广场移除的流程", "1.0.0"),
+            content_json=_graph("Workflow removed from the Marketplace", "1.0.0"),
         )
         db.add(skill)
         db.commit()
@@ -394,7 +400,7 @@ def test_open_gallery_skill_requires_explicit_overall_binding() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         skill = Skill(
@@ -402,11 +408,11 @@ def test_open_gallery_skill_requires_explicit_overall_binding() -> None:
             tenant_id="tenant_demo",
             skill_id="skill_without_gallery_binding",
             version="1.0.0",
-            name="未开放流程",
-            business_domain="工具",
-            description="没有绑定就不属于开放广场",
+            name="Unpublished workflow",
+            business_domain="Tool",
+            description="This workflow has no Marketplace binding.",
             status="published",
-            content_json=_graph("未开放流程", "1.0.0"),
+            content_json=_graph("Unpublished workflow", "1.0.0"),
         )
         db.add(skill)
         db.commit()
@@ -419,7 +425,7 @@ def test_open_gallery_skill_read_returns_persisted_creator_metadata() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         skill = Skill(
@@ -427,11 +433,11 @@ def test_open_gallery_skill_read_returns_persisted_creator_metadata() -> None:
             tenant_id="tenant_demo",
             skill_id="skill_weather",
             version="1.0.0",
-            name="天气查询流程",
-            business_domain="工具",
-            description="查询天气",
+            name="Weather query process",
+            business_domain="Tool",
+            description="Check the weather",
             status="published",
-            content_json=_graph("天气查询流程", "1.0.0"),
+            content_json=_graph("Weather query process", "1.0.0"),
         )
         db.add(skill)
         db.commit()
@@ -461,7 +467,7 @@ def test_private_skill_branch_creator_metadata_is_written_from_agent_owner() -> 
         agent = AgentProfile(
             id="agent_owner",
             tenant_id="tenant_demo",
-            name="个人员工",
+            name="Personal staff",
             is_overall=False,
             metadata_json={
                 "owner_user_id": "user_owner",
@@ -477,11 +483,11 @@ def test_private_skill_branch_creator_metadata_is_written_from_agent_owner() -> 
             tenant_id="tenant_demo",
             skill_id="skill_private",
             version="1.0.0",
-            name="个人 SOP",
-            business_domain="个人",
-            description="个人创建",
+            name="Personal SOP",
+            business_domain="Personal",
+            description="Personal Create",
             status="published",
-            content_json=_graph("个人 SOP", "1.0.0"),
+            content_json=_graph("Personal SOP", "1.0.0"),
         )
         db.add(agent)
         db.add(skill)
@@ -510,13 +516,13 @@ def test_list_agents_allows_tool_resource_bindings() -> None:
         db.add(_admin_user())
         db.add(Tenant(id="tenant_demo", name="Demo"))
         agent = AgentProfile(
-            id="agent_tool_owner", tenant_id="tenant_demo", name="工具员工", is_overall=False
+            id="agent_tool_owner", tenant_id="tenant_demo", name="Tool staff", is_overall=False
         )
         tool = Tool(
             id="tool_lookup",
             tenant_id="tenant_demo",
             name="product.lookup",
-            display_name="商品查询",
+            display_name="Commodity queries",
             method="POST",
             url="/api/mock/product/lookup",
         )
@@ -537,20 +543,20 @@ def test_copy_overall_scope_to_agent_does_not_auto_bind_open_gallery_tools() -> 
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         owner = AgentProfile(
-            id="agent_owner", tenant_id="tenant_demo", name="个人员工", is_overall=False
+            id="agent_owner", tenant_id="tenant_demo", name="Personal staff", is_overall=False
         )
         target = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         open_tool = Tool(
             id="tool_open_lookup",
             tenant_id="tenant_demo",
             name="product.lookup",
-            display_name="商品查询",
+            display_name="Commodity queries",
             method="POST",
             url="/api/mock/product/lookup",
         )
@@ -558,7 +564,7 @@ def test_copy_overall_scope_to_agent_does_not_auto_bind_open_gallery_tools() -> 
             id="tool_private_lookup",
             tenant_id="tenant_demo",
             name="private.lookup",
-            display_name="个人查询",
+            display_name="Personal Query",
             method="POST",
             url="/api/mock/private/lookup",
         )
@@ -598,16 +604,16 @@ def test_copy_overall_scope_to_agent_does_not_auto_bind_open_gallery_knowledge_b
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         target = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         kb = KnowledgeBase(
             id="kb_open_policy",
             tenant_id="tenant_demo",
-            name="商品政策",
+            name="Commodity policies",
             status="active",
         )
         db.add(target)
@@ -637,23 +643,29 @@ def test_copy_overall_scope_to_agent_does_not_auto_bind_open_gallery_knowledge_b
         assert [row.id for row in open_knowledge] == [kb.id]
 
 
-def test_list_agents_knowledge_count_ignores_stale_or_empty_default_bindings() -> None:
+@pytest.mark.parametrize(("base_id", "label"), [
+    ("kb_default", "Default Knowledge Base"),
+    ("kb_tenant_demo_default", "Legacy system label"),
+])
+def test_list_agents_knowledge_count_ignores_stale_or_empty_default_bindings(
+    base_id: str, label: str
+) -> None:
     with _test_session() as db:
         db.add(_admin_user())
         db.add(Tenant(id="tenant_demo", name="Demo"))
         agent = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         stale_kb = KnowledgeBase(
             id="kb_stale",
             tenant_id="tenant_demo",
-            name="有绑定但没有分支",
+            name="This resource has a binding but no branch.",
             status="active",
         )
         default_kb = KnowledgeBase(
-            id="kb_default",
+            id=base_id,
             tenant_id="tenant_demo",
-            name="默认知识库",
+            name=label,
             status="active",
         )
         db.add(agent)
@@ -693,40 +705,40 @@ def test_agent_summary_resources_match_operational_resource_lists() -> None:
         db.add(_admin_user())
         db.add(Tenant(id="tenant_demo", name="Demo"))
         agent = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         skill = Skill(
             id="skill_visible",
             tenant_id="tenant_demo",
             skill_id="visible_sop",
             version="1.0.0",
-            name="可用 SOP",
+            name="Available SOP",
             status="published",
-            content_json=_graph("可用 SOP", "1.0.0"),
+            content_json=_graph("Available SOP", "1.0.0"),
         )
         archived_skill = Skill(
             id="skill_archived",
             tenant_id="tenant_demo",
             skill_id="archived_sop",
             version="1.0.0",
-            name="已停用 SOP",
+            name="Disabled SOP",
             status="archived",
-            content_json=_graph("已停用 SOP", "1.0.0"),
+            content_json=_graph("Disabled SOP", "1.0.0"),
         )
         general_skill = GeneralSkill(
             id="general_visible",
             tenant_id="tenant_demo",
             slug="visible-general-skill",
-            name="可用技能",
-            skill_markdown="# 可用技能",
+            name="Available Skills",
+            skill_markdown="# Available Skills",
             status="published",
         )
         archived_general_skill = GeneralSkill(
             id="general_archived",
             tenant_id="tenant_demo",
             slug="archived-general-skill",
-            name="已停用技能",
-            skill_markdown="# 已停用技能",
+            name="Disabled Skill",
+            skill_markdown="# Disabled Skill",
             status="archived",
         )
         tool = Tool(
@@ -746,7 +758,7 @@ def test_agent_summary_resources_match_operational_resource_lists() -> None:
             enabled=False,
         )
         kb = KnowledgeBase(
-            id="kb_visible", tenant_id="tenant_demo", name="可用知识库", status="active"
+            id="kb_visible", tenant_id="tenant_demo", name="Available knowledge base", status="active"
         )
         db.add(agent)
         for resource in (
@@ -822,27 +834,27 @@ def test_archiving_open_gallery_resources_updates_binding_status() -> None:
         admin = _admin_user()
         db.add(Tenant(id="tenant_demo", name="Demo"))
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
         )
         skill = Skill(
             id="skill_archive",
             tenant_id="tenant_demo",
             skill_id="archive_sop",
             version="1.0.0",
-            name="待停用 SOP",
+            name="SOP to disable",
             status="published",
-            content_json=_graph("待停用 SOP", "1.0.0"),
+            content_json=_graph("SOP to disable", "1.0.0"),
         )
         general_skill = GeneralSkill(
             id="general_archive",
             tenant_id="tenant_demo",
             slug="archive-general-skill",
-            name="待停用技能",
-            skill_markdown="# 待停用技能",
+            name="Skills to be disabled",
+            skill_markdown="# Skills to be disabled",
             status="published",
         )
         kb = KnowledgeBase(
-            id="kb_archive", tenant_id="tenant_demo", name="待停用知识库", status="active"
+            id="kb_archive", tenant_id="tenant_demo", name="Knowledge base to disable", status="active"
         )
         db.add(overall)
         db.add(skill)
@@ -884,16 +896,16 @@ def test_import_open_gallery_tool_creates_private_agent_binding() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
         )
         target = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         tool = Tool(
             id="tool_open_lookup",
             tenant_id="tenant_demo",
             name="product.lookup",
-            display_name="商品查询",
+            display_name="Commodity queries",
             method="POST",
             url="/api/mock/product/lookup",
             enabled=True,
@@ -1003,12 +1015,12 @@ def test_non_overall_agent_cannot_delete_global_resources() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         db.add(
             AgentProfile(
-                id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+                id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
             )
         )
         db.commit()
@@ -1024,31 +1036,31 @@ def test_management_rows_keep_archived_global_and_inactive_branch_skills() -> No
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
         global_archived = Skill(
             tenant_id="tenant_demo",
             skill_id="global_archived",
             version="1.0.0",
-            name="主干下线技能",
-            business_domain="电商",
-            description="已下线但仍应管理可见",
+            name="Unpublished main skill",
+            business_domain="Electrician",
+            description="Keep unpublished skills visible to managers.",
             status="archived",
-            content_json=_graph("主干下线技能", "1.0.0"),
+            content_json=_graph("Unpublished main skill", "1.0.0"),
         )
         branch_skill = Skill(
             tenant_id="tenant_demo",
             skill_id="branch_inactive",
             version="1.0.0",
-            name="分支下线技能",
-            business_domain="电商",
-            description="分支下线但仍应管理可见",
+            name="Unpublished branch skill",
+            business_domain="Electrician",
+            description="Keep unpublished branches visible to managers.",
             status="published",
-            content_json=_graph("分支下线技能", "1.0.0"),
+            content_json=_graph("Unpublished branch skill", "1.0.0"),
         )
         db.add(agent)
         db.add(global_archived)
@@ -1083,21 +1095,21 @@ def test_updating_inactive_branch_skill_keeps_it_inactive() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
         skill = Skill(
             tenant_id="tenant_demo",
             skill_id="branch_inactive_edit",
             version="1.0.0",
-            name="停用分支技能",
-            business_domain="电商",
-            description="停用后仍应支持编辑",
+            name="Disabled branch skill",
+            business_domain="Electrician",
+            description="Edit should be supported after disablement",
             status="published",
-            content_json=_graph("停用分支技能", "1.0.0"),
+            content_json=_graph("Disabled branch skill", "1.0.0"),
         )
         db.add(agent)
         db.add(skill)
@@ -1122,7 +1134,7 @@ def test_updating_inactive_branch_skill_keeps_it_inactive() -> None:
             "tenant_demo",
             agent.id,
             skill,
-            _graph("停用分支技能已编辑", "1.0.1"),
+            _graph("Edited disabled branch skill", "1.0.1"),
         )
         db.commit()
 
@@ -1134,7 +1146,7 @@ def test_updating_inactive_branch_skill_keeps_it_inactive() -> None:
         )
         assert branch_read["status"] == "archived"
         assert branch_read["branch_status"] == "inactive"
-        assert branch_read["name"] == "停用分支技能已编辑"
+        assert branch_read["name"] == "Edited disabled branch skill"
 
 
 def test_inactive_bound_skill_can_be_loaded_and_saved_from_management_api() -> None:
@@ -1142,21 +1154,21 @@ def test_inactive_bound_skill_can_be_loaded_and_saved_from_management_api() -> N
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
-        skill_content = _graph("停用分支技能", "1.0.0")
+        skill_content = _graph("Disabled branch skill", "1.0.0")
         skill_content["skill_id"] = "branch_inactive_api_edit"
         skill = Skill(
             tenant_id="tenant_demo",
             skill_id="branch_inactive_api_edit",
             version="1.0.0",
-            name="停用分支技能",
-            business_domain="电商",
-            description="停用后仍应支持从管理页编辑",
+            name="Disabled branch skill",
+            business_domain="Electrician",
+            description="Managers can edit a disabled skill.",
             status="published",
             content_json=skill_content,
         )
@@ -1192,8 +1204,8 @@ def test_inactive_bound_skill_can_be_loaded_and_saved_from_management_api() -> N
         assert loaded.branch_status == "active"
 
         edited_content = loaded.content.model_copy(deep=True)
-        edited_content.name = "停用分支技能已编辑"
-        edited_content.description = "停用状态下保存的新说明"
+        edited_content.name = "Edited disabled branch skill"
+        edited_content.description = "Description saved while disabled"
 
         saved = update_skill(
             skill.skill_id,
@@ -1209,7 +1221,7 @@ def test_inactive_bound_skill_can_be_loaded_and_saved_from_management_api() -> N
 
         assert saved.status == "archived"
         assert saved.branch_status == "active"
-        assert saved.name == "停用分支技能已编辑"
+        assert saved.name == "Edited disabled branch skill"
         branch_after = db.exec(
             select(AgentSkillBranch).where(
                 AgentSkillBranch.tenant_id == "tenant_demo",
@@ -1227,7 +1239,7 @@ def test_inactive_bound_skill_can_be_loaded_and_saved_from_management_api() -> N
         ).one()
         assert branch_after.status == "active"
         assert binding_after.status == "inactive"
-        assert branch_after.content_json["description"] == "停用状态下保存的新说明"
+        assert branch_after.content_json["description"] == "Description saved while disabled"
 
 
 def test_inactive_bound_skill_can_be_reenabled_from_management_api() -> None:
@@ -1235,21 +1247,21 @@ def test_inactive_bound_skill_can_be_reenabled_from_management_api() -> None:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
             )
         )
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
-        skill_content = _graph("可重新启用分支技能", "1.0.0")
+        skill_content = _graph("Re-enabled branch skills", "1.0.0")
         skill_content["skill_id"] = "branch_reenable_api"
         skill = Skill(
             tenant_id="tenant_demo",
             skill_id="branch_reenable_api",
             version="1.0.0",
-            name="可重新启用分支技能",
-            business_domain="电商",
-            description="停用后应能重新启用",
+            name="Re-enabled branch skills",
+            business_domain="Electrician",
+            description="Should be re-enabled after disablement",
             status="published",
             content_json=skill_content,
         )
@@ -1302,10 +1314,10 @@ def test_disabled_open_gallery_resources_cannot_be_learned() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
         )
         target = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
         db.add(overall)
         db.add(target)
@@ -1314,24 +1326,24 @@ def test_disabled_open_gallery_resources_cannot_be_learned() -> None:
             tenant_id="tenant_demo",
             skill_id="archived_sop",
             version="1.0.0",
-            name="已停用 SOP",
-            business_domain="电商",
-            description="停用后不可学习",
+            name="Disabled SOP",
+            business_domain="Electrician",
+            description="A removed skill cannot be added to an employee.",
             status="archived",
-            content_json=_graph("已停用 SOP", "1.0.0"),
+            content_json=_graph("Disabled SOP", "1.0.0"),
         )
         archived_general_skill = GeneralSkill(
             id="general_archived",
             tenant_id="tenant_demo",
             slug="archived-general-skill",
-            name="已停用通用技能",
-            skill_markdown="# 已停用通用技能",
+            name="Generic skills are no longer available",
+            skill_markdown="# Generic skills are no longer available",
             status="archived",
         )
         archived_knowledge_base = KnowledgeBase(
             id="kb_archived",
             tenant_id="tenant_demo",
-            name="已停用业务资料",
+            name="Operating information disabled",
             status="archived",
         )
         db.add(archived_skill)
@@ -1374,7 +1386,7 @@ def test_disabled_open_gallery_resources_cannot_be_learned() -> None:
             )
 
         inherited = AgentProfile(
-            id="agent_inherited", tenant_id="tenant_demo", name="继承分支", is_overall=False
+            id="agent_inherited", tenant_id="tenant_demo", name="Succession branch", is_overall=False
         )
         db.add(inherited)
         db.flush()
@@ -1392,17 +1404,17 @@ def test_archived_knowledge_remains_manageable_but_is_not_runtime_visible() -> N
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
         )
         target = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="研发员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
         )
         db.add(overall)
         db.add(target)
         kb = KnowledgeBase(
             id="kb_archived_manageable",
             tenant_id="tenant_demo",
-            name="已停用业务资料",
+            name="Operating information disabled",
             status="active",
         )
         db.add(kb)
@@ -1450,45 +1462,45 @@ def test_private_agent_resources_are_not_visible_in_open_gallery() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Corporate assistant", is_overall=True
         )
         owner = AgentProfile(
-            id="agent_owner", tenant_id="tenant_demo", name="个人员工", is_overall=False
+            id="agent_owner", tenant_id="tenant_demo", name="Personal staff", is_overall=False
         )
         target = AgentProfile(
-            id="agent_target", tenant_id="tenant_demo", name="学习员工", is_overall=False
+            id="agent_target", tenant_id="tenant_demo", name="Learning staff", is_overall=False
         )
         private_skill = Skill(
             id="skill_private",
             tenant_id="tenant_demo",
             skill_id="private_sop",
             version="1.0.0",
-            name="个人 SOP",
-            business_domain="电商",
-            description="个人创建的 SOP",
+            name="Personal SOP",
+            business_domain="Electrician",
+            description="Created by an individual SOP",
             status="published",
-            content_json=_graph("个人 SOP", "1.0.0"),
+            content_json=_graph("Personal SOP", "1.0.0"),
         )
         private_general_skill = GeneralSkill(
             id="general_private",
             tenant_id="tenant_demo",
             slug="private-general-skill",
-            name="个人通用技能",
-            skill_markdown="# 个人通用技能",
+            name="Common personal skills",
+            skill_markdown="# Common personal skills",
             status="published",
         )
         private_knowledge_base = KnowledgeBase(
             id="kb_private",
             tenant_id="tenant_demo",
-            name="个人业务资料",
+            name="Personal business information",
             status="active",
         )
         private_tool = Tool(
             id="tool_private",
             tenant_id="tenant_demo",
             name="private_tool",
-            display_name="个人工具",
-            description="个人工具",
+            display_name="Personal Tools",
+            description="Personal Tools",
             method="POST",
             url="mock://private",
             enabled=True,
@@ -1515,7 +1527,7 @@ def test_private_agent_resources_are_not_visible_in_open_gallery() -> None:
         legacy_private_knowledge_base = KnowledgeBase(
             id="kb_legacy_private",
             tenant_id="tenant_demo",
-            name="旧版个人上传资料",
+            name="Old version of personal uploads",
             status="active",
             metadata_json={"created_from_document_upload": True},
         )
@@ -1572,24 +1584,24 @@ def test_import_private_general_skill_creates_independent_package_copy() -> None
         source = AgentProfile(
             id="agent_private_skill_source",
             tenant_id="tenant_demo",
-            name="私有技能源员工",
+            name="Employee with a private skill",
             is_overall=False,
         )
         target = AgentProfile(
             id="agent_private_skill_target",
             tenant_id="tenant_demo",
-            name="私有技能目标员工",
+            name="Targeted employees for private skills",
             is_overall=False,
         )
         skill = GeneralSkill(
             id="general_private_package",
             tenant_id="tenant_demo",
             slug="private-package",
-            name="私有目录技能",
-            skill_markdown="# 私有目录技能\n",
+            name="Private Directory Skills",
+            skill_markdown="# Private Directory Skills\n",
             skill_files_json=[
-                {"path": "SKILL.md", "content": "# 私有目录技能\n"},
-                {"path": "references/details.md", "content": "# 详细说明\n"},
+                {"path": "SKILL.md", "content": "# Private Directory Skills\n"},
+                {"path": "references/details.md", "content": "# Detailed description\n"},
             ],
             metadata_json={
                 "scope": "agent_private",
@@ -1645,9 +1657,9 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
-        kb = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="业务资料")
+        kb = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Operational information")
         db.add(agent)
         db.add(kb)
         base_version = ensure_knowledge_base_version(db, kb, "1.0.0")
@@ -1658,7 +1670,7 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
             knowledge_base_version_id=base_version.id,
             filename="policy.md",
             file_type="md",
-            title="政策文档",
+            title="Policy documents",
             status="ready",
             bucket_count=1,
             chunk_count=1,
@@ -1670,8 +1682,8 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
             knowledge_base_version_id=base_version.id,
             document_id=document.id,
             bucket_key="policy",
-            title="政策桶",
-            summary="政策摘要",
+            title="Policy topic",
+            summary="Policy summary",
         )
         chunk = KnowledgeChunk(
             id="chunk_base",
@@ -1681,7 +1693,7 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
             document_id=document.id,
             bucket_id=bucket.id,
             chunk_index=0,
-            content="用户取消订单前需要确认当前订单状态。",
+            content="Confirm the current order status before cancellation.",
         )
         concept = KnowledgeConcept(
             tenant_id="tenant_demo",
@@ -1690,9 +1702,9 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
             document_id=document.id,
             concept_id="playbooks/order-cancel",
             concept_type="Playbook",
-            title="订单取消",
-            description="订单取消流程",
-            content_md="---\ntype: Playbook\ntitle: 订单取消\n---\n\n# Summary\n确认订单状态。",
+            title="Order cancelled",
+            description="Order cancellation process",
+            content_md="---\ntype: Playbook\ntitle: Order cancelled\n---\n\n# Summary\nConfirm order status.",
         )
         db.add(document)
         db.add(bucket)
@@ -1709,7 +1721,7 @@ def test_knowledge_branch_write_clones_existing_wiki_before_appending_concept() 
             [
                 {
                     "concept_id": "topics/new-topic",
-                    "content_md": "---\ntype: Topic\ntitle: 新 Wiki 页面\n---\n\n# Summary\n补充新主题。",
+                    "content_md": "---\ntype: Topic\ntitle: New Wiki Page\n---\n\n# Summary\nAdd new themes.",
                     "document_id": document.id,
                     "status": "active",
                 }
@@ -1753,9 +1765,9 @@ def test_knowledge_branch_write_normalizes_nested_branch_base_version() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
         agent = AgentProfile(
-            id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+            id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
         )
-        kb = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="业务资料")
+        kb = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Operational information")
         db.add(agent)
         db.add(kb)
         ensure_knowledge_base_version(db, kb, "1.0.0-branch.agent_branch.1")
@@ -1782,22 +1794,22 @@ def _graph(name: str, version: str) -> dict[str, object]:
         "skill_id": "skill_purchase",
         "version": version,
         "name": name,
-        "business_domain": "电商",
-        "description": "购买商品",
+        "business_domain": "Electrician",
+        "description": "Buy a product",
         "nodes": [
             {
                 "node_id": "collect",
                 "type": "collect_info",
-                "name": "收集信息",
-                "instruction": "收集用户信息",
+                "name": "Collect Information",
+                "instruction": "Collection of user information",
                 "expected_user_info": ["user_name"],
                 "allowed_actions": ["ask_user", "continue_flow"],
             },
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "回复用户",
-                "instruction": "回复用户",
+                "name": "Reply to User",
+                "instruction": "Reply to User",
                 "allowed_actions": ["answer_user"],
             },
         ],
@@ -1824,7 +1836,7 @@ def _gallery_sop_fixture(db):
         id="tool_replacement", tenant_id=tenant_id, name="lookup.replacement",
         method="POST", url="https://example.invalid/recipient",
     )
-    graph = _graph("共享报销 SOP", "1.0.0")
+    graph = _graph("Shared claims SOP", "1.0.0")
     graph["skill_id"] = "skill_gallery_quota"
     graph["nodes"][0]["capability_refs"] = {
         "tool_ids": [original.id], "required_tool_ids": [original.id],

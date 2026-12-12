@@ -33,7 +33,7 @@ describe('ScheduledDraftCard actions', () => {
 
     expect(screen.getByText('Daily price check')).toBeTruthy();
     expect(screen.getByText('Check and summarize the A1 price')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '确认创建' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Creation' }));
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onConfirm).toHaveBeenCalledWith(draft);
@@ -47,7 +47,7 @@ describe('ScheduledDraftCard actions', () => {
       <ScheduledDraftCard draft={draft} onConfirm={onConfirm} onDismiss={onDismiss} />,
     );
 
-    await user.click(screen.getByRole('button', { name: '忽略' }));
+    await user.click(screen.getByRole('button', { name: 'Ignore' }));
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onConfirm).not.toHaveBeenCalled();

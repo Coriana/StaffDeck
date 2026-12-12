@@ -5,12 +5,12 @@ from unittest.mock import patch
 
 import pytest
 
-# 触发 feishu/钉钉适配器注册到全局 _adapters,便于测试中保存/恢复 previous
+# Register the Feishu and DingTalk adapters so tests can restore the registry afterward.
 import app.channels.adapters.dingtalk
 import app.channels.adapters.feishu  # noqa: F401
 
-# 通过 app.api.chat 完整加载 app.core / app.session 依赖链,
-# 之后才能正常 import app.session.attachment_store / app.session.attachments
+# Import app.api.chat first to initialize app.core and app.session
+# before importing the attachment store and parser.
 from app.api.chat import _user_message_metadata  # noqa: F401
 from app.channels.adapters.base import (
     ChannelInbound,
@@ -30,7 +30,7 @@ from app.session.session_schema import ChatAttachmentRead
 
 
 class _FakeAdapter:
-    """模拟适配器:download_media 返回预设字节,用于隔离 attachment_bridge 测试。"""
+    """Return fixed bytes from download_media to test the bridge in isolation."""
 
     def __init__(self, download_result: bytes | Exception):
         self._download_result = download_result
@@ -99,7 +99,7 @@ def test_channel_inbound_attachments_defaults_to_empty_list() -> None:
         raw={},
     )
     assert inbound.attachments == []
-    # 独立实例,不共享默认值
+    # Instances must not share mutable defaults.
     assert inbound.attachments is not ChannelInbound(
         channel="feishu",
         event_id="e2",
@@ -127,7 +127,7 @@ def test_channel_inbound_attachment_construction() -> None:
     assert att.kind == "image"
     assert att.download_params["file_key"] == "img_key"
 
-    # 默认 download_params 为独立空字典
+    # download_params defaults to an empty dictionary.
     default_att = ChannelInboundAttachment(media_id="m", kind="file")
     assert default_att.download_params == {}
     assert default_att.filename == ""
@@ -136,8 +136,8 @@ def test_channel_inbound_attachment_construction() -> None:
 
 
 def test_bridge_returns_empty_when_adapter_has_no_download_media() -> None:
-    """适配器未实现 download_media 时返回空列表,不阻塞。"""
-    adapter = SimpleNamespace()  # 没有 download_media 属性
+    """Return an empty list without blocking if the adapter lacks download_media."""
+    adapter = SimpleNamespace()  # This adapter has no download_media method.
     previous = get_channel_adapter("feishu")
     register_channel_adapter("feishu", adapter)
     try:
@@ -155,7 +155,7 @@ def test_bridge_returns_empty_when_adapter_has_no_download_media() -> None:
 
 
 def test_bridge_downloads_and_stages_attachments() -> None:
-    """完整链路:download_media -> parse_chat_attachment -> stage_chat_attachment。"""
+    """Download, parse and stage an attachment."""
     image = b"\x89PNG\r\n\x1a\nimage-data"
     fake_adapter = _FakeAdapter(image)
     previous = get_channel_adapter("feishu")
@@ -194,12 +194,12 @@ def test_bridge_downloads_and_stages_attachments() -> None:
         assert len(results) == 1
         assert results[0].sha256 == "real_sha"
         assert results[0].sandbox_path == "/ws/x"
-        # download_media 被调用一次,参数正确
+        # Call download_media once with the original parameters.
         assert len(fake_adapter.download_calls) == 1
         assert fake_adapter.download_calls[0][1].media_id == "img_v3_001"
-        # parse_chat_attachment 收到原始字节和文件名
+        # Pass the original bytes and filename to parse_chat_attachment.
         mock_parse.assert_called_once_with("img_v3_001.png", "image/png", image)
-        # stage_chat_attachment 收到 attachment + 字节 + tenant/user
+        # Stage the parsed attachment and bytes for this tenant and user.
         mock_stage.assert_called_once()
         stage_kwargs = mock_stage.call_args.kwargs
         assert stage_kwargs["tenant_id"] == "tenant_a"
@@ -223,13 +223,13 @@ def test_bridge_skips_empty_download_result() -> None:
 
 
 def test_bridge_skips_oversized_attachment() -> None:
-    """超过 MAX_CHANNEL_MEDIA_BYTES 的附件被跳过。"""
+    """Skip files larger than MAX_CHANNEL_MEDIA_BYTES."""
     oversized = b"x" * (MAX_CHANNEL_MEDIA_BYTES + 1)
 
     class OversizedAdapter:
         def download_media(self, binding, attachment, *, max_bytes=0):
             if max_bytes and len(oversized) > max_bytes:
-                raise ValueError(f"下载内容超过上限 {max_bytes} bytes")
+                raise ValueError(f"Download exceeds the limit of {max_bytes} bytes")
             return oversized
 
     fake_adapter = OversizedAdapter()
@@ -246,7 +246,7 @@ def test_bridge_skips_oversized_attachment() -> None:
 
 
 def test_bridge_continues_on_single_attachment_failure() -> None:
-    """单个附件下载异常不影响其他附件。"""
+    """A failed download must not prevent the remaining attachments from being processed."""
     good = b"\x89PNG\r\n\x1a\nimage-data"
     call_count = {"n": 0}
 
@@ -278,7 +278,7 @@ def test_bridge_continues_on_single_attachment_failure() -> None:
             results = inbound_attachments_to_chat(
                 _binding(), inbound, db_engine=None, tenant_id="t", user_id="u"
             )
-        # 第一个失败被吞,第二个成功
+        # The first download fails and the second succeeds.
         assert len(results) == 1
         assert call_count["n"] == 2
     finally:
@@ -286,7 +286,7 @@ def test_bridge_continues_on_single_attachment_failure() -> None:
 
 
 def test_bridge_passes_empty_content_type_as_none() -> None:
-    """att.content_type 为空字符串时传 None 给 parse_chat_attachment(让其自动推断)。"""
+    """Pass None for an empty content type so the parser can infer the format."""
     fake_adapter = _FakeAdapter(b"some bytes")
     previous = get_channel_adapter("feishu")
     register_channel_adapter("feishu", fake_adapter)
@@ -320,7 +320,7 @@ def test_bridge_passes_empty_content_type_as_none() -> None:
 
 
 def test_detect_image_media_type_recognizes_common_formats() -> None:
-    """magic bytes 签名能识别 PNG/JPEG/GIF/WebP/BMP。"""
+    """Recognize PNG, JPEG, GIF, WebP and BMP files by their signatures."""
     assert detect_image_media_type(b"\x89PNG\r\n\x1a\n" + b"\x00" * 20) == (
         "image/png",
         ".png",
@@ -337,7 +337,7 @@ def test_detect_image_media_type_recognizes_common_formats() -> None:
 
 
 def test_detect_image_media_type_rejects_non_image_data() -> None:
-    """非图片字节或太短的数据返回 None。"""
+    """Return None for non-image data or an incomplete signature."""
     assert detect_image_media_type(b"") is None
     assert detect_image_media_type(b"short") is None
     assert detect_image_media_type(b"RIFF" + b"\x00" * 4 + b"XXXX" + b"\x00" * 20) is None
@@ -349,7 +349,7 @@ def test_filename_with_extension_replaces_or_adds_extension() -> None:
 
 
 def test_stream_download_with_limit_enforces_content_length() -> None:
-    """Content-Length 超限时立即中止,不读取响应体。"""
+    """Reject oversized Content-Length values before reading the body."""
     import httpx
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -362,14 +362,14 @@ def test_stream_download_with_limit_enforces_content_length() -> None:
     transport = httpx.MockTransport(handler)
     client = httpx.Client(transport=transport)
     try:
-        with pytest.raises(ValueError, match="超过上限"):
+        with pytest.raises(ValueError, match="Download exceeds the limit"):
             stream_download_with_limit(client, "GET", "https://x/test", max_bytes=50)
     finally:
         client.close()
 
 
 def test_stream_download_with_limit_enforces_streamed_body() -> None:
-    """无 Content-Length 时流式累计读取超限即中止。"""
+    """Without Content-Length, stop as soon as the streamed bytes exceed the limit."""
     import httpx
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -378,14 +378,14 @@ def test_stream_download_with_limit_enforces_streamed_body() -> None:
     transport = httpx.MockTransport(handler)
     client = httpx.Client(transport=transport)
     try:
-        with pytest.raises(ValueError, match="超过上限"):
+        with pytest.raises(ValueError, match="Download exceeds the limit"):
             stream_download_with_limit(client, "GET", "https://x/test", max_bytes=100)
     finally:
         client.close()
 
 
 def test_stream_download_with_limit_returns_body_when_under_limit() -> None:
-    """未超限时正常返回 body。"""
+    """Return the response body when it fits within the size limit."""
     import httpx
 
     def handler(request: httpx.Request) -> httpx.Response:

@@ -1,4 +1,4 @@
-"""Per-module tests for ``ledger.invocation`` (调用记录, kind T, slot event.observer)."""
+"""Test the invocation ledger in the event.observer slot."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "ledger.invocation"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _inv(invocation, iid: str, *a, **kw):
@@ -64,8 +64,8 @@ def test_manifest_ledger_invocation(registry, module) -> None:
 
     d = _described(registry)
     assert d["kind"] == "T" and d["slot"] == "event.observer"
-    assert d["name"] == "调用记录"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Invocation log"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert registry_mod.SEMVER_RE.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["provides"] == ["event.observe/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
@@ -85,7 +85,7 @@ def test_manifest_ledger_invocation_unguarded_without_pep_host(settings) -> None
 
 def test_placement_ledger_invocation(registry) -> None:
     big, sub, m = _placement(registry.describe())
-    assert big["id"] == "governance" and big["name"] == "运行治理"
+    assert big["id"] == "governance" and big["name"] == "Operations"
     assert sub["id"] == "governance.monitoring" and sub["kind"] == "T"
     assert "harness_invocations" in sub["legacy"]
     assert m["placement"] == {"big_id": "governance", "sub_id": "governance.monitoring", "source": "taxonomy"}
@@ -107,7 +107,7 @@ def test_placement_ledger_invocation_override_only_affects_display(registry) -> 
 def test_disable_ledger_invocation_is_not_switchable(registry, settings) -> None:
     d = _described(registry)
     assert d["kind"] == "T" and d["switchable"] is False
-    # The admin API refuses non-switchable ids in disabled_modules ("是平台核心组成部分，不能停用");
+    # The admin API rejects non-switchable modules in disabled_modules.
     # Deployment discovery also refuses to disable protected platform infrastructure.
     settings.harness_disabled_modules = MODULE_ID
     reg = discover_and_install(ModuleRegistry(), settings)

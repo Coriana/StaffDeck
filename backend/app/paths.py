@@ -10,7 +10,7 @@ def is_frozen() -> bool:
 
 
 def app_root() -> Path:
-    # 开发态：backend/ 目录（app/paths.py 的上上级）
+    # In a source installation, the application root is backend/.
     return Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +21,7 @@ def resource_dir() -> Path:
 
 
 def user_data_dir() -> Path:
-    # 环境变量前缀保留 ULTRARAG_（内部标识，不改）；目录名用对外品牌 StaffDeck
+    # Retain the legacy environment variable while using StaffDeck for new directories.
     override = os.environ.get("ULTRARAG_DATA_DIR", "").strip()
     if override:
         base = Path(override).expanduser()

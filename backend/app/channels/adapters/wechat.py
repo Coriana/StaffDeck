@@ -48,20 +48,20 @@ WECHAT_TEXT_LIMIT = 2000
 GETUPDATES_TIMEOUT_SECONDS = 40.0
 SESSION_EXPIRED_ERRCODE = -14
 POLL_BACKOFF_START_SECONDS = 2.0
-# 腾讯保留限速权，微信渠道退避上限放宽到 60s
+# Limit the provider's long polling timeout to 60 seconds.
 POLL_BACKOFF_MAX_SECONDS = 60.0
-# 连续失败熔断：5 次后暂停 5 分钟
+# Pause for five minutes after five consecutive failures.
 POLL_FAILURE_CIRCUIT_THRESHOLD = 5
 POLL_FAILURE_CIRCUIT_SECONDS = 300.0
 RECONCILE_SECONDS = 30.0
-# -14 自愈策略(对齐官方插件):冷却后用原 token/原游标重试,默认 1 小时
+# On error -14, cool down before retrying with the existing token and cursor.
 RECOVERY_COOLDOWN_SECONDS = 3600.0
-# 连续恢复失败达上限才判真过期(expired + 清游标 + 线程退出)
+# Mark the session expired after exhausting the recovery attempts.
 RECOVERY_MAX_FAILURES = 5
 WECHAT_MEDIA_DOWNLOAD_ATTEMPTS = 4
 WECHAT_CURL_DOWNLOAD_ATTEMPTS = 6
 
-# 腾讯官方接入域名:业务请求携带 bot_token,redirect/baseurl 必须限制在官方域内
+# Requests carry the bot token, so restrict redirects and base URLs to trusted domains.
 WECHAT_ALLOWED_HOSTS = ("ilinkai.weixin.qq.com",)
 
 
@@ -84,7 +84,7 @@ async def _download_wechat_cdn_limited(url: str) -> tuple[bytes, str]:
                     total += len(chunk)
                     if total > MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES:
                         raise ValueError(
-                            "微信媒体密文超过大小上限: "
+                            "Encrypted WeChat media exceeds the size limit: "
                             f"size>{MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES}"
                         )
                     chunks.append(chunk)
@@ -92,10 +92,10 @@ async def _download_wechat_cdn_limited(url: str) -> tuple[bytes, str]:
         except (TimeoutError, aiohttp.ClientConnectionError, aiohttp.ClientPayloadError):
             if attempt == WECHAT_MEDIA_DOWNLOAD_ATTEMPTS - 1:
                 raise
-            # 微信 CDN occasionally rejects a TLS handshake; retry with a new
+            # WeChat CDN occasionally rejects a TLS handshake; retry with a new
             # session/connection before dropping the channel attachment.
             await asyncio.sleep(0.5 * (attempt + 1))
-    raise RuntimeError("微信媒体下载失败")
+    raise RuntimeError("WeChat media download failed")
 
 
 async def _download_wechat_cdn_httpx(url: str) -> tuple[bytes, str]:
@@ -112,7 +112,7 @@ async def _download_wechat_cdn_httpx(url: str) -> tuple[bytes, str]:
         async for chunk in response.aiter_bytes(64 * 1024):
             total += len(chunk)
             if total > MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES:
-                raise ValueError("微信媒体密文超过大小上限")
+                raise ValueError("Encrypted WeChat media exceeds the size limit")
             chunks.append(chunk)
         return b"".join(chunks), content_type
 
@@ -121,7 +121,7 @@ async def _download_wechat_cdn_curl(url: str) -> tuple[bytes, str]:
     """Use the system TLS stack for CDN nodes incompatible with Python TLS."""
     curl = shutil.which("curl")
     if not curl:
-        raise RuntimeError("微信媒体下载失败: curl 不可用")
+        raise RuntimeError("Cannot download WeChat media: curl is unavailable.")
 
     def run() -> bytes:
         command = [
@@ -158,11 +158,11 @@ async def _download_wechat_cdn_curl(url: str) -> tuple[bytes, str]:
                 if total > MAX_ENCRYPTED_CHANNEL_MEDIA_BYTES:
                     process.kill()
                     process.wait()
-                    raise ValueError("微信媒体密文超过大小上限")
+                    raise ValueError("Encrypted WeChat media exceeds the size limit")
                 chunks.append(chunk)
             stderr = process.stderr.read() if process.stderr else b""
             return_code = process.wait()
-            # 微信 CDN sometimes advertises a stale Content-Length. curl
+            # WeChat CDN sometimes advertises a stale Content-Length. curl
             # returns 18 or 28 after receiving the complete encrypted payload;
             # let AES/expected_size validation decide whether it is usable.
             data = b"".join(chunks)
@@ -172,7 +172,7 @@ async def _download_wechat_cdn_curl(url: str) -> tuple[bytes, str]:
             if attempt < WECHAT_CURL_DOWNLOAD_ATTEMPTS - 1:
                 time.sleep(0.5 * (attempt + 1))
         raise RuntimeError(
-            f"微信媒体下载失败: curl exit={return_code} {last_error}"
+            f"WeChat media download failed: curl exit={return_code} {last_error}"
         )
 
     data = await asyncio.to_thread(run)
@@ -197,11 +197,11 @@ def decrypt_wechat_media(data: bytes, aes_key: str, *, expected_size: int = 0) -
         unpadder = padding.PKCS7(algorithms.AES.block_size).unpadder()
         decrypted = unpadder.update(padded) + unpadder.finalize()
     except (ValueError, TypeError) as exc:
-        raise WeChatApiError(-1, "微信媒体解密失败") from exc
+        raise WeChatApiError(-1, "Could not decrypt WeChat media.") from exc
     if expected_size > 0 and len(decrypted) != expected_size:
         raise WeChatApiError(
             -1,
-            f"微信媒体解密后大小不匹配 expected={expected_size} actual={len(decrypted)}",
+            f"Decrypted WeChat media size mismatch: expected={expected_size} actual={len(decrypted)}",
         )
     return decrypted
 
@@ -228,7 +228,7 @@ def _patch_runtime_config(
 
 
 def validate_wechat_host(host: str) -> bool:
-    """校验微信接入域名:精确命中官方域或为 *.weixin.qq.com 子域(防 weixin.qq.com.evil.com 绕过)。"""
+    """Check the official host and allowed weixin.qq.com subdomains."""
     normalized = (host or "").strip().lower().split(":", 1)[0]
     if not normalized:
         return False
@@ -236,7 +236,7 @@ def validate_wechat_host(host: str) -> bool:
 
 
 def sanitize_wechat_baseurl(url: str, *, default: str) -> str:
-    """把 redirect/confirmed 下发的 baseurl 规范为 https://{host}(丢弃 path/query);非法回退 default。"""
+    """Normalize a trusted redirect to its HTTPS origin or fall back to the default."""
     from urllib.parse import urlparse
 
     host = ""
@@ -248,32 +248,32 @@ def sanitize_wechat_baseurl(url: str, *, default: str) -> str:
         host = ""
     if host and validate_wechat_host(host):
         return f"https://{host}"
-    logger.warning("微信 baseurl 域名不受信任,回退默认接入地址: %s", url)
+    logger.warning("Untrusted WeChat base URL. Using the default endpoint: %s", url)
     return default
 
-# 兼容旧名:统一内核类型后,微信入站消息即 ChannelInbound(channel="wechat")
+# Legacy callers use this alias for a normalized WeChat event.
 WeChatInbound = ChannelInbound
 
 
 class WeChatApiError(Exception):
     def __init__(self, errcode: int, message: str):
-        super().__init__(f"微信 iLink 接口错误 errcode={errcode}: {message}")
+        super().__init__(f"WeChat iLink Interface error errcode={errcode}: {message}")
         self.errcode = errcode
 
 
 def random_wechat_uin() -> str:
-    """X-WECHAT-UIN：随机 uint32 的十进制字符串再 base64，每次请求重新生成。"""
+    """Encode a fresh random decimal uint32 in base64 for X-WECHAT-UIN."""
     value = int.from_bytes(os.urandom(4), "big")
     return base64.b64encode(str(value).encode("utf-8")).decode("utf-8")
 
 
 def split_wechat_text(text: str, limit: int = WECHAT_TEXT_LIMIT) -> list[str]:
-    """按 2000 字上限拆分长文本，优先 \n\n / \n / 空格边界，找不到则硬切。"""
+    """Split at paragraph, line or word boundaries before splitting an oversized word."""
     return split_channel_text(text, limit)
 
 
 class WeChatClient:
-    """腾讯 iLink 协议 HTTP 客户端（扫码绑定 + getupdates 收 + sendmessage 发）。"""
+    """iLink client for QR sign-in, message polling and delivery."""
 
     def __init__(
         self,
@@ -289,7 +289,7 @@ class WeChatClient:
     @classmethod
     def for_binding(cls, binding: ChannelBinding) -> WeChatClient:
         config = dict(binding.config_json or {})
-        # 防御纵深:存量 config 里的非法 baseurl 一律钳制回默认官方地址
+        # Reject invalid endpoints from older saved configurations.
         base_url = sanitize_wechat_baseurl(
             str(config.get("baseurl") or "").strip() or get_settings().wechat_ilink_base_url,
             default=get_settings().wechat_ilink_base_url,
@@ -312,7 +312,7 @@ class WeChatClient:
         return {"channel_version": CHANNEL_VERSION}
 
     def get_bot_qrcode(self, local_token_list: list[str] | None = None) -> dict[str, Any]:
-        # local_token_list:本地已有 bot_token 列表(官方签名,最多 10 个)
+        # The provider accepts at most ten existing bot tokens.
         resp = self._client.post(
             f"{self.base_url}/ilink/bot/get_bot_qrcode",
             params={"bot_type": 3},
@@ -361,7 +361,7 @@ class WeChatClient:
             "msg": {
                 "from_user_id": "",
                 "to_user_id": to_user_id,
-                # 确定性幂等:同一投递的重试复用同一 client_id;未指定时保持随机
+                # Reuse client_id when retrying the same delivery.
                 "client_id": client_id or f"staffdeck:{int(time.time() * 1000)}:{uuid4().hex[:8]}",
                 "message_type": 2,
                 "message_state": 2,
@@ -398,7 +398,7 @@ class WeChatClient:
         return dict(resp.json() or {})
 
     def send_typing(self, ilink_user_id: str, typing_ticket: str, status: int = 1) -> None:
-        # status: 1=正在输入 2=取消输入
+        # A status of 1 starts the typing indicator; 2 stops it.
         resp = self._client.post(
             f"{self.base_url}/ilink/bot/sendtyping",
             headers=self._business_headers(),
@@ -433,7 +433,7 @@ class WeChatClient:
                 for chunk in response.iter_bytes(64 * 1024):
                     total += len(chunk)
                     if total > MAX_CHANNEL_MEDIA_BYTES:
-                        raise ValueError("微信媒体超过大小上限")
+                        raise ValueError("WeChat media exceeds the size limit")
                     chunks.append(chunk)
                 return b"".join(chunks)
             chunks = []
@@ -441,7 +441,7 @@ class WeChatClient:
             for chunk in response.iter_bytes(64 * 1024):
                 total += len(chunk)
                 if total > MAX_CHANNEL_MEDIA_BYTES:
-                    raise ValueError("微信媒体响应超过大小上限")
+                    raise ValueError("WeChat media response exceeds the size limit")
                 chunks.append(chunk)
             raw = b"".join(chunks)
         finally:
@@ -449,11 +449,11 @@ class WeChatClient:
         try:
             data = json.loads(raw)
         except ValueError as exc:
-            raise WeChatApiError(-1, "下载响应格式无效") from exc
+            raise WeChatApiError(-1, "Invalid download response format") from exc
         errcode = int(data.get("errcode") or data.get("ret") or 0)
         if errcode:
             raise WeChatApiError(errcode, str(data.get("errmsg") or ""))
-        raise WeChatApiError(-1, "下载响应缺少二进制内容")
+        raise WeChatApiError(-1, "Download response missing binary content")
 
     def download_media_url(
         self,
@@ -465,13 +465,13 @@ class WeChatClient:
         """Download the CDN URL supplied by an iLink image item."""
         parsed = urlparse(full_url)
         if parsed.scheme != "https" or not validate_wechat_host(parsed.hostname or ""):
-            raise WeChatApiError(-1, "微信媒体 URL 域名不受信任")
+            raise WeChatApiError(-1, "Untrusted WeChat media host")
         download_url = urlunparse(parsed)
         try:
             raw, content_type = asyncio.run(_download_wechat_cdn_limited(download_url))
         except (TimeoutError, aiohttp.ClientError, OSError) as exc:
             logger.warning(
-                "微信 CDN aiohttp 下载失败，切换 httpx: host=%s error=%s",
+                "WeChat CDN download failed with aiohttp. Retrying with httpx: host=%s error=%s",
                 parsed.hostname,
                 type(exc).__name__,
             )
@@ -479,7 +479,7 @@ class WeChatClient:
                 raw, content_type = asyncio.run(_download_wechat_cdn_httpx(download_url))
             except (TimeoutError, httpx.HTTPError, OSError) as httpx_exc:
                 logger.warning(
-                    "微信 CDN httpx 下载失败，切换系统 curl: host=%s error=%s",
+                    "WeChat CDN download failed with httpx. Retrying with curl: host=%s error=%s",
                     parsed.hostname,
                     type(httpx_exc).__name__,
                 )
@@ -493,13 +493,13 @@ class WeChatClient:
         try:
             data = json.loads(raw)
         except ValueError as exc:
-            raise WeChatApiError(-1, "媒体下载响应格式无效") from exc
+            raise WeChatApiError(-1, "Invalid media download response format") from exc
         errcode = int(data.get("errcode") or data.get("ret") or 0)
-        raise WeChatApiError(errcode or -1, str(data.get("errmsg") or "媒体下载返回 JSON"))
+        raise WeChatApiError(errcode or -1, str(data.get("errmsg") or "Received JSON instead of media"))
 
 
 class WeChatAdapter(ManagedIngressLifecycle):
-    """微信适配器:出站 sendmessage + 归一化 + typing + ingress(poll manager)。"""
+    """Normalize iLink messages and manage polling, replies and typing indicators."""
 
     def __init__(self, client_factory=None):
         self._client_factory = client_factory or WeChatClient.for_binding
@@ -516,7 +516,7 @@ class WeChatAdapter(ManagedIngressLifecycle):
     ) -> bytes:
         context_token = str(attachment.download_params.get("context_token") or "").strip()
         if not context_token:
-            raise ValueError("微信附件下载缺少 context_token")
+            raise ValueError("WeChat attachment downloads require context_token.")
         client = self._client_factory(binding)
         full_url = str(attachment.download_params.get("full_url") or "").strip()
         if full_url:
@@ -541,8 +541,8 @@ class WeChatAdapter(ManagedIngressLifecycle):
         to_user_id = str(target.get("to_user_id") or "").strip()
         context_token = str(target.get("context_token") or "").strip()
         if not to_user_id or not context_token:
-            raise ValueError("微信投递目标缺少 to_user_id 或 context_token")
-        # 同一投递的每次重试使用同一 client_id 前缀,分片按下标区分(服务端按 client_id 幂等)
+            raise ValueError("WeChat delivery requires to_user_id and context_token.")
+        # Each chunk uses its index with the stable delivery key.
         client = self._client_factory(binding)
         for index, chunk in enumerate(split_wechat_text(text)):
             client_id = f"staffdeck:{idempotency_key}:{index}" if idempotency_key else ""
@@ -557,7 +557,7 @@ class WeChatAdapter(ManagedIngressLifecycle):
         db_engine=None,
         client_factory=None,
     ) -> None:
-        """best-effort 发送"正在输入"状态(status 1=typing 2=cancel),任何失败仅记日志。"""
+        """Update the typing indicator without blocking delivery on failure."""
         try:
             ilink_user_id = str(target.get("to_user_id") or "")
             context_token = str(target.get("context_token") or "")
@@ -570,7 +570,7 @@ class WeChatAdapter(ManagedIngressLifecycle):
                 ticket = str(config.get("typing_ticket") or "")
                 client = factory(row)
                 if status == 1 and not ticket:
-                    # get_config 失败就跳过:typing 是增强体验,不能阻塞主链路
+                    # Skip the indicator if the configuration request fails.
                     ticket = str(client.get_config(ilink_user_id, context_token).get("typing_ticket") or "")
                     if not ticket:
                         return
@@ -585,7 +585,7 @@ class WeChatAdapter(ManagedIngressLifecycle):
                 try:
                     client.send_typing(ilink_user_id, ticket, status)
                 except Exception:
-                    # ticket 可能已失效:清掉缓存,下次重新获取
+                    # Discard a potentially expired ticket so the next request refreshes it.
                     if "typing_ticket" in config:
                         _patch_runtime_config(
                             db_engine or engine,
@@ -596,7 +596,7 @@ class WeChatAdapter(ManagedIngressLifecycle):
                         )
                     raise
         except Exception:
-            logger.debug("微信 typing 状态发送失败(忽略) binding=%s status=%s", binding.id, status, exc_info=True)
+            logger.debug("Ignoring WeChat typing indicator failure binding=%s status=%s", binding.id, status, exc_info=True)
 
     def ingress_manager(self):
         from app.channels import get_wechat_poll_manager
@@ -625,7 +625,7 @@ def extract_message_text(msg: dict[str, Any]) -> str:
                     if value:
                         parts.append(value)
             elif item.get("type") == 3:
-                # 语音消息:微信侧已转好的文字在 voice_item.text
+                # Use the transcription supplied in voice_item.text.
                 voice_item = item.get("voice_item")
                 if isinstance(voice_item, dict):
                     value = str(voice_item.get("text") or "").strip()
@@ -720,7 +720,7 @@ def extract_message_attachments(msg: dict[str, Any]) -> list[ChannelInboundAttac
 
 
 def normalize_wechat_message(msg: dict[str, Any], *, ilink_bot_id: str = "") -> WeChatInbound | None:
-    """归一化 getupdates 消息；自身消息/无文本/无 context_token 返回 None（丢弃）。"""
+    """Discard iLink messages that have no usable content or context token."""
     if not isinstance(msg, dict) or is_self_message(msg, ilink_bot_id):
         return None
     from_user_id = str(msg.get("from_user_id") or "").strip()
@@ -753,7 +753,7 @@ def normalize_wechat_message(msg: dict[str, Any], *, ilink_bot_id: str = "") -> 
                         }
                     nested_keys.append(entry)
         logger.debug(
-            "微信入站消息附件诊断 message_id=%s item_types=%s item_keys=%s "
+            "WeChat inbound attachment details message_id=%s item_types=%s item_keys=%s "
             "nested_keys=%s recognized_attachments=%s has_text=%s",
             str(msg.get("message_id") or msg.get("msg_id") or "").strip(),
             [item.get("type") for item in items if isinstance(item, dict)],
@@ -769,7 +769,7 @@ def normalize_wechat_message(msg: dict[str, Any], *, ilink_bot_id: str = "") -> 
         return None
     session_id = str(msg.get("session_id") or "").strip()
     group_id = str(msg.get("group_id") or "").strip()
-    # p2p 会话 session_id 形如 "user#bot"；群聊优先看 group_id，兜底用无 # 的 session_id
+    # Direct session IDs may contain a hash. Prefer an explicit group ID when available.
     is_group = bool(group_id) or (
         bool(session_id) and "#" not in session_id and session_id != from_user_id
     )
@@ -789,7 +789,7 @@ def normalize_wechat_message(msg: dict[str, Any], *, ilink_bot_id: str = "") -> 
 
 
 class WeChatPollManager:
-    """每个 active 绑定一个 getupdates 长轮询线程，reconcile 线程做热启停。"""
+    """Maintain one long-polling thread per active binding."""
 
     def __init__(
         self,
@@ -865,12 +865,12 @@ class WeChatPollManager:
             client = self._clients.get(binding_id)
         if flag:
             flag.set()
-        # 中止在飞长轮询(最长 40s),保证重配时的等待有界
+        # Interrupt the current long poll so shutdown does not wait for the provider timeout.
         if client is not None:
             try:
                 client.close()
             except Exception:
-                logger.debug("关闭微信 client 失败(忽略) binding=%s", binding_id, exc_info=True)
+                logger.debug("Ignoring WeChat client shutdown failure binding=%s", binding_id, exc_info=True)
 
     def pause_binding(self, binding_id: str) -> None:
         with self._lock:
@@ -884,7 +884,7 @@ class WeChatPollManager:
             self.ensure_binding(binding_id)
 
     def wait_binding_stopped(self, binding_id: str, timeout_seconds: float = 5.0) -> bool:
-        """有界等待 poll 线程退出(重配凭证前调用),返回是否已停止。"""
+        """Wait for the previous poll worker to stop before replacing credentials."""
         with self._lock:
             thread = self._threads.get(binding_id)
         if thread and thread.is_alive():
@@ -897,7 +897,7 @@ class WeChatPollManager:
             return {binding_id for binding_id, thread in self._threads.items() if thread.is_alive()}
 
     def reconcile_once(self) -> None:
-        """对比 DB 中 active 绑定与运行中线程，热启停。"""
+        """Reconcile active bindings with running poll workers."""
         with channel_session(self._engine) as db:
             rows = db.exec(
                 select(ChannelBinding).where(
@@ -920,7 +920,7 @@ class WeChatPollManager:
             try:
                 self.reconcile_once()
             except Exception:
-                logger.exception("微信 poll reconcile 失败")
+                logger.exception("Failed to reconcile WeChat polling workers")
             self._stopped.wait(self._reconcile_seconds)
 
     def _load_binding(self, binding_id: str) -> ChannelBinding | None:
@@ -934,7 +934,7 @@ class WeChatPollManager:
     def _poll_loop(self, binding_id: str, stop_flag: threading.Event) -> None:
         backoff = POLL_BACKOFF_START_SECONDS
         failures = 0
-        # 官方建议:优先使用服务端下发的 longpolling_timeout_ms(内存态跟踪,限 10-60s)
+        # Use the provider timeout, clamped to the supported range.
         poll_timeout = GETUPDATES_TIMEOUT_SECONDS
         while not stop_flag.is_set() and not self._stopped.is_set():
             try:
@@ -951,11 +951,11 @@ class WeChatPollManager:
                     resp = client.get_updates(cursor, timeout_seconds=poll_timeout)
                     errcode = resp.get("errcode") or resp.get("ret") or 0
                     if errcode == SESSION_EXPIRED_ERRCODE:
-                        # 自愈优先:不清游标、线程不死,冷却后原 token 重试;达上限才判真过期
+                        # Preserve the cursor and let the session recover before polling again.
                         if self._enter_session_recovery(binding_id, stop_flag):
                             continue
                         if not stop_flag.is_set() and not self._stopped.is_set():
-                            logger.warning("微信会话恢复失败达上限(-14),判真过期 binding=%s", binding_id)
+                            logger.warning("WeChat recovery attempts exhausted (-14). Session expired binding=%s", binding_id)
                             self._mark_session_expired(binding_id)
                         return
                     if errcode:
@@ -982,9 +982,8 @@ class WeChatPollManager:
                 for msg in resp.get("msgs") or []:
                     if not isinstance(msg, dict) or is_self_message(msg, ilink_bot_id):
                         continue
-                    # 批内异常外抛:游标不推进,下轮重拉整批,靠事件幂等去重
+                    # Leave the cursor unchanged on failure so the next poll can retry the entire batch.
                     process_inbound(binding, msg, db_engine=self._engine)
-                # 整批处理完才推进游标
                 if not self._persist_cursor(
                     binding_id,
                     new_cursor,
@@ -992,7 +991,7 @@ class WeChatPollManager:
                 ):
                     return
             except Exception:
-                logger.exception("微信 poll 线程异常 binding=%s", binding_id)
+                logger.exception("WeChat polling thread failed binding=%s", binding_id)
                 stop_flag.wait(backoff)
                 backoff = min(backoff * 2, POLL_BACKOFF_MAX_SECONDS)
         with self._lock:
@@ -1006,19 +1005,16 @@ class WeChatPollManager:
         backoff: float,
         exc: Exception,
     ) -> float:
-        logger.warning("微信 getupdates 失败(连续 %s 次) binding=%s: %s", failures, binding_id, exc)
+        logger.warning("WeChat getupdates failed (%s consecutive failures) binding=%s: %s", failures, binding_id, exc)
         if failures >= POLL_FAILURE_CIRCUIT_THRESHOLD:
-            logger.warning("微信 getupdates 连续失败熔断 %ss binding=%s", POLL_FAILURE_CIRCUIT_SECONDS, binding_id)
+            logger.warning("Pausing WeChat getupdates for %ss after repeated failures binding=%s", POLL_FAILURE_CIRCUIT_SECONDS, binding_id)
             stop_flag.wait(POLL_FAILURE_CIRCUIT_SECONDS)
             return POLL_BACKOFF_START_SECONDS
         stop_flag.wait(backoff)
         return min(backoff * 2, POLL_BACKOFF_MAX_SECONDS)
 
     def _enter_session_recovery(self, binding_id: str, stop_flag: threading.Event) -> bool:
-        """-14 自愈流程:记恢复状态(不清游标)→ 冷却等待(可被 stop 打断)→ 原 token 重试。
-
-        返回 True=冷却结束继续重试;False=应退出(stop 打断或恢复失败达上限)。
-        """
+        """Recover from -14 with a bounded cooldown, preserving the token and cursor."""
         with channel_session(self._engine) as db:
             binding = db.get(ChannelBinding, binding_id)
             if not binding:
@@ -1042,7 +1038,7 @@ class WeChatPollManager:
         ):
             return False
         logger.warning(
-            "微信会话疑似过期(-14,第 %s/%s 次),冷却 %.0fs 后用原 token 重试 binding=%s",
+            "WeChat token expired (-14, attempt %s/%s). Retrying the existing token after %.0fs binding=%s",
             failures,
             RECOVERY_MAX_FAILURES,
             self._recovery_cooldown_seconds,
@@ -1052,7 +1048,7 @@ class WeChatPollManager:
         return not stop_flag.is_set() and not self._stopped.is_set()
 
     def _clear_session_recovery(self, binding_id: str) -> None:
-        """恢复重试成功:清 session_expired/计数/下次恢复时间(非恢复中不写库)。"""
+        """Clear the expired state, retry count and recovery deadline after a successful poll."""
         with channel_session(self._engine) as db:
             binding = db.get(ChannelBinding, binding_id)
             if not binding:
@@ -1096,14 +1092,13 @@ class WeChatPollManager:
         )
         if not marked:
             return
-        # 自愈失败转真过期:主动告警绑定创建者重新扫码(helper 内部整体兜底)
+        # Notify the binding creator to sign in again after automated recovery fails.
         from app.channels.service_outbox import notify_binding_creator
 
         with channel_session(self._engine) as db:
             binding = db.get(ChannelBinding, binding_id)
             if binding:
-                notify_binding_creator(db, binding, "微信渠道 token 已失效，请在渠道接入页重新扫码。")
+                notify_binding_creator(db, binding, "The WeChat token expired. Scan the QR code on the Channels page to reconnect.")
 
 
-# 模块导入即注册微信适配器(渠道内核按注册表发现渠道)
 register_channel_adapter("wechat", WeChatAdapter())

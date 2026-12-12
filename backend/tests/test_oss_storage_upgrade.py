@@ -106,7 +106,7 @@ def test_two_database_candidates_require_an_explicit_choice(tmp_path):
     data = tmp_path / 'data'; data.mkdir()
     legacy_db(data / 'skill_agent_loop.db', LEGACY_APP_SECRET)
     legacy_db(tmp_path / 'backend/skill_agent_loop.db', LEGACY_APP_SECRET)
-    with pytest.raises(RuntimeError, match='多个旧数据库'):
+    with pytest.raises(RuntimeError, match='Multiple old databases'):
         resolve_storage(tmp_path, data, {})
 
 

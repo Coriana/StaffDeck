@@ -50,7 +50,7 @@ def _ctx(uid: str, role: str = "member") -> SecurityContext:
 def test_create_assigns_agent_owner_and_notifies_web(db) -> None:
     core = _core(db)
     session = db.get(ChatSession, "s1")
-    row = core.create(_ctx("alice"), session, pending_question="需要人工确认退款", context_summary="用户申请退款")
+    row = core.create(_ctx("alice"), session, pending_question="A reviewer must approve the refund.", context_summary="The user requested a refund.")
     assert row.status == "assigned" and row.assignee_user_id == "owner"
     assert db.get(ChatSession, "s1").status == "handoff"
     kinds = [e.event_type for e in db.exec(select(AgentEvent)).all()]
@@ -70,10 +70,10 @@ def test_reply_requires_participant_and_creates_new_turn_via_legacy_path(db) -> 
     session = db.get(ChatSession, "s1")
     row = core.create(_ctx("alice"), session, pending_question="q", context_summary="c")
     with pytest.raises(PermissionDenied):
-        core.reply(_ctx("bob"), "web", {"handoff_id": row.id, "reply": "我来处理"}, source="web")
-    out = core.reply(_ctx("owner"), "web", {"handoff_id": row.id, "reply": "已处理，可以退款"}, source="web")
+        core.reply(_ctx("bob"), "web", {"handoff_id": row.id, "reply": "I’ll take care of it"}, source="web")
+    out = core.reply(_ctx("owner"), "web", {"handoff_id": row.id, "reply": "Checked. Eligible for a refund."}, source="web")
     assert out is not None and out.status == "answered"
-    assert core._applied == [(row.id, "已处理，可以退款", "owner")]  # type: ignore[attr-defined]
+    assert core._applied == [(row.id, "Checked. Eligible for a refund.", "owner")]  # type: ignore[attr-defined]
     with pytest.raises(HandoffTransitionError):
         core.reply(_ctx("owner"), "web", {"handoff_id": row.id, "reply": "again"}, source="web")
 
@@ -106,9 +106,9 @@ def test_channel_command_resolver_parses_reply_command(db) -> None:
     core = _core(db)
     session = db.get(ChatSession, "s1")
     row = core.create(_ctx("alice"), session, pending_question="q", context_summary="c")
-    resolved = ChannelCommandReplyResolver().resolve(db, "t1", {"text": f"/回复反馈 {row.id} 好的，同意退款"})
-    assert resolved == (row.id, "好的，同意退款")
+    resolved = ChannelCommandReplyResolver().resolve(db, "t1", {"text": f"/handoff_reply {row.id} The refund is approved."})
+    assert resolved == (row.id, "The refund is approved.")
     row.notify_message_id = "om_123"
     db.add(row)
     db.commit()
-    assert ChannelCommandReplyResolver().resolve(db, "t1", {"quoted_message_id": "om_123", "text": "同意"}) == (row.id, "同意")
+    assert ChannelCommandReplyResolver().resolve(db, "t1", {"quoted_message_id": "om_123", "text": "Agreed"}) == (row.id, "Agreed")

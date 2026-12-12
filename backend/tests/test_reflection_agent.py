@@ -22,19 +22,19 @@ def test_reflection_payload_only_contains_current_rules_and_execution_result(
     skill = Skill(
         tenant_id="tenant_demo",
         skill_id="refund",
-        name="退款",
+        name="Refund",
         status="published",
         content_json={
-            "response_rules": ["必须明确说明退款结果"],
+            "response_rules": ["The outcome of the refund must be clearly stated"],
             "nodes": [
                 {
                     "node_id": "process_refund",
                     "type": "tool",
-                    "name": "处理退款",
-                    "instruction": "确认工具结果后再完成。",
+                    "name": "Process refunds",
+                    "instruction": "The tool will be finalized after confirmation of the results.",
                     "allowed_actions": ["call_tool:refund.apply"],
                 },
-                {"node_id": "unrelated", "instruction": "不应投影"},
+                {"node_id": "unrelated", "instruction": "No projection"},
             ],
         },
     )
@@ -42,15 +42,15 @@ def test_reflection_payload_only_contains_current_rules_and_execution_result(
         decision="continue_active",
         target_skill_id="refund",
         target_step_id="process_refund",
-        user_intent="申请退款",
-        source_message="我要退款",
+        user_intent="Request for refunds",
+        source_message="I want a refund",
         awaiting_input=AwaitingInput(
             skill_id="refund", step_id="process_refund", expected_fields=["order_id"]
         ),
     )
 
     ReflectionAgent().review(
-        "我要退款",
+        "I want a refund",
         ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
@@ -62,7 +62,7 @@ def test_reflection_payload_only_contains_current_rules_and_execution_result(
         ),
         skill,
         decision,
-        StepAgentResult(reply="退款已处理", is_step_completed=True),
+        StepAgentResult(reply="Refunds processed", is_step_completed=True),
         None,
         [skill],
         [],
@@ -70,10 +70,10 @@ def test_reflection_payload_only_contains_current_rules_and_execution_result(
     )
 
     payload = captured["payload"]
-    assert payload["current_step"]["instruction"] == "确认工具结果后再完成。"
-    assert payload["rules"] == {"response_rules": ["必须明确说明退款结果"]}
+    assert payload["current_step"]["instruction"] == "The tool will be finalized after confirmation of the results."
+    assert payload["rules"] == {"response_rules": ["The outcome of the refund must be clearly stated"]}
     assert payload["slots"] == {"order_id": "A001"}
-    assert payload["step_result"]["reply"] == "退款已处理"
+    assert payload["step_result"]["reply"] == "Refunds processed"
     assert "source_message" not in payload["router_decision"]
     assert "awaiting_input" not in payload["router_decision"]
     assert "current_session" not in payload

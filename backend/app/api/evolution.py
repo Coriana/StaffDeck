@@ -133,7 +133,7 @@ def _proposal(db: Session, tenant_id: str, proposal_id: str) -> EvolutionProposa
             status_code=404,
             detail={
                 "code": "EVOLUTION_PROPOSAL_NOT_FOUND",
-                "message": "未找到自进化候选",
+                "message": "Evolution proposal not found",
             },
         )
     return row

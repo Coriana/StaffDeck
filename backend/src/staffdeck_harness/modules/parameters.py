@@ -15,7 +15,7 @@ def validate_public_parameters(configs):
                 if not isinstance(key, str):
                     raise ValueError("module parameter names must be strings")
                 if any(word in key.lower() for word in ("password", "secret", "token", "api_key", "authorization", "credential")) and not key.endswith("_ref"):
-                    raise ValueError("模块参数只能填写部署凭证引用，不允许明文凭证")
+                    raise ValueError("Use a deployment credential reference instead of an inline secret.")
                 check(child)
         elif isinstance(value, (list, tuple)):
             for child in value:
@@ -24,7 +24,7 @@ def validate_public_parameters(configs):
             if "://" in value:
                 parsed = urlsplit(value)
                 if parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
-                    raise ValueError("模块地址不能携带凭证、查询参数或片段")
+                    raise ValueError("Module URLs cannot contain credentials, query parameters or fragments.")
     for params in configs.values():
         if not isinstance(params, Mapping):
             raise ValueError("each module configuration must be an object")

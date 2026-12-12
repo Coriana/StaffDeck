@@ -116,7 +116,7 @@ class HarnessSessionLeaseStore:
         if getattr(result, "rowcount", 0) != 1:
             self.db.rollback()
             raise HarnessSessionBusy(
-                "该会话已有一个 Harness 执行正在进行，请等待其结束后重试。"
+                "Another run is in progress in this session. Wait for it to finish before trying again."
             )
         self.db.commit()
         row = self.db.exec(

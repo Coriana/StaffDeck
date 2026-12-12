@@ -87,7 +87,7 @@ def _seed_web_user(engine, user_id: str = "user_web", username: str = "zhangsan"
                 id=user_id,
                 tenant_id="tenant_demo",
                 username=username,
-                display_name="张三",
+                display_name="Sam Lee",
                 password_hash="x",
             )
         )
@@ -95,7 +95,8 @@ def _seed_web_user(engine, user_id: str = "user_web", username: str = "zhangsan"
 
 
 def _seed_lazy_history(engine, lazy: User) -> None:
-    """模拟绑定前的历史:懒建账号名下已有会话与记忆(另有一条群会话不应被动)。"""
+    """Seed an automatically created account with a chat and memory. Its group chat must stay put.
+    """
     with Session(engine) as db:
         db.add(
             ChatSession(
@@ -124,7 +125,7 @@ def _seed_lazy_history(engine, lazy: User) -> None:
                 user_id=lazy.id,
                 username=lazy.username,
                 session_id="s_p2p",
-                content="用户偏好靠窗座位",
+                content="User preference for window seats",
             )
         )
         db.commit()
@@ -136,7 +137,7 @@ def _make_lazy_account(engine) -> User:
             id="user_lazy",
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wechat", "user_ab12cd34@im.wechat"),
-            display_name="微信用户 ab12cd34",
+            display_name="WeChat user ab12cd34",
             role="member",
             source="wechat",
             password_hash="x",
@@ -178,21 +179,21 @@ def _fake_agent_loop(monkeypatch):
     intake_module._bind_failures.clear()
 
 
-# ---------- 指令解析 ----------
+# ---------- Command parsing ----------
 
 
 def test_parse_bind_commands() -> None:
-    cmd = parse_command("/绑定 123456")
+    cmd = parse_command("/bind 123456")
     assert cmd.kind == "bind" and cmd.query == "123456"
     alias = parse_command("/BIND 654321")
     assert alias.kind == "bind" and alias.query == "654321"
-    assert parse_command("/解绑").kind == "unbind"
     assert parse_command("/unbind").kind == "unbind"
-    empty = parse_command("/绑定")
+    assert parse_command("/unbind").kind == "unbind"
+    empty = parse_command("/bind")
     assert empty.kind == "bind" and empty.query == ""
 
 
-# ---------- source 列迁移与回填 ----------
+# ---------- Migrating and backfilling the source column ----------
 
 
 def test_user_source_backfill_marks_wechat_accounts(monkeypatch, tmp_path) -> None:
@@ -238,7 +239,7 @@ def test_user_source_backfill_marks_wechat_accounts(monkeypatch, tmp_path) -> No
         )
         assert rows == {"u1": "web", "u2": "wechat", "u3": "wechat"}
 
-        # 幂等:回写后重跑不炸也不覆盖
+        # Running the migration again must preserve the backfilled value.
         conn.execute(sa_text("UPDATE users SET source = 'web' WHERE id = 'u2'"))
     database._migrate_sqlite_skill_schema()
     with engine.begin() as conn:
@@ -285,7 +286,7 @@ def test_list_users_hides_channel_accounts_by_default() -> None:
                 external_account_scope="app_1",
                 external_user_id="ou_member",
                 staffdeck_user_id=member.id,
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.add(
@@ -295,7 +296,7 @@ def test_list_users_hides_channel_accounts_by_default() -> None:
                 external_account_scope="app_1",
                 external_user_id="group:chat_1",
                 staffdeck_user_id=member.id,
-                display_name="测试群",
+                display_name="Test group",
             )
         )
         db.commit()
@@ -323,14 +324,14 @@ def test_list_users_hides_channel_accounts_by_default() -> None:
         ]
 
 
-# ---------- bind-code 生成 ----------
+# ---------- Generating link codes ----------
 
 
 def test_create_bind_code_invalidates_stale_codes() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        owner = User(id="user_web", tenant_id="tenant_demo", username="zhangsan", display_name="张三", password_hash="x")
+        owner = User(id="user_web", tenant_id="tenant_demo", username="zhangsan", display_name="Sam Lee", password_hash="x")
         db.add(owner)
         db.commit()
 
@@ -399,7 +400,7 @@ def test_bind_code_is_claimed_once_under_concurrency(tmp_path) -> None:
     errors: list[Exception] = []
 
     def bind(external_id: str, event_id: str) -> None:
-        message = _p2p_message(event_id, "/绑定 123456")
+        message = _p2p_message(event_id, "/bind 123456")
         message["from_user_id"] = external_id
         message["session_id"] = f"{external_id}#bot_1@im.bot"
         try:
@@ -428,8 +429,8 @@ def test_bind_code_is_claimed_once_under_concurrency(tmp_path) -> None:
         assert len(identities) == 1
         notices = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "notice")).all()
         assert len(notices) == 2
-        assert sum("绑定成功" in row.text for row in notices) == 1
-        assert sum("无效或已过期" in row.text for row in notices) == 1
+        assert sum("Linked" in row.text for row in notices) == 1
+        assert sum("Invalid or expired" in row.text for row in notices) == 1
 
 
 def test_stale_submitted_code_cannot_claim_rotated_row(tmp_path) -> None:
@@ -520,7 +521,7 @@ def test_bind_code_migration_removes_ambiguous_legacy_rows(monkeypatch, tmp_path
             )
 
 
-# ---------- /绑定 全流程 ----------
+# ---------- Linking an account with /bind ----------
 
 
 def _issue_code(engine, user_id: str = "user_web", code: str = "123456", *, expired: bool = False) -> None:
@@ -553,36 +554,36 @@ def test_bind_success_migrates_history_and_marks_code_used() -> None:
     _issue_code(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_b1", "/绑定 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_b1", "/bind 123456"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
     assert any(
-        "绑定成功，微信对话将与你的 StaffDeck 账号「张三」共享记忆与对话记录。" == text
+        "Linked WeChat to “Sam Lee”. Chat history and memory are now shared with StaffDeck." == text
         for text in notices
     )
 
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
         assert identity.staffdeck_user_id == "user_web"
-        # 显示名同步为码主账号名,不残留懒建期占位名
-        assert identity.display_name == "张三"
+        # Replace the temporary display name with the code owner's account name.
+        assert identity.display_name == "Sam Lee"
         assert db.get(ChatSession, "s_p2p").user_id == "user_web"
         memory = db.get(MemoryRecord, "mem_1")
         assert memory.user_id == "user_web"
         assert memory.username == "zhangsan"
-        # 群会话属于群账号,不动
+        # Group conversations remain with the group account.
         assert db.get(ChatSession, "s_group").user_id == "u_group_account"
         record = db.exec(select(ChannelBindCode)).one()
         assert record.used_at is not None
 
-    # 绑定后身份解析命中码主账号
+    # After linking, the identity resolves to the code owner's account.
     with Session(engine) as db:
         user = resolve_or_provision_user(db, "tenant_demo", "wechat", "user_ab12cd34@im.wechat", None)
         assert user.id == "user_web"
 
-    # 绑定后的下一条消息,会话归码主账号
+    # The next message belongs to the linked account.
     binding = _load_binding(engine, binding_id)
-    assert process_inbound(binding, _p2p_message("evt_b2", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_b2", "Hello"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].user_id == "user_web"
 
 
@@ -593,12 +594,12 @@ def test_bind_with_wrong_or_expired_code() -> None:
     _issue_code(engine, code="123456", expired=True)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_b3", "/绑定 999999"), db_engine=engine) is False
-    assert process_inbound(binding, _p2p_message("evt_b4", "/绑定 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_b3", "/bind 999999"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_b4", "/bind 123456"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
     assert len(notices) == 2
-    assert all("无效或已过期" in text for text in notices)
+    assert all("Invalid or expired" in text for text in notices)
     with Session(engine) as db:
         assert db.exec(select(ChannelIdentity)).all() == []
 
@@ -608,7 +609,7 @@ def test_bind_rejected_when_identity_bound_to_other_web_account() -> None:
     binding_id = _seed_binding(engine)
     _seed_web_user(engine, user_id="user_web", username="zhangsan")
     _seed_web_user(engine, user_id="user_web2", username="lisi")
-    # 该微信已绑定到李四
+    # This WeChat identity is already linked to Li Si.
     with Session(engine) as db:
         db.add(
             ChannelIdentity(
@@ -616,17 +617,17 @@ def test_bind_rejected_when_identity_bound_to_other_web_account() -> None:
                 channel="wechat",
                 external_user_id="user_ab12cd34@im.wechat",
                 staffdeck_user_id="user_web2",
-                display_name="李四",
+                display_name="Kim Patel",
             )
         )
         db.commit()
     _issue_code(engine, user_id="user_web", code="123456")
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_b5", "/绑定 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_b5", "/bind 123456"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
-    assert any("已绑定" in text and "/解绑" in text for text in notices)
+    assert any("Linked" in text and "/unbind" in text for text in notices)
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
         assert identity.staffdeck_user_id == "user_web2"
@@ -639,12 +640,12 @@ def test_bind_command_not_supported_in_group() -> None:
     binding_id = _seed_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _group_message("evt_b6", "/绑定 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _group_message("evt_b6", "/bind 123456"), db_engine=engine) is False
     notices = _notice_texts(engine)
-    assert any("私聊" in text for text in notices)
+    assert any("Direct message" in text for text in notices)
 
 
-# ---------- /解绑 ----------
+# ---------- /unbind ----------
 
 
 def test_unbind_moves_history_back_to_lazy_account() -> None:
@@ -656,23 +657,23 @@ def test_unbind_moves_history_back_to_lazy_account() -> None:
     _issue_code(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_u1", "/绑定 123456"), db_engine=engine) is False
-    assert process_inbound(binding, _p2p_message("evt_u2", "/解绑"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_u1", "/bind 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_u2", "/unbind"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
-    assert any("已解绑" in text and "「张三」" in text for text in notices)
+    assert any("Unlinked" in text and "“Sam Lee”" in text for text in notices)
 
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
         assert identity.staffdeck_user_id == "user_lazy"
-        # 解绑后显示名同步回懒建账号
-        assert identity.display_name == "微信用户 ab12cd34"
+        # Restore the automatically created account's display name when unlinking.
+        assert identity.display_name == "WeChat user ab12cd34"
         assert db.get(ChatSession, "s_p2p").user_id == "user_lazy"
         memory = db.get(MemoryRecord, "mem_1")
         assert memory.user_id == "user_lazy"
         assert memory.username == channel_username("tenant_demo", "wechat", "user_ab12cd34@im.wechat")
 
-    # 解绑后身份解析回到懒建账号
+    # The identity now resolves to its original channel account.
     with Session(engine) as db:
         user = resolve_or_provision_user(db, "tenant_demo", "wechat", "user_ab12cd34@im.wechat", None)
         assert user.id == "user_lazy"
@@ -682,7 +683,7 @@ def test_unbind_creates_lazy_account_when_missing() -> None:
     engine = _test_engine()
     binding_id = _seed_binding(engine)
     _seed_web_user(engine)
-    # 身份直接绑在 web 账号(懒建账号不存在)
+    # The identity was linked directly to a web account without an auto-created account.
     with Session(engine) as db:
         db.add(
             ChannelIdentity(
@@ -690,13 +691,13 @@ def test_unbind_creates_lazy_account_when_missing() -> None:
                 channel="wechat",
                 external_user_id="user_ab12cd34@im.wechat",
                 staffdeck_user_id="user_web",
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.commit()
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_u3", "/解绑"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_u3", "/unbind"), db_engine=engine) is False
 
     with Session(engine) as db:
         lazy = db.exec(
@@ -716,12 +717,12 @@ def test_unbind_without_binding_is_noop() -> None:
     _ = lazy
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_u4", "/解绑"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_u4", "/unbind"), db_engine=engine) is False
     notices = _notice_texts(engine)
-    assert any("未绑定" in text for text in notices)
+    assert any("Not bound" in text for text in notices)
 
 
-# ---------- 页面侧身份绑定查询与解绑 ----------
+# ---------- Listing and unlinking identities from the web console ----------
 
 
 def _make_api_client(engine):
@@ -751,8 +752,8 @@ def _auth(user: User) -> dict[str, str]:
 def _seed_web_users(engine) -> dict[str, User]:
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        web = User(id="user_web", tenant_id="tenant_demo", username="zhangsan", display_name="张三", password_hash="x")
-        other = User(id="user_other", tenant_id="tenant_demo", username="lisi", display_name="李四", password_hash="x")
+        web = User(id="user_web", tenant_id="tenant_demo", username="zhangsan", display_name="Sam Lee", password_hash="x")
+        other = User(id="user_other", tenant_id="tenant_demo", username="lisi", display_name="Kim Patel", password_hash="x")
         db.add(web)
         db.add(other)
         db.commit()
@@ -763,14 +764,14 @@ def _seed_web_users(engine) -> dict[str, User]:
 
 
 def _seed_bound_state(engine) -> None:
-    """web 账号已绑定微信身份的终态:identity 指 web,私聊会话与记忆在 web 名下。"""
+    """A linked WeChat identity, its direct chats and its memory belong to the web account."""
     with Session(engine) as db:
         db.add(
             User(
                 id="user_lazy",
                 tenant_id="tenant_demo",
                 username=channel_username("tenant_demo", "wechat", "user_ab12cd34@im.wechat"),
-                display_name="微信用户 ab12cd34",
+                display_name="WeChat user ab12cd34",
                 source="wechat",
                 password_hash="x",
             )
@@ -781,7 +782,7 @@ def _seed_bound_state(engine) -> None:
                 channel="wechat",
                 external_user_id="user_ab12cd34@im.wechat",
                 staffdeck_user_id="user_web",
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.add(
@@ -801,7 +802,7 @@ def _seed_bound_state(engine) -> None:
                 user_id="user_web",
                 username="zhangsan",
                 session_id="s_p2p",
-                content="用户偏好靠窗座位",
+                content="User preference for window seats",
             )
         )
         db.commit()
@@ -822,10 +823,10 @@ def test_my_identity_bindings_query() -> None:
     assert len(rows) == 1
     assert rows[0]["channel"] == "wechat"
     assert rows[0]["external_user_id"] == "user_ab12cd34@im.wechat"
-    assert rows[0]["display_name"] == "张三"
+    assert rows[0]["display_name"] == "Sam Lee"
     assert rows[0]["bound_at"]
 
-    # 他人不可见
+    # Other users cannot see this identity.
     other = client.get(
         "/api/enterprise/channels/my-identity-bindings?tenant_id=tenant_demo",
         headers=_auth(users["other"]),
@@ -867,7 +868,7 @@ def test_delete_my_identity_binding_unbinds_like_command() -> None:
         assert memory.user_id == "user_lazy"
         assert memory.username == channel_username("tenant_demo", "wechat", "user_ab12cd34@im.wechat")
 
-    # 再删一次 → 404
+    # Repeating the deletion returns HTTP 404.
     again = client.delete(
         "/api/enterprise/channels/my-identity-bindings/wechat?tenant_id=tenant_demo",
         headers=_auth(users["web"]),
@@ -894,7 +895,7 @@ def test_delete_my_identity_binding_404_and_tenant_mismatch() -> None:
     assert mismatch.status_code == 403
 
 
-# ---------- 企微(wecom)侧 /绑定 /解绑 链路 ----------
+# ---------- Linking and unlinking WeCom accounts ----------
 
 
 def _wecom_p2p_message(event_id: str, text: str) -> dict:
@@ -948,7 +949,7 @@ def _make_wecom_lazy_account(engine) -> User:
             id="user_wecom_lazy",
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wecom", "zhangsan", "aib_bot1"),
-            display_name="企微用户 zhangsan",
+            display_name="WeCom user zhangsan",
             role="member",
             source="wecom",
             password_hash="x",
@@ -999,7 +1000,7 @@ def _seed_wecom_lazy_history(engine, lazy: User) -> None:
                 user_id=lazy.id,
                 username=lazy.username,
                 session_id="s_wecom_p2p",
-                content="用户偏好靠窗座位",
+                content="User preference for window seats",
             )
         )
         db.commit()
@@ -1014,11 +1015,11 @@ def test_wecom_bind_success_full_chain() -> None:
     _issue_code(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _wecom_inbound("evt_wb1", "/绑定 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _wecom_inbound("evt_wb1", "/bind 123456"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
     assert any(
-        "绑定成功，企业微信对话将与你的 StaffDeck 账号「张三」共享记忆与对话记录。" == text
+        "Linked WeCom to “Sam Lee”. Chat history and memory are now shared with StaffDeck." == text
         for text in notices
     )
 
@@ -1029,17 +1030,17 @@ def test_wecom_bind_success_full_chain() -> None:
         memory = db.get(MemoryRecord, "mem_wecom_1")
         assert memory.user_id == "user_web"
         assert memory.username == "zhangsan"
-        # 群会话属于群账号,不动
+        # Group conversations remain with the group account.
         assert db.get(ChatSession, "s_wecom_group").user_id == "u_wecom_group_account"
         record = db.exec(select(ChannelBindCode)).one()
         assert record.used_at is not None
 
-    # 绑定后身份解析命中码主账号,下一条消息归属码主
+    # Resolve the identity and route the next message to the code owner.
     with Session(engine) as db:
         user = resolve_or_provision_user(db, "tenant_demo", "wecom", "zhangsan", None, "aib_bot1")
         assert user.id == "user_web"
     binding = _load_binding(engine, binding_id)
-    assert process_inbound(binding, _wecom_inbound("evt_wb2", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("evt_wb2", "Hello"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].user_id == "user_web"
 
 
@@ -1052,16 +1053,16 @@ def test_wecom_unbind_moves_history_back() -> None:
     _issue_code(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _wecom_inbound("evt_wb3", "/绑定 123456"), db_engine=engine) is False
-    assert process_inbound(binding, _wecom_inbound("evt_wb4", "/解绑"), db_engine=engine) is False
+    assert process_inbound(binding, _wecom_inbound("evt_wb3", "/bind 123456"), db_engine=engine) is False
+    assert process_inbound(binding, _wecom_inbound("evt_wb4", "/unbind"), db_engine=engine) is False
 
     notices = _notice_texts(engine)
-    assert any("已解绑" in text and "「张三」" in text for text in notices)
+    assert any("Unlinked" in text and "“Sam Lee”" in text for text in notices)
 
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
         assert identity.staffdeck_user_id == "user_wecom_lazy"
-        assert identity.display_name == "企微用户 zhangsan"
+        assert identity.display_name == "WeCom user zhangsan"
         assert db.get(ChatSession, "s_wecom_p2p").user_id == "user_wecom_lazy"
         memory = db.get(MemoryRecord, "mem_wecom_1")
         assert memory.user_id == "user_wecom_lazy"
@@ -1077,24 +1078,24 @@ def test_wecom_bind_command_not_supported_in_group() -> None:
     binding_id = _seed_wecom_binding(engine)
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _wecom_inbound("evt_wb5", "/绑定 123456", group=True), db_engine=engine) is False
+    assert process_inbound(binding, _wecom_inbound("evt_wb5", "/bind 123456", group=True), db_engine=engine) is False
     notices = _notice_texts(engine)
-    assert any("私聊" in text for text in notices)
+    assert any("Direct message" in text for text in notices)
 
 
-# ---------- 企微页面侧解绑携带 scope(假 204 修复) ----------
+# ---------- Include the WeCom scope when unlinking to avoid a false HTTP 204 ----------
 
 
 def test_wecom_delete_my_identity_binding_moves_data_back() -> None:
     engine = _test_engine()
     users = _seed_web_users(engine)
-    # 企微身份(scope=corpA)已绑定到 web 账号,会话与记忆在 web 名下
+    # The web account owns the corpA WeCom identity, its conversations and its memory.
     with Session(engine) as db:
         lazy = User(
             id="user_wecom_lazy",
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wecom", "zhangsan", "corpA"),
-            display_name="企微用户 zhangsan",
+            display_name="WeCom user zhangsan",
             source="wecom",
             password_hash="x",
         )
@@ -1106,7 +1107,7 @@ def test_wecom_delete_my_identity_binding_moves_data_back() -> None:
                 external_account_scope="corpA",
                 external_user_id="zhangsan",
                 staffdeck_user_id=users["web"].id,
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.add(
@@ -1126,7 +1127,7 @@ def test_wecom_delete_my_identity_binding_moves_data_back() -> None:
                 user_id=users["web"].id,
                 username=users["web"].username,
                 session_id="s_wecom_bound",
-                content="偏好",
+                content="Preferences",
             )
         )
         db.commit()
@@ -1147,7 +1148,7 @@ def test_wecom_delete_my_identity_binding_moves_data_back() -> None:
         assert memory.username == channel_username("tenant_demo", "wecom", "zhangsan", "corpA")
 
 
-# ---------- /绑定 失败限流与生成端限速 ----------
+# ---------- Rate limits for failed /bind attempts and code generation ----------
 
 
 def test_bind_failure_throttle_cooldown_and_recovery() -> None:
@@ -1159,29 +1160,29 @@ def test_bind_failure_throttle_cooldown_and_recovery() -> None:
     _issue_code(engine, code="123456")
     binding = _load_binding(engine, binding_id)
 
-    # 连续 5 次错码:每次计失败,提示无效
+    # Count all five incorrect codes and report each as invalid.
     for index in range(5):
         assert (
-            process_inbound(binding, _p2p_message(f"evt_th{index}", "/绑定 999999"), db_engine=engine)
+            process_inbound(binding, _p2p_message(f"evt_th{index}", "/bind 999999"), db_engine=engine)
             is False
         )
     notices = _notice_texts(engine)
-    assert notices[-1] == "绑定码无效或已过期，请在 StaffDeck 网页端重新生成后再试。"
+    assert notices[-1] == "Invalid or expired code. Generate a new code in the StaffDeck web app."
     assert len(notices) == 5
 
-    # 第 6 次(即使是正确码):冷却期拒绝
-    assert process_inbound(binding, _p2p_message("evt_th5", "/绑定 123456"), db_engine=engine) is False
-    assert _notice_texts(engine)[-1] == "尝试次数过多，请 10 分钟后再试。"
+    # During cooldown, reject the sixth attempt even if the code is correct.
+    assert process_inbound(binding, _p2p_message("evt_th5", "/bind 123456"), db_engine=engine) is False
+    assert _notice_texts(engine)[-1] == "Too many attempts. Try again in 10 minutes."
     with Session(engine) as db:
         assert db.exec(select(ChannelIdentity)).all() == []
 
-    # 冷却结束后:正确码可用
+    # Accept a valid code once the cooldown expires.
     key = ("tenant_demo", "wechat", "", "user_ab12cd34@im.wechat")
     with intake_module._bind_failures_lock:
         failures, _since = intake_module._bind_failures[key]
         intake_module._bind_failures[key] = (failures, time_mod.monotonic() - 601)
-    assert process_inbound(binding, _p2p_message("evt_th6", "/绑定 123456"), db_engine=engine) is False
-    assert "绑定成功" in _notice_texts(engine)[-1]
+    assert process_inbound(binding, _p2p_message("evt_th6", "/bind 123456"), db_engine=engine) is False
+    assert "Linked" in _notice_texts(engine)[-1]
 
 
 def test_bind_success_resets_failure_count() -> None:
@@ -1192,36 +1193,36 @@ def test_bind_success_resets_failure_count() -> None:
     binding = _load_binding(engine, binding_id)
 
     for index in range(4):
-        process_inbound(binding, _p2p_message(f"evt_rs{index}", "/绑定 000000"), db_engine=engine)
-    assert process_inbound(binding, _p2p_message("evt_rs4", "/绑定 123456"), db_engine=engine) is False
-    assert "绑定成功" in _notice_texts(engine)[-1]
+        process_inbound(binding, _p2p_message(f"evt_rs{index}", "/bind 000000"), db_engine=engine)
+    assert process_inbound(binding, _p2p_message("evt_rs4", "/bind 123456"), db_engine=engine) is False
+    assert "Linked" in _notice_texts(engine)[-1]
 
-    # 成功清零:再连续错 4 次仍不触发冷却
+    # Success resets the count. Four more failures do not trigger cooldown.
     for index in range(4):
-        process_inbound(binding, _p2p_message(f"evt_rx{index}", "/绑定 000000"), db_engine=engine)
-    assert _notice_texts(engine)[-1] != "尝试次数过多，请 10 分钟后再试。"
-    # 第 5 次失败后再来即冷却
-    process_inbound(binding, _p2p_message("evt_rx4", "/绑定 000000"), db_engine=engine)
-    assert process_inbound(binding, _p2p_message("evt_rx5", "/绑定 123456"), db_engine=engine) is False
-    assert _notice_texts(engine)[-1] == "尝试次数过多，请 10 分钟后再试。"
+        process_inbound(binding, _p2p_message(f"evt_rx{index}", "/bind 000000"), db_engine=engine)
+    assert _notice_texts(engine)[-1] != "Too many attempts. Try again in 10 minutes."
+    # The fifth failure triggers cooldown for the next attempt.
+    process_inbound(binding, _p2p_message("evt_rx4", "/bind 000000"), db_engine=engine)
+    assert process_inbound(binding, _p2p_message("evt_rx5", "/bind 123456"), db_engine=engine) is False
+    assert _notice_texts(engine)[-1] == "Too many attempts. Try again in 10 minutes."
 
 
 def test_bind_failure_throttle_isolated_by_tenant_and_scope() -> None:
-    """其他 tenant/其他 scope 的失败不计入本企业冷却判定。"""
+    """Failures in other tenants or scopes do not count toward this account's cooldown."""
     for _ in range(intake_module._BIND_FAILURE_LIMIT):
         intake_module._record_bind_failure("tenant_other", "wecom", "corpX", "zhangsan")
         intake_module._record_bind_failure("tenant_demo", "wecom", "corpB", "zhangsan")
-    # 本企业(corpA)同 external_user_id 不受牵连
+    # The same external_user_id in corpA is unaffected.
     assert (
         intake_module._bind_cooldown_remaining("tenant_demo", "wecom", "corpA", "zhangsan") == 0.0
     )
-    # 另外两个身份键各自进入冷却
+    # The other two identities enter cooldown independently.
     assert intake_module._bind_cooldown_remaining("tenant_other", "wecom", "corpX", "zhangsan") > 0
     assert intake_module._bind_cooldown_remaining("tenant_demo", "wecom", "corpB", "zhangsan") > 0
 
 
 def test_bind_failures_ttl_eviction() -> None:
-    """1 小时无再失败的条目在下一次计数时被淘汰。"""
+    """On the next failure, discard entries with no failures in the past hour."""
     import time as time_mod
 
     stale_key = ("tenant_demo", "wecom", "corpA", "stale_user")
@@ -1230,7 +1231,7 @@ def test_bind_failures_ttl_eviction() -> None:
             1,
             time_mod.monotonic() - intake_module._BIND_FAILURE_TTL_SECONDS - 1,
         )
-    # 记录新失败触发淘汰:过期条目被清,新条目保留
+    # Recording a new failure evicts expired entries but retains the new one.
     intake_module._record_bind_failure("tenant_demo", "wecom", "corpA", "fresh_user")
     with intake_module._bind_failures_lock:
         assert stale_key not in intake_module._bind_failures
@@ -1238,7 +1239,7 @@ def test_bind_failures_ttl_eviction() -> None:
 
 
 def test_bind_failures_cap_evicts_oldest(monkeypatch) -> None:
-    """超出硬上限时按最后失败时间淘汰最旧条目。"""
+    """Above the hard limit, evict the entry with the oldest last failure."""
     import time as time_mod
 
     monkeypatch.setattr(intake_module, "_BIND_FAILURE_MAX_ENTRIES", 3)
@@ -1252,7 +1253,7 @@ def test_bind_failures_cap_evicts_oldest(monkeypatch) -> None:
     intake_module._record_bind_failure("tenant_demo", "wecom", "corpA", "u_new")
     with intake_module._bind_failures_lock:
         assert len(intake_module._bind_failures) == 3
-        # 最旧的 u0 被淘汰,其余保留
+        # Evict only u0, the oldest entry.
         assert ("tenant_demo", "wecom", "corpA", "u0") not in intake_module._bind_failures
         assert ("tenant_demo", "wecom", "corpA", "u_new") in intake_module._bind_failures
 
@@ -1269,12 +1270,12 @@ def test_bind_code_generation_rate_limit_and_window_recovery() -> None:
     for _ in range(5):
         response = client.post(url, headers=_auth(users["web"]))
         assert response.status_code == 200
-    # 第 6 次超限 429
+    # The sixth request exceeds the limit and returns HTTP 429.
     assert client.post(url, headers=_auth(users["web"])).status_code == 429
-    # 其他用户不受限
+    # Other users are unaffected.
     assert client.post(url, headers=_auth(users["other"])).status_code == 200
 
-    # 窗口恢复:最早请求滑出窗口后可再生成
+    # A new code can be generated once the first request falls outside the window.
     with channels_api._bind_code_requests_lock:
         channels_api._bind_code_requests[users["web"].id] = [
             at - 61 for at in channels_api._bind_code_requests[users["web"].id]
@@ -1282,7 +1283,7 @@ def test_bind_code_generation_rate_limit_and_window_recovery() -> None:
     assert client.post(url, headers=_auth(users["web"])).status_code == 200
 
 
-# ---------- scope 字段返回与按行解绑 ----------
+# ---------- Returning scope and unlinking individual identities ----------
 
 
 def test_my_identity_bindings_returns_external_account_scope() -> None:
@@ -1296,7 +1297,7 @@ def test_my_identity_bindings_returns_external_account_scope() -> None:
                 external_account_scope="",
                 external_user_id="wxid_1",
                 staffdeck_user_id=users["web"].id,
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.add(
@@ -1306,7 +1307,7 @@ def test_my_identity_bindings_returns_external_account_scope() -> None:
                 external_account_scope="corpA",
                 external_user_id="zhangsan",
                 staffdeck_user_id=users["web"].id,
-                display_name="张三",
+                display_name="Sam Lee",
             )
         )
         db.commit()
@@ -1323,7 +1324,8 @@ def test_my_identity_bindings_returns_external_account_scope() -> None:
 
 
 def test_my_identity_bindings_heals_stale_display_name() -> None:
-    """绑定行残留懒建期占位名时,读取接口按当前账号名返回并回写自愈。"""
+    """Reading a stale display name returns the current account name and repairs the stored value.
+    """
     engine = _test_engine()
     users = _seed_web_users(engine)
     with Session(engine) as db:
@@ -1334,7 +1336,7 @@ def test_my_identity_bindings_heals_stale_display_name() -> None:
                 external_account_scope="app:20:cli_aaf3d15c5138dbe5:tenant:16:1a0aaaa3801ddcbc",
                 external_user_id="ou_admin",
                 staffdeck_user_id=users["web"].id,
-                display_name="飞书用户 609115",
+                display_name="Feishu user 609115",
             )
         )
         db.commit()
@@ -1347,11 +1349,11 @@ def test_my_identity_bindings_heals_stale_display_name() -> None:
     assert response.status_code == 200
     rows = response.json()
     assert len(rows) == 1
-    assert rows[0]["display_name"] == "张三"
+    assert rows[0]["display_name"] == "Sam Lee"
 
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
-        assert identity.display_name == "张三"
+        assert identity.display_name == "Sam Lee"
 
 
 def _seed_wecom_bound_identity(engine, user, external_id: str, scope: str) -> None:
@@ -1411,7 +1413,7 @@ def test_delete_my_identity_binding_by_external_user_id() -> None:
             row.external_user_id: row.staffdeck_user_id
             for row in db.exec(select(ChannelIdentity)).all()
         }
-        # 只解绑目标行:zhangsan 回懒建账号,lisi 仍绑在 web 账号
+        # Only zhangsan returns to the channel account. lisi stays linked to the web account.
         assert identities["zhangsan"] != web.id
         assert identities["lisi"] == web.id
         assert db.get(ChatSession, "s_zs").user_id != web.id
@@ -1431,12 +1433,14 @@ def test_delete_my_identity_binding_by_external_user_id_404() -> None:
     )
     assert missing.status_code == 404
     with Session(engine) as db:
-        # 404 不动现有绑定
+        # A missing identity returns HTTP 404 and leaves existing links intact.
         assert db.exec(select(ChannelIdentity)).one().staffdeck_user_id == users["web"].id
 
 
 def test_delete_my_identity_binding_ambiguous_scope_requires_explicit_param() -> None:
-    """同一 external_user_id 在 corpA/corpB 各绑一行:不带 scope 解绑返回 400,不盲删。"""
+    """When two companies share an external_user_id, unlinking without a scope must return HTTP
+    400.
+    """
     engine = _test_engine()
     users = _seed_web_users(engine)
     web = users["web"]
@@ -1452,13 +1456,13 @@ def test_delete_my_identity_binding_ambiguous_scope_requires_explicit_param() ->
     assert response.status_code == 400
     with Session(engine) as db:
         rows = db.exec(select(ChannelIdentity)).all()
-        # 两行都保持绑定,未被误删
+        # Keep both accounts linked.
         assert len(rows) == 2
         assert all(row.staffdeck_user_id == web.id for row in rows)
 
 
 def test_delete_my_identity_binding_by_row_with_scope() -> None:
-    """同一 external_user_id 不同 scope 两行:带 scope 只解绑对应行,另一行仍在。"""
+    """For identical external_user_id values, unlink only the requested scope."""
     engine = _test_engine()
     users = _seed_web_users(engine)
     web = users["web"]
@@ -1481,6 +1485,6 @@ def test_delete_my_identity_binding_by_row_with_scope() -> None:
             row.external_account_scope: row.staffdeck_user_id
             for row in db.exec(select(ChannelIdentity)).all()
         }
-        # corpA 行已解绑(指针回懒建账号),corpB 行仍绑在 web 账号
+        # The corpA identity returns to its channel account. The corpB identity remains linked.
         assert rows["corpA"] != web.id
         assert rows["corpB"] == web.id

@@ -44,7 +44,7 @@ def _entries(db, team, status="active"):
     )
 
 
-# ---------- 写入流水线 ----------
+# ---------- Writing blackboard entries ----------
 
 
 def test_pipeline_normalize_and_batch_dedup() -> None:
@@ -54,17 +54,17 @@ def test_pipeline_normalize_and_batch_dedup() -> None:
             db,
             team=team,
             entries=[
-                {"content": "  定价页 转化率  3.2% ", "tags": [" Pricing ", "PRICING", "数据"]},
-                {"content": "定价页 转化率 3.2%"},  # 规范化后与首条相同 -> 批次内去重
-                {"content": "   "},  # 空内容丢弃
-                "非字典条目",
+                {"content": "  Pricing Page Conversion Rate  3.2% ", "tags": [" Pricing ", "PRICING", "Data"]},
+                {"content": "Pricing Page Conversion Rate 3.2%"},  # Deduplicate entries that normalize to the same text.
+                {"content": "   "},  # Discard empty entries.
+                "Non-Dictionary Entry",
             ],
             source_type="human",
         )
         db.commit()
         assert len(written) == 1
-        assert written[0].content == "定价页 转化率 3.2%"
-        assert written[0].tags_json == ["pricing", "数据"]
+        assert written[0].content == "Pricing Page Conversion Rate 3.2%"
+        assert written[0].tags_json == ["pricing", "data"]
         assert len(skipped) == 3
 
 
@@ -75,24 +75,24 @@ def test_pipeline_substring_skip_and_superset_merge() -> None:
         write_blackboard_entries(
             db,
             team=team,
-            entries=[{"content": "竞品 A 定价 99 元", "tags": ["pricing"]}],
+            entries=[{"content": "Competitor A charges CNY 99", "tags": ["pricing"]}],
             source_type="human",
         )
         db.commit()
 
-        # 新内容是既有条目的子串 -> 不新增
+        # Do not add a substring of an existing entry.
         written, skipped = write_blackboard_entries(
-            db, team=team, entries=[{"content": "竞品 A 定价"}], source_type="human"
+            db, team=team, entries=[{"content": "Competitor A charges"}], source_type="human"
         )
         assert written == []
         assert len(skipped) == 1
         assert len(_entries(db, team)) == 1
 
-        # 新内容是既有条目的超集 -> 合并更新既有条目(黑板是活文档)
+        # Merge more detailed content into the existing entry.
         written, skipped = write_blackboard_entries(
             db,
             team=team,
-            entries=[{"content": "竞品 A 定价 99 元,含 20 席", "tags": ["竞品"]}],
+            entries=[{"content": "Competitor A charges CNY 99 for 20 seats", "tags": ["Competitors"]}],
             source_type="member",
             source_agent_id="agent_worker",
             source_task_id=task.id,
@@ -104,9 +104,9 @@ def test_pipeline_substring_skip_and_superset_merge() -> None:
         assert len(rows) == 1
         entry = rows[0]
         assert entry.id == written[0].id
-        assert entry.content == "竞品 A 定价 99 元,含 20 席"
-        assert entry.tags_json == ["pricing", "竞品"]
-        assert entry.source_type == "human"  # 合并更新不改来源
+        assert entry.content == "Competitor A charges CNY 99 for 20 seats"
+        assert entry.tags_json == ["pricing", "competitors"]
+        assert entry.source_type == "human"  # Merging must preserve the source.
 
 
 def test_pipeline_citation_with_task_title() -> None:
@@ -116,19 +116,19 @@ def test_pipeline_citation_with_task_title() -> None:
         written, _ = write_blackboard_entries(
             db,
             team=team,
-            entries=[{"content": "关键结论"}],
+            entries=[{"content": "Key findings"}],
             source_type="member",
             source_agent_id="agent_worker",
             source_task_id=task.id,
         )
         db.commit()
-        assert written[0].citation_json == {"task_id": task.id, "task_title": "调研竞品"}
+        assert written[0].citation_json == {"task_id": task.id, "task_title": "Research competition"}
         assert written[0].source_agent_id == "agent_worker"
         assert written[0].source_task_id == task.id
 
-        # 无任务来源时 citation 为空
+        # Leave the citation empty when no source task exists.
         written2, _ = write_blackboard_entries(
-            db, team=team, entries=[{"content": "另一条"}], source_type="human"
+            db, team=team, entries=[{"content": "The other one"}], source_type="human"
         )
         assert written2[0].citation_json == {}
 
@@ -142,37 +142,37 @@ def test_pipeline_invalid_source_type() -> None:
             )
 
 
-# ---------- 解析 ----------
+# ---------- Parsing suggestions ----------
 
 
 def test_parse_blackboard_suggestions() -> None:
     reply = (
-        "报告正文\n```json\n"
-        '{"blackboard_suggestions": [{"content": "结论一", "tags": ["A"]}, '
-        '{"content": ""}, {"content": "结论二"}]}\n```'
+        "Text of the report\n```json\n"
+        '{"blackboard_suggestions": [{"content": "Conclusion I", "tags": ["A"]}, '
+        '{"content": ""}, {"content": "Conclusion II"}]}\n```'
     )
     assert parse_blackboard_suggestions(reply) == [
-        {"content": "结论一", "tags": ["A"]},
-        {"content": "结论二"},
+        {"content": "Conclusion I", "tags": ["A"]},
+        {"content": "Conclusion II"},
     ]
-    assert parse_blackboard_suggestions("没有块") == []
+    assert parse_blackboard_suggestions("This reply has no review block.") == []
 
 
 def test_parse_tl_review_with_blackboard_writes() -> None:
     reply = (
-        "```json\n{\"team_review\": {\"verdict\": \"approve\", \"comment\": \"好\", "
-        '"blackboard_writes": [{"content": "结论", "tags": ["a"]}]}}\n```'
+        "```json\n{\"team_review\": {\"verdict\": \"approve\", \"comment\": \"OK\", "
+        '"blackboard_writes": [{"content": "Conclusions", "tags": ["a"]}]}}\n```'
     )
     result = parse_tl_review(reply)
     assert result is not None
     assert result["verdict"] == "approve"
-    assert result["blackboard_writes"] == [{"content": "结论", "tags": ["a"]}]
-    # 不带 blackboard_writes 时保持增量 1 的返回形状
+    assert result["blackboard_writes"] == [{"content": "Conclusions", "tags": ["a"]}]
+    # Preserve the original return format when blackboard_writes is absent.
     plain = parse_tl_review('```json\n{"team_review": {"verdict": "rework"}}\n```')
     assert plain == {"verdict": "rework", "comment": ""}
 
 
-# ---------- 成员建议暂存 + TL 裁决写入 ----------
+# ---------- Staging member suggestions for the team lead's decision ----------
 
 
 def test_member_report_stores_suggestions_from_reply(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,8 +186,8 @@ def test_member_report_stores_suggestions_from_reply(monkeypatch: pytest.MonkeyP
         db.commit()
         _stub_start_wakeup(monkeypatch)
         reply = (
-            "完成报告:已交付\n```json\n"
-            '{"blackboard_suggestions": [{"content": "竞品 A 定价 99 元", "tags": ["pricing"]}]}\n```'
+            "Report complete: deliverables\n```json\n"
+            '{"blackboard_suggestions": [{"content": "Competitor A charges CNY 99", "tags": ["pricing"]}]}\n```'
         )
         monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: reply)
         monkeypatch.setattr(wakeup, "_team_harness_outcome", lambda *args, **kw: "completed")
@@ -198,9 +198,9 @@ def test_member_report_stores_suggestions_from_reply(monkeypatch: pytest.MonkeyP
         db.refresh(task)
         assert task.status == "review"
         assert task.report_json["blackboard_suggestions"] == [
-            {"content": "竞品 A 定价 99 元", "tags": ["pricing"]}
+            {"content": "Competitor A charges CNY 99", "tags": ["pricing"]}
         ]
-        # 建议只是暂存,不直接写黑板
+        # Stage suggestions without writing to the blackboard.
         assert _entries(db, team) == []
 
 
@@ -214,10 +214,10 @@ def test_member_report_suggestions_from_fragments(monkeypatch: pytest.MonkeyPatc
         )
         db.commit()
         _stub_start_wakeup(monkeypatch)
-        # 最终回复被改写丢块,JSON 块只存在于 frame 级 reply_fragment
-        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: "完成报告(已改写)")
+        # The final reply omits the JSON block that remains in the frame's reply_fragment.
+        monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: "Revised final report")
         fragment = (
-            '```json\n{"blackboard_suggestions": [{"content": "来自 fragment 的结论"}]}\n```'
+            '```json\n{"blackboard_suggestions": [{"content": "Findings from the task frame"}]}\n```'
         )
         monkeypatch.setattr(
             wakeup, "collect_turn_reply_fragments", lambda *args, **kw: [fragment]
@@ -229,7 +229,7 @@ def test_member_report_suggestions_from_fragments(monkeypatch: pytest.MonkeyPatc
 
         db.refresh(task)
         assert task.report_json["blackboard_suggestions"] == [
-            {"content": "来自 fragment 的结论"}
+            {"content": "Findings from the task frame"}
         ]
 
 
@@ -238,10 +238,10 @@ def test_tl_review_adjudicates_blackboard_writes(monkeypatch: pytest.MonkeyPatch
         team = _seed_team(db)
         task = _make_task(db, team, status="review")
         task.report_json = {
-            "full_reply": "报告全文",
+            "full_reply": "Full report",
             "blackboard_suggestions": [
-                {"content": "竞品 A 定价 99 元", "tags": ["pricing"]},
-                {"content": "不值得记的草稿"},
+                {"content": "Competitor A charges CNY 99", "tags": ["pricing"]},
+                {"content": "Omit this note."},
             ],
         }
         wake = wakeup.enqueue_wake_event(
@@ -250,10 +250,10 @@ def test_tl_review_adjudicates_blackboard_writes(monkeypatch: pytest.MonkeyPatch
         )
         db.commit()
         _stub_start_wakeup(monkeypatch)
-        # TL 只认可第一条(并改了措辞),第二条未写入即视为拒绝
+        # The lead rewrites and accepts the first suggestion. Omission rejects the second.
         reply = (
-            "```json\n{\"team_review\": {\"verdict\": \"approve\", \"comment\": \"通过\", "
-            '"blackboard_writes": [{"content": "竞品 A 定价 99 元/月", "tags": ["pricing"]}]}}\n```'
+            "```json\n{\"team_review\": {\"verdict\": \"approve\", \"comment\": \"Approve\", "
+            '"blackboard_writes": [{"content": "Competitor A charges CNY 99 per month", "tags": ["pricing"]}]}}\n```'
         )
         monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: reply)
 
@@ -265,12 +265,12 @@ def test_tl_review_adjudicates_blackboard_writes(monkeypatch: pytest.MonkeyPatch
         rows = _entries(db, team)
         assert len(rows) == 1
         entry = rows[0]
-        assert entry.content == "竞品 A 定价 99 元/月"
+        assert entry.content == "Competitor A charges CNY 99 per month"
         assert entry.tags_json == ["pricing"]
         assert entry.source_type == "member"
         assert entry.source_agent_id == "agent_worker"
         assert entry.source_task_id == task.id
-        assert entry.citation_json["task_title"] == "调研竞品"
+        assert entry.citation_json["task_title"] == "Research competition"
 
         events = list(
             db.exec(
@@ -289,8 +289,8 @@ def test_tl_review_without_writes_keeps_blackboard_empty(
         team = _seed_team(db)
         task = _make_task(db, team, status="review")
         task.report_json = {
-            "full_reply": "报告全文",
-            "blackboard_suggestions": [{"content": "成员的建议"}],
+            "full_reply": "Full report",
+            "blackboard_suggestions": [{"content": "Member recommendations"}],
         }
         wake = wakeup.enqueue_wake_event(
             db, team=team, target_agent_id="agent_tl",
@@ -298,7 +298,7 @@ def test_tl_review_without_writes_keeps_blackboard_empty(
         )
         db.commit()
         _stub_start_wakeup(monkeypatch)
-        reply = '```json\n{"team_review": {"verdict": "approve", "comment": "通过"}}\n```'
+        reply = '```json\n{"team_review": {"verdict": "approve", "comment": "Approve"}}\n```'
         monkeypatch.setattr(wakeup, "run_agent_turn", lambda *args, **kw: reply)
 
         assert wakeup.claim_wake_event(db, wake.id) is True
@@ -315,7 +315,7 @@ def test_tl_review_without_writes_keeps_blackboard_empty(
         )
 
 
-# ---------- 启动注入 top-K ----------
+# ---------- Injecting the top K entries at startup ----------
 
 
 def test_blackboard_injection_into_messages() -> None:
@@ -325,35 +325,35 @@ def test_blackboard_injection_into_messages() -> None:
         write_blackboard_entries(
             db,
             team=team,
-            entries=[{"content": "竞品 A 定价 99 元", "tags": ["pricing", "竞品"]}],
+            entries=[{"content": "Competitor A charges CNY 99", "tags": ["pricing", "Competitors"]}],
             source_type="human",
         )
         db.commit()
 
         member_msg = build_member_task_message(db, team, task, rework=False)
-        assert "团队黑板" in member_msg
-        assert "- [pricing,竞品] 竞品 A 定价 99 元" in member_msg
-        assert member_msg.startswith("请完成以下任务。")
-        assert "你是团队" not in member_msg
+        assert "Team notes relevant to this request" in member_msg
+        assert "- [pricing,competitors] Competitor A charges CNY 99" in member_msg
+        assert member_msg.startswith("Please complete the following tasks.")
+        assert "You lead the team" not in member_msg
         assert "blackboard_suggestions" not in member_msg
-        assert "结构化完成报告" not in member_msg
-        assert "结论/过程要点/交付物" not in member_msg
+        assert "Structured completion report" not in member_msg
+        assert "Conclusions/Elements of the process/Delivery" not in member_msg
 
-        tl_chat_msg = build_tl_chat_message(db, team, "帮我看看竞品定价")
-        assert "团队黑板" in tl_chat_msg
-        assert "竞品 A 定价 99 元" in tl_chat_msg
+        tl_chat_msg = build_tl_chat_message(db, team, "Check prices for me.")
+        assert "Team notes relevant to this request" in tl_chat_msg
+        assert "Competitor A charges CNY 99" in tl_chat_msg
 
         review_msg = build_tl_review_message(db, team, task)
-        assert "团队黑板" in review_msg
-        # 报告无建议时不追加裁决说明
+        assert "Team notes relevant to this request" in review_msg
+        # Skip the review instructions when the report contains no suggestions.
         assert "blackboard_writes" not in review_msg
 
         task.report_json = {
-            "full_reply": "报告",
-            "blackboard_suggestions": [{"content": "建议一", "tags": ["x"]}],
+            "full_reply": "Report",
+            "blackboard_suggestions": [{"content": "proposed the following shared team notes", "tags": ["x"]}],
         }
         review_msg = build_tl_review_message(db, team, task)
-        assert "建议一" in review_msg
+        assert "proposed the following shared team notes" in review_msg
         assert "blackboard_writes" in review_msg
 
 
@@ -361,11 +361,11 @@ def test_blackboard_injection_absent_when_empty() -> None:
     with _test_session() as db:
         team = _seed_team(db)
         task = _make_task(db, team)
-        assert "团队黑板(相关工作记忆)" not in build_member_task_message(
+        assert "Team notes relevant to this request" not in build_member_task_message(
             db, team, task, rework=False
         )
-        assert "团队黑板(相关工作记忆)" not in build_tl_chat_message(db, team, "随便聊聊")
-        assert "团队黑板(相关工作记忆)" not in build_tl_review_message(db, team, task)
+        assert "Team notes relevant to this request" not in build_tl_chat_message(db, team, "Just talk")
+        assert "Team notes relevant to this request" not in build_tl_review_message(db, team, task)
 
 
 def test_member_rework_message_treats_user_input_as_an_answer() -> None:
@@ -373,15 +373,15 @@ def test_member_rework_message_treats_user_input_as_an_answer() -> None:
         team = _seed_team(db)
         task = _make_task(db, team, status="rework")
         task.review_json = {
-            "comment": "工号 001，需要 A4 纸 2 包。",
+            "comment": "Employee 001 needs two packs of A4 paper.",
             "input_provided_at": "2026-08-16T00:00:00Z",
         }
 
         message = build_member_task_message(db, team, task, rework=True)
 
-        assert "用户已回答你上一次提出的补充问题" in message
-        assert "用户补充:工号 001，需要 A4 纸 2 包。" in message
-        assert "退回意见" not in message
+        assert "The user has answered your questions" in message
+        assert "User response: Employee 001 needs two packs of A4 paper." in message
+        assert "Reviewer feedback" not in message
 
 
 def test_blackboard_topk_pinned_first_and_archived_excluded() -> None:
@@ -391,27 +391,27 @@ def test_blackboard_topk_pinned_first_and_archived_excluded() -> None:
             entry = TeamBlackboardEntry(
                 team_id=team.id,
                 tenant_id=team.tenant_id,
-                content=f"条目 {index}",
+                content=f"Entry {index}",
                 tags_json=[],
                 source_type="human",
-                pinned=(index == 0),  # 最旧的一条置顶
+                pinned=(index == 0),  # Pin the oldest entry.
             )
             db.add(entry)
         archived = TeamBlackboardEntry(
             team_id=team.id,
             tenant_id=team.tenant_id,
-            content="已归档条目",
+            content="Archived entries",
             source_type="human",
             status="archived",
         )
         db.add(archived)
         db.commit()
 
-        lines = blackboard_context_lines(db, team, "任意任务文本")
+        lines = blackboard_context_lines(db, team, "Any Task Text")
         assert len(lines) == 10
-        # pinned 的最旧条目仍在 top-K 内
-        assert any("条目 0" in line for line in lines)
-        assert all("已归档条目" not in line for line in lines)
+        # The oldest entry still makes the top K because it is pinned.
+        assert any("Entry 0" in line for line in lines)
+        assert all("Archived entries" not in line for line in lines)
 
 
 def test_blackboard_tag_relevance_scoring() -> None:
@@ -421,14 +421,14 @@ def test_blackboard_tag_relevance_scoring() -> None:
             db,
             team=team,
             entries=[
-                {"content": "无关条目", "tags": ["其他"]},
-                {"content": "定价相关条目", "tags": ["定价"]},
+                {"content": "Not Entries", "tags": ["Other"]},
+                {"content": "Pricing-related entries", "tags": ["Pricing"]},
             ],
             source_type="human",
         )
         db.commit()
-        lines = blackboard_context_lines(db, team, "请调研定价策略")
-        assert lines[0].endswith("定价相关条目")
+        lines = blackboard_context_lines(db, team, "Please study the pricing strategy")
+        assert lines[0].endswith("Pricing-related entries")
 
 
 # ---------- API ----------
@@ -442,7 +442,7 @@ def test_blackboard_api_crud_flow() -> None:
         created = teams_api.create_blackboard_entry(
             team.id,
             TeamBlackboardEntryCreateRequest(
-                tenant_id="tenant_demo", content="竞品 A 定价 99 元", tags=["Pricing"]
+                tenant_id="tenant_demo", content="Competitor A charges CNY 99", tags=["Pricing"]
             ),
             db,
             admin,
@@ -455,10 +455,10 @@ def test_blackboard_api_crud_flow() -> None:
         assert entry.status == "active"
         assert entry.pinned is False
 
-        # 重复直写 -> 流水线去重
+        # Deduplicate repeated direct writes.
         dup = teams_api.create_blackboard_entry(
             team.id,
-            TeamBlackboardEntryCreateRequest(tenant_id="tenant_demo", content="竞品 A 定价 99 元"),
+            TeamBlackboardEntryCreateRequest(tenant_id="tenant_demo", content="Competitor A charges CNY 99"),
             db,
             admin,
         )
@@ -472,12 +472,12 @@ def test_blackboard_api_crud_flow() -> None:
             team.id,
             entry.id,
             TeamBlackboardEntryUpdateRequest(
-                tenant_id="tenant_demo", content="竞品 A 定价 99 元/月", pinned=True
+                tenant_id="tenant_demo", content="Competitor A charges CNY 99 per month", pinned=True
             ),
             db,
             admin,
         )
-        assert updated.content == "竞品 A 定价 99 元/月"
+        assert updated.content == "Competitor A charges CNY 99 per month"
         assert updated.pinned is True
 
         archived = teams_api.archive_blackboard_entry(
@@ -501,8 +501,8 @@ def test_blackboard_api_crud_flow() -> None:
 
 def test_blackboard_write_requires_manager_read_open_to_tenant() -> None:
     with _test_session() as db:
-        team = _seed_team(db)  # owner 是 user_admin
-        outsider = _admin_user_other()  # 同租户,非 owner 非 admin
+        team = _seed_team(db)  # The owner is user_admin.
+        outsider = _admin_user_other()  # Same tenant, without owner or administrator privileges.
 
         with pytest.raises(HTTPException) as exc_info:
             teams_api.create_blackboard_entry(
@@ -513,10 +513,10 @@ def test_blackboard_write_requires_manager_read_open_to_tenant() -> None:
             )
         assert exc_info.value.status_code == 403
 
-        # 本租户普通登录用户可读
+        # An ordinary user in this tenant can read the entry.
         assert teams_api.list_blackboard_entries(team.id, "tenant_demo", "active", db, outsider) == []
 
-        # 跨租户不可读
+        # Other tenants cannot read it.
         other_tenant_user = _admin_user()
         other_tenant_user.tenant_id = "tenant_other"
         with pytest.raises(HTTPException) as exc_info:
@@ -525,7 +525,7 @@ def test_blackboard_write_requires_manager_read_open_to_tenant() -> None:
             )
         assert exc_info.value.status_code == 403
 
-        # 不存在的条目 404
+        # A missing entry returns HTTP 404.
         with pytest.raises(HTTPException) as exc_info:
             teams_api.update_blackboard_entry(
                 team.id,
@@ -541,7 +541,7 @@ def test_delete_team_cascades_blackboard() -> None:
     with _test_session() as db:
         team = _seed_team(db)
         write_blackboard_entries(
-            db, team=team, entries=[{"content": "条目"}], source_type="human"
+            db, team=team, entries=[{"content": "Entry"}], source_type="human"
         )
         db.commit()
         assert teams_api.delete_team_endpoint(team.id, "tenant_demo", db, _admin_user()) == {

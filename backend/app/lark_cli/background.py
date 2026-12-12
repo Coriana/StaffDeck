@@ -1,12 +1,4 @@
-"""``config init --new`` 的后台进程管理（对话内现场创建飞书应用）。
-
-官方 CLI 为 agent 设计的流程：进程阻塞直到用户在浏览器完成创建，需要
-后台运行并从输出中提取 verification URL 接力给用户。本模块按用户 HOME
-维护一个进程注册表：启动、取 URL、查询进度、超时与孤儿回收。
-
-完成判定不依赖进程输出，而以「HOME 下 config.json 出现应用」为准——
-即便后端重启丢失注册表，用户完成创建后重新查询仍能得到 configured。
-"""
+"""Manage the interactive Feishu application setup process. Check the profile for a new application even if the CLI is still waiting for input."""
 
 from __future__ import annotations
 
@@ -45,16 +37,11 @@ _REGISTRY_LOCK = threading.RLock()
 
 
 def config_init_new_status(binary: Path, home: Path) -> dict[str, object]:
-    """启动或查询本用户的 ``config init --new`` 后台流程。
-
-    返回 dict：``status`` 为 ``configured`` / ``pending_user`` / ``failed``，
-    并带模型可直接执行的 ``next_step`` 指引。同一 HOME 重复调用是幂等的
-    查询，不会重复起进程。
-    """
+    """Start or inspect the current user's config init --new process."""
 
     key = str(home)
     with _REGISTRY_LOCK:
-        # 结果判定优先于进程状态：配置出现即成功。
+        # A saved application takes precedence over the current process state.
         apps = configured_app_ids(home)
         if apps:
             entry = _REGISTRY.pop(key, None)
@@ -65,8 +52,8 @@ def config_init_new_status(binary: Path, home: Path) -> dict[str, object]:
                 "status": "configured",
                 "app_ids": sorted(apps),
                 "next_step": (
-                    "应用已创建并配置完成。继续调用 auth status 检查用户登录态，"
-                    "未登录则走设备码登录流程。"
+                    "Application created and configured. Run auth status to check whether the user is signed in. "
+                    "If the user is not signed in, start the device-code login flow."
                 ),
             }
         entry = _REGISTRY.get(key)
@@ -76,10 +63,10 @@ def config_init_new_status(binary: Path, home: Path) -> dict[str, object]:
                 _REGISTRY.pop(key, None)
                 _remove_pidfile(home)
                 if entry.reader is not None:
-                    # 让读线程吃完管道残余，避免 tail 截断。
+                    # Drain the remaining output before reporting the error.
                     entry.reader.join(timeout=2)
                 return _failed(
-                    f"应用创建进程已退出（exit {exit_code}）但未产生配置："
+                    f"Application setup exited with code {exit_code} without creating a configuration: "
                     f"{_output_tail(entry)}"
                 )
             if time.monotonic() - entry.started_at > _PROCESS_TTL_SECONDS:
@@ -87,26 +74,25 @@ def config_init_new_status(binary: Path, home: Path) -> dict[str, object]:
                 _terminate(entry)
                 _remove_pidfile(home)
                 return _failed(
-                    f"等待用户完成创建超时（{_PROCESS_TTL_SECONDS:.0f}s），"
-                    "进程已回收；可重新发起。"
+                    f"Application setup timed out after {_PROCESS_TTL_SECONDS:.0f} seconds. "
+                    "The process has stopped. You can start setup again."
                 )
         else:
             _kill_stale_pidfile(home)
             entry = _spawn(binary, home)
             _REGISTRY[key] = entry
     url = _wait_for_url(entry)
-    # 等待 URL 期间进程可能已结束（极快失败/极快完成），重查一次终态。
+    # The process may have finished while we waited for the URL.
     if entry.process.poll() is not None:
         return config_init_new_status(binary, home)
     return {
         "status": "pending_user",
         "verification_url": url,
         "next_step": (
-            "把 verification_url 发给用户，请其在浏览器中登录飞书开放平台并完成"
-            "应用创建；用户回复完成后，再次调用 config init --new 查询进度。"
+            "Show verification_url to the user. Ask them to sign in to the Feishu developer console in a browser and "
+            "create the application. After they reply, run config init --new again to check progress."
             if url
-            else "创建进程已启动但尚未输出 verification URL，请稍后再次调用"
-            " config init --new 查询。"
+            else "Setup has started. Run config init --new again later to get the verification URL."
         ),
     }
 
@@ -159,7 +145,7 @@ def _wait_for_url(entry: _InitProcess) -> str | None:
 
 def _output_tail(entry: _InitProcess) -> str:
     with entry.lock:
-        return "".join(entry.output)[-800:].strip() or "（无输出）"
+        return "".join(entry.output)[-800:].strip() or " (No output)"
 
 
 def _failed(detail: str) -> dict[str, object]:
@@ -191,7 +177,7 @@ def _remove_pidfile(home: Path) -> None:
 
 
 def _kill_stale_pidfile(home: Path) -> None:
-    """后端重启会丢注册表；孤儿的阻塞进程按 pidfile 回收后再新起。"""
+    """After a restart use the recorded PID to clean up the previous setup process."""
 
     try:
         pid = int(_pidfile(home).read_text(encoding="utf-8").strip())

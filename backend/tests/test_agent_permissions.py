@@ -62,7 +62,7 @@ def test_only_creator_or_admin_can_update_and_delete_agent() -> None:
         agent = AgentProfile(
             id="agent_owned",
             tenant_id="tenant_demo",
-            name="研发员工",
+            name="R&D Employee",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
@@ -72,7 +72,7 @@ def test_only_creator_or_admin_can_update_and_delete_agent() -> None:
         with pytest.raises(HTTPException) as update_error:
             update_agent(
                 agent.id,
-                AgentProfileUpdateRequest(tenant_id="tenant_demo", name="非法修改"),
+                AgentProfileUpdateRequest(tenant_id="tenant_demo", name="Illegally modified"),
                 db=db,
                 current_user=other,
             )
@@ -80,19 +80,19 @@ def test_only_creator_or_admin_can_update_and_delete_agent() -> None:
 
         updated = update_agent(
             agent.id,
-            AgentProfileUpdateRequest(tenant_id="tenant_demo", name="Owner 修改"),
+            AgentProfileUpdateRequest(tenant_id="tenant_demo", name="Owner Edit"),
             db=db,
             current_user=owner,
         )
-        assert updated.name == "Owner 修改"
+        assert updated.name == "Owner Edit"
 
         admin_updated = update_agent(
             agent.id,
-            AgentProfileUpdateRequest(tenant_id="tenant_demo", name="Admin 修改"),
+            AgentProfileUpdateRequest(tenant_id="tenant_demo", name="Admin Edit"),
             db=db,
             current_user=admin,
         )
-        assert admin_updated.name == "Admin 修改"
+        assert admin_updated.name == "Admin Edit"
 
         with pytest.raises(HTTPException) as delete_error:
             delete_agent(agent.id, tenant_id="tenant_demo", db=db, current_user=other)
@@ -103,7 +103,7 @@ def test_non_admin_cannot_manage_overall_agent() -> None:
     with _test_session() as db:
         owner, other, admin = _seed_users(db)
         overall = AgentProfile(
-            id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+            id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
         )
         db.add(overall)
         db.commit()
@@ -112,7 +112,7 @@ def test_non_admin_cannot_manage_overall_agent() -> None:
             update_agent(
                 overall.id,
                 AgentProfileUpdateRequest(
-                    tenant_id="tenant_demo", description="普通用户不能改整体员工"
+                    tenant_id="tenant_demo", description="A member cannot edit the shared resource pool"
                 ),
                 db=db,
                 current_user=owner,
@@ -122,12 +122,12 @@ def test_non_admin_cannot_manage_overall_agent() -> None:
         updated = update_agent(
             overall.id,
             AgentProfileUpdateRequest(
-                tenant_id="tenant_demo", description="管理员可以维护整体员工"
+                tenant_id="tenant_demo", description="The administrator can maintain the whole staff"
             ),
             db=db,
             current_user=admin,
         )
-        assert updated.description == "管理员可以维护整体员工"
+        assert updated.description == "The administrator can maintain the whole staff"
 
 
 def test_agents_always_inherit_tenant_default_model_and_legacy_bindings_are_removed() -> None:
@@ -136,14 +136,14 @@ def test_agents_always_inherit_tenant_default_model_and_legacy_bindings_are_remo
         agent = AgentProfile(
             id="agent_default_model",
             tenant_id="tenant_demo",
-            name="默认模型员工",
+            name="Default Model Personnel",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
         tenant_default = ModelConfig(
             id="model_tenant_default",
             tenant_id="tenant_demo",
-            name="租户默认模型",
+            name="Tenant Default Model",
             api_key_encrypted="encrypted-default",
             model="default-model",
             is_default=True,
@@ -152,7 +152,7 @@ def test_agents_always_inherit_tenant_default_model_and_legacy_bindings_are_remo
         legacy_model = ModelConfig(
             id="model_legacy_binding",
             tenant_id="tenant_demo",
-            name="旧员工绑定模型",
+            name="Old employee binding model",
             api_key_encrypted="encrypted-legacy",
             model="legacy-model",
             enabled=True,
@@ -223,14 +223,14 @@ def test_startup_seed_removes_legacy_agent_model_bindings() -> None:
             AgentProfile(
                 id="agent_startup_cleanup",
                 tenant_id="tenant_demo",
-                name="启动清理员工",
+                name="Start cleaning staff",
             )
         )
         db.add(
             ModelConfig(
                 id="model_startup_default",
                 tenant_id="tenant_demo",
-                name="默认模型",
+                name="Default Model",
                 api_key_encrypted="encrypted-default",
                 model="default-model",
                 is_default=True,
@@ -261,7 +261,7 @@ def test_resource_binding_requires_agent_manager() -> None:
         agent = AgentProfile(
             id="agent_resource_owner",
             tenant_id="tenant_demo",
-            name="资源员工",
+            name="Resource staff",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
@@ -269,7 +269,7 @@ def test_resource_binding_requires_agent_manager() -> None:
             id="tool_weather",
             tenant_id="tenant_demo",
             name="weather",
-            display_name="天气查询",
+            display_name="Weather lookup",
             method="POST",
             url="/weather",
         )
@@ -293,13 +293,13 @@ def test_list_agents_filters_to_visible_agents_for_non_admin() -> None:
     with _test_session() as db:
         owner, other, admin = _seed_users(db)
         db.add(
-            AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="整体", is_overall=True)
+            AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Overall", is_overall=True)
         )
         db.add(
             AgentProfile(
                 id="agent_owned",
                 tenant_id="tenant_demo",
-                name="我的员工",
+                name="My staff",
                 is_overall=False,
                 metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
             )
@@ -308,7 +308,7 @@ def test_list_agents_filters_to_visible_agents_for_non_admin() -> None:
             AgentProfile(
                 id="agent_gallery",
                 tenant_id="tenant_demo",
-                name="广场员工",
+                name="Zebra staff",
                 is_overall=False,
                 metadata_json={"published_to_gallery": True, "owner_username": other.username},
             )
@@ -317,7 +317,7 @@ def test_list_agents_filters_to_visible_agents_for_non_admin() -> None:
             AgentProfile(
                 id="agent_private",
                 tenant_id="tenant_demo",
-                name="别人私有员工",
+                name="A private employee",
                 is_overall=False,
                 metadata_json={"owner_user_id": other.id, "owner_username": other.username},
             )
@@ -326,7 +326,7 @@ def test_list_agents_filters_to_visible_agents_for_non_admin() -> None:
             AgentProfile(
                 id="agent_created_by_owner_only",
                 tenant_id="tenant_demo",
-                name="创建字段命中但非本人",
+                name="Create field hit but not personal",
                 is_overall=False,
                 metadata_json={
                     "owner_user_id": other.id,
@@ -358,7 +358,7 @@ def test_gallery_agent_is_visible_but_not_manageable_by_non_owner() -> None:
         gallery_agent = AgentProfile(
             id="agent_gallery",
             tenant_id="tenant_demo",
-            name="广场员工",
+            name="Zebra staff",
             is_overall=False,
             metadata_json={
                 "published_to_gallery": True,
@@ -390,7 +390,7 @@ def test_gallery_agent_is_visible_but_not_manageable_by_non_owner() -> None:
                 ToolCreateRequest(
                     tenant_id="tenant_demo",
                     name="blocked_gallery_tool",
-                    display_name="不应创建",
+                    display_name="Should Not Create",
                     url="/blocked",
                 ),
                 agent_id=gallery_agent.id,
@@ -407,7 +407,7 @@ def test_only_admin_can_unpublish_gallery_agent_without_deleting_it() -> None:
         gallery_agent = AgentProfile(
             id="agent_gallery_governance",
             tenant_id="tenant_demo",
-            name="待治理广场员工",
+            name="Employee managed in the gallery",
             is_overall=False,
             metadata_json={
                 "published_to_gallery": True,
@@ -475,7 +475,7 @@ def test_agent_ownership_uses_immutable_user_id_not_username_metadata() -> None:
         agent = AgentProfile(
             id="agent_spoofed_owner_name",
             tenant_id="tenant_demo",
-            name="用户名不能授权",
+            name="Username not authorized",
             metadata_json={
                 "owner_user_id": other.id,
                 "owner_username": owner.username,
@@ -497,13 +497,13 @@ def test_agent_scope_viewer_allows_owned_and_gallery_but_blocks_private_agents()
         private = AgentProfile(
             id="agent_private_scope",
             tenant_id="tenant_demo",
-            name="私有员工",
+            name="Private employees",
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
         gallery = AgentProfile(
             id="agent_gallery_scope",
             tenant_id="tenant_demo",
-            name="广场员工",
+            name="Zebra staff",
             metadata_json={
                 "owner_user_id": owner.id,
                 "owner_username": owner.username,
@@ -543,14 +543,14 @@ def test_chat_agents_exclude_unused_gallery_agents_until_current_user_marks_used
         owned = AgentProfile(
             id="agent_owned",
             tenant_id="tenant_demo",
-            name="我的员工",
+            name="My staff",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
         gallery = AgentProfile(
             id="agent_gallery",
             tenant_id="tenant_demo",
-            name="广场员工",
+            name="Zebra staff",
             is_overall=False,
             metadata_json={
                 "published_to_gallery": True,
@@ -561,7 +561,7 @@ def test_chat_agents_exclude_unused_gallery_agents_until_current_user_marks_used
         private = AgentProfile(
             id="agent_private",
             tenant_id="tenant_demo",
-            name="管理员可见私有员工",
+            name="The administrator can see private employees",
             is_overall=False,
             metadata_json={"owner_user_id": other.id, "owner_username": other.username},
         )
@@ -615,7 +615,7 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
         owner, other, admin = _seed_users(db)
 
         created = create_agent(
-            AgentProfileCreateRequest(tenant_id="tenant_demo", name="新员工", source_mode="blank"),
+            AgentProfileCreateRequest(tenant_id="tenant_demo", name="New employee", source_mode="blank"),
             db=db,
             current_user=owner,
         )
@@ -634,7 +634,7 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
                     "owner_username": other.username,
                     "created_by_user_id": other.id,
                     "created_by_username": other.username,
-                    "role_name": "管理员可修改的业务字段",
+                    "role_name": "Business domain updated by an administrator",
                 },
             ),
             db=db,
@@ -644,21 +644,21 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
         assert admin_updated.metadata["owner_username"] == owner.username
         assert admin_updated.metadata["created_by_user_id"] == owner.id
         assert admin_updated.metadata["created_by_username"] == owner.username
-        assert admin_updated.metadata["role_name"] == "管理员可修改的业务字段"
+        assert admin_updated.metadata["role_name"] == "Business domain updated by an administrator"
 
         source = AgentProfile(
             id="agent_source",
             tenant_id="tenant_demo",
-            name="源员工",
+            name="Source",
             is_overall=False,
-            persona_prompt="源提示词",
+            persona_prompt="Source Phrasing",
             metadata_json={
                 "owner_user_id": owner.id,
                 "owner_username": owner.username,
                 "created_by_user_id": owner.id,
                 "created_by_username": owner.username,
                 "published_to_gallery": True,
-                "role_name": "源角色",
+                "role_name": "Source Role",
             },
         )
         db.add(source)
@@ -666,7 +666,7 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
         copied = create_agent(
             AgentProfileCreateRequest(
                 tenant_id="tenant_demo",
-                name="复制员工",
+                name="Copy employee",
                 source_mode="copy",
                 copy_from_agent_id=source.id,
                 metadata={
@@ -682,12 +682,12 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
         assert copied.metadata["owner_username"] == other.username
         assert copied.metadata["created_by_user_id"] == other.id
         assert copied.metadata["created_by_username"] == other.username
-        assert copied.metadata["role_name"] == "源角色"
+        assert copied.metadata["role_name"] == "Source Role"
 
         with pytest.raises(HTTPException) as create_error:
             create_agent(
                 AgentProfileCreateRequest(
-                    tenant_id="tenant_demo", name="普通用户整体", is_overall=True
+                    tenant_id="tenant_demo", name="General user group", is_overall=True
                 ),
                 db=db,
                 current_user=owner,
@@ -696,7 +696,7 @@ def test_create_agent_records_creator_and_blocks_non_admin_overall() -> None:
 
         overall = create_agent(
             AgentProfileCreateRequest(
-                tenant_id="tenant_demo", name="管理员整体", is_overall=True, source_mode="blank"
+                tenant_id="tenant_demo", name="Administrator as a whole", is_overall=True, source_mode="blank"
             ),
             db=db,
             current_user=admin,
@@ -709,13 +709,13 @@ def test_private_tool_edit_does_not_mutate_open_gallery_tool() -> None:
         owner, _other, _admin = _seed_users(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
             )
         )
         agent = AgentProfile(
             id="agent_owned",
             tenant_id="tenant_demo",
-            name="研发员工",
+            name="R&D Employee",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
@@ -723,7 +723,7 @@ def test_private_tool_edit_does_not_mutate_open_gallery_tool() -> None:
             id="tool_open_weather",
             tenant_id="tenant_demo",
             name="weather",
-            display_name="天气",
+            display_name="Weather",
             method="POST",
             url="/api/weather",
         )
@@ -739,8 +739,8 @@ def test_private_tool_edit_does_not_mutate_open_gallery_tool() -> None:
             ToolUpdateRequest(
                 tenant_id="tenant_demo",
                 name="weather",
-                display_name="员工天气",
-                description="员工私有配置",
+                display_name="Personnel weather",
+                description="Private employee configuration",
                 url="/api/private-weather",
             ),
             agent_id=agent.id,
@@ -750,9 +750,9 @@ def test_private_tool_edit_does_not_mutate_open_gallery_tool() -> None:
 
         db.refresh(open_tool)
         assert updated.id != open_tool.id
-        assert open_tool.display_name == "天气"
+        assert open_tool.display_name == "Weather"
         assert open_tool.url == "/api/weather"
-        assert updated.display_name == "员工天气"
+        assert updated.display_name == "Personnel weather"
         assert updated.name.startswith("weather-agent_ow")
         visible_binding = db.exec(
             select(AgentResourceBinding).where(
@@ -780,7 +780,7 @@ def test_private_tool_edit_does_not_mutate_open_gallery_tool() -> None:
                 ToolUpdateRequest(
                     tenant_id="tenant_demo",
                     name="weather_renamed",
-                    display_name="员工天气重命名",
+                    display_name="Employees ’ Weather Rename",
                     description=updated.description,
                     url=updated.url,
                 ),
@@ -799,7 +799,7 @@ def test_tool_name_cannot_be_modified_after_create() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="开放广场",
+                name="Marketplace",
                 is_overall=True,
             )
         )
@@ -807,7 +807,7 @@ def test_tool_name_cannot_be_modified_after_create() -> None:
             id="tool_weather",
             tenant_id="tenant_demo",
             name="weather",
-            display_name="天气",
+            display_name="Weather",
             method="POST",
             url="/api/weather",
         )
@@ -822,7 +822,7 @@ def test_tool_name_cannot_be_modified_after_create() -> None:
                 ToolUpdateRequest(
                     tenant_id="tenant_demo",
                     name="weather_v2",
-                    display_name="天气新版",
+                    display_name="Weather update",
                     url="/api/weather-v2",
                 ),
                 agent_id=None,
@@ -839,13 +839,13 @@ def test_private_general_skill_edit_does_not_mutate_open_gallery_skill() -> None
         owner, _other, _admin = _seed_users(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
             )
         )
         agent = AgentProfile(
             id="agent_owned",
             tenant_id="tenant_demo",
-            name="研发员工",
+            name="R&D Employee",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
@@ -853,9 +853,9 @@ def test_private_general_skill_edit_does_not_mutate_open_gallery_skill() -> None
             id="genskill_open_weather",
             tenant_id="tenant_demo",
             slug="weather",
-            name="天气技能",
-            description="开放广场版本",
-            skill_markdown="# 天气技能\n",
+            name="Weather skills",
+            description="Marketplace version",
+            skill_markdown="# Weather skills\n",
             status="published",
         )
         db.add(agent)
@@ -873,9 +873,9 @@ def test_private_general_skill_edit_does_not_mutate_open_gallery_skill() -> None
                 agent_id=agent.id,
                 original_slug="weather",
                 slug="weather",
-                name="员工天气技能",
-                description="员工私有版本",
-                markdown="# 员工天气技能\n",
+                name="Personnel weather skills",
+                description="Private version of employee",
+                markdown="# Personnel weather skills\n",
             ),
             db=db,
             current_user=owner,
@@ -884,9 +884,9 @@ def test_private_general_skill_edit_does_not_mutate_open_gallery_skill() -> None
         db.refresh(open_skill)
         assert updated.id != open_skill.id
         assert updated.slug.startswith("weather-")
-        assert updated.name == "员工天气技能"
-        assert open_skill.name == "天气技能"
-        assert open_skill.description == "开放广场版本"
+        assert updated.name == "Personnel weather skills"
+        assert open_skill.name == "Weather skills"
+        assert open_skill.description == "Marketplace version"
         assert (
             db.exec(
                 select(AgentResourceBinding).where(
@@ -907,8 +907,8 @@ def test_private_general_skill_edit_does_not_mutate_open_gallery_skill() -> None
                     agent_id=agent.id,
                     original_slug=updated.slug,
                     slug="weather-renamed",
-                    name="员工天气技能",
-                    markdown="# 员工天气技能\n",
+                    name="Personnel weather skills",
+                    markdown="# Personnel weather skills\n",
                 ),
                 db=db,
                 current_user=owner,
@@ -923,7 +923,7 @@ def test_copy_agent_deep_copies_private_general_skill_package() -> None:
         source = AgentProfile(
             id="agent_general_skill_source",
             tenant_id="tenant_demo",
-            name="源企业微信员工",
+            name="Source Enterprise Wireless",
             is_overall=False,
             metadata_json={"owner_user_id": admin.id, "owner_username": admin.username},
         )
@@ -931,20 +931,20 @@ def test_copy_agent_deep_copies_private_general_skill_package() -> None:
             id="genskill_private_wecom",
             tenant_id="tenant_demo",
             slug="wecom-unified",
-            name="企业微信",
+            name="WeCom",
             skill_markdown=(
-                "# 企业微信\n\n读取 references/wecomcli-calendar-meeting-room.md。\n"
+                "# WeCom\n\nRead references/wecomcli-calendar-meeting-room.md.\n"
             ),
             skill_files_json=[
                 {
                     "path": "SKILL.md",
                     "content": (
-                        "# 企业微信\n\n读取 references/wecomcli-calendar-meeting-room.md。\n"
+                        "# WeCom\n\nRead references/wecomcli-calendar-meeting-room.md.\n"
                     ),
                 },
                 {
                     "path": "references/wecomcli-calendar-meeting-room.md",
-                    "content": "# 日程查询\n",
+                    "content": "# Schedule Query\n",
                 },
             ],
             metadata_json=agent_private_metadata(source.id),
@@ -966,7 +966,7 @@ def test_copy_agent_deep_copies_private_general_skill_package() -> None:
         copied_agent = create_agent(
             AgentProfileCreateRequest(
                 tenant_id="tenant_demo",
-                name="复制企业微信员工",
+                name="Copy the shared employee",
                 source_mode="copy",
                 copy_from_agent_id=source.id,
             ),
@@ -997,22 +997,22 @@ def test_editing_shared_private_general_skill_forks_instead_of_mutating_source()
         source = AgentProfile(
             id="agent_shared_skill_source",
             tenant_id="tenant_demo",
-            name="共享技能源员工",
+            name="Staff sharing skills sources",
             is_overall=False,
         )
         target = AgentProfile(
             id="agent_shared_skill_target",
             tenant_id="tenant_demo",
-            name="共享技能复制员工",
+            name="Shared skills to replicate staff",
             is_overall=False,
         )
         original = GeneralSkill(
             id="genskill_shared_private",
             tenant_id="tenant_demo",
             slug="wecom-shared-private",
-            name="企业微信共享技能",
-            skill_markdown="# 原始技能\n",
-            skill_files_json=[{"path": "SKILL.md", "content": "# 原始技能\n"}],
+            name="Corporate confidence-sharing skills",
+            skill_markdown="# Original skills\n",
+            skill_files_json=[{"path": "SKILL.md", "content": "# Original skills\n"}],
             metadata_json=agent_private_metadata(source.id),
             status="published",
         )
@@ -1049,8 +1049,8 @@ def test_editing_shared_private_general_skill_forks_instead_of_mutating_source()
                 agent_id=target.id,
                 original_slug=original.slug,
                 slug=original.slug,
-                name="复制员工版本",
-                markdown="# 复制员工修改后的技能\n",
+                name="Copy employee version",
+                markdown="# Copy the employee ’ s modified skills\n",
             ),
             db=db,
             current_user=admin,
@@ -1059,8 +1059,8 @@ def test_editing_shared_private_general_skill_forks_instead_of_mutating_source()
         db.refresh(original)
         assert forked.id != original.id
         assert forked.slug == "wecom-shared-private-2"
-        assert original.skill_markdown == "# 原始技能\n"
-        assert forked.skill_markdown == "# 复制员工修改后的技能\n"
+        assert original.skill_markdown == "# Original skills\n"
+        assert forked.skill_markdown == "# Copy the employee ’ s modified skills\n"
         assert forked.metadata["owner_agent_id"] == target.id
         original_target_binding = db.exec(
             select(AgentResourceBinding).where(

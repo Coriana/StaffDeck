@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, notify } from '@/components/ui';
 import StaffdeckIcon from '@/components/StaffdeckIcon';
 import { api, ApiError, TENANT_ID } from '@/api/client';
-import { useI18n } from '@/i18n';
 
 type EvolutionProposal = {
   id: string;
@@ -23,30 +22,30 @@ type EvolutionProposal = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  ready_for_review: '待审核',
-  evaluation_failed: '校验未通过',
-  published: '已批准',
-  rejected: '已拒绝',
-  rolled_back: '已回滚',
+  ready_for_review: 'Pending review',
+  evaluation_failed: 'Validation failed',
+  published: 'Approved',
+  rejected: 'Rejected',
+  rolled_back: 'Rolled back',
 };
 
 const RISK_LABELS: Record<string, string> = {
-  low: '低风险',
-  medium: '中风险',
-  high: '高风险',
+  low: 'Low risk',
+  medium: 'Medium risk',
+  high: 'High risk',
 };
 
 const EVOLUTION_ERROR_MESSAGES: Record<string, string> = {
-  EVOLUTION_FEEDBACK_NOT_FOUND: '未找到可用于改进的 Skill 或 SOP 反馈',
-  EVOLUTION_SOP_FEEDBACK_NOT_FOUND: '未找到与该 SOP 匹配的反馈',
-  EVOLUTION_PROPOSAL_NOT_FOUND: '未找到自进化候选',
-  EVOLUTION_PROPOSAL_NOT_REVIEWABLE: '当前自进化候选不可审核',
-  EVOLUTION_PROPOSAL_VALIDATION_FAILED: '自进化候选未通过校验',
-  EVOLUTION_SOP_NOT_FOUND: '未找到对应的 SOP',
-  EVOLUTION_GENERAL_SKILL_NOT_FOUND: '未找到对应的通用技能',
-  EVOLUTION_PUBLISHED_PROPOSAL_REQUIRES_ROLLBACK: '已应用的自进化候选只能通过回滚撤销',
-  EVOLUTION_ROLLBACK_UNAVAILABLE: '该候选没有可回滚的已应用版本',
-  EVOLUTION_MODEL_NOT_CONFIGURED: '没有可用于自进化的默认模型',
+  EVOLUTION_FEEDBACK_NOT_FOUND: 'No evolvable Skill or SOP feedback was found',
+  EVOLUTION_SOP_FEEDBACK_NOT_FOUND: 'No feedback matching this SOP was found',
+  EVOLUTION_PROPOSAL_NOT_FOUND: 'Evolution proposal not found',
+  EVOLUTION_PROPOSAL_NOT_REVIEWABLE: 'This evolution proposal is not reviewable',
+  EVOLUTION_PROPOSAL_VALIDATION_FAILED: 'The evolution proposal did not pass validation',
+  EVOLUTION_SOP_NOT_FOUND: 'The referenced SOP was not found',
+  EVOLUTION_GENERAL_SKILL_NOT_FOUND: 'The referenced general skill was not found',
+  EVOLUTION_PUBLISHED_PROPOSAL_REQUIRES_ROLLBACK: 'An applied evolution proposal must be reverted with rollback',
+  EVOLUTION_ROLLBACK_UNAVAILABLE: 'This proposal has no applied version to roll back',
+  EVOLUTION_MODEL_NOT_CONFIGURED: 'No default model is available for evolution',
 };
 
 const LEGACY_EVOLUTION_ERRORS: Record<string, string> = {
@@ -62,7 +61,6 @@ const LEGACY_EVOLUTION_ERRORS: Record<string, string> = {
 };
 
 export default function EvolutionPanel({ agentId }: { agentId: string }) {
-  const { t } = useI18n();
   const [proposalState, setProposalState] = useState<{ agentId: string; rows: EvolutionProposal[] }>({
     agentId,
     rows: [],
@@ -74,7 +72,7 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
   const loadSequenceRef = useRef(0);
   currentAgentIdRef.current = agentId;
 
-  // 数据归属与当前员工不一致时不参与渲染，避免 effect 执行前出现上一位员工的候选。
+  // Do not render proposals belonging to the previous employee.
   const rows = proposalState.agentId === agentId ? proposalState.rows : [];
 
   const load = useCallback(async () => {
@@ -90,18 +88,18 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
       setProposalState({ agentId: requestedAgentId, rows: result });
     } catch (error) {
       if (loadSequence !== loadSequenceRef.current || currentAgentIdRef.current !== requestedAgentId) return;
-      notify.error(localizeEvolutionError(error, '加载自进化候选失败', t));
+      notify.error(localizeEvolutionError(error, 'Failed to load evolution proposals'));
     } finally {
       if (loadSequence === loadSequenceRef.current && currentAgentIdRef.current === requestedAgentId) {
         setLoading(false);
       }
     }
-  }, [agentId, t]);
+  }, [agentId]);
 
   useEffect(() => {
     void load();
     return () => {
-      // 组件卸载或员工变化时，使所有尚未完成的旧请求失效。
+      // Invalidate pending requests on unmount or employee change.
       loadSequenceRef.current += 1;
     };
   }, [load]);
@@ -119,10 +117,10 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
         { tenant_id: TENANT_ID, instruction: instruction.trim() || undefined },
       );
       setInstruction('');
-      notify.success(t('已从真实反馈生成候选草稿'));
+      notify.success('Generated a draft proposal from real feedback');
       await load();
     } catch (error) {
-      notify.error(localizeEvolutionError(error, '生成自进化候选失败', t));
+      notify.error(localizeEvolutionError(error, 'Failed to generate an evolution proposal'));
     } finally {
       setBusyAction('');
     }
@@ -133,18 +131,18 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
     setBusyAction(key);
     try {
       const body = action === 'reject'
-        ? { tenant_id: TENANT_ID, reason: '管理员在员工档案中拒绝该候选' }
+        ? { tenant_id: TENANT_ID, reason: 'Administrator rejected this proposal in the employee profile' }
         : { tenant_id: TENANT_ID };
       await api.post(`/api/enterprise/evolution/proposals/${encodeURIComponent(proposal.id)}:${action}`, body);
-      notify.success(t({
-        evaluate: '候选校验完成',
-        approve: '候选已批准并应用到员工私有版本',
-        reject: '候选已拒绝',
-        rollback: '已回滚本次自进化修改',
-      }[action]));
+      notify.success({
+        evaluate: 'Proposal validation completed',
+        approve: 'Proposal approved and applied to the employee\'s private version',
+        reject: 'Proposal rejected',
+        rollback: 'Rolled back this evolution change',
+      }[action]);
       await load();
     } catch (error) {
-      notify.error(localizeEvolutionError(error, '操作失败', t));
+      notify.error(localizeEvolutionError(error, 'Operation failed'));
     } finally {
       setBusyAction('');
     }
@@ -158,33 +156,33 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
             <span className="flex size-8 items-center justify-center rounded-xl bg-[#ecfbf5] text-[#168760]">
               <StaffdeckIcon name="spark" />
             </span>
-            <h3 className="m-0 text-[16px] font-semibold text-[#202226]">反馈自进化</h3>
+            <h3 className="m-0 text-[16px] font-semibold text-[#202226]">Feedback-driven evolution</h3>
             {activeCount > 0 && (
               <span className="rounded-full bg-[#fff4da] px-2 py-0.5 text-[11px] text-[#9a6a08]">
-                {activeCount} 个待审核
+                {activeCount}  pending review
               </span>
             )}
           </div>
           <p className="mt-2 mb-0 max-w-[760px] text-[13px] leading-5 text-[#7b8499]">
-            从点踩归因和执行轨迹生成最小修改候选。候选不会自动进入运行链路，只有管理员批准后才写入员工私有 Skill/SOP 版本。
+            Generate minimal change proposals from negative-feedback reasons and execution traces. Proposals never enter the runtime automatically and are written to the employee's private Skill/SOP version only after administrator approval.
           </p>
         </div>
         <Button disabled={busyAction !== ''} onClick={() => void analyze()}>
-          {busyAction === 'analyze' ? '正在分析反馈…' : '扫描反馈并生成候选'}
+          {busyAction === 'analyze' ? 'Analyzing feedback…' : 'Scan feedback and generate proposal'}
         </Button>
       </div>
 
       <textarea
         value={instruction}
         onChange={(event) => setInstruction(event.target.value)}
-        placeholder="可选：补充本次改进目标，例如“只修复确认节点，不修改工具绑定”"
+        placeholder="Optional: add a goal for this improvement, such as “Only fix the confirmation node; do not change tool bindings”"
         className="mt-4 min-h-[66px] w-full resize-y rounded-xl border border-[#e4e8f0] bg-[#fafbfc] px-3 py-2 text-[13px] leading-5 text-[#313642] outline-none focus:border-[#8fd6bb]"
       />
 
       <div className="mt-4 grid gap-3">
         {!loading && rows.length === 0 && (
           <div className="rounded-xl border border-dashed border-[#dfe4ec] px-4 py-5 text-center text-[13px] text-[#8b94a8]">
-            暂无候选。产生真实反馈后可扫描生成；上方补充目标用于约束本次修改范围。
+            No proposals yet. Generate one after real feedback is available; use the goal above to constrain the change scope.
           </div>
         )}
         {rows.map((proposal) => {
@@ -207,8 +205,8 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
                   </div>
                   <p className="mt-2 mb-0 text-[13px] font-medium text-[#444b59]">{proposal.hypothesis}</p>
                   <p className="mt-1 mb-0 text-[12px] leading-5 text-[#7b8499]">
-                    {(proposal.source_feedback_ids ?? []).length} 条反馈证据 · {(proposal.diff ?? []).length} 项修改 ·
-                    {passed ? ' 静态校验通过' : ' 等待或未通过校验'}
+                    {(proposal.source_feedback_ids ?? []).length}  feedback items · {(proposal.diff ?? []).length}  changes ·
+                    {passed ? ' Static validation passed' : ' Pending validation or validation failed'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -219,20 +217,20 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
                         disabled={busyAction !== ''}
                         onClick={() => void act(proposal, 'evaluate')}
                       >
-                        重新校验
+                        Validate again
                       </Button>
                       <Button
                         disabled={busyAction !== ''}
                         onClick={() => void act(proposal, 'approve')}
                       >
-                        批准应用
+                        Approve and apply
                       </Button>
                       <Button
                         variant="outline"
                         disabled={busyAction !== ''}
                         onClick={() => void act(proposal, 'reject')}
                       >
-                        拒绝
+                        Reject
                       </Button>
                     </>
                   )}
@@ -242,28 +240,28 @@ export default function EvolutionPanel({ agentId }: { agentId: string }) {
                       disabled={busyAction !== ''}
                       onClick={() => void act(proposal, 'rollback')}
                     >
-                      回滚
+                      Roll Back
                     </Button>
                   )}
                 </div>
               </div>
               <details className="mt-3 rounded-xl bg-white px-3 py-2 ring-1 ring-[#edf0f4]">
                 <summary className="cursor-pointer text-[12px] text-[#5f6b80]">
-                  查看证据与修改明细
+                  View evidence and change details
                 </summary>
                 <div className="mt-3 grid gap-3 text-[12px] leading-5 text-[#667085]">
                   <div>
-                    <strong className="text-[#394150]">改进依据</strong>
-                    <p className="mt-1 mb-0 whitespace-pre-wrap">{proposal.rationale || '无'}</p>
+                    <strong className="text-[#394150]">Improvement rationale</strong>
+                    <p className="mt-1 mb-0 whitespace-pre-wrap">{proposal.rationale || 'None'}</p>
                   </div>
                   <div>
-                    <strong className="text-[#394150]">预期结果</strong>
-                    <p className="mt-1 mb-0">{proposal.expected_outcome || '无'}</p>
+                    <strong className="text-[#394150]">Expected outcome</strong>
+                    <p className="mt-1 mb-0">{proposal.expected_outcome || 'None'}</p>
                   </div>
                   <div>
-                    <strong className="text-[#394150]">结构化 Diff</strong>
+                    <strong className="text-[#394150]">Structured diff</strong>
                     <div className="mt-1 max-h-[240px] overflow-auto rounded-lg bg-[#f7f8fa] p-2 font-mono text-[11px]">
-                      {(proposal.diff ?? []).length === 0 ? '无修改' : (proposal.diff ?? []).map((item, index) => (
+                      {(proposal.diff ?? []).length === 0 ? 'No changes' : (proposal.diff ?? []).map((item, index) => (
                         <div key={`${item.path}-${index}`} className="border-b border-[#e9edf3] py-1 last:border-0">
                           <span className="mr-2 text-[#12805c]">{item.op || 'change'}</span>
                           <span>{item.path || '/'}</span>
@@ -290,13 +288,12 @@ function riskClass(risk: string): string {
 function localizeEvolutionError(
   error: unknown,
   fallback: string,
-  t: (source: string) => string,
 ): string {
   if (error instanceof ApiError && error.code && EVOLUTION_ERROR_MESSAGES[error.code]) {
-    return t(EVOLUTION_ERROR_MESSAGES[error.code]);
+    return EVOLUTION_ERROR_MESSAGES[error.code];
   }
   if (error instanceof Error) {
-    return t(LEGACY_EVOLUTION_ERRORS[error.message] || error.message);
+    return LEGACY_EVOLUTION_ERRORS[error.message] || error.message;
   }
-  return t(fallback);
+  return fallback;
 }

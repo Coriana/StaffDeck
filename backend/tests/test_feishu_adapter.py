@@ -216,7 +216,7 @@ def test_second_token_invalid_business_response_is_permanent() -> None:
         return _response(200, {"code": 99991663}, url)
 
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(handler))
-    with pytest.raises(FeishuPermanentError, match="刷新后仍无效"):
+    with pytest.raises(FeishuPermanentError, match="token is still invalid after refresh"):
         adapter.send(_binding(), {"message_id": "om_source"}, "x", idempotency_key="d")
     assert token_counter == 2
 
@@ -230,7 +230,7 @@ def test_credential_validation_classifies_provider_outage_as_transient(failure_u
             return _response(200, {"code": 0, "tenant_access_token": "token", "expire": 7200}, url)
         return _response(503, {"code": 1}, url)
 
-    with pytest.raises(FeishuTransientError, match="暂时不可用"):
+    with pytest.raises(FeishuTransientError, match="temporarily unavailable"):
         validate_feishu_credentials(
             "cli_app",
             "secret",
@@ -245,7 +245,7 @@ def test_http_200_business_error_is_permanent() -> None:
         return _response(200, {"code": 230001, "msg": "invalid target"}, url)
 
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(handler))
-    with pytest.raises(FeishuPermanentError, match="code=230001"):
+    with pytest.raises(FeishuPermanentError, match="Error code: 230001"):
         adapter.send(_binding(), {"message_id": "om_source"}, "x", idempotency_key="d")
 
 
@@ -293,7 +293,7 @@ def test_long_message_chunks_use_distinct_stable_uuids() -> None:
 
 def test_empty_text_is_permanent_error() -> None:
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(lambda *_args: None))
-    with pytest.raises(FeishuPermanentError, match="不能为空"):
+    with pytest.raises(FeishuPermanentError, match="message text cannot be empty"):
         adapter.send(_binding(), {"message_id": "om_source"}, "  ", idempotency_key="d")
 
 
@@ -488,7 +488,7 @@ def test_old_pending_retry_is_not_replayed_outside_uuid_window(tmp_path) -> None
 
 
 def _p2p_event(*, message_type: str, content: dict, chat_type: str = "p2p"):
-    """构造飞书 P2P/群消息 event(用于 normalize image/file 测试)。"""
+    """Build a direct or group message event for image and file normalization."""
     message = SimpleNamespace(
         message_id="om_normalize",
         chat_id="oc_chat" if chat_type == "group" else "",
@@ -550,15 +550,15 @@ def test_normalize_image_message_extracts_attachment() -> None:
     result = _normalize_event(event, bot_open_id="ou_bot")
     assert result is not None
     inbound, _target = result
-    # 图片消息无文本,但附件存在所以不再被丢弃
+    # Keep the image attachment even if the message has no text.
     assert inbound.text == ""
     assert len(inbound.attachments) == 1
     att = inbound.attachments[0]
     assert isinstance(att, ChannelInboundAttachment)
     assert att.media_id == "img_v3_001"
     assert att.kind == "image"
-    assert att.filename == "img_v3_001"  # 不在 normalize 阶段硬编码扩展名
-    assert att.content_type == ""  # 下载后由 _resolve_content_type 推断
+    assert att.filename == "img_v3_001"  # Normalization must not guess a file extension.
+    assert att.content_type == ""  # Downloaded by _resolve_content_type Inference
     assert att.download_params == {
         "file_key": "img_v3_001",
         "type": "image",
@@ -589,7 +589,7 @@ def test_normalize_file_message_extracts_attachment_with_filename() -> None:
 
 
 def test_normalize_text_message_has_empty_attachments() -> None:
-    """纯文本消息仍正常工作,attachments 为空列表。"""
+    """Plain text messages have an empty attachment list."""
     event = _p2p_event(message_type="text", content={"text": "hello"})
     result = _normalize_event(event, bot_open_id="ou_bot")
     assert result is not None
@@ -599,14 +599,14 @@ def test_normalize_text_message_has_empty_attachments() -> None:
 
 
 def test_normalize_image_without_image_key_returns_none() -> None:
-    """image 消息但 content 缺 image_key 时返回 None(无文本也无附件)。"""
+    """Drop an image message that lacks both image_key and text."""
     event = _p2p_event(message_type="image", content={})
     assert _normalize_event(event, bot_open_id="ou_bot") is None
 
 
 def test_normalize_group_attachment_without_mention_is_accepted() -> None:
-    """群聊 image/file 消息天然不携带 mentions,无需 @ 机器人即可通过。"""
-    # 不带 @ 机器人 → 仍接受(image 消息无法携带 mentions)
+    """Accept group images and files without a bot mention."""
+    # Image messages cannot include mentions.
     event_no_mention = _p2p_event(
         message_type="image",
         content={"image_key": "img_v3_002"},
@@ -619,7 +619,7 @@ def test_normalize_group_attachment_without_mention_is_accepted() -> None:
     assert len(inbound.attachments) == 1
     assert inbound.attachments[0].media_id == "img_v3_002"
 
-    # 带 @ 机器人的 text+image 也正常
+    # Also accept text and images with a bot mention.
     event = _group_attachment_event("image", {"image_key": "img_v3_003"})
     result = _normalize_event(event, bot_open_id="ou_bot")
     assert result is not None
@@ -646,7 +646,7 @@ def test_download_media_calls_resources_endpoint_with_bearer_token() -> None:
         calls.append((url, kwargs))
         if "/auth/" in url:
             return _response(200, {"code": 0, "tenant_access_token": "token-a", "expire": 7200}, url)
-        # 附件下载请求
+        # Request the attachment.
         assert url.endswith("/im/v1/messages/om_msg/resources/img_v3_001")
         assert kwargs["params"] == {"type": "image"}
         assert kwargs["headers"]["Authorization"] == "Bearer token-a"
@@ -669,7 +669,7 @@ def test_download_media_calls_resources_endpoint_with_bearer_token() -> None:
     )
     data = adapter.download_media(_binding(), att)
     assert data == b"PNG-bytes"
-    # 确认只调用了一次资源下载
+    # Download the resource exactly once.
     resource_calls = [c for c in calls if "/resources/" in c[0]]
     assert len(resource_calls) == 1
 
@@ -681,9 +681,9 @@ def test_download_media_missing_params_is_permanent_error() -> None:
     att = ChannelInboundAttachment(
         media_id="img_v3_001",
         kind="image",
-        download_params={"file_key": "img_v3_001"},  # 缺 type 和 message_id
+        download_params={"file_key": "img_v3_001"},  # Missing resource type and message ID.
     )
-    with pytest.raises(FeishuPermanentError, match="参数缺失"):
+    with pytest.raises(FeishuPermanentError, match="Missing Feishu attachment parameters"):
         adapter.download_media(_binding(), att)
 
 
@@ -744,12 +744,12 @@ def test_download_media_5xx_is_transient() -> None:
             "message_id": "om_msg",
         },
     )
-    with pytest.raises(FeishuTransientError, match="暂时不可用"):
+    with pytest.raises(FeishuTransientError, match="attachment service is temporarily unavailable"):
         adapter.download_media(_binding(), att)
 
 
 def _group_post_event(content: dict, mentions: list | None = None) -> object:
-    """构造飞书群聊 post(富文本)消息 event。"""
+    """Create a Feishu group post containing rich text."""
     message = SimpleNamespace(
         message_id="om_post",
         chat_id="oc_group",
@@ -773,17 +773,17 @@ def _group_post_event(content: dict, mentions: list | None = None) -> object:
 
 
 def test_normalize_post_message_extracts_image_and_text() -> None:
-    """群聊 post 消息(图片+@机器人+文本)应提取图片附件和文本,不再被丢弃。"""
+    """Extract the image and text from a group post that also mentions the bot."""
     from app.channels.adapters.base import ChannelInboundAttachment
 
     content = {
-        "zh_cn": {
+        "en_us": {
             "title": "",
             "content": [
                 [{"tag": "img", "image_key": "img_v3_post_1"}],
                 [
                     {"tag": "at", "user_id": "ou_bot"},
-                    {"tag": "text", "text": " 看这张图"},
+                    {"tag": "text", "text": " Look at this"},
                 ],
             ],
         }
@@ -810,15 +810,15 @@ def test_normalize_post_message_extracts_image_and_text() -> None:
         "type": "image",
         "message_id": "om_post",
     }
-    assert inbound.text == "看这张图"
+    assert inbound.text == "Look at this"
     assert target["receive_id_type"] == "chat_id"
     assert target["receive_id"] == "oc_group"
 
 
 def test_normalize_post_message_only_image_without_mention_is_accepted() -> None:
-    """群聊 post 消息仅含图片且未 @机器人,应被接受(image 消息天然不携带 mentions)。"""
+    """Accept image-only group posts without a bot mention."""
     content = {
-        "zh_cn": {
+        "en_us": {
             "content": [[{"tag": "img", "image_key": "img_v3_post_2"}]],
         }
     }
@@ -833,15 +833,15 @@ def test_normalize_post_message_only_image_without_mention_is_accepted() -> None
 
 
 def test_normalize_post_message_multiple_images() -> None:
-    """post 消息含多张图片时应全部提取。"""
+    """Extract every image from a post."""
     content = {
-        "zh_cn": {
+        "en_us": {
             "content": [
                 [
                     {"tag": "img", "image_key": "img_v3_multi_1"},
                     {"tag": "img", "image_key": "img_v3_multi_2"},
                 ],
-                [{"tag": "text", "text": "两张图"}],
+                [{"tag": "text", "text": "Two charts"}],
             ],
         }
     }
@@ -859,13 +859,13 @@ def test_normalize_post_message_multiple_images() -> None:
     assert len(inbound.attachments) == 2
     assert inbound.attachments[0].media_id == "img_v3_multi_1"
     assert inbound.attachments[1].media_id == "img_v3_multi_2"
-    assert inbound.text == "两张图"
+    assert inbound.text == "Two charts"
 
 
 def test_normalize_post_message_without_image_or_text_returns_none() -> None:
-    """post 消息既无图片也无文本时返回 None。"""
+    """Drop a post that contains neither images nor text."""
     content = {
-        "zh_cn": {
+        "en_us": {
             "content": [[{"tag": "at", "user_id": "ou_bot"}]],
         }
     }
@@ -881,7 +881,7 @@ def test_normalize_post_message_without_image_or_text_returns_none() -> None:
 
 
 def test_normalize_post_message_en_us_locale() -> None:
-    """post 消息使用 en_us locale 也应正确解析。"""
+    """Parse rich text under the en_us locale."""
     content = {
         "en_us": {
             "content": [
@@ -907,26 +907,23 @@ def test_normalize_post_message_en_us_locale() -> None:
 
 
 def test_normalize_post_message_without_locale_wrapper() -> None:
-    """post 消息 content 不带 locale 包裹(zh_cn/en_us)时也应正确解析。
-
-    部分飞书客户端在群聊中发送图片+@机器人时,content 结构为:
-    {"title":"","content":[[...]],"content_v2":[[...]]}
-    没有 zh_cn 外层包裹。
+    """Some clients send the post body directly. Parse images, mentions and text even without a
+    locale wrapper.
     """
     content = {
         "title": "",
         "content": [
             [{"tag": "img", "image_key": "img_v3_nolocale"}],
             [
-                {"tag": "at", "user_id": "@_user_1", "user_name": "StaffDeck渠道接入测试机器人"},
-                {"tag": "text", "text": " 查询假期余额"},
+                {"tag": "at", "user_id": "@_user_1", "user_name": "StaffDeck Channel access test robots"},
+                {"tag": "text", "text": " Ask for leave balance"},
             ],
         ],
         "content_v2": [
             [{"tag": "img", "image_key": "img_v3_nolocale"}],
             [
                 {"tag": "at", "user_id": "@_user_1"},
-                {"tag": "text", "text": " 查询假期余额"},
+                {"tag": "text", "text": " Ask for leave balance"},
             ],
         ],
     }
@@ -943,11 +940,11 @@ def test_normalize_post_message_without_locale_wrapper() -> None:
     inbound, _target = result
     assert len(inbound.attachments) == 1
     assert inbound.attachments[0].media_id == "img_v3_nolocale"
-    assert inbound.text == "查询假期余额"
+    assert inbound.text == "Ask for leave balance"
 
 
 # ---------------------------------------------------------------------------
-# 富文本（post）渲染 — channel-render-plan §5.2
+# Rendering rich text posts (channel rendering plan, section 5.2)
 # ---------------------------------------------------------------------------
 
 
@@ -966,16 +963,16 @@ def test_rich_post_render_for_markdown_text() -> None:
     adapter.send(
         _binding(),
         {"message_id": "om_source"},
-        "# 标题\n\n**粗体** 与 [链接](https://x.com)",
+        "# Title\n\n**Bold** and [Link](https://x.com)",
         idempotency_key="rich-1",
     )
     send = calls[0]
     assert send[1]["json"]["msg_type"] == "post"
     content = json.loads(send[1]["json"]["content"])
-    rows = content["zh_cn"]["content"]
-    # 第一行标题，应含 bold style
+    rows = content["en_us"]["content"]
+    # The first heading should be bold.
     assert any("bold" in (tag.get("style") or []) for tag in rows[0])
-    # 存在链接 tag
+    # Include a link tag.
     flat_tags = [tag for row in rows for tag in row]
     assert any(tag.get("tag") == "a" and tag.get("href") == "https://x.com" for tag in flat_tags)
 
@@ -990,7 +987,7 @@ def test_rich_post_code_block_tag() -> None:
         idempotency_key="rich-code",
     )
     content = json.loads(calls[0][1]["json"]["content"])
-    tag = content["zh_cn"]["content"][0][0]
+    tag = content["en_us"]["content"][0][0]
     assert tag["tag"] == "code_block"
     assert tag["language"] == "python"
     assert tag["text"] == "print(1)"
@@ -1013,11 +1010,11 @@ def test_rich_render_disabled_falls_back_to_text(monkeypatch) -> None:
     adapter.send(
         _binding(),
         {"message_id": "om_source"},
-        "**粗体**",
+        "**Bold**",
         idempotency_key="rich-off",
     )
     assert calls[0][1]["json"]["msg_type"] == "text"
-    assert json.loads(calls[0][1]["json"]["content"]) == {"text": "**粗体**"}
+    assert json.loads(calls[0][1]["json"]["content"]) == {"text": "**Bold**"}
 
 
 def test_rich_long_markdown_chunks_use_distinct_stable_uuids() -> None:
@@ -1031,15 +1028,15 @@ def test_rich_long_markdown_chunks_use_distinct_stable_uuids() -> None:
 
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(handler))
     target = {"message_id": "om_source"}
-    # 构造超长 markdown：多行，每行含粗体，触发分块
-    long_md = "\n".join(f"**第{i}行**" for i in range(500))
+    # Use many bold lines to force the Markdown message to split.
+    long_md = "\n".join(f"**No {i} A**" for i in range(500))
     adapter.send(_binding(), target, long_md, idempotency_key="long-rich")
     first_uuids = [body["uuid"] for body in calls]
     assert len(first_uuids) >= 2
-    assert len(set(first_uuids)) == len(first_uuids)  # 互不相同
-    # 全部走 post
+    assert len(set(first_uuids)) == len(first_uuids)  # Different
+    # Send each part as a post.
     assert all(body["msg_type"] == "post" for body in calls)
-    # 幂等：重发 uuid 稳定
+    # Reuse each UUID on retry.
     calls.clear()
     adapter.send(_binding(), target, long_md, idempotency_key="long-rich")
     assert [body["uuid"] for body in calls] == first_uuids
@@ -1069,7 +1066,7 @@ def test_rich_render_path_refreshes_token_on_401() -> None:
     adapter.send(
         _binding(),
         {"message_id": "om_source"},
-        "**粗体**",
+        "**Bold**",
         idempotency_key="rich-401",
     )
     assert send_count == 2
@@ -1081,7 +1078,7 @@ def test_rich_create_message_uses_receive_id() -> None:
     adapter.send(
         _binding(),
         {"receive_id": "ou_user", "receive_id_type": "open_id"},
-        "# 标题",
+        "# Title",
         idempotency_key="rich-create",
     )
     send = calls[0]
@@ -1091,9 +1088,8 @@ def test_rich_create_message_uses_receive_id() -> None:
 
 
 def test_rich_overlong_fenced_code_block_each_chunk_has_code_block() -> None:
-    """回归 P1：超长围栏代码块切分后，每个发送 chunk 应含闭合的 code_block tag。
-
-    避免围栏跨消息断裂导致代码块被当普通文本渲染。
+    """Close the code_block tag in each part of a long fenced block so code cannot spill into the
+    next message.
     """
     calls = []
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(_rich_handler(calls)))
@@ -1110,7 +1106,7 @@ def test_rich_overlong_fenced_code_block_each_chunk_has_code_block() -> None:
     for _url, kwargs in calls:
         assert kwargs["json"]["msg_type"] == "post"
         content = json.loads(kwargs["json"]["content"])
-        rows = content["zh_cn"]["content"]
+        rows = content["en_us"]["content"]
         flat_tags = [tag for row in rows for tag in row]
         assert any(tag.get("tag") == "code_block" for tag in flat_tags), (
             "chunk missing code_block tag after split"
@@ -1177,8 +1173,10 @@ def test_create_card_with_receive_id() -> None:
 
 def test_create_card_missing_idempotency_key_raises() -> None:
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(lambda *_a, **_kw: None))
-    with pytest.raises(FeishuPermanentError, match="幂等键"):
+    with pytest.raises(FeishuPermanentError, match="idempotency key"):
         adapter.create_card(_binding(), {"message_id": "om"}, {}, idempotency_key="")
+    with pytest.raises(FeishuPermanentError, match="idempotency key"):
+        adapter.send(_binding(), {"message_id": "om"}, "Hello", idempotency_key="")
 
 
 def test_create_card_missing_response_message_id_raises_transient() -> None:
@@ -1224,6 +1222,6 @@ def test_update_card_429_is_transient() -> None:
         return _response(429, {"code": 1}, url)
 
     adapter = FeishuAdapter(client_factory=lambda: FakeClient(handler))
-    with pytest.raises(FeishuTransientError, match="暂时不可用"):
+    with pytest.raises(FeishuTransientError, match="messaging service is temporarily unavailable"):
         adapter.update_card(_binding(), "om_card", {})
 

@@ -7,10 +7,10 @@ export type DistillFailure = {
 
 const GENERIC_FAILURE_DETAILS = new Set([
   '',
-  '生成失败',
-  '生成失败，当前草稿未变更。',
-  '改写失败',
-  '改写失败，当前草稿未变更。',
+  'Generation Failed',
+  'Generation failed. The current draft is unchanged.',
+  'Rewrite Failed',
+  'Rewrite failed. The current draft is unchanged.',
 ]);
 
 export function buildDistillFailure(
@@ -18,10 +18,10 @@ export function buildDistillFailure(
   kind: 'distill' | 'rewrite',
 ): DistillFailure {
   const rawDetail = error instanceof Error ? error.message : String(error || '').trim();
-  const stage = kind === 'distill' ? 'SOP 草稿生成' : 'SOP 局部改写';
-  const summary = kind === 'distill' ? '生成失败' : '改写失败';
+  const stage = kind === 'distill' ? 'SOP draft generation' : 'SOP partial rewrite';
+  const summary = kind === 'distill' ? 'Generation Failed' : 'Rewrite Failed';
   const detail = GENERIC_FAILURE_DETAILS.has(rawDetail)
-    ? '上游没有返回详细错误信息，请检查所选模型配置及服务日志。'
+    ? 'The upstream service did not return error details. Check the selected model configuration and service logs.'
     : rawDetail;
 
   return {

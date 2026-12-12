@@ -60,7 +60,7 @@ def _ref(t, i, **attrs):
 def _tool(db, tool_id: str, *, method: str = "POST", idempotency: dict | None = None) -> Tool:
     cfg = {"idempotency": idempotency} if idempotency is not None else {}
     row = Tool(
-        id=tool_id, tenant_id="t1", name=f"name_{tool_id}", display_name="订单查询", description="按订单号查询", tool_type="http", method=method,
+        id=tool_id, tenant_id="t1", name=f"name_{tool_id}", display_name="Order Lookup", description="Query by order number", tool_type="http", method=method,
         url="http://tools.invalid/query", input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}}, enabled=True, config_json=cfg,
     )
     db.add(row)
@@ -70,7 +70,7 @@ def _tool(db, tool_id: str, *, method: str = "POST", idempotency: dict | None = 
 
 def _staff(caps=()):
     return StaffComposition(
-        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="你是A",
+        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="You are A",
         model_route={"default": "m1"}, session_policy=SessionPolicy(), capabilities=tuple(caps), sops=(),
         channels=(), team=None, interactions=("sop_adapter",), ref=_ref("agent", "a1", owner_user_id="u1"),
     )

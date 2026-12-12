@@ -11,7 +11,6 @@
 import { existsSync, globSync, readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { JSDOM } from 'jsdom'
-import { rawMarkdownFiles } from './project-doc-site.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -154,7 +153,14 @@ export function missingSiteFiles(distRoot: string, expected: readonly string[]):
 function main(): number {
   const distRoot = resolve(root, 'website/.dist')
   const report = inspectSiteFragments(distRoot)
-  const expected = rawMarkdownFiles()
+  const expected = Array.from(globSync('**/*.html', { cwd: distRoot }))
+    .filter(path => path !== '404.html')
+    .flatMap(path => {
+      const markdown = path.replace(/\.html$/, '.md')
+      return /[/\\]index\.md$/.test(markdown)
+        ? [markdown, markdown.replace(/[/\\]index\.md$/, '.md')]
+        : [markdown]
+    })
   const missing = missingSiteFiles(distRoot, [...expected, 'llms.txt'])
   if (report.broken.length === 0 && missing.length === 0) {
     console.log(

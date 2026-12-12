@@ -1,4 +1,4 @@
-"""Module tests for ``channel.wechat_kf`` (微信客服接入): the legacy WeChatKfAdapter surfaced as an A module."""
+"""Verify the WeChat customer service adapter as the channel.wechat_kf module."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.registry import SEMVER_RE, ModuleRegistry, discov
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "channel.wechat_kf"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -36,7 +36,7 @@ def _placement(registry, module_id: str = MODULE_ID) -> tuple[dict, dict, dict]:
 
 
 def _raw(**overrides) -> dict:
-    value = {"msgid": "kf-msg-1", "open_kfid": "wk1234567890", "external_userid": "external-1", "origin": 3, "msgtype": "text", "text": {"content": "你好"}}
+    value = {"msgid": "kf-msg-1", "open_kfid": "wk1234567890", "external_userid": "external-1", "origin": 3, "msgtype": "text", "text": {"content": "Hello"}}
     value.update(overrides)
     return value
 
@@ -96,8 +96,8 @@ def test_manifest_channel_wechat_kf(registry, module):
     assert m.hooks == ()
     assert SEMVER_RE.match(m.version)
     d = _described(registry)
-    assert d["name"] == "微信客服接入"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "WeChat Customer Service Access"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert d["kind"] == "A" and d["slot"] == "staff.channel" and d["enabled"] is True
     assert d["guarded"] is True and bool(d["policy_actions"]) is True
     assert d["source"] == "builtin"
@@ -143,7 +143,7 @@ def test_provider_channel_wechat_kf_normalize_offline(module):
     assert isinstance(inbound, ChannelInbound)
     assert inbound.channel == "wechat_kf"
     assert inbound.event_id == "kf-msg-1" and inbound.from_user_id == "external-1" and inbound.to_user_id == "wk1234567890"
-    assert inbound.text == "你好" and inbound.is_group is False and inbound.group_id == ""
+    assert inbound.text == "Hello" and inbound.is_group is False and inbound.group_id == ""
     assert inbound.context_token == "wk1234567890" and inbound.session_id == "external-1"
     assert inbound.external_conv_id == "wechat_kf_p2p_external-1"
     # image message carries an attachment and no text

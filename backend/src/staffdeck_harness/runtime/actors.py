@@ -25,7 +25,7 @@ def capture_actor(db, *, legacy_owner=None):
     if not actor_id and provider() is None:
         actor_id = legacy_owner  # Existing unassembled/local callers name their explicit team owner.
     if not actor_id:
-        raise PermissionDenied("后台任务缺少可信发起人")
+        raise PermissionDenied("Background task has no verified initiator.")
     from dataclasses import asdict
     scope = subject.channel_scope if subject else execution.channel_scope if execution else None
     return {"actor_id": actor_id, "binding": current_binding(db),
@@ -37,18 +37,18 @@ def restore_actor(db, tenant_id, captured):
     from staffdeck_harness.runtime.session_binding import current_binding
     from staffdeck_harness.contracts.errors import PermissionDenied
     if not captured or not captured.get("actor_id"):
-        raise PermissionDenied("后台任务缺少已登记的身份")
+        raise PermissionDenied("Background task has no recorded identity.")
     if captured.get("binding") != current_binding(db):
-        raise PermissionDenied("后台任务属于其他装配，不能跨数据域继续执行")
+        raise PermissionDenied("This task belongs to another assembly and cannot cross data domains.")
     actor = db.get(User, captured["actor_id"])
     if actor is None or actor.tenant_id != tenant_id:
-        raise PermissionDenied("后台任务发起人已不可用")
+        raise PermissionDenied("The task initiator is missing or belongs to another tenant.")
     if captured.get("channel_scope") is not None:
         from staffdeck_harness.contracts.runtime_services import ChannelExecutionScope, ActorIdentity
         from app.channels.execution_scope import require_scope
         scope = ChannelExecutionScope(**captured["channel_scope"])
         if (scope.tenant_id, scope.actor_id) != (tenant_id, actor.id):
-            raise PermissionDenied("后台渠道身份范围不匹配")
+            raise PermissionDenied("The channel scope does not match the task initiator.")
         require_scope(scope)
         db.info["staffdeck_actor_id"] = actor.id
         db.info["staffdeck_control_subject"] = ActorIdentity(actor.id, tenant_id, actor.username,

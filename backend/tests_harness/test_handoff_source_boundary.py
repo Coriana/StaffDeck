@@ -123,7 +123,7 @@ def test_unavailable_source_never_becomes_admin_fallback(environment, failure):
     source.failure = failure
     db.add(AgentProfile(id="remote", tenant_id="tenant", name="stale shadow", metadata_json={"owner_user_id":"local-admin"}))
     db.commit()
-    with pytest.raises(ModuleSdkError, match="无法确认") as error:
+    with pytest.raises(ModuleSdkError, match="Could not confirm the employee and owner") as error:
         core.propose(handoff())
     assert error.value.code == "HANDOFF_STAFF_UNAVAILABLE"
 

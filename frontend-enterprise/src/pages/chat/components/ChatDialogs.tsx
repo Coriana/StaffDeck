@@ -79,11 +79,11 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
       <Dialog open={showHandoffInbox} onOpenChange={(open) => !open && setShowHandoffInbox(false)}>
         <DialogContent className="max-w-[min(920px,calc(100vw-40px))] sm:max-w-[920px]">
           <DialogHeader>
-            <DialogTitle>待回答</DialogTitle>
+            <DialogTitle>Awaiting Reply</DialogTitle>
           </DialogHeader>
           {handoffs.length === 0 ? (
             <div className={CHAT_HANDOFF_EMPTY_CLASS}>
-              {handoffsLoading ? '正在加载待回答消息' : '暂无待回答消息'}
+              {handoffsLoading ? 'Loading requests…' : 'No requests are waiting for a reply.'}
             </div>
           ) : (
             <div className={CHAT_HANDOFF_LIST_CLASS}>
@@ -97,22 +97,22 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
                     <div className={CHAT_HANDOFF_HEAD_CLASS}>
                       {profile ? <EmployeeAvatar profile={profile} size={36} radius={10} /> : null}
                       <div>
-                        <strong>{handoffAgent ? employeeDisplayNameWithCreator(handoffAgent) : '数字员工'}</strong>
-                        <span>需要人工接续</span>
+                        <strong>{handoffAgent ? employeeDisplayNameWithCreator(handoffAgent) : 'Digital Employee'}</strong>
+                        <span>Human reply required</span>
                       </div>
                     </div>
                     <div className={CHAT_HANDOFF_BLOCK_CLASS}>
-                      <span>上下文摘要</span>
-                      <p>{handoff.context_summary || '暂无上下文摘要'}</p>
+                      <span>Context Summary</span>
+                      <p>{handoff.context_summary || 'No context summary'}</p>
                     </div>
                     <div className={CHAT_HANDOFF_BLOCK_CLASS}>
-                      <span>这一步需要你处理</span>
-                      <p>{handoff.pending_question || '请根据当前会话补充人工回复。'}</p>
+                      <span>This step needs your input</span>
+                      <p>{handoff.pending_question || 'Add a human reply based on the current conversation.'}</p>
                     </div>
                     <Textarea
                       rows={3}
                       value={handoffReplies[handoff.id] || ''}
-                      placeholder="以当前数字员工的口吻回复。提交后，原会话会继续推进 SOP 流程。"
+                      placeholder="Reply in the current digital employee’s voice. After submission, the original conversation resumes its SOP flow."
                       onChange={(event) => setHandoffReplies((prev) => ({
                         ...prev,
                         [handoff.id]: event.target.value,
@@ -126,9 +126,9 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
                           openSession(handoff.session_id);
                         }}
                       >
-                        打开原会话
+                        Open original conversation
                       </Button>
-                      <Button onClick={() => submitHandoffReply(handoff)}>回复并恢复</Button>
+                      <Button onClick={() => submitHandoffReply(handoff)}>Reply and Resume</Button>
                     </div>
                   </article>
                 );
@@ -141,7 +141,7 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
       <Dialog open={Boolean(activeCitation)} onOpenChange={(open) => !open && setActiveCitation(null)}>
         <DialogContent className="max-w-[min(1160px,calc(100vw-40px))] sm:max-w-[1160px]">
           <DialogHeader>
-            <DialogTitle>引用详情</DialogTitle>
+            <DialogTitle>Citation Details</DialogTitle>
           </DialogHeader>
           {activeCitation && (
             <div className={CHAT_CITATION_DETAIL_CLASS}>
@@ -149,13 +149,13 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
               <h3 className={CHAT_CITATION_DETAIL_TITLE_CLASS}>{citationDisplayTitle(activeCitation)}</h3>
               {citationDetailExcerpt(activeCitation) && (
                 <div className={CHAT_CITATION_DETAIL_SECTION_CLASS}>
-                  <span>引用片段</span>
+                  <span>Citation Snippet</span>
                   <CitationMarkdown content={citationDetailExcerpt(activeCitation)} />
                 </div>
               )}
               {citationDetailSummary(activeCitation) && (
                 <div className={CHAT_CITATION_DETAIL_SECTION_CLASS}>
-                  <span>片段摘要</span>
+                  <span>Snippet Summary</span>
                   <CitationMarkdown content={citationDetailSummary(activeCitation)} />
                 </div>
               )}
@@ -163,19 +163,19 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
                 <div className={CHAT_CITATION_DETAIL_GRID_CLASS}>
                   {activeCitation.source_path && (
                     <div>
-                      <span>来源</span>
+                      <span>Source</span>
                       <strong>{citationSourceLabel(activeCitation)}</strong>
                     </div>
                   )}
                   {activeCitation.section_path && (
                     <div>
-                      <span>章节</span>
+                      <span>Section</span>
                       <strong>{citationSectionLabel(activeCitation)}</strong>
                     </div>
                   )}
                   {activeCitation.concept_id && (
                     <div>
-                      <span>知识图谱</span>
+                      <span>Knowledge Graph</span>
                       <strong>{activeCitation.concept_id}</strong>
                     </div>
                   )}
@@ -201,7 +201,7 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
         <DialogContent className="gap-0 overflow-hidden rounded-[16px] p-0">
           <DialogHeader className="px-[16px] pt-[16px] pb-[12px]">
             <DialogTitle className="text-[14px] leading-[normal] font-medium text-[#18181a]">
-              重命名
+              Rename
             </DialogTitle>
           </DialogHeader>
           <div className="px-[16px] pb-[4px]">
@@ -216,7 +216,7 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
                   void saveRename();
                 }
               }}
-              placeholder="输入会话名称"
+              placeholder="Enter a conversation name"
             />
           </div>
           <div className="flex items-center justify-end gap-[8px] pt-[12px] pr-[16px] pb-[16px] pl-[12px]">
@@ -228,13 +228,13 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
                 setRenameTitle('');
               }}
             >
-              取消
+              Cancel
             </Button>
             <Button
               className="h-[32px] w-[80px] rounded-[10px] bg-[#18181a] px-[12px] py-[8px] text-[14px] font-normal text-white hover:bg-[#303030]"
               onClick={() => void saveRename()}
             >
-              保存
+              Save
             </Button>
           </div>
         </DialogContent>
@@ -243,8 +243,8 @@ export default function ChatDialogs({ chat }: { chat: UseChatSession }) {
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        title="删除会话"
-        description="删除后无法恢复该会话及其消息记录，确定继续吗？"
+        title="Delete Conversation"
+        description="This conversation and its messages cannot be recovered after deletion. Continue?"
         onConfirm={() => void confirmDeleteSession()}
       />
     </>

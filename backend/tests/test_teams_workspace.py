@@ -30,11 +30,11 @@ from app.session.session_schema import ChatTurnRequest, ChatTurnResponse, Sessio
 from app.teams.schema import TeamTLChatRequest, TeamTLSessionRequest
 from app.teams.service import create_team, set_leader
 
-# ---------- sessions.team_id 迁移 ----------
+# ---------- sessions.team_id Migration ----------
 
 
 def test_sessions_team_id_migration(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    """老库无 team_id 列:migrate 后存在,且重复执行幂等。"""
+    """Add missing team columns to a legacy database and check that the migration is idempotent."""
     db_path = tmp_path / "migrate.db"
     engine = create_engine(f"sqlite:///{db_path}")
     with engine.begin() as conn:
@@ -57,36 +57,66 @@ def test_sessions_team_id_migration(monkeypatch: pytest.MonkeyPatch, tmp_path) -
 
     database._migrate_sqlite_skill_schema()
     columns = {column["name"] for column in inspect(engine).get_columns("sessions")}
-    assert "team_id" in columns
+    assert {"team_id", "team_conversation_kind"} <= columns
 
-    database._migrate_sqlite_skill_schema()  # 重复执行不炸
+    database._migrate_sqlite_skill_schema()  # Repeat the migration.
     columns = {column["name"] for column in inspect(engine).get_columns("sessions")}
-    assert "team_id" in columns
+    assert {"team_id", "team_conversation_kind"} <= columns
+
+
+def test_upgrade_classifies_team_sessions_once_without_changing_titles(monkeypatch, tmp_path):
+    url = f"sqlite:///{tmp_path / 'team-history.db'}"
+    engine = create_engine(url)
+    monkeypatch.setattr(database, "database_url", url)
+    monkeypatch.setattr(database, "engine", engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TABLE sessions (id VARCHAR PRIMARY KEY, tenant_id VARCHAR, "
+            "agent_id VARCHAR, team_id VARCHAR, title VARCHAR)"
+        )
+        conn.exec_driver_sql(
+            "INSERT INTO sessions (id,team_id,title) VALUES (?,?,?)",
+            [("lead", "t", "Team A: B · TL Chat"), ("task", "t", "Team task: Explain TL Chat"),
+             ("bid", "t", "Team bid scores: Design"), ("unknown", "t", "My TL Chat"),
+             ("private", None, "Team A · TL Chat")],
+        )
+    database._migrate_sqlite_skill_schema()
+    with engine.begin() as conn:
+        assert dict(conn.exec_driver_sql("SELECT id,team_conversation_kind FROM sessions").all()) == {
+            "lead": "tl_chat", "task": "member_task", "bid": "member_bid",
+            "unknown": None, "private": None,
+        }
+        assert conn.exec_driver_sql("SELECT title FROM sessions WHERE id='lead'").scalar() == "Team A: B · TL Chat"
+        conn.exec_driver_sql("UPDATE sessions SET title='Renamed' WHERE id='lead'")
+    database._migrate_sqlite_skill_schema()
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT team_conversation_kind FROM sessions WHERE id='lead'").scalar() == "tl_chat"
+    engine.dispose()
 
 
 def test_purge_orphaned_chat_sessions_cleans_pre_fix_leftovers(
     monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
-    """级联清理上线前删除团队/员工残留的孤儿会话,启动时一次性清掉。"""
+    """Purge sessions that reference deleted teams or employees on startup."""
     db_path = tmp_path / "orphans.db"
     engine = create_engine(f"sqlite:///{db_path}")
     SQLModel.metadata.create_all(engine)
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_keep", tenant_id="tenant_demo", name="保留员工"))
+        db.add(AgentProfile(id="agent_keep", tenant_id="tenant_demo", name="Active employee"))
         team = Team(
             tenant_id="tenant_demo",
-            name="存活的团队",
+            name="Survivors’ team",
             owner_user_id="user_admin",
             status="active",
         )
         db.add(team)
         for session_id, team_id, agent_id, title in (
-            ("session_team_orphan", "team_gone", "agent_keep", "团队 已删团队 · TL 对话"),
-            ("session_agent_orphan", None, "agent_gone", "与已删员工的对话"),
-            ("session_team_ok", team.id, "agent_keep", "团队 存活的团队 · TL 对话"),
-            ("session_plain_ok", None, "agent_keep", "普通会话"),
-            ("session_no_agent", None, None, "无员工会话"),
+           ("session_team_orphan", "team_gone", "agent_keep", "Team Orphan · TL Chat"),
+           ("session_agent_orphan", None, "agent_gone", "Dialogue with deleted staff"),
+           ("session_team_ok", team.id, "agent_keep", "Team Survivors’ team · TL Chat"),
+           ("session_plain_ok", None, "agent_keep", "Normal Session"),
+           ("session_no_agent", None, None, "No employee session"),
         ):
             db.add(
                 ChatSession(
@@ -105,7 +135,7 @@ def test_purge_orphaned_chat_sessions_cleans_pre_fix_leftovers(
                     tenant_id="tenant_demo",
                     session_id=session_id,
                     role="user",
-                    content="你好",
+                    content="Hello",
                 )
             )
         db.commit()
@@ -113,8 +143,8 @@ def test_purge_orphaned_chat_sessions_cleans_pre_fix_leftovers(
     monkeypatch.setattr(database, "database_url", f"sqlite:///{db_path}")
     monkeypatch.setattr(database, "engine", engine)
 
-    database._purge_orphaned_chat_sessions()  # 首次清理
-    database._purge_orphaned_chat_sessions()  # 重复执行幂等
+    database._purge_orphaned_chat_sessions()  # First cleanup
+    database._purge_orphaned_chat_sessions()  # Duplicate execution of tungsten etc
 
     with Session(engine) as db:
         remaining = {session.id for session in db.exec(select(ChatSession)).all()}
@@ -125,7 +155,7 @@ def test_purge_orphaned_chat_sessions_cleans_pre_fix_leftovers(
         assert remaining_messages == remaining
 
 
-# ---------- TL 会话 get-or-create ----------
+# Find or create a leader conversation
 
 
 def test_tl_session_get_or_create_idempotent() -> None:
@@ -141,6 +171,9 @@ def test_tl_session_get_or_create_idempotent() -> None:
         assert session.team_id == team.id
         assert session.agent_id == "agent_tl"
         assert session.user_id == "user_admin"
+        session.title = "Quarterly planning"
+        db.add(session)
+        db.commit()
 
         second = teams_api.tl_session_endpoint(
             team.id, TeamTLSessionRequest(tenant_id="tenant_demo"), db, admin
@@ -173,11 +206,11 @@ def test_tl_session_survives_leader_change_without_creating_another_room() -> No
 
 def test_tl_session_requires_leader() -> None:
     with _test_session() as db:
-        _seed_team(db)  # 种子租户/员工
+        _seed_team(db)  # Seed tenants/list
         bare = create_team(
             db,
             tenant_id="tenant_demo",
-            name="无TL团队",
+            name="Team without a leader",
             description=None,
             owner_user_id="user_admin",
         )
@@ -189,7 +222,7 @@ def test_tl_session_requires_leader() -> None:
 
 
 def test_tl_session_open_to_tenant_member_and_rejects_foreign_tenant() -> None:
-    """tl/session 对本租户所有登录用户开放(对齐 TL chat 权限),外租户拒绝。"""
+    """Members of the current tenant can open the team chat. Reject requests from other tenants."""
     with _test_session() as db:
         team = _seed_team(db)
         response = teams_api.tl_session_endpoint(
@@ -214,11 +247,11 @@ def test_tl_session_open_to_tenant_member_and_rejects_foreign_tenant() -> None:
         assert exc_info.value.status_code == 403
 
 
-# ---------- 会话 read 带团队归属 ----------
+# Team conversations in chat history
 
 
 def test_global_list_contains_team_group_but_hides_internal_team_sessions() -> None:
-    """对话端同时展示单聊和团队群聊，但不暴露任务执行会话。"""
+    """List personal and interactive team conversations but exclude execution sessions."""
     with _test_session() as db:
         team = _seed_team(db)
         admin = _admin_user()
@@ -227,7 +260,7 @@ def test_global_list_contains_team_group_but_hides_internal_team_sessions() -> N
             tenant_id="tenant_demo",
             user_id=admin.id,
             agent_id="agent_tl",
-            title="普通会话",
+            title="Normal Session",
             status="active",
         )
         db.add(plain)
@@ -236,9 +269,10 @@ def test_global_list_contains_team_group_but_hides_internal_team_sessions() -> N
             tenant_id="tenant_demo",
             user_id=admin.id,
             agent_id="agent_tl",
-            title="团队竞标裁决:测试",
+            title="Team bid award: Document TL Chat",
             status="active",
             team_id=team.id,
+            team_conversation_kind="member_bid",
         )
         db.add(internal)
         db.commit()
@@ -249,17 +283,22 @@ def test_global_list_contains_team_group_but_hides_internal_team_sessions() -> N
         reads = {item.id: item for item in chat_api.list_chat_sessions("tenant_demo", admin, db)}
         assert reads[tl.session_id].team_id == team.id
         assert reads[tl.session_id].team_name == team.name
+        assert reads[tl.session_id].team_conversation_kind == "tl_chat"
         assert internal.id not in reads
         assert reads[plain.id].team_id is None
         assert reads[plain.id].team_name is None
+        assert reads[plain.id].team_conversation_kind is None
 
         team_read = chat_api.get_chat_session(tl.session_id, "tenant_demo", admin, db)
         assert team_read.team_id == team.id
         assert team_read.team_name == team.name
+        assert team_read.team_conversation_kind == "tl_chat"
+        detail = chat_api.get_chat_session(internal.id, "tenant_demo", admin, db)
+        assert detail.team_conversation_kind == "member_bid"
 
 
 def test_delete_team_purges_team_chat_sessions() -> None:
-    """删除团队后,团队会话及其消息不再出现在对话端列表。"""
+    """Deleting the team also removes its conversation history."""
     with _test_session() as db:
         team = _seed_team(db)
         admin = _admin_user()
@@ -268,7 +307,7 @@ def test_delete_team_purges_team_chat_sessions() -> None:
             tenant_id="tenant_demo",
             user_id=admin.id,
             agent_id="agent_tl",
-            title="普通会话",
+            title="Normal Session",
             status="active",
         )
         db.add(plain)
@@ -282,7 +321,7 @@ def test_delete_team_purges_team_chat_sessions() -> None:
                 tenant_id="tenant_demo",
                 session_id=tl.session_id,
                 role="user",
-                content="团队消息",
+                content="Team Message",
             )
         )
         db.commit()
@@ -303,7 +342,7 @@ def test_tl_chat_session_carries_team_id(monkeypatch: pytest.MonkeyPatch) -> Non
 
         def fake_handle_turn(self, request):
             return ChatTurnResponse(
-                reply="收到,先讨论。",
+                reply="Understood. Let us discuss the plan first.",
                 session_id=request.session_id,
                 session_state=SessionPublic(
                     session_id=request.session_id, tenant_id=request.tenant_id
@@ -313,7 +352,7 @@ def test_tl_chat_session_carries_team_id(monkeypatch: pytest.MonkeyPatch) -> Non
         monkeypatch.setattr(AgentLoop, "handle_turn", fake_handle_turn)
         response = teams_api.tl_chat_endpoint(
             team.id,
-            TeamTLChatRequest(tenant_id="tenant_demo", message="聊聊规划"),
+            TeamTLChatRequest(tenant_id="tenant_demo", message="Let’s talk about planning"),
             db,
             _admin_user(),
         )
@@ -322,7 +361,7 @@ def test_tl_chat_session_carries_team_id(monkeypatch: pytest.MonkeyPatch) -> Non
         assert session.team_id == team.id
 
 
-# ---------- 主聊天端团队 TL 会话 ----------
+# Team leader turns from the main chat
 
 
 def _make_tl_session(db: Session, team, *, team_id: str | None) -> ChatSession:
@@ -331,7 +370,8 @@ def _make_tl_session(db: Session, team, *, team_id: str | None) -> ChatSession:
         tenant_id="tenant_demo",
         user_id="user_admin",
         agent_id="agent_tl",
-        title="团队 TL 对话",
+        title="Project planning",
+        team_conversation_kind="tl_chat" if team_id else None,
         status="active",
         team_id=team_id,
     )
@@ -357,8 +397,8 @@ def test_chat_turn_team_tl_session_injects_context_and_creates_tasks(
             seen["context_injection"] = request.context_injection
             seen["interaction_mode"] = request.interaction_mode
             reply = (
-                "收到,派给 Worker。\n"
-                '```json\n{"team_tasks": [{"title": "竞品调研", '
+                "Copy that. I will assign this to the team.\n"
+                '```json\n{"team_tasks": [{"title": "Competition research", '
                 '"assignee_agent_id": "agent_worker"}]}\n```'
             )
             return ChatTurnResponse(
@@ -376,24 +416,24 @@ def test_chat_turn_team_tl_session_injects_context_and_creates_tasks(
                 tenant_id="tenant_demo",
                 session_id=session.id,
                 client_turn_id="ct_1",
-                message="帮我调研竞品",
+                message="Help me with the competition",
             ),
             _admin_user(),
             db,
         )
 
-        # 可见消息保持原文，团队上下文通过仅供运行时使用的字段注入。
-        assert seen["message"] == "帮我调研竞品"
-        assert "团队花名册" in seen["context_injection"]
+        # Keep internal team context separate from the original message.
+        assert seen["message"] == "Help me with the competition"
+        assert "Team roster" in seen["context_injection"]
         assert "agent_worker" in seen["context_injection"]
-        assert seen["context_injection"].endswith("人的需求:")
+        assert seen["context_injection"].endswith("Human needs:")
         assert seen["interaction_mode"] == "team_tl"
-        assert response.reply.startswith("收到")
+        assert response.reply.startswith("Copy that")
 
-        # 回复后处理:派任务块解析并创建任务 + 唤醒(与 tl_chat 端点同语义)
+        # Convert the leader's assignment block into a task and schedule it for execution.
         tasks = db.exec(select(TeamTask).where(TeamTask.team_id == team.id)).all()
         assert len(tasks) == 1
-        assert tasks[0].title == "竞品调研"
+        assert tasks[0].title == "Competition research"
         assert tasks[0].assignee_agent_id == "agent_worker"
         assert tasks[0].created_by_tl is True
         wakes = db.exec(select(TeamWakeEvent)).all()
@@ -403,15 +443,15 @@ def test_chat_turn_team_tl_session_injects_context_and_creates_tasks(
 
 
 def test_chat_turn_plain_session_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """非团队会话:不注入团队上下文、不做派任务后处理。"""
+    """Ordinary conversations must not include team context or process task blocks."""
     with _test_session() as db:
         team = _seed_team(db)
         session = ChatSession(
             id="session_plain",
             tenant_id="tenant_demo",
             user_id="user_admin",
-            agent_id="agent_tl",  # 同一 agent,但会话未挂 team_id
-            title="普通会话",
+            agent_id="agent_tl",  # Same employee, outside team context.
+            title="Normal Session",
             status="active",
         )
         db.add(session)
@@ -426,7 +466,7 @@ def test_chat_turn_plain_session_unchanged(monkeypatch: pytest.MonkeyPatch) -> N
             seen["context_injection"] = request.context_injection
             seen["interaction_mode"] = request.interaction_mode
             return ChatTurnResponse(
-                reply="好的",
+                reply="Okay",
                 session_id=request.session_id,
                 session_state=SessionPublic(
                     session_id=request.session_id, tenant_id=request.tenant_id
@@ -440,13 +480,13 @@ def test_chat_turn_plain_session_unchanged(monkeypatch: pytest.MonkeyPatch) -> N
                 tenant_id="tenant_demo",
                 session_id=session.id,
                 client_turn_id="ct_2",
-                message="帮我调研竞品",
+                message="Help me with the competition",
             ),
             _admin_user(),
             db,
         )
 
-        assert seen["message"] == "帮我调研竞品"
+        assert seen["message"] == "Help me with the competition"
         assert seen["context_injection"] is None
         assert seen["interaction_mode"] == "normal"
         assert db.exec(select(TeamTask).where(TeamTask.team_id == team.id)).all() == []

@@ -42,10 +42,10 @@ def _document_url(url: str) -> tuple[str, str]:
         host == domain or host.endswith(f".{domain}")
         for domain in ("feishu.cn", "larksuite.com")
     ):
-        raise ValueError("请使用飞书云文档或知识库的 HTTPS 链接。")
+        raise ValueError("Use an HTTPS link to a Feishu document or knowledge base.")
     match = re.fullmatch(r"/(docx|wiki)/([A-Za-z0-9]{8,128})/?", parsed.path)
     if not match:
-        raise ValueError("仅支持飞书文档和指向文档的知识库链接。")
+        raise ValueError("Use a Feishu document link or a knowledge base link that points to a document.")
     kind, token = match.groups()
     return f"https://{host}/{kind}/{token}", token
 
@@ -54,7 +54,7 @@ def personal_cli(
     db: Session, *, tenant_id: str, user_id: str, agent_id: str | None = None,
 ) -> tuple[Path, Path, str]:
     if not get_settings().lark_cli_enabled:
-        raise LarkCliRunError("LARK_CLI_DISABLED", "当前部署未启用飞书文档读取。")
+        raise LarkCliRunError("LARK_CLI_DISABLED", "This deployment does not support reading Feishu documents.")
     home = user_home_dir(tenant_id, user_id)
     app_id = ""
     app_secret = ""
@@ -62,7 +62,7 @@ def personal_cli(
         error, app_id, app_secret = _resolve_app_credentials(db, tenant_id, agent_id)
         if error or not app_id or not app_secret:
             raise LarkCliRunError(
-                "FEISHU_AUTH_REQUIRED", "请先连接个人飞书资料，并授权读取云文档。"
+                "FEISHU_AUTH_REQUIRED", "Connect your Feishu account and grant access to cloud documents."
             )
     try:
         binary = ensure_lark_cli()
@@ -91,12 +91,12 @@ def _fetch_document(
     if result.exit_code or envelope.get("ok") is not True:
         raise LarkCliRunError(
             "FEISHU_DOCUMENT_UNREADABLE",
-            "无法读取飞书文档。请确认已在 StaffDeck 中以本人身份授权，且有该文档的读取权限。",
+            "Could not read this Feishu document. Authorize StaffDeck with an account that has access to it.",
         )
     data = envelope.get("data")
     document = data.get("document") if isinstance(data, dict) else None
     if not isinstance(document, dict):
-        raise LarkCliRunError("FEISHU_INVALID_DOCUMENT", "飞书没有返回可读取的文档。")
+        raise LarkCliRunError("FEISHU_INVALID_DOCUMENT", "Feishu did not return a readable document.")
     return document
 
 
@@ -108,15 +108,15 @@ def read_feishu_document(
     document = _fetch_document(binary, home, source_url, secret)
     content = document.get("content")
     if not isinstance(content, str):
-        raise LarkCliRunError("FEISHU_INVALID_DOCUMENT", "飞书没有返回可读取的文档正文。")
+        raise LarkCliRunError("FEISHU_INVALID_DOCUMENT", "Feishu did not return readable document content.")
     markdown = content.strip()
     title_match = re.match(r"<title>([^<]*)</title>\s*", markdown)
-    title = "飞书文档"
+    title = "Feishu Document"
     if title_match:
         title = unescape(title_match.group(1)).strip() or title
         markdown = markdown[title_match.end():].strip()
     if not markdown:
-        raise LarkCliRunError("FEISHU_EMPTY_DOCUMENT", "这篇飞书文档没有可入库的正文。")
+        raise LarkCliRunError("FEISHU_EMPTY_DOCUMENT", "This Feishu document has no content to import.")
     return FeishuDocument(title[:200], markdown, source_url, token, _revision(document))
 
 
@@ -147,8 +147,8 @@ def discover_recent_feishu_documents(binary: Path, home: Path, secret: str) -> l
         if result.exit_code or envelope.get("ok") is False or not isinstance(results, list):
             error = envelope.get("error")
             if isinstance(error, dict) and error.get("subtype") == "missing_scope":
-                raise LarkCliRunError("TWIN_FEISHU_DISCOVERY_REQUIRED", "请授权查找飞书文档。")
-            raise LarkCliRunError("TWIN_FEISHU_DISCOVERY_FAILED", "查找近期飞书文档失败。")
+                raise LarkCliRunError("TWIN_FEISHU_DISCOVERY_REQUIRED", "Grant permission to search Feishu documents.")
+            raise LarkCliRunError("TWIN_FEISHU_DISCOVERY_FAILED", "Could not retrieve recent Feishu documents.")
         for item in results:
             if not isinstance(item, dict):
                 continue

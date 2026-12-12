@@ -466,20 +466,20 @@ def _run_verification_probes(
         probe_client = LLMClient(probe_config)
         if capability_id == "text":
             output = probe_client.generate_text(
-                "你是一个连接测试助手。请用一句中文回复连接成功。",
+                "Test the connection. Reply in English with: Connection successful.",
                 {"message": "ping"},
             )
         elif capability_id == "stream":
             stream_text = "".join(
                 probe_client.generate_text_stream(
-                    "你是一个连接测试助手。", {"message": "请回复 stream-ok"}
+                    "Test the streaming connection.", {"message": "Please respond stream-ok"}
                 )
             )
             if not stream_text.strip():
                 raise LLMError("MODEL_EMPTY_OUTPUT")
         else:
             json_output = probe_client.generate_json(
-                "只返回 JSON object。", {"message": '返回 {"ok": true}'}
+                "Return only a JSON object.", {"message": 'Return {"ok": true}'}
             )
             if not isinstance(json_output, dict):
                 raise LLMError("MODEL_INVALID_JSON")

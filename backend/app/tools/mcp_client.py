@@ -31,21 +31,17 @@ MCP_APP_MIME_TYPE = "text/html;profile=mcp-app"
 
 
 # --------------------------------------------------------------------------- #
-# Transport 归一化
+# Transport Normalization
 # --------------------------------------------------------------------------- #
 
 def _safe_url(url: str) -> str:
-    """错误提示里只留 scheme+host+path，query 里可能带密钥。"""
+    """Remove credentials and query parameters before including the endpoint in an error."""
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}{parts.path}"
 
 
 def normalize_transport(config: dict[str, Any]) -> str:
-    """从连接配置推断 transport 类型。
-
-    优先使用显式 transport 字段；否则根据 server/command/url 推断，
-    以兼容历史配置。streamable_http 归一化为 http。
-    """
+    """Prefer the configured transport, falling back to legacy fields and mapping streamable_http to http."""
     raw = str(config.get("transport") or "").strip().lower()
     if raw == "streamable_http":
         return "http"
@@ -62,7 +58,7 @@ def normalize_transport(config: dict[str, Any]) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# 对外入口：调用工具 / 列举工具
+# Tool invocation and discovery
 # --------------------------------------------------------------------------- #
 
 def execute_mcp_tool(
@@ -71,12 +67,7 @@ def execute_mcp_tool(
     timeout_seconds: float = 10,
     tool_name: str | None = None,
 ) -> Any:
-    """连接 MCP server 并调用单个工具。
-
-    config 是「server 连接配置」（transport/url/command/headers 等）。
-    tool_name 若显式传入则优先使用，否则回退到 config 里的 tool 字段
-    （兼容历史「一个 config 一个 tool」的形态）。
-    """
+    """Invoke one tool on the configured server. Older single-tool configurations may supply the name."""
     return execute_mcp_tool_result(
         config,
         arguments,
@@ -120,7 +111,7 @@ def execute_mcp_tool_result(
     elif transport == "sse":
         session = _SseSession(normalized, timeout_seconds)
     else:
-        raise MCPClientError(f"不支持的 MCP transport：{transport or '<empty>'}")
+        raise MCPClientError(f"Unsupported MCP transport: {transport or '<empty>'}")
     return session.call_tool_envelope(name, arguments)
 
 
@@ -128,11 +119,7 @@ def list_mcp_tools(
     config: dict[str, Any],
     timeout_seconds: float = 10,
 ) -> list[dict[str, Any]]:
-    """连接 MCP server 并通过 tools/list 发现工具列表。
-
-    返回标准化后的工具定义列表，每项包含 name / description /
-    input_schema / output_schema（若 server 提供）。
-    """
+    """Discover tools and their schemas using tools/list."""
     return discover_mcp_server(config, timeout_seconds=timeout_seconds)["tools"]
 
 
@@ -160,7 +147,7 @@ def discover_mcp_server(
         session = _SseSession(normalized, timeout_seconds)
         raw, initialize_result = session.list_tools_with_capabilities()
     else:
-        raise MCPClientError(f"不支持的 MCP transport：{transport or '<empty>'}")
+        raise MCPClientError(f"Unsupported MCP transport: {transport or '<empty>'}")
     if transport == "builtin":
         initialize_result = {}
     return {
@@ -186,7 +173,7 @@ def read_mcp_resource(
     normalized = dict(config or {})
     transport = normalize_transport(normalized)
     if transport == "builtin":
-        raise MCPClientError("内置演示 MCP 不提供 App 资源。")
+        raise MCPClientError("The built-in demo MCP server does not provide app resources.")
     if transport == "stdio":
         session: _MCPSession = _StdioSession(normalized, timeout_seconds)
     elif transport in {"http", "streamable_http"}:
@@ -194,14 +181,14 @@ def read_mcp_resource(
     elif transport == "sse":
         session = _SseSession(normalized, timeout_seconds)
     else:
-        raise MCPClientError(f"不支持的 MCP transport：{transport or '<empty>'}")
+        raise MCPClientError(f"Unsupported MCP transport: {transport or '<empty>'}")
     return session.read_resource(uri)
 
 
 def _resolve_tool_name(config: dict[str, Any], override: str | None) -> str:
     name = str(override or config.get("tool") or config.get("tool_name") or config.get("name") or "").strip()
     if not name:
-        raise MCPClientError("MCP 调用缺少 tool 名称。")
+        raise MCPClientError("Specify an MCP tool name.")
     return name
 
 
@@ -238,14 +225,11 @@ def _normalize_tool_definition(item: dict[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
-# JSON-RPC 会话基类
+# JSON-RPC Session Base Class
 # --------------------------------------------------------------------------- #
 
 class _MCPSession:
-    """封装一次 MCP 连接的 initialize + list/call 交互。
-
-    子类实现 `_request`（单次 JSON-RPC 请求/响应）和资源管理。
-    """
+    """Initialize a connection and manage tool discovery and invocation over JSON-RPC."""
 
     def __init__(self, config: dict[str, Any], timeout_seconds: float) -> None:
         self.config = config
@@ -290,10 +274,10 @@ class _MCPSession:
             params = {"cursor": cursor} if cursor is not None else {}
             result = self._request(method, params)
             if not isinstance(result, dict):
-                raise MCPClientError(f"MCP {method} 返回内容不是 object。")
+                raise MCPClientError(f"MCP {method} must return an object.")
             page = result.get(result_key)
             if page is not None and not isinstance(page, list):
-                raise MCPClientError(f"MCP {method} 的 {result_key} 不是数组。")
+                raise MCPClientError(f"Expected an array in {result_key} from MCP {method}.")
             items.extend(item for item in (page or []) if isinstance(item, dict))
 
             raw_cursor = result.get("nextCursor")
@@ -305,7 +289,7 @@ class _MCPSession:
             if not next_cursor:
                 return items
             if next_cursor in seen_cursors:
-                raise MCPClientError(f"MCP {method} 返回了重复分页游标：{next_cursor}")
+                raise MCPClientError(f"MCP {method} returned a repeated pagination cursor: {next_cursor}")
             seen_cursors.add(next_cursor)
             cursor = next_cursor
 
@@ -314,7 +298,7 @@ class _MCPSession:
             self._initialize()
             result = self._request("resources/read", {"uri": uri})
             if not isinstance(result, dict):
-                raise MCPClientError("MCP resources/read 返回内容不是 object。")
+                raise MCPClientError("MCP resources/read must return an object.")
             return result
 
     def _initialize(self) -> None:
@@ -322,7 +306,7 @@ class _MCPSession:
         self.initialize_result = dict(result) if isinstance(result, dict) else {}
         self._notify("notifications/initialized", {})
 
-    # 子类实现 ---------------------------------------------------------------
+    # Transport-specific operations
     def __enter__(self) -> "_MCPSession":
         return self
 
@@ -362,7 +346,7 @@ class _PipeReader:
                         (
                             "error",
                             MCPClientError(
-                                f"MCP stdio 单条响应超过 {self._max_line_size} 字符限制。"
+                                f"An MCP stdio response exceeded the limit of {self._max_line_size} characters."
                             ),
                         )
                     )
@@ -463,21 +447,21 @@ class _StdioSession(_MCPSession):
             self._proc = self._managed_process.process
         except FileNotFoundError as exc:
             if cwd and not os.path.isdir(cwd):
-                raise MCPClientError(f"MCP stdio 工作目录不存在：{cwd}") from exc
+                raise MCPClientError(f"MCP stdio working directory not found: {cwd}") from exc
             raise MCPClientError(
-                f"无法启动 MCP stdio：找不到命令 {command[0]!r}，请确认它已安装并在 PATH 中。"
+                f"Cannot start MCP stdio: {command[0]!r} not found. Install it and check PATH."
             ) from exc
         except PermissionError as exc:
-            raise MCPClientError(f"无法启动 MCP stdio：没有权限执行 {command[0]!r}。") from exc
+            raise MCPClientError(f"Cannot start MCP stdio: Permission denied for {command[0]!r}.") from exc
         except ManagedProcessError as exc:
-            raise MCPClientError(f"MCP stdio 受控进程启动失败：{exc}") from exc
+            raise MCPClientError(f"Could not start the MCP stdio subprocess: {exc}") from exc
         except OSError as exc:
-            raise MCPClientError(f"无法启动 MCP stdio 命令 {command[0]!r}：{exc}") from exc
+            raise MCPClientError(f"Cannot start MCP stdio command {command[0]!r}: {exc}") from exc
         if self._proc.stdout is None or self._proc.stderr is None:
             self._managed_process.close()
             self._managed_process = None
             self._proc = None
-            raise MCPClientError("MCP stdio 进程管道创建失败。")
+            raise MCPClientError("MCP stdio could not create process pipes.")
         self._stdout_reader = _PipeReader(self._proc.stdout)
         self._stderr_collector = _StderrCollector(self._proc.stderr)
         return self
@@ -525,12 +509,12 @@ class _StdioSession(_MCPSession):
 
     def _require_proc(self) -> subprocess.Popen[str]:
         if self._proc is None:
-            raise MCPClientError("MCP stdio 会话未启动。")
+            raise MCPClientError("The MCP stdio session has not started.")
         return self._proc
 
     def _require_stdout_reader(self) -> _PipeReader:
         if self._stdout_reader is None:
-            raise MCPClientError("MCP stdio stdout 不可用。")
+            raise MCPClientError("The MCP server's stdout is unavailable.")
         return self._stdout_reader
 
 
@@ -542,16 +526,16 @@ def _stdio_command(config: dict[str, Any]) -> list[str]:
     elif isinstance(command, str) and command.strip():
         parts = [command.strip()]
     else:
-        raise MCPClientError("stdio MCP 连接缺少 command。")
+        raise MCPClientError("Specify the command for the MCP stdio connection.")
     if not isinstance(args, list):
-        raise MCPClientError("stdio MCP 连接的 args 必须是数组。")
+        raise MCPClientError("The stdio MCP connection requires an array of arguments.")
     return [*parts, *[str(arg) for arg in args]]
 
 
 def _validate_stdio_launch(command: list[str], cwd: str | None) -> None:
     workdir = Path(cwd).expanduser() if cwd else Path.cwd()
     if cwd and not workdir.is_dir():
-        raise MCPClientError(f"MCP stdio 工作目录不存在：{workdir}")
+        raise MCPClientError(f"MCP stdio working directory not found: {workdir}")
 
     executable = Path(command[0]).name.lower()
     if executable not in {"node", "node.exe", "bun", "bun.exe", "deno", "deno.exe"}:
@@ -563,7 +547,7 @@ def _validate_stdio_launch(command: list[str], cwd: str | None) -> None:
     resolved = entrypoint_path if entrypoint_path.is_absolute() else workdir / entrypoint_path
     if not resolved.is_file():
         raise MCPClientError(
-            f"MCP stdio 入口文件不存在：{resolved}。请检查 Args，或将 cwd 设置为入口文件所在目录。"
+            f"MCP stdio entry point not found: {resolved}. Check args or set cwd to the script directory."
         )
 
 
@@ -600,7 +584,7 @@ class _HttpSession(_MCPSession):
     def _endpoint(self) -> str:
         url = str(self.config.get("url") or self.config.get("endpoint") or "").strip()
         if not url:
-            raise MCPClientError("HTTP MCP 连接缺少 url/endpoint。")
+            raise MCPClientError("Specify the URL for the MCP HTTP connection.")
         return url
 
     def _headers(self) -> dict[str, str]:
@@ -623,7 +607,7 @@ class _HttpSession(_MCPSession):
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise MCPClientError(
-                f"HTTP MCP 返回异常状态码：{exc.response.status_code}（{_safe_url(self._endpoint())}）"
+                f"MCP HTTP request failed with status {exc.response.status_code} ({_safe_url(self._endpoint())})"
             ) from exc
         except Exception as exc:
             raise MCPClientError(str(exc)) from exc
@@ -632,7 +616,7 @@ class _HttpSession(_MCPSession):
             self._session_id = session_id
         body = _parse_http_mcp_response(response)
         if not isinstance(body, dict):
-            raise MCPClientError("HTTP MCP 返回内容不是 JSON-RPC object。")
+            raise MCPClientError("The MCP HTTP response is not a JSON-RPC object.")
         _raise_json_rpc_error(body)
         return body.get("result")
 
@@ -644,22 +628,22 @@ class _HttpSession(_MCPSession):
 
     def _require_client(self) -> httpx.Client:
         if self._client is None:
-            raise MCPClientError("HTTP MCP 会话未启动。")
+            raise MCPClientError("The MCP HTTP session has not started.")
         return self._client
 
 
 def _parse_http_mcp_response(response: httpx.Response) -> Any:
-    """解析 HTTP MCP 响应，兼容纯 JSON 和 SSE 格式（text/event-stream）。"""
+    """Read an MCP response from JSON or a text/event-stream body."""
     content_type = response.headers.get("content-type", "")
     if "text/event-stream" in content_type:
         payload = _last_sse_json(response.text)
         if payload is None:
-            raise MCPClientError("SSE 响应中未找到有效的 JSON-RPC data 行。")
+            raise MCPClientError("No valid JSON-RPC response was found in the event stream.")
         return payload
     try:
         return response.json()
     except Exception as exc:
-        raise MCPClientError(f"HTTP MCP 响应解析失败：{exc}") from exc
+        raise MCPClientError(f"Could not parse the MCP HTTP response: {exc}") from exc
 
 
 # --------------------------------------------------------------------------- #
@@ -667,11 +651,10 @@ def _parse_http_mcp_response(response: httpx.Response) -> Any:
 # --------------------------------------------------------------------------- #
 
 class _SseSession(_MCPSession):
-    """SSE transport（MCP 2024-11-05 HTTP+SSE）。
+    """MCP 2024-11-05 HTTP and SSE transport.
 
-    连接流程：GET server url 建立 SSE 流，从首个 `event: endpoint`
-    拿到用于发送 JSON-RPC 的消息端点；后续请求 POST 到该端点，
-    响应通过 SSE 流按 id 匹配返回。
+    Open the event stream with GET, then POST JSON-RPC requests to the URL
+    announced in the endpoint event. Match responses on the stream by ID.
     """
 
     def __init__(self, config: dict[str, Any], timeout_seconds: float) -> None:
@@ -689,7 +672,7 @@ class _SseSession(_MCPSession):
         self._client = _mcp_http_client(self.config, timeout)
         url = str(self.config.get("url") or self.config.get("endpoint") or "").strip()
         if not url:
-            raise MCPClientError("SSE MCP 连接缺少 url/endpoint。")
+            raise MCPClientError("Specify the URL for the MCP SSE connection.")
         raw = self.config.get("headers") if isinstance(self.config.get("headers"), dict) else {}
         headers = {"Accept": "text/event-stream", **{str(k): str(v) for k, v in raw.items()}}
         try:
@@ -720,7 +703,7 @@ class _SseSession(_MCPSession):
                 return _resolve_endpoint(base_url, data.strip())
             if time.monotonic() > deadline:
                 break
-        raise MCPClientError("SSE MCP 未返回 endpoint 事件。")
+        raise MCPClientError("The MCP server did not send an SSE endpoint event.")
 
     def _post_headers(self) -> dict[str, str]:
         raw = self.config.get("headers") if isinstance(self.config.get("headers"), dict) else {}
@@ -736,7 +719,7 @@ class _SseSession(_MCPSession):
             posted.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise MCPClientError(
-                f"SSE MCP 返回异常状态码：{exc.response.status_code}（{_safe_url(str(self._message_url))}）"
+                f"MCP SSE request failed with status {exc.response.status_code} ({_safe_url(str(self._message_url))})"
             ) from exc
         except Exception as exc:
             raise MCPClientError(str(exc)) from exc
@@ -760,16 +743,16 @@ class _SseSession(_MCPSession):
                         return payload
             if time.monotonic() > deadline:
                 break
-        raise MCPClientError(f"SSE MCP 等待响应超时：id={expected_id}")
+        raise MCPClientError(f"SSE MCP response timed out: id={expected_id}")
 
     def _require_client(self) -> httpx.Client:
         if self._client is None or self._message_url is None:
-            raise MCPClientError("SSE MCP 会话未启动。")
+            raise MCPClientError("The MCP SSE session has not started.")
         return self._client
 
 
 def _iter_sse_events(response: httpx.Response):
-    """迭代 SSE 流，逐个 yield (event_type, data)。"""
+    """Group SSE lines into (event_type, data) pairs."""
     event_type = ""
     data_lines: list[str] = []
     for raw_line in response.iter_lines():
@@ -807,7 +790,7 @@ def _last_sse_json(text: str) -> Any:
 
 
 # --------------------------------------------------------------------------- #
-# 共享工具函数
+# Shared Tool Functions
 # --------------------------------------------------------------------------- #
 
 def _initialize_params(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -827,7 +810,7 @@ def _send_json(
     timeout_seconds: float | None = None,
 ) -> None:
     if proc.stdin is None:
-        raise MCPClientError("MCP stdio stdin 不可用。")
+        raise MCPClientError("The MCP server's stdin is unavailable.")
     outcome: queue.Queue[BaseException | None] = queue.Queue(maxsize=1)
 
     def write() -> None:
@@ -844,11 +827,11 @@ def _send_json(
     try:
         error = outcome.get(timeout=timeout_seconds)
     except queue.Empty as exc:
-        raise MCPClientError("向 MCP stdio server 发送请求超时。") from exc
+        raise MCPClientError("Timed out sending the MCP stdio request.") from exc
     if error is not None:
         exit_code = proc.poll()
-        suffix = f"（退出码 {exit_code}）" if exit_code is not None else ""
-        raise MCPClientError(f"无法向 MCP stdio server 发送请求{suffix}：{error}") from error
+        suffix = f" (Exit Code {exit_code})" if exit_code is not None else ""
+        raise MCPClientError(f"Failed to send MCP stdio request {suffix}: {error}") from error
 
 
 def _read_response(
@@ -862,23 +845,23 @@ def _read_response(
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise MCPClientError(f"MCP stdio 等待响应超时：id={expected_id}{_stderr_text(stderr)}")
+            raise MCPClientError(f"MCP stdio response timed out: id={expected_id}{_stderr_text(stderr)}")
         try:
             event, value = reader.next_event(remaining)
         except TimeoutError as exc:
             raise MCPClientError(
-                f"MCP stdio 等待响应超时：id={expected_id}{_stderr_text(stderr)}"
+                f"MCP stdio response timed out: id={expected_id}{_stderr_text(stderr)}"
             ) from exc
         if event == "error":
-            raise MCPClientError(f"读取 MCP stdio 响应失败：{value}{_stderr_text(stderr)}")
+            raise MCPClientError(f"Could not read the MCP stdio response: {value}{_stderr_text(stderr)}")
         if event == "eof":
             with suppress(subprocess.TimeoutExpired):
                 proc.wait(timeout=0.1)
             if stderr is not None:
                 stderr.wait()
             exit_code = proc.poll()
-            suffix = f"（退出码 {exit_code}）" if exit_code is not None else "（stdout 已关闭）"
-            raise MCPClientError(f"MCP stdio server 在返回响应前退出{suffix}。{_stderr_text(stderr)}".strip())
+            suffix = f" (Exit Code {exit_code})" if exit_code is not None else " (stdout Closed)"
+            raise MCPClientError(f"The MCP stdio server exited before returning response {suffix}. {_stderr_text(stderr)}".strip())
         line = str(value)
         try:
             payload = json.loads(line)
@@ -913,7 +896,7 @@ def _tool_result_envelope(result: Any) -> dict[str, Any]:
             "is_error": False,
         }
     if result.get("isError"):
-        raise MCPClientError(_content_text(result.get("content")) or "MCP tool returned isError=true。")
+        raise MCPClientError(_content_text(result.get("content")) or "MCP tool returned isError=true.")
     content = result.get("content")
     structured_content = result.get("structuredContent")
     meta = result.get("_meta") if isinstance(result.get("_meta"), dict) else {}

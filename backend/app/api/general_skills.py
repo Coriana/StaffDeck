@@ -142,7 +142,7 @@ def import_general_skill(
     name = (
         _optional_text(request.name)
         or _metadata_text(metadata, "name", "title")
-        or "未命名通用技能"
+        or "Unnamed generic skills"
     )
     slug = _optional_text(request.slug) or _metadata_text(metadata, "slug", "id") or _slugify(name)
     description = _optional_text(request.description) or _metadata_text(
@@ -781,7 +781,7 @@ def _resolve_skill_execution(db, request, user, target):
                       {cap.resource_id, cap.metadata.get("slug"),
                        (cap.metadata.get("provider_config") or {}).get("package_ref", {}).get("package_id")}]
         if len(candidates) != 1:
-            raise HTTPException(404, "Skill 未绑定、未发布或标识不唯一，请使用员工绑定的资源 ID")
+            raise HTTPException(404, "The skill is unlinked, unpublished or ambiguous. Specify the employee resource binding ID.")
         cap = candidates[0]
         return SimpleNamespace(id=cap.resource_id, slug=cap.resource_id, name=cap.name)
     except ModuleSdkError as exc:
@@ -796,7 +796,7 @@ def _prepare_skill_execution(db, skill, request, user_id):
         tenant_id=request.tenant_id,
         user_id=user_id,
         agent_id=request.agent_id,
-        title=f"技能测试 · {skill.name}",
+        title=f"Skill test · {skill.name}",
         channel=GENERAL_SKILL_DEBUG_CHANNEL,
     )
     from staffdeck_harness.runtime.session_binding import bind_session
@@ -818,7 +818,7 @@ def _prepare_skill_execution(db, skill, request, user_id):
     )
     result._read_only = request.operation == "read"
     if result._read_only:
-        result.message += "\n本次只阅读并解释 Skill，不执行脚本、业务工具或文件修改。"
+        result.message += "\nRead and explain the skill only. Do not run scripts, call business tools or modify files."
     return result
 
 
@@ -881,7 +881,7 @@ def _stream_skill_test_events(terminal, request, skill_snapshot, session_id, cli
                 yield _sse(
                     "error",
                     {
-                        "message": "技能测试 10 分钟内未收到新的执行事件，请检查模型配置或稍后重试。",
+                        "message": "No new events were received during the last 10 minutes. Check the model settings or try the skill test again later.",
                         "code": "general_skill_stream_timeout",
                         "session_id": session_id,
                         "client_turn_id": client_turn_id,
@@ -1430,7 +1430,7 @@ def _source_name(source: str) -> str:
     cleaned = path.rstrip("/").rsplit("/", 1)[-1].removesuffix(".zip").removesuffix(".md")
     if cleaned.startswith("upload:"):
         cleaned = cleaned.removeprefix("upload:")
-    return cleaned or "开源平台通用技能"
+    return cleaned or "Imported skill"
 
 
 def _clean_source_filename(filename: str) -> str:
@@ -1471,7 +1471,7 @@ def _load_clawhub_source(source: str) -> list[GeneralSkillFile]:
         return _load_remote_skill_source(f"https://github.com/{cleaned}")
     raise HTTPException(
         status_code=400,
-        detail="开源平台来源必须是开源平台 slug、GitHub URL、raw SKILL.md URL、zip URL 或 owner/repo 路径",
+        detail="Enter a marketplace slug, GitHub URL, raw SKILL.md URL, ZIP URL or owner/repo path.",
     )
 
 
@@ -1562,8 +1562,8 @@ def _load_remote_skill_source(url: str, visited: set[str] | None = None) -> list
         raise HTTPException(
             status_code=400,
             detail=(
-                "开源平台页面没有暴露可下载的技能包或 GitHub 目录。"
-                "HTML 页面不会被当作 SKILL.md 导入。"
+                "No downloadable skill package or GitHub directory was found on this page. "
+                "Provide a direct link to SKILL.md instead of an HTML page."
             ),
         )
     if _looks_like_markdown_source(parsed.path, lower_content_type):

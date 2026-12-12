@@ -12,9 +12,9 @@ export type SkillCapabilityRefs = {
 export type SkillGraphNode = Record<string, unknown> & {
   capability_refs?: SkillCapabilityRefs;
   sub_sop_id?: string | null;
-  /** 人工节点指定处理人（handoff / handoff_human 节点）。 */
+  /** Handler for handoff nodes. */
   assignee_user_id?: string | null;
-  /** 处理人投递渠道:null=默认;'web'=仅网页端;'feishu' 等绑定渠道=按该渠道转接。 */
+  /** Delivery channel: default, web only or a linked provider. */
   assignee_notify_channel?: string | null;
 };
 
@@ -605,9 +605,10 @@ export type ChatSession = {
   summary?: string;
   last_agent_question?: string;
   is_scheduled?: boolean;
-  /** 团队会话归属（后端逐步放开，可能缺省）。 */
+  /** Optional team owning this conversation. */
   team_id?: string | null;
   team_name?: string | null;
+  team_conversation_kind?: TeamConversationKind | null;
   updated_at: string;
 };
 
@@ -925,7 +926,7 @@ export type ChannelBindingRead = {
   tenant_id: string;
   agent_id: string;
   channel: string;
-  /** 用户可编辑的接入显示名；为空时回退展示渠道类型名。 */
+  /** Custom connection name, falling back to the channel type. */
   name?: string | null;
   status: string;
   connected: boolean;
@@ -948,17 +949,17 @@ export type ChannelBindingRead = {
   config_json?: Record<string, unknown>;
   agents: ChannelBindingAgentRead[];
   wechat_kf_accounts?: WeChatKfAccountRead[];
-  /** 团队绑定（与 agent 挂载互斥，后端逐步放开，可能缺省）。 */
+  /** A team and an employee cannot be bound simultaneously. */
   team_id?: string | null;
   team_name?: string | null;
   auto_route?: boolean;
-  /** 渠道默认人工处理人（SOP 节点未指定 assignee 时回退到此值）。 */
+  /** Default handler when a workflow does not specify one. */
   default_handoff_assignee_user_id?: string | null;
   default_handoff_assignee_name?: string | null;
-  /** 处理人投递渠道:null=默认;'web'=仅网页端;'feishu' 等绑定渠道=按该渠道转接。 */
+  /** Delivery channel: default, web only or a linked provider. */
   default_handoff_assignee_channel?: string | null;
   identity_scope_key?: string | null;
-  /** 当前请求者对该绑定的管理角色:admin/owner/collaborator;无关系时为 null */
+  /** Management role: admin, owner, collaborator or null. */
   my_role?: string | null;
   created_at: string;
   updated_at: string;
@@ -1072,7 +1073,7 @@ export type ChannelMetaRead = {
 };
 
 // ---------------------------------------------------------------------------
-// Multi-agent teams (增量 1)
+// Multi-agent teams
 // ---------------------------------------------------------------------------
 
 export type TeamMemberRead = {
@@ -1209,7 +1210,7 @@ export type TeamTLChatResponse = {
 export type TeamReviewVerdict = 'approve' | 'rework' | 'escalate';
 
 // ---------------------------------------------------------------------------
-// Team blackboard (增量 2)
+// Team blackboard
 // ---------------------------------------------------------------------------
 
 export type TeamBlackboardEntryRead = {
@@ -1229,7 +1230,7 @@ export type TeamBlackboardEntryRead = {
 };
 
 // ---------------------------------------------------------------------------
-// Team threads / events / settings (增量 4)
+// Team threads, events and settings
 // ---------------------------------------------------------------------------
 
 export type TeamThreadRead = {

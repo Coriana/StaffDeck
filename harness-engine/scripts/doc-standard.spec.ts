@@ -1,25 +1,15 @@
-/**
- * Quick comprehensive documentation-standard tests: the reference example
- * stays valid, the consolidated `dsh-doc` skill carries no stale copied
- * website values or prototype-era language, and the kind system maps each
- * label to exactly one skill template. These run in `pnpm run test` and
- * `pnpm run test:docs` to guard the standard between heavier corpus gates.
- * @module scripts/doc-standard.spec
- */
+/** Check the metadata, structure and module classifications of the shipped package manuals. */
 
 import { existsSync, globSync, readFileSync } from 'node:fs'
-import { resolve, sep } from 'node:path'
+import { resolve } from 'node:path'
 import { load } from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(import.meta.dirname, '..')
 const PACKAGE_README_GLOBS = [
   'packages/README.md',
-  'packages/README.zh.md',
   'packages/*/README.md',
-  'packages/*/README.zh.md',
   'packages/*/*/README.md',
-  'packages/*/*/README.zh.md',
 ] as const
 
 function packageReadmes(): string[] {
@@ -27,19 +17,6 @@ function packageReadmes(): string[] {
     .flatMap(pattern => globSync(pattern, { cwd: root, exclude: ['**/node_modules/**'] }))
     .map(file => file.replaceAll('\\', '/'))
     .sort()
-}
-
-/**
- * The kind system: each label maps to exactly one template in the dsh-doc
- * skill. The check derives the expected kind from the same mechanical facts
- * the skill documents; a kind without a template, a template without a kind,
- * or a document whose kind does not match its position fails here.
- */
-const KIND_TEMPLATES: Readonly<Record<string, string>> = {
-  'package-group': '.agents/skills/dsh-doc/templates/package-group.md',
-  'package-reference': '.agents/skills/dsh-doc/templates/package-reference.md',
-  'package-library': '.agents/skills/dsh-doc/templates/package-library.md',
-  'package-bundle': '.agents/skills/dsh-doc/templates/package-bundle.md',
 }
 
 /**
@@ -100,7 +77,7 @@ function readFrontmatter(file: string): Record<string, unknown> {
 }
 
 function packageDir(file: string): string {
-  return file.replaceAll('\\', '/').replace(/\/README\.zh\.md$/, '').replace(/\/README\.md$/, '')
+  return file.replaceAll('\\', '/').replace(/\/README\.md$/, '')
 }
 
 /** Whether the package manifest declares `dsh.bundle.patch`. */
@@ -111,7 +88,7 @@ function declaresBundle(dir: string): boolean {
   return metadata.dsh?.bundle?.patch !== undefined
 }
 
-/** The expected kind for one package README, from the facts the skill documents. */
+/** The expected kind for one package README, from package metadata. */
 function expectedKind(file: string): string {
   const normalized = file.replaceAll('\\', '/')
   if (normalized.split('/').length <= 3) return 'package-group'
@@ -133,60 +110,12 @@ function packageReadmeMetadataErrors(file: string, metadata: Record<string, unkn
   return errors
 }
 
-function packageReadmeStructureErrors(file: string, source: string): string[] {
-  const chinese = file.endsWith('.zh.md')
-  const required = chinese
-    ? [[/^## 概述$/m, '概述'], [/^## 目录$/m, '目录'], [/^#{2,3} 开发备注$/m, '开发备注']] as const
-    : [[/^## Summary$/m, 'Summary'], [/^## Table of Contents$/m, 'Table of Contents'], [/^#{2,3} Dev Note$/m, 'Dev Note']] as const
+function packageReadmeStructureErrors(_file: string, source: string): string[] {
+  const required = [[/^## Summary$/m, 'Summary'], [/^## Table of Contents$/m, 'Table of Contents'], [/^#{2,3} Dev Note$/m, 'Dev Note']] as const
   return required.flatMap(([pattern, label]) => pattern.test(source) ? [] : [`missing ${label}`])
 }
 
-describe('dsh-doc skill consolidation', () => {
-  it('carries no prototype-era language', () => {
-    const files = [
-      '.agents/skills/dsh-doc/SKILL.md',
-      '.agents/skills/dsh-doc/references/metadata-links-i18n.md',
-      '.agents/skills/dsh-doc/references/structure-hierarchy.md',
-      '.agents/skills/dsh-doc/references/style.md',
-      '.agents/skills/dsh-doc/references/review.md',
-      '.agents/skills/dsh-doc/references/website-sync.md',
-    ]
-    for (const file of files) {
-      const source = readFileSync(resolve(root, file), 'utf8')
-      expect(source, file).not.toMatch(/\bprototype\b/i)
-    }
-  })
-
-  it('copies no stale website sidebar or section-owner values', () => {
-    const source = readFileSync(resolve(root, '.agents/skills/dsh-doc/references/website-sync.md'), 'utf8')
-    expect(source).not.toContain('en-docs')
-    expect(source).not.toContain('sectionOrder')
-  })
-
-  it('keeps the reference example linked from the skill', () => {
-    const skill = readFileSync(resolve(root, '.agents/skills/dsh-doc/SKILL.md'), 'utf8')
-    expect(skill).toContain('session-persistence-sqlite/README.md')
-    expect(skill).toContain('session-persistence-sqlite/README.zh.md')
-  })
-
-  it('defines controlled English as a precision-preserving review discipline', () => {
-    const skill = readFileSync(resolve(root, '.agents/skills/dsh-doc/SKILL.md'), 'utf8')
-    const style = readFileSync(resolve(root, '.agents/skills/dsh-doc/references/style.md'), 'utf8')
-    expect(skill).toContain('references/style.md#controlled-technical-english')
-    expect(style).toContain('not certified ASD-STE100 compliance')
-    expect(style).toContain('review prompts, not mechanical gates')
-    expect(style).toContain('Never remove or strengthen `must`, `may`, `never`')
-  })
-
-  it('maps every kind label to exactly one skill template that exists', () => {
-    const templateFiles = globSync('.agents/skills/dsh-doc/templates/*.md', { cwd: root }).map(path => path.split(sep).join('/')).sort()
-    const registered = Object.values(KIND_TEMPLATES).sort()
-    expect(templateFiles).toEqual(registered)
-    for (const [kind, template] of Object.entries(KIND_TEMPLATES)) {
-      expect(existsSync(resolve(root, template)), `${kind}: template ${template}`).toBe(true)
-    }
-  })
-
+describe('English package documentation', () => {
   it('maps package README kinds to their documentation standards', () => {
     const files = packageReadmes()
     expect(files.length).toBeGreaterThan(0)
@@ -223,7 +152,7 @@ describe('dsh-doc skill consolidation', () => {
       name: 'example',
       audience: ['developer'],
       tags: ['example'],
-      i18n: { counterpart: 'README.zh.md' },
+      i18n: { counterpart: 'other.md' },
     })).toEqual([
       'kind must be package-group',
       'name is redundant or has no governed consumer',
@@ -242,27 +171,11 @@ describe('dsh-doc skill consolidation', () => {
       description: 'Example package.',
       kind: 'package-reference',
       i18n: {
-        'counterpart': 'packages/example/package/README.zh.md',
+        'counterpart': 'packages/example/package/other.md',
         'line-aligned': true,
       },
     })).toEqual([
       'i18n is redundant or has no governed consumer',
     ])
-  })
-})
-
-describe('reference-example README pair', () => {
-  const dir = 'packages/session/session-persistence-sqlite'
-
-  it('keeps exact English/Chinese physical line alignment', () => {
-    const sourceLines = readFileSync(resolve(root, dir, 'README.md'), 'utf8').split('\n').length
-    const zhLines = readFileSync(resolve(root, dir, 'README.zh.md'), 'utf8').split('\n').length
-    expect(sourceLines).toBe(zhLines)
-  })
-
-  it('keeps the sidecar consistency record present', () => {
-    const sidecar = readFileSync(resolve(root, dir, 'README.i18n.yaml'), 'utf8')
-    expect(sidecar).toMatch(/^README\.md: [0-9a-f]{40}$/m)
-    expect(sidecar).toMatch(/^README\.zh\.md: [0-9a-f]{40}$/m)
   })
 })

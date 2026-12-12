@@ -208,7 +208,7 @@ def test_native_computer_use_observes_click_and_typing(monkeypatch, tmp_path):
             await wait_for(lambda value: value == {"clicks": 1, "typed": ""})
             typed_text = TYPED_TEXT
             if sys.platform == "win32":
-                typed_text += " 北辰"
+                typed_text += " Kita"
                 await windows_code(
                     f"var typeResult = await qaWindow.typeText({json.dumps(typed_text)});"
                     " if (!typeResult.dispatched) throw new Error('Typing not dispatched');"

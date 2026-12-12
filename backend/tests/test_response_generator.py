@@ -9,16 +9,16 @@ def test_response_payload_has_single_source_for_each_business_fact() -> None:
     skill = Skill(
         tenant_id="tenant_demo",
         skill_id="medical",
-        name="问诊",
+        name="Clinics",
         status="published",
         content_json={
-            "response_rules": ["给出明确建议"],
+            "response_rules": ["Give clear advice"],
             "nodes": [
                 {
                     "node_id": "collect",
                     "type": "collect_info",
-                    "name": "收集症状",
-                    "instruction": "收集仍然缺失的症状信息。",
+                    "name": "Collection of symptoms",
+                    "instruction": "Collecting information on symptoms that are still missing.",
                     "expected_user_info": ["symptom", "duration"],
                 }
             ],
@@ -26,37 +26,37 @@ def test_response_payload_has_single_source_for_each_business_fact() -> None:
     )
     decision = RouterDecision(
         decision="continue_active",
-        source_message="腹泻两天",
-        slot_hints={"duration": "两天"},
+        source_message="Diarrhoea for two days",
+        slot_hints={"duration": "Two days"},
     )
     payload = ResponseGenerator()._payload(
-        "腹泻两天",
+        "Diarrhoea for two days",
         ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
             active_skill_id="medical",
             active_step_id="collect",
-            slots_json={"symptom": "腹泻", "duration": "两天"},
+            slots_json={"symptom": "Diarrhoea", "duration": "Two days"},
             awaiting_input_json={"expected_fields": ["age"]},
         ),
         skill,
         decision,
         StepAgentResult(
-            reply="请补充年龄",
-            slot_updates={"duration": "两天"},
+            reply="Please add a new age",
+            slot_updates={"duration": "Two days"},
             is_step_completed=False,
         ),
         None,
     )
 
-    assert payload["current_step"]["instruction"] == "收集仍然缺失的症状信息。"
-    assert payload["slots"] == {"symptom": "腹泻", "duration": "两天"}
+    assert payload["current_step"]["instruction"] == "Collecting information on symptoms that are still missing."
+    assert payload["slots"] == {"symptom": "Diarrhoea", "duration": "Two days"}
     assert payload["step_summary"] == {
-        "reply": "请补充年龄",
+        "reply": "Please add a new age",
         "is_step_completed": False,
         "handoff": False,
     }
-    assert payload["response_rules"] == ["给出明确建议"]
+    assert payload["response_rules"] == ["Give clear advice"]
     assert "active_skill" not in payload
     assert "router_decision" not in payload
     assert "session" not in payload
@@ -68,20 +68,20 @@ def test_response_payload_has_single_source_for_each_business_fact() -> None:
 def test_multi_task_payload_projects_all_results_for_one_final_reply() -> None:
     generator = ResponseGenerator()
     payload = generator._payload(
-        "先查询额度，再提交报销",
+        "Check my remaining allowance, then submit an expense claim.",
         ChatSession(id="session_test", tenant_id="tenant_demo"),
         None,
-        RouterDecision(decision="start_new_task", user_intent="处理两个任务"),
+        RouterDecision(decision="start_new_task", user_intent="Dealing with two tasks"),
         StepAgentResult(),
         None,
         task_results=[
             {
-                "task": "查询额度",
+                "task": "Check allowance",
                 "slots": {"employee_id": "E-1"},
                 "structured_result": {"remaining_quota": 1000},
                 "step_result": {
                     "action": "reply",
-                    "reply": "剩余额度 1000 元",
+                    "reply": "You have CNY 1,000 remaining.",
                     "knowledge_results": [],
                     "is_step_completed": True,
                     "handoff": False,
@@ -89,11 +89,11 @@ def test_multi_task_payload_projects_all_results_for_one_final_reply() -> None:
                 "tool_result": {"tool_name": "quota.query", "success": True},
             },
             {
-                "task": "提交报销",
+                "task": "Submit expense claim",
                 "slots": {"amount": 500},
                 "step_result": {
                     "action": "ask_user",
-                    "reply": "请补充发票",
+                    "reply": "Please attach the invoice.",
                     "knowledge_results": [],
                     "is_step_completed": False,
                     "handoff": False,
@@ -104,18 +104,20 @@ def test_multi_task_payload_projects_all_results_for_one_final_reply() -> None:
     )
 
     assert set(payload) == {"user_message", "conversation_context", "task_results"}
-    assert [item["task"] for item in payload["task_results"]] == ["查询额度", "提交报销"]
-    assert payload["task_results"][0]["step_summary"]["reply"] == "剩余额度 1000 元"
+    assert [item["task"] for item in payload["task_results"]] == ["Check allowance", "Submit expense claim"]
+    assert payload["task_results"][0]["step_summary"]["reply"] == "You have CNY 1,000 remaining."
     assert payload["task_results"][0]["structured_result"] == {"remaining_quota": 1000}
-    assert payload["task_results"][1]["step_summary"]["reply"] == "请补充发票"
+    assert payload["task_results"][1]["step_summary"]["reply"] == "Please attach the invoice."
 
 
 def test_clarify_does_not_leak_internal_router_prompt(monkeypatch):
+    internal = "Provide session state, workflow progress and available skills to the Router."
+
     def fake_init(self, model_config):  # noqa: ANN001
         return None
 
     def fake_generate_text(self, system_prompt, payload):  # noqa: ANN001
-        return "请提供当前用户消息、会话状态、技能进度及可用技能列表，以便进行准确的路由决策。"
+        return internal
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
@@ -127,12 +129,12 @@ def test_clarify_does_not_leak_internal_router_prompt(monkeypatch):
     )
     decision = RouterDecision(
         decision="clarify",
-        clarification_question="请提供当前用户消息、会话状态、技能进度及可用技能列表，以便进行准确的路由决策。",
+        clarification_question=internal,
     )
-    step_result = StepAgentResult(reply="好的，请描述一下设备问题，我会继续为您处理。")
+    step_result = StepAgentResult(reply="Which piece of equipment needs repair?")
 
     reply = ResponseGenerator().generate(
-        message="我想报修设备",
+        message="I’d like to get the equipment fixed",
         session=session,
         skill=None,
         router_decision=decision,
@@ -142,8 +144,8 @@ def test_clarify_does_not_leak_internal_router_prompt(monkeypatch):
     )
 
     assert reply == step_result.reply
-    assert "技能进度" not in reply
-    assert "路由" not in reply
+    assert "workflow progress" not in reply
+    assert "Router" not in reply
 
 
 def test_tool_result_reply_is_model_driven(monkeypatch):
@@ -152,13 +154,13 @@ def test_tool_result_reply_is_model_driven(monkeypatch):
 
     def fake_generate_text(self, system_prompt, payload):  # noqa: ANN001
         assert payload["tool_result"]["tool_name"] == "ticket.create"
-        return "已创建报修工单 T-100，工程师会尽快联系您。"
+        return "Ticket T-100 was created. An engineer will contact you shortly."
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="设备坏了",
+        message="The equipment’s broken",
         session=ChatSession(id="session_test", tenant_id="tenant_demo"),
         skill=None,
         router_decision=RouterDecision(decision="continue_active"),
@@ -171,7 +173,7 @@ def test_tool_result_reply_is_model_driven(monkeypatch):
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "已创建报修工单 T-100，工程师会尽快联系您。"
+    assert reply == "Ticket T-100 was created. An engineer will contact you shortly."
 
 
 def test_failed_tool_result_returns_explicit_failure_without_model_call(monkeypatch):
@@ -181,7 +183,7 @@ def test_failed_tool_result_returns_explicit_failure_without_model_call(monkeypa
     monkeypatch.setattr(LLMClient, "generate_text", forbidden_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="查一下订单",
+        message="Check the orders",
         session=ChatSession(id="session_test", tenant_id="tenant_demo"),
         skill=None,
         router_decision=RouterDecision(decision="continue_active"),
@@ -189,12 +191,15 @@ def test_failed_tool_result_returns_explicit_failure_without_model_call(monkeypa
         tool_result=ToolResult(
             tool_name="order.query",
             success=False,
-            error=ToolError(code="HTTP_ERROR", message="工具返回异常状态码：502"),
+            error=ToolError(code="HTTP_ERROR", message="The service returned HTTP 502"),
         ),
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "工具调用失败：order.query（HTTP_ERROR）：工具返回异常状态码：502。请检查工具配置、调用参数或外部服务状态后重试。"
+    assert reply == (
+        "Tool Call Failed: order.query (HTTP_ERROR): The service returned HTTP 502. "
+        "Check the tool configuration, arguments and external service status before retrying."
+    )
 
 
 def test_model_failure_returns_explicit_reason(monkeypatch):
@@ -208,16 +213,19 @@ def test_model_failure_returns_explicit_reason(monkeypatch):
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="你好",
+        message="Hello",
         session=ChatSession(id="session_test", tenant_id="tenant_demo"),
         skill=None,
         router_decision=RouterDecision(decision="answer_only"),
-        step_result=StepAgentResult(reply="你好"),
+        step_result=StepAgentResult(reply="Hello"),
         tool_result=None,
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "模型调用失败（LLM_ERROR）：upstream timeout。请检查模型配置、API Key、网络或模型服务状态后重试。"
+    assert reply == (
+        "Model Call Failed (LLM_ERROR): upstream timeout. "
+        "Check the model settings, API key, network connection and service status before retrying."
+    )
 
 
 def test_pending_reply_without_tool_result_uses_model_reply(monkeypatch):
@@ -225,26 +233,26 @@ def test_pending_reply_without_tool_result_uses_model_reply(monkeypatch):
         return None
 
     def fake_generate_text(self, system_prompt, payload):  # noqa: ANN001
-        return "好的，正在为您创建订单，请稍候..."
+        return "I’m creating your order. Please wait..."
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="一个",
+        message="One",
         session=ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
-            last_agent_question="请问您想购买多少件？",
+            last_agent_question="How many do you want to buy?",
         ),
         skill=None,
         router_decision=RouterDecision(decision="continue_active"),
-        step_result=StepAgentResult(reply="请补充完成当前步骤所需的信息。"),
+        step_result=StepAgentResult(reply="Please provide additional information required to complete the current steps."),
         tool_result=None,
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "好的，正在为您创建订单，请稍候..."
+    assert reply == "I’m creating your order. Please wait..."
 
 
 def test_pending_step_reply_without_tool_result_does_not_fall_back_to_last_question(monkeypatch):
@@ -252,7 +260,7 @@ def test_pending_step_reply_without_tool_result_does_not_fall_back_to_last_quest
         return None
 
     def fake_generate_text(self, system_prompt, payload):  # noqa: ANN001
-        return "正在处理，请稍等。"
+        return "I’m working on it. One moment, please."
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
@@ -262,24 +270,23 @@ def test_pending_step_reply_without_tool_result_does_not_fall_back_to_last_quest
         session=ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
-            last_agent_question="请提供您的订单号。",
+            last_agent_question="Please give me your order number.",
         ),
         skill=None,
         router_decision=RouterDecision(decision="continue_active"),
-        step_result=StepAgentResult(reply="正在为您提交，请稍候。"),
+        step_result=StepAgentResult(reply="I’m submitting it for you. Please wait."),
         tool_result=None,
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "正在处理，请稍等。"
-    assert reply != "请提供您的订单号。"
+    assert reply == "I’m working on it. One moment, please."
+    assert reply != "Please give me your order number."
 
 
 def test_pending_phrase_in_confirmation_question_is_not_rejected(monkeypatch):
     step_reply = (
-        "好的，已为您记录购买 1 个 A1 的意向。"
-        "稍后我会为您处理 iPhone 15 的购买需求。"
-        "请问确认为您创建 1 个 A1 的订单吗？"
+        "I’ve noted your request for one A1. The iPhone 15 order is pending. "
+        "Should I place the order for one A1 now?"
     )
 
     def fake_init(self, model_config):  # noqa: ANN001
@@ -292,13 +299,13 @@ def test_pending_phrase_in_confirmation_question_is_not_rejected(monkeypatch):
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="嗯，我买一个A1吧，然后我还想再买一个iphone15",
+        message="I’ll take one A1. Then I’d like to buy an iPhone 15.",
         session=ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
             active_skill_id="skill_purchase_001",
             active_step_id="confirm_purchase",
-            slots_json={"user_name": "哈", "product_id": "A1", "quantity": 1},
+            slots_json={"user_name": "Ha", "product_id": "A1", "quantity": 1},
             pending_tasks_json=[
                 {
                     "decision": "start_new_task",
@@ -316,17 +323,17 @@ def test_pending_phrase_in_confirmation_question_is_not_rejected(monkeypatch):
     )
 
     assert reply == step_reply
-    assert "具体诉求" not in reply
+    assert "pending" in reply
 
 
 def test_response_payload_does_not_include_stale_last_question(monkeypatch):
     stale_price_reply = (
-        "您好，已为您查询到 A1 和 A3 的价格信息：\n\n"
-        "1. **A1 标准商品**：价格 **129.0 元**\n"
-        "2. **A3 高阶商品**：价格 **239.0 元**\n\n"
-        "请问您是否决定购买 A1？"
+        "Here are the prices for A1 and A3:\n\n"
+        "1. **A1 Standard**: Price **129.0 CNY**\n"
+        "2. **A3 Premium**: Price **239.0 CNY**\n\n"
+        "Would you like to buy A1?"
     )
-    refund_reply = "好的，已为您记录退款申请。为了继续处理，请提供您的订单号。"
+    refund_reply = "What is the order number for your refund?"
 
     def fake_init(self, model_config):  # noqa: ANN001
         return None
@@ -340,7 +347,7 @@ def test_response_payload_does_not_include_stale_last_question(monkeypatch):
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="确认退款",
+        message="Confirm refunds",
         session=ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
@@ -359,8 +366,8 @@ def test_response_payload_does_not_include_stale_last_question(monkeypatch):
 
 
 def test_stream_payload_does_not_include_stale_last_question(monkeypatch):
-    stale_price_reply = "A1 和 A3 的比价结果如下。请问您是否决定购买 A1？"
-    refund_reply = "好的，已为您记录退款申请。为了继续处理，请提供您的订单号。"
+    stale_price_reply = "A1 costs less than A3. Would you like to buy A1?"
+    refund_reply = "What is the order number for your refund?"
 
     def fake_init(self, model_config):  # noqa: ANN001
         return None
@@ -375,7 +382,7 @@ def test_stream_payload_does_not_include_stale_last_question(monkeypatch):
 
     chunks = list(
         ResponseGenerator().generate_stream(
-            message="确认退款",
+            message="Confirm refunds",
             session=ChatSession(
                 id="session_test",
                 tenant_id="tenant_demo",
@@ -396,8 +403,8 @@ def test_stream_payload_does_not_include_stale_last_question(monkeypatch):
 
 
 def test_stream_reply_with_tool_result_is_model_driven(monkeypatch):
-    stale_price_reply = "A1 和 A3 的比价结果如下。请问您是否决定购买 A1？"
-    refund_reply = "订单 MOCKD57272DB0E 的退款申请已提交，当前状态为处理中。"
+    stale_price_reply = "A1 costs less than A3. Would you like to buy A1?"
+    refund_reply = "Your refund request for order MOCKD57272DB0E is being processed."
 
     def fake_init(self, model_config):  # noqa: ANN001
         return None
@@ -412,7 +419,7 @@ def test_stream_reply_with_tool_result_is_model_driven(monkeypatch):
 
     chunks = list(
         ResponseGenerator().generate_stream(
-            message="确认退款",
+            message="Confirm refunds",
             session=ChatSession(
                 id="session_test",
                 tenant_id="tenant_demo",
@@ -444,7 +451,7 @@ def test_stream_failed_tool_result_returns_explicit_failure_without_model_call(m
 
     chunks = list(
         ResponseGenerator().generate_stream(
-            message="查一下订单",
+            message="Check the orders",
             session=ChatSession(id="session_test", tenant_id="tenant_demo"),
             skill=None,
             router_decision=RouterDecision(decision="continue_active"),
@@ -452,13 +459,16 @@ def test_stream_failed_tool_result_returns_explicit_failure_without_model_call(m
             tool_result=ToolResult(
                 tool_name="order.query",
                 success=False,
-                error=ToolError(code="TIMEOUT", message="工具调用超时。"),
+                error=ToolError(code="TIMEOUT", message="The tool call timed out."),
             ),
             model_config=None,  # type: ignore[arg-type]
         )
     )
 
-    assert "".join(chunks) == "工具调用失败：order.query（TIMEOUT）：工具调用超时。请检查工具配置、调用参数或外部服务状态后重试。"
+    assert "".join(chunks) == (
+        "Tool Call Failed: order.query (TIMEOUT): The tool call timed out. "
+        "Check the tool configuration, arguments and external service status before retrying."
+    )
 
 
 def test_stream_model_failure_returns_explicit_reason(monkeypatch):
@@ -474,17 +484,20 @@ def test_stream_model_failure_returns_explicit_reason(monkeypatch):
 
     chunks = list(
         ResponseGenerator().generate_stream(
-            message="你好",
+            message="Hello",
             session=ChatSession(id="session_test", tenant_id="tenant_demo"),
             skill=None,
             router_decision=RouterDecision(decision="answer_only"),
-            step_result=StepAgentResult(reply="你好"),
+            step_result=StepAgentResult(reply="Hello"),
             tool_result=None,
             model_config=None,  # type: ignore[arg-type]
         )
     )
 
-    assert "".join(chunks) == "模型调用失败（LLM_ERROR）：connection refused。请检查模型配置、API Key、网络或模型服务状态后重试。"
+    assert "".join(chunks) == (
+        "Model Call Failed (LLM_ERROR): connection refused. "
+        "Check the model settings, API key, network connection and service status before retrying."
+    )
 
 
 def test_stream_pending_reply_without_tool_result_is_model_driven(monkeypatch):
@@ -492,30 +505,30 @@ def test_stream_pending_reply_without_tool_result_is_model_driven(monkeypatch):
         return None
 
     def fake_generate_text_stream(self, system_prompt, payload):  # noqa: ANN001
-        yield "好的，"
-        yield "正在为您创建订单，请稍候..."
+        yield "I’m creating your order."
+        yield " Please wait..."
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text_stream", fake_generate_text_stream)
 
     chunks = list(
         ResponseGenerator().generate_stream(
-            message="一个",
+            message="One",
             session=ChatSession(
                 id="session_test",
                 tenant_id="tenant_demo",
-                last_agent_question="请问您想购买多少件？",
+                last_agent_question="How many do you want to buy?",
             ),
             skill=None,
             router_decision=RouterDecision(decision="continue_active"),
-            step_result=StepAgentResult(reply="请补充完成当前步骤所需的信息。"),
+            step_result=StepAgentResult(reply="Please provide additional information required to complete the current steps."),
             tool_result=None,
             model_config=None,  # type: ignore[arg-type]
         )
     )
 
     reply = "".join(chunks)
-    assert reply == "好的，正在为您创建订单，请稍候..."
+    assert reply == "I’m creating your order. Please wait..."
 
 
 def test_stream_reply_yields_provider_chunks_without_collecting_first(monkeypatch):
@@ -526,15 +539,15 @@ def test_stream_reply_yields_provider_chunks_without_collecting_first(monkeypatc
 
     def fake_generate_text_stream(self, system_prompt, payload):  # noqa: ANN001
         emitted.append("provider_started")
-        yield "第一段"
+        yield "First paragraph"
         emitted.append("after_first_chunk")
-        yield "第二段"
+        yield "Second paragraph"
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text_stream", fake_generate_text_stream)
 
     stream = ResponseGenerator().generate_stream(
-        message="继续",
+        message="Continue",
         session=ChatSession(id="session_test", tenant_id="tenant_demo"),
         skill=None,
         router_decision=RouterDecision(decision="answer_only"),
@@ -543,9 +556,9 @@ def test_stream_reply_yields_provider_chunks_without_collecting_first(monkeypatc
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert next(stream) == "第一段"
+    assert next(stream) == "First paragraph"
     assert emitted == ["provider_started"]
-    assert next(stream) == "第二段"
+    assert next(stream) == "Second paragraph"
     assert emitted == ["provider_started", "after_first_chunk"]
 
 
@@ -557,25 +570,25 @@ def test_completed_step_reply_is_model_driven(monkeypatch):
         assert payload["progress"]["missing_current_step_info"] == []
         assert payload["progress"]["missing_required_info"] == []
         assert payload["progress"]["skill_completion_ready"] is True
-        return "请问您的退货原因是什么？"
+        return "Why are you requesting a refund?"
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="不喜欢",
+        message="I don’t like it",
         session=ChatSession(
             id="session_test",
             tenant_id="tenant_demo",
             active_skill_id="refund",
             active_step_id="collect_refund_reason",
-            slots_json={"order_id": "A12345", "refund_reason": "不喜欢"},
-            last_agent_question="请问您的退货原因是什么？",
+            slots_json={"order_id": "A12345", "refund_reason": "I don’t like it"},
+            last_agent_question="Why are you requesting a refund?",
         ),
         skill=Skill(
             tenant_id="tenant_demo",
             skill_id="refund",
-            name="退款",
+            name="Refund",
             status="published",
             content_json={
                 "required_info": ["order_id", "refund_reason"],
@@ -590,7 +603,7 @@ def test_completed_step_reply_is_model_driven(monkeypatch):
         ),
         router_decision=RouterDecision(decision="continue_active"),
         step_result=StepAgentResult(
-            reply="已记录退货原因，正在为您提交退货申请，请稍候。",
+            reply="I’ve recorded the reason and am submitting your return request.",
             is_step_completed=True,
             next_step_id="collect_refund_reason",
         ),
@@ -598,7 +611,7 @@ def test_completed_step_reply_is_model_driven(monkeypatch):
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "请问您的退货原因是什么？"
+    assert reply == "Why are you requesting a refund?"
 
 
 def test_knowledge_result_does_not_prefer_generic_step_reply(monkeypatch):
@@ -617,26 +630,26 @@ def test_knowledge_result_does_not_prefer_generic_step_reply(monkeypatch):
         assert len(
             payload["retrieved_knowledge"][0]["retrieved_knowledge"][0]["content"]
         ) <= 803
-        return "前端规范包括目录组织、命名规范和组件编写规范。[1]"
+        return "The frontend standards cover folder layout, naming and component design. [1]"
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
     monkeypatch.setattr(LLMClient, "generate_text", fake_generate_text)
 
     reply = ResponseGenerator().generate(
-        message="前端规范有哪些？",
+        message="What do the frontend coding standards cover?",
         session=ChatSession(id="session_test", tenant_id="tenant_demo"),
         skill=None,
-        router_decision=RouterDecision(decision="answer_only", user_intent="了解前端编码规范"),
+        router_decision=RouterDecision(decision="answer_only", user_intent="Explain frontend standards"),
         step_result=StepAgentResult(
-            reply="请您再补充一下具体诉求，我会继续帮您处理。",
+            reply="Which part would you like to know about?",
             knowledge_results=[
                 {
-                    "source_message": "前端规范有哪些？",
+                    "source_message": "What do the frontend coding standards cover?",
                     "evidence_pack": [
                         {
-                            "source_path": "vue3-coding-standards.md / 前端编码规范 / evidence 1",
-                            "excerpt": "前端规范包括目录组织、命名规范、组件编写规范。" * 200,
-                            "reason": "命中前端规范问题",
+                            "source_path": "vue3-coding-standards.md / Frontend standards / evidence 1",
+                            "excerpt": "Frontend standards cover folder layout, naming and component design. " * 200,
+                            "reason": "Matches the question about frontend standards.",
                         }
                     ],
                 }
@@ -646,7 +659,7 @@ def test_knowledge_result_does_not_prefer_generic_step_reply(monkeypatch):
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "前端规范包括目录组织、命名规范和组件编写规范。[1]"
+    assert reply == "The frontend standards cover folder layout, naming and component design. [1]"
 
 
 def test_response_generator_skips_model_for_simple_step_question(monkeypatch) -> None:
@@ -655,16 +668,16 @@ def test_response_generator_skips_model_for_simple_step_question(monkeypatch) ->
 
     monkeypatch.setattr("app.core.response_generator.LLMClient.generate_text", fail_generate_text)
     reply = ResponseGenerator().generate(
-        "我要报销",
+        "I’d like to submit an expense claim.",
         ChatSession(id="session_test", tenant_id="tenant_demo"),
         None,
         RouterDecision(decision="continue_active"),
-        StepAgentResult(action="ask_user", reply="请补充报销金额。"),
+        StepAgentResult(action="ask_user", reply="How much are you claiming?"),
         None,
         model_config=None,  # type: ignore[arg-type]
     )
 
-    assert reply == "请补充报销金额。"
+    assert reply == "How much are you claiming?"
 
 
 def test_response_generator_stream_skips_model_for_simple_clarification(monkeypatch) -> None:
@@ -677,28 +690,28 @@ def test_response_generator_stream_skips_model_for_simple_clarification(monkeypa
     )
     chunks = list(
         ResponseGenerator().generate_stream(
-            "我要办理业务",
+            "I need help with a request.",
             ChatSession(id="session_test", tenant_id="tenant_demo"),
             None,
             RouterDecision(decision="continue_active"),
-            StepAgentResult(action="clarify", reply="请说明具体业务类型。"),
+            StepAgentResult(action="clarify", reply="What kind of request is it?"),
             None,
             model_config=None,  # type: ignore[arg-type]
         )
     )
 
-    assert "".join(chunks) == "请说明具体业务类型。"
+    assert "".join(chunks) == "What kind of request is it?"
 
 
 def test_response_prompt_preserves_previous_reply_for_format_followup() -> None:
     prompt = ResponseGenerator()._stage_payload(
         {
-            "user_message": "你按照 markdown 语法返回",
+            "user_message": "Format that as Markdown.",
             "conversation_context": {
                 "messages": [
-                    {"role": "user", "content": "返回随便一个网站"},
-                    {"role": "assistant", "content": "随便给你一个网站：www.baidu.com"},
-                    {"role": "user", "content": "你按照 markdown 语法返回"},
+                    {"role": "user", "content": "Give me an example URL."},
+                    {"role": "assistant", "content": "Visit this site: https://example.com"},
+                    {"role": "user", "content": "Format that as Markdown."},
                 ]
             },
         },
@@ -706,14 +719,14 @@ def test_response_prompt_preserves_previous_reply_for_format_followup() -> None:
     )
 
     instructions = prompt["_agent_stage"]["instructions"]
-    assert "最近一条 assistant 回复作为待处理内容" in instructions
+    assert "transform the latest assistant answer while preserving facts" in instructions
     assert "[label](https://example.com)" in instructions
 
 
 def test_response_prompt_requires_readable_markdown_without_report_template() -> None:
     prompt = ResponseGenerator()._stage_payload(
         {
-            "user_message": "查询请假制度和办公用品制度",
+            "user_message": "Explain the leave and office supplies policies.",
             "conversation_context": {"messages": []},
         },
         None,
@@ -721,9 +734,9 @@ def test_response_prompt_requires_readable_markdown_without_report_template() ->
 
     stage = prompt["_agent_stage"]
     instructions = stage["instructions"]
-    assert "两个及以上主题" in instructions
-    assert "必须用 `##` 或 `###` 小标题分组" in instructions
-    assert "禁止把“一、……1.……2.……二、……”连续塞进一个长段落" in instructions
-    assert "不添加“结构化完成报告”" in instructions
-    assert "必须以 structured_result 为准" in instructions
-    assert "Markdown 正文" in stage["output_contract"]
+    assert "For two or more subjects" in instructions
+    assert "use ## or ### headings" in instructions
+    assert "Give each step, condition, rule or list item its own line" in instructions
+    assert "Do not repeat" in instructions and "force a fixed report outline" in instructions
+    assert "structured_result overrides incomplete or inconsistent step_summary.reply" in instructions
+    assert "Return only user-facing Markdown" in stage["output_contract"]

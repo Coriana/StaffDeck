@@ -56,9 +56,9 @@ from app.security.auth import hash_password
 from app.security.encryption import encrypt_secret
 from app.session.session_schema import ChatTurnResponse
 
-WEATHER_SKILL_MD = """# 中国城市天气查询工具
+WEATHER_SKILL_MD = """# City weather lookup
 
-python weather.py -json -today <地区名称>
+python weather.py -json -today <Area name>
 """
 
 
@@ -97,7 +97,7 @@ def test_runner_accepts_only_explicit_artifact_manifest_files(tmp_path: Path) ->
     structured = {
         "success": True,
         "artifacts": [
-            {"path": "final.csv", "display_name": "结果.csv"},
+            {"path": "final.csv", "display_name": "Result.csv"},
             {"path": "../outside.txt"},
         ],
     }
@@ -111,17 +111,11 @@ def test_runner_accepts_only_explicit_artifact_manifest_files(tmp_path: Path) ->
     assert structured["artifacts"] == [
         {
             "path": "general_skill_test/artifacts/final.csv",
-            "display_name": "结果.csv",
+            "display_name": "Result.csv",
         }
     ]
     assert [item["path"] for item in structured["artifact_errors"]] == ["../outside.txt"]
     assert all(item["path"] != "cache.tmp" for item in structured["artifacts"])
-
-
-def _system_and_stage_instructions(system_prompt: object, payload: object) -> str:
-    stage = payload.get("_agent_stage", {}) if isinstance(payload, dict) else {}
-    instructions = stage.get("instructions", "") if isinstance(stage, dict) else ""
-    return f"{system_prompt}\n{instructions}"
 
 
 def test_capability_selector_allows_general_skill_and_knowledge_together(monkeypatch) -> None:
@@ -131,29 +125,29 @@ def test_capability_selector_allows_general_skill_and_knowledge_together(monkeyp
         "generate_json",
         lambda self, system_prompt, payload: {
             "use_general_skill": True,
-            "selected_slug": "weather-zh",
+            "selected_slug": "weather-lookup",
             "use_knowledge": True,
-            "knowledge_query": "内部出差规范对天气风险有什么要求",
+            "knowledge_query": "What are the requirements for weather risk in internal travel regulations",
             "confidence": 0.93,
-            "reason": "需要天气能力和内部出差规范共同回答。",
+            "reason": "A common response is needed for weather capacity and internal travel regulations.",
         },
     )
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
+        slug="weather-lookup",
+        name="City weather",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
     )
 
     decision = GeneralSkillSelector().decide(
-        "结合天气和公司规范给出建议", [skill], SimpleNamespace()
+        "Advice in relation to weather and corporate norms", [skill], SimpleNamespace()
     )
 
     assert decision.use_general_skill is True
-    assert decision.selected_slug == "weather-zh"
+    assert decision.selected_slug == "weather-lookup"
     assert decision.use_knowledge is True
-    assert decision.knowledge_query == "内部出差规范对天气风险有什么要求"
+    assert decision.knowledge_query == "What are the requirements for weather risk in internal travel regulations"
 
 
 def test_capability_selector_still_checks_knowledge_without_general_skills(monkeypatch) -> None:
@@ -166,19 +160,19 @@ def test_capability_selector_still_checks_knowledge_without_general_skills(monke
             "use_general_skill": False,
             "selected_slug": None,
             "use_knowledge": True,
-            "knowledge_query": "员工报销的审批要求",
+            "knowledge_query": "Requirements for approval of staff claims",
             "confidence": 0.88,
-            "reason": "回答依赖企业文档。",
+            "reason": "Answers rely on enterprise documents.",
         }
 
     monkeypatch.setattr(LLMClient, "generate_json", fake_generate_json)
 
-    decision = GeneralSkillSelector().decide("这种费用应该怎么报", [], SimpleNamespace())
+    decision = GeneralSkillSelector().decide("How can I claim this expense?", [], SimpleNamespace())
 
     assert received["general_skills"] == []
     assert decision.use_general_skill is False
     assert decision.use_knowledge is True
-    assert decision.knowledge_query == "员工报销的审批要求"
+    assert decision.knowledge_query == "Requirements for approval of staff claims"
 
 
 def test_general_skill_reader_does_not_generate_runner_code(monkeypatch) -> None:
@@ -186,25 +180,25 @@ def test_general_skill_reader_does_not_generate_runner_code(monkeypatch) -> None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
         instructions = payload["_agent_stage"]["instructions"]
-        assert "只读说明器" in instructions
+        assert "Explain a skill in English without executing it" in instructions
         return {
-            "reply": "这是一个天气查询 Skill，只负责查询天气，不会修改业务数据。",
-            "summary": "查询天气",
-            "inputs": ["城市"],
+            "reply": "This skill checks the weather without changing business data.",
+            "summary": "Check the weather",
+            "inputs": ["Urban"],
             "side_effects": [],
         }
 
     monkeypatch.setattr(LLMClient, "generate_json", fake_generate_json)
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
-        description="查询中国城市实时天气",
+        slug="weather-lookup",
+        name="City weather",
+        description="Look up current weather by city",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
     )
 
-    response = GeneralSkillReader().read(skill, "介绍这个 Skill", SimpleNamespace())
+    response = GeneralSkillReader().read(skill, "Describe this skill", SimpleNamespace())
 
     assert response.operation == "read"
     assert response.generated_code == ""
@@ -221,13 +215,13 @@ def test_general_skill_reader_returns_structured_failure(monkeypatch) -> None:
     )
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
+        slug="weather-lookup",
+        name="City weather",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
     )
 
-    response = GeneralSkillReader().read(skill, "介绍这个 Skill", SimpleNamespace())
+    response = GeneralSkillReader().read(skill, "Describe this skill", SimpleNamespace())
 
     assert response.operation == "read"
     assert response.structured_result == {
@@ -254,7 +248,7 @@ def test_import_general_skill_uses_user_supplied_metadata() -> None:
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.commit()
@@ -262,9 +256,9 @@ def test_import_general_skill_uses_user_supplied_metadata() -> None:
         first = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="用户填写天气技能",
-                slug="weather-zh",
-                description="用户填写描述",
+                name="Custom weather skill",
+                slug="weather-lookup",
+                description="Custom description",
                 homepage="https://example.com/weather",
                 markdown=WEATHER_SKILL_MD,
             ),
@@ -274,12 +268,12 @@ def test_import_general_skill_uses_user_supplied_metadata() -> None:
         second = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="用户改名天气技能",
-                slug="weather-zh",
-                description="用户改写描述",
+                name="Renamed weather skill",
+                slug="weather-lookup",
+                description="Revised description",
                 homepage="https://example.com/weather-cn",
-                original_slug="weather-zh",
-                markdown=WEATHER_SKILL_MD.replace("中国城市天气查询工具", "天气 demo"),
+                original_slug="weather-lookup",
+                markdown=WEATHER_SKILL_MD.replace("City weather lookup", "Weather demo"),
             ),
             db,
             _admin_user(),
@@ -288,19 +282,19 @@ def test_import_general_skill_uses_user_supplied_metadata() -> None:
         rows = list_general_skills("tenant_demo", db)
         assert first.id == second.id
         assert len(rows) == 1
-        assert rows[0].slug == "weather-zh"
-        assert rows[0].name == "用户改名天气技能"
-        assert rows[0].description == "用户改写描述"
+        assert rows[0].slug == "weather-lookup"
+        assert rows[0].name == "Renamed weather skill"
+        assert rows[0].description == "Revised description"
         assert rows[0].homepage == "https://example.com/weather-cn"
-        assert rows[0].skill_markdown.startswith("# 天气 demo")
+        assert rows[0].skill_markdown.startswith("# Weather demo")
 
         try:
             import_general_skill(
                 GeneralSkillImportRequest(
                     tenant_id="tenant_demo",
-                    name="非法改 slug",
+                    name="Illegally altered slug",
                     slug="weather-cn",
-                    original_slug="weather-zh",
+                    original_slug="weather-lookup",
                     markdown=WEATHER_SKILL_MD,
                 ),
                 db,
@@ -317,7 +311,7 @@ def test_import_general_skill_without_original_slug_does_not_overwrite_existing(
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.commit()
@@ -325,8 +319,8 @@ def test_import_general_skill_without_original_slug_does_not_overwrite_existing(
         first = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="已有天气技能",
-                slug="weather-zh",
+                name="Existing weather skill",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -337,9 +331,9 @@ def test_import_general_skill_without_original_slug_does_not_overwrite_existing(
             import_general_skill(
                 GeneralSkillImportRequest(
                     tenant_id="tenant_demo",
-                    name="新导入天气技能",
-                    slug="weather-zh",
-                    markdown="# 新内容",
+                    name="New weather import",
+                    slug="weather-lookup",
+                    markdown="# New content",
                 ),
                 db,
                 _admin_user(),
@@ -352,7 +346,7 @@ def test_import_general_skill_without_original_slug_does_not_overwrite_existing(
         rows = list_general_skills("tenant_demo", db)
         assert len(rows) == 1
         assert rows[0].id == first.id
-        assert rows[0].name == "已有天气技能"
+        assert rows[0].name == "Existing weather skill"
         assert rows[0].skill_markdown == WEATHER_SKILL_MD.strip()
 
 
@@ -361,7 +355,7 @@ def test_deleted_open_gallery_general_skill_binding_is_not_restored_by_ensure() 
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.commit()
@@ -369,8 +363,8 @@ def test_deleted_open_gallery_general_skill_binding_is_not_restored_by_ensure() 
         imported = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="天气技能",
-                slug="weather-zh",
+                name="Weather skills",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -384,7 +378,7 @@ def test_deleted_open_gallery_general_skill_binding_is_not_restored_by_ensure() 
             agent_id="agent_overall",
             current_user=_admin_user(),
         )
-        assert deleted == {"status": "hidden", "slug": "weather-zh"}
+        assert deleted == {"status": "hidden", "slug": "weather-lookup"}
 
         ensure_open_gallery_binding(db, "tenant_demo", "general_skill", imported.id, "active")
         db.commit()
@@ -406,12 +400,12 @@ def test_reimport_restores_deleted_private_skill_binding() -> None:
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.add(
             AgentProfile(
-                id="agent_branch", tenant_id="tenant_demo", name="研发员工", is_overall=False
+                id="agent_branch", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
             )
         )
         db.commit()
@@ -420,8 +414,8 @@ def test_reimport_restores_deleted_private_skill_binding() -> None:
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
                 agent_id="agent_branch",
-                name="天气技能",
-                slug="weather-zh",
+                name="Weather skills",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -439,17 +433,17 @@ def test_reimport_restores_deleted_private_skill_binding() -> None:
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
                 agent_id="agent_branch",
-                name="更新后的天气技能",
-                slug="weather-zh",
-                markdown=WEATHER_SKILL_MD.replace("中国城市天气查询工具", "更新后的天气工具"),
+                name="Updated weather skills",
+                slug="weather-lookup",
+                markdown=WEATHER_SKILL_MD.replace("City weather lookup", "Updated Weather Tool"),
             ),
             db,
             _admin_user(),
         )
 
         assert restored.id == imported.id
-        assert restored.slug == "weather-zh"
-        assert restored.name == "更新后的天气技能"
+        assert restored.slug == "weather-lookup"
+        assert restored.name == "Updated weather skills"
         assert [
             row.id for row in list_general_skills("tenant_demo", db, agent_id="agent_branch")
         ] == [imported.id]
@@ -460,12 +454,12 @@ def test_private_skill_can_be_published_to_open_gallery() -> None:
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.add(
             AgentProfile(
-                id="agent_branch", tenant_id="tenant_demo", name="研发员工", is_overall=False
+                id="agent_branch", tenant_id="tenant_demo", name="R&D Employee", is_overall=False
             )
         )
         db.commit()
@@ -474,8 +468,8 @@ def test_private_skill_can_be_published_to_open_gallery() -> None:
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
                 agent_id="agent_branch",
-                name="天气技能",
-                slug="weather-zh",
+                name="Weather skills",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -514,18 +508,18 @@ def test_import_general_skill_folder_reads_skill_md_metadata() -> None:
                         "path": "weather-bundle/SKILL.md",
                         "content": (
                             "---\n"
-                            "name: 中国城市天气\n"
-                            "slug: weather-zh\n"
-                            "description: 从目录包读取天气技能\n"
+                            "name: City weather\n"
+                            "slug: weather-lookup\n"
+                            "description: Read weather data from a skill package\n"
                             "homepage: https://example.com/weather\n"
                             "---\n\n"
-                            "# 使用说明\n"
-                            "读取 data/cities.json 完成查询。\n"
+                            "# Description of use\n"
+                            "Read data/cities.json to answer the query.\n"
                         ),
                     },
                     {
                         "path": "weather-bundle/data/cities.json",
-                        "content": '{"北京": "101010100"}',
+                        "content": '{"Beijing": "101010100"}',
                     },
                 ],
             ),
@@ -533,13 +527,13 @@ def test_import_general_skill_folder_reads_skill_md_metadata() -> None:
             _admin_user(),
         )
 
-        assert row.name == "中国城市天气"
-        assert row.slug == "weather-zh"
-        assert row.description == "从目录包读取天气技能"
+        assert row.name == "City weather"
+        assert row.slug == "weather-lookup"
+        assert row.description == "Read weather data from a skill package"
         assert row.homepage == "https://example.com/weather"
-        assert row.metadata["name"] == "中国城市天气"
+        assert row.metadata["name"] == "City weather"
         assert [file.path for file in row.skill_files] == ["SKILL.md", "data/cities.json"]
-        assert row.skill_markdown.startswith("---\nname: 中国城市天气")
+        assert row.skill_markdown.startswith("---\nname: City weather")
 
 
 def test_import_general_skill_rejects_missing_reference_files() -> None:
@@ -550,11 +544,11 @@ def test_import_general_skill_rejects_missing_reference_files() -> None:
             import_general_skill(
                 GeneralSkillImportRequest(
                     tenant_id="tenant_demo",
-                    name="企业微信日程",
+                    name="WeCom calendar",
                     slug="wecom-calendar",
                     markdown=(
-                        "# 企业微信日程\n\n"
-                        "执行前读取 references/wecomcli-calendar-meeting-room.md。\n"
+                        "# WeCom calendar\n\n"
+                        "Read references/wecomcli-calendar-meeting-room.md before running.\n"
                     ),
                 ),
                 db,
@@ -571,19 +565,19 @@ def test_markdown_only_update_preserves_existing_skill_package_files() -> None:
         created = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="企业微信日程",
+                name="WeCom calendar",
                 slug="wecom-calendar",
                 files=[
                     {
                         "path": "SKILL.md",
                         "content": (
-                            "# 企业微信日程\n\n"
-                            "读取 references/wecomcli-calendar-meeting-room.md。\n"
+                            "# WeCom calendar\n\n"
+                            "Read references/wecomcli-calendar-meeting-room.md.\n"
                         ),
                     },
                     {
                         "path": "references/wecomcli-calendar-meeting-room.md",
-                        "content": "# 会议室日程查询\n",
+                        "content": "# Queries on the conference room schedule\n",
                     },
                 ],
             ),
@@ -594,12 +588,12 @@ def test_markdown_only_update_preserves_existing_skill_package_files() -> None:
         updated = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="企业微信日程",
+                name="WeCom calendar",
                 slug=created.slug,
                 original_slug=created.slug,
                 markdown=(
-                    "# 企业微信日程（更新）\n\n"
-                    "读取 references/wecomcli-calendar-meeting-room.md。\n"
+                    "# WeCom calendar (Update)\n\n"
+                    "Read references/wecomcli-calendar-meeting-room.md.\n"
                 ),
             ),
             db,
@@ -611,7 +605,7 @@ def test_markdown_only_update_preserves_existing_skill_package_files() -> None:
             "SKILL.md",
             "references/wecomcli-calendar-meeting-room.md",
         ]
-        assert updated.skill_files[1].content == "# 会议室日程查询\n"
+        assert updated.skill_files[1].content == "# Queries on the conference room schedule\n"
 
 
 def test_import_general_skill_persists_empty_directories_across_updates() -> None:
@@ -621,9 +615,9 @@ def test_import_general_skill_persists_empty_directories_across_updates() -> Non
         created = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="目录技能",
+                name="Directory skills",
                 slug="directory-skill",
-                files=[{"path": "SKILL.md", "content": "# 目录技能\n"}],
+                files=[{"path": "SKILL.md", "content": "# Directory skills\n"}],
                 directories=["references", "references/drafts", "empty"],
             ),
             db,
@@ -642,10 +636,10 @@ def test_import_general_skill_persists_empty_directories_across_updates() -> Non
         updated = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="目录技能",
+                name="Directory skills",
                 slug="directory-skill",
                 original_slug="directory-skill",
-                files=[{"path": "SKILL.md", "content": "# 更新后的目录技能\n"}],
+                files=[{"path": "SKILL.md", "content": "# Updated Directory Skills\n"}],
             ),
             db,
             _admin_user(),
@@ -659,10 +653,10 @@ def test_import_clawhub_skill_reads_zip_package_without_overwriting(monkeypatch)
     with ZipFile(package, "w") as archive:
         archive.writestr(
             "skill-pack-main/weather/SKILL.md",
-            "---\nname: 天气包\nslug: weather-pack\n---\n\n# 天气包\n",
+            "---\nname: Weather pack\nslug: weather-pack\n---\n\n# Weather pack\n",
         )
         archive.writestr("skill-pack-main/weather/scripts/run.py", "print('ok')\n")
-        archive.writestr("skill-pack-main/weather/data/cities.json", '{"北京": "101010100"}')
+        archive.writestr("skill-pack-main/weather/data/cities.json", '{"Beijing": "101010100"}')
 
     def fake_download(url: str):  # noqa: ANN001
         assert url == "https://example.com/weather.zip"
@@ -694,7 +688,7 @@ def test_import_clawhub_skill_reads_zip_package_without_overwriting(monkeypatch)
             "scripts/run.py",
             "data/cities.json",
         ]
-        assert first.skill_markdown.startswith("---\nname: 天气包")
+        assert first.skill_markdown.startswith("---\nname: Weather pack")
 
 
 def test_import_general_skill_package_upload_keeps_full_zip_folder() -> None:
@@ -731,7 +725,7 @@ def test_import_general_skill_package_upload_keeps_full_zip_folder() -> None:
 
 
 def test_import_general_skill_package_upload_treats_single_markdown_as_skill_md() -> None:
-    markdown = "---\nname: 单文件技能\nslug: single-file-skill\n---\n\n# 单文件技能\n"
+    markdown = "---\nname: Single file skills\nslug: single-file-skill\n---\n\n# Single file skills\n"
 
     with _test_session() as db:
         _seed_minimal_tenant(db)
@@ -787,9 +781,9 @@ def test_import_clawhub_skill_reads_github_directory_package(monkeypatch) -> Non
 
     def fake_download(url: str):  # noqa: ANN001
         content = {
-            "https://raw.githubusercontent.com/example/skill-pack/main/weather/SKILL.md": "---\nname: 目录天气\nslug: weather-dir\n---\n\n# 天气\n",
+            "https://raw.githubusercontent.com/example/skill-pack/main/weather/SKILL.md": "---\nname: Catalogue weather\nslug: weather-dir\n---\n\n# Weather\n",
             "https://raw.githubusercontent.com/example/skill-pack/main/weather/scripts/run.py": "print('ok')\n",
-            "https://raw.githubusercontent.com/example/skill-pack/main/weather/data/cities.json": '{"北京":"101010100"}',
+            "https://raw.githubusercontent.com/example/skill-pack/main/weather/data/cities.json": '{"Beijing":"101010100"}',
         }.get(url)
         if content is None:
             raise AssertionError(f"unexpected raw url: {url}")
@@ -826,7 +820,7 @@ def test_import_clawhub_skill_follows_page_to_real_skill_package(monkeypatch) ->
                 "text/html",
             )
         content = {
-            "https://raw.githubusercontent.com/example/skill-pack/main/weather/SKILL.md": "---\nname: 页面天气\nslug: weather-page\n---\n\n# 天气\n",
+            "https://raw.githubusercontent.com/example/skill-pack/main/weather/SKILL.md": "---\nname: Page Weather\nslug: weather-page\n---\n\n# Weather\n",
         }.get(url)
         if content is None:
             raise AssertionError(f"unexpected url: {url}")
@@ -865,7 +859,7 @@ def test_import_clawhub_skill_uses_clawhub_download_api_for_page_url(monkeypatch
     with ZipFile(package, "w") as archive:
         archive.writestr(
             "SKILL.md",
-            "---\nname: weather\n---\n\n# 天气\n",
+            "---\nname: weather\n---\n\n# Weather\n",
         )
         archive.writestr("scripts/weather.py", "print('weather')\n")
         archive.writestr("references/weather_details.md", "# details\n")
@@ -904,7 +898,7 @@ def test_import_clawhub_skill_uses_clawhub_download_api_for_page_url(monkeypatch
 def test_import_clawhub_skill_accepts_cli_slug(monkeypatch) -> None:
     package = BytesIO()
     with ZipFile(package, "w") as archive:
-        archive.writestr("SKILL.md", "---\nname: weather\n---\n\n# 天气\n")
+        archive.writestr("SKILL.md", "---\nname: weather\n---\n\n# Weather\n")
 
     def fake_download(url: str):  # noqa: ANN001
         assert url == "https://wry-manatee-359.convex.site/api/v1/download?slug=maomao-weather"
@@ -943,7 +937,7 @@ def test_import_clawhub_skill_rejects_plain_html_page(monkeypatch) -> None:
             )
         except HTTPException as error:
             assert error.status_code == 400
-            assert "HTML 页面不会被当作 SKILL.md 导入" in str(error.detail)
+            assert "direct link to SKILL.md instead of an HTML page" in str(error.detail)
         else:
             raise AssertionError("plain HTML page must not be imported as SKILL.md")
 
@@ -955,6 +949,17 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
     def fake_run(db, slug, request):
         model_config = sys.modules[run_general_skill.__module__]._get_request_model(db, request.tenant_id, request.model_config_id)
         captured_model_ids.append(model_config.id)
+        query = request.message.split(" ", 2)[2]
+        if request._read_only:
+            query, _, instructions = query.partition("\n")
+            assert "Do not run scripts, call business tools or modify files." in instructions
+            read_queries.append(query)
+            return GeneralSkillRunResponse(
+                skill_slug=slug,
+                operation="read",
+                structured_result={"success": True, "operation": "read"},
+                reply=f"{query} read",
+            )
         return {
             "skill_slug": slug,
             "execution_trace": [],
@@ -962,27 +967,16 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
             "stdout": "",
             "stderr": "",
             "structured_result": {"success": True},
-            "reply": f"{request.message.split(' ', 2)[2]} ok",
+            "reply": f"{query} ok",
         }
 
     monkeypatch.setattr(sys.modules[run_general_skill.__module__], "_execute_skill_test", fake_run)
-
-    def fake_read(self, skill, query, model_config, **kwargs):  # noqa: ANN001
-        read_queries.append(query)
-        return GeneralSkillRunResponse(
-            skill_slug=skill.slug,
-            operation="read",
-            structured_result={"success": True, "operation": "read"},
-            reply=f"{query} read",
-        )
-
-    monkeypatch.setattr(GeneralSkillReader, "read", fake_read)
 
     with _test_session() as db:
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True
             )
         )
         db.add(
@@ -999,8 +993,8 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
         imported = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="天气",
-                slug="weather-zh",
+                name="Weather",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -1015,14 +1009,15 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
             run_general_skill(
                 imported.slug,
                 GeneralSkillRunRequest(
-                    tenant_id="tenant_demo", user_id="user_demo", query="北京天气"
+                    tenant_id="tenant_demo", user_id="user_demo", query="Weather in Beijing"
                 ),
                 db,
                 _admin_user(),
             )
         except HTTPException as error:
-            assert error.status_code == 400
-            assert "not published" in str(error.detail)
+            assert error.status_code == 404
+            assert "unpublished" in str(error.detail)
+            assert not captured_model_ids
         else:
             raise AssertionError("archived general skill should not run")
 
@@ -1032,24 +1027,24 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
         assert published.status == "published"
         result = run_general_skill(
             imported.slug,
-            GeneralSkillRunRequest(tenant_id="tenant_demo", user_id="user_demo", query="北京天气"),
+            GeneralSkillRunRequest(tenant_id="tenant_demo", user_id="user_demo", query="Weather in Beijing"),
             db,
             _admin_user(),
         )
-        assert result["reply"] == "北京天气 ok"
+        assert result["reply"] == "Weather in Beijing ok"
 
         selected_result = run_general_skill(
             imported.slug,
             GeneralSkillRunRequest(
                 tenant_id="tenant_demo",
                 user_id="user_demo",
-                query="上海天气",
+                query="Shanghai weather",
                 model_config_id="model_selected",
             ),
             db,
             _admin_user(),
         )
-        assert selected_result["reply"] == "上海天气 ok"
+        assert selected_result["reply"] == "Shanghai weather ok"
         assert captured_model_ids[-1] == "model_selected"
 
         read_result = run_general_skill(
@@ -1057,15 +1052,15 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
             GeneralSkillRunRequest(
                 tenant_id="tenant_demo",
                 user_id="user_demo",
-                query="介绍这个 Skill",
+                query="Describe this skill",
                 operation="read",
             ),
             db,
             _admin_user(),
         )
         assert read_result.operation == "read"
-        assert read_result.reply == "介绍这个 Skill read"
-        assert read_queries == ["介绍这个 Skill"]
+        assert read_result.reply == "Describe this skill read"
+        assert read_queries == ["Describe this skill"]
 
         deleted = delete_general_skill(
             imported.slug,
@@ -1074,7 +1069,7 @@ def test_general_skill_archive_publish_and_delete_api(monkeypatch) -> None:
             agent_id="agent_overall",
             current_user=_admin_user(),
         )
-        assert deleted == {"status": "hidden", "slug": "weather-zh"}
+        assert deleted == {"status": "hidden", "slug": "weather-lookup"}
         assert list_general_skills("tenant_demo", db) == []
         try:
             get_general_skill(imported.slug, "tenant_demo", db)
@@ -1107,7 +1102,7 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
                 event_type="general_skill_trace",
                 payload_json={
                     "phase": "instructions_loaded",
-                    "text": "已加载技能说明",
+                    "text": "Skill instructions loaded",
                 },
             )
         )
@@ -1116,13 +1111,13 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
                 tenant_id=request.tenant_id,
                 session_id=request.session_id,
                 role="assistant",
-                content="北京天气晴朗",
+                content="The weather is clear in Beijing",
                 metadata_json={"harness_artifacts": [{"path": "weather.txt"}]},
             )
         )
         self.db.commit()
         return ChatTurnResponse(
-            reply="北京天气晴朗",
+            reply="The weather is clear in Beijing",
             session_id=request.session_id,
             session_state={
                 "session_id": request.session_id,
@@ -1142,7 +1137,7 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="开放广场",
+                name="Marketplace",
                 is_overall=True,
             )
         )
@@ -1150,7 +1145,7 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
         imported = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="天气",
+                name="Weather",
                 slug="weather-harness",
                 markdown=WEATHER_SKILL_MD,
                 status="published",
@@ -1164,7 +1159,7 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
                 tenant_id="tenant_demo",
                 agent_id="agent_overall",
                 user_id="user_demo",
-                query="北京天气",
+                query="Weather in Beijing",
             ),
             db,
             _admin_user(),
@@ -1179,13 +1174,14 @@ async def test_general_skill_test_modes_share_the_harness_execution(monkeypatch,
         ).one()
 
     assert captured_requests
-    assert captured_requests[0].message == "/skill weather-harness 北京天气"
+    assert captured_requests[0].message == f"/skill {imported.id} Weather in Beijing"
+    assert captured_requests[0].user_id == _admin_user().id
     assert captured_requests[0].message_visibility == "internal"
     assert debug_session.id == captured_requests[0].session_id
     if streaming:
         assert '"execution_engine": "harness_v3"' in body
-        assert "已加载技能说明" in body
-    assert "北京天气晴朗" in body
+        assert "Skill instructions loaded" in body
+    assert "The weather is clear in Beijing" in body
     assert "weather.txt" in body
 
 
@@ -1194,19 +1190,19 @@ def test_non_overall_agent_delete_hides_general_skill_only_in_branch() -> None:
         _seed_minimal_tenant(db)
         db.add(
             AgentProfile(
-                id="agent_overall", tenant_id="tenant_demo", name="整体智能体", is_overall=True
+                id="agent_overall", tenant_id="tenant_demo", name="Shared resources", is_overall=True
             )
         )
         db.add(
             AgentProfile(
-                id="agent_branch", tenant_id="tenant_demo", name="客服分支", is_overall=False
+                id="agent_branch", tenant_id="tenant_demo", name="Client service branch", is_overall=False
             )
         )
         imported = import_general_skill(
             GeneralSkillImportRequest(
                 tenant_id="tenant_demo",
-                name="天气",
-                slug="weather-zh",
+                name="Weather",
+                slug="weather-lookup",
                 markdown=WEATHER_SKILL_MD,
             ),
             db,
@@ -1222,11 +1218,11 @@ def test_non_overall_agent_delete_hides_general_skill_only_in_branch() -> None:
             current_user=_admin_user(),
         )
 
-        assert deleted == {"status": "hidden", "slug": "weather-zh"}
-        assert get_general_skill(imported.slug, "tenant_demo", db).slug == "weather-zh"
+        assert deleted == {"status": "hidden", "slug": "weather-lookup"}
+        assert get_general_skill(imported.slug, "tenant_demo", db).slug == "weather-lookup"
         assert list_general_skills("tenant_demo", db, agent_id="agent_branch") == []
         assert (
-            list_general_skills("tenant_demo", db, agent_id="agent_overall")[0].slug == "weather-zh"
+            list_general_skills("tenant_demo", db, agent_id="agent_overall")[0].slug == "weather-lookup"
         )
 
 
@@ -1237,9 +1233,11 @@ def test_scene_layer_prompt_contract_mentions_general_skill_tools() -> None:
     step_prompt = (prompt_dir / "step_agent_general_skill_rules.md").read_text(encoding="utf-8")
     reflection_prompt = (prompt_dir / "reflection_prompt.md").read_text(encoding="utf-8")
 
-    assert "Router 只决定场景化技能和任务执行顺序" in router_prompt
-    assert "通用技能是场景内第二层能力" in step_prompt
-    assert "target_tool_name 指向该通用技能工具" in reflection_prompt
+    assert "Match published workflows" in router_prompt
+    assert "Do not read the SOP graph, infer business rules, pick general skills" in router_prompt
+    assert "A general skill is a secondary capability" in step_prompt
+    assert "Choose target_tool_name only from step_result or tool_result" in reflection_prompt
+    assert "Retry general_skill.<slug> only if explicitly present" in reflection_prompt
 
 
 def test_general_skill_runner_repairs_failed_code(monkeypatch) -> None:
@@ -1249,27 +1247,27 @@ def test_general_skill_runner_repairs_failed_code(monkeypatch) -> None:
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "代码修复器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Repair":
             calls.append("repair")
             return {
                 "code": (
                     "import json\n"
                     "payload=json.loads(input())\n"
-                    "print(json.dumps({'success': True, 'city': '北京', 'weather': '晴', 'query': payload['query']}, ensure_ascii=False))\n"
+                    "print(json.dumps({'success': True, 'city': 'Beijing', 'weather': 'Clear', 'query': payload['query']}, ensure_ascii=False))\n"
                 ),
-                "rationale": "修复失败输出",
+                "rationale": "Fix failed output",
             }
-        if "通用技能执行器" in prompt_text:
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner")
             return {
                 "code": "import json\nprint(json.dumps({'success': False, 'error': 'first_fail'}, ensure_ascii=False))\n",
-                "rationale": "首次尝试失败",
+                "rationale": "First attempt failed",
             }
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
             assert payload["structured_result"]["success"] is True
-            return {"reply": "北京今天晴。"}
+            return {"reply": "Beijing is clear today."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1277,9 +1275,9 @@ def test_general_skill_runner_repairs_failed_code(monkeypatch) -> None:
 
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
-        description="中国城市天气查询工具",
+        slug="weather-lookup",
+        name="City weather",
+        description="City weather lookup",
         homepage="https://www.weather.com.cn/",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
@@ -1296,10 +1294,10 @@ def test_general_skill_runner_repairs_failed_code(monkeypatch) -> None:
     events: list[dict] = []
 
     response = GeneralSkillRunner().run(
-        skill, "北京今天天气怎么样", model_config, max_attempts=2, event_sink=events.append
+        skill, "How’s the weather today in Beijing", model_config, max_attempts=2, event_sink=events.append
     )
 
-    assert response.reply == "北京今天晴。"
+    assert response.reply == "Beijing is clear today."
     assert response.structured_result["success"] is True
     assert calls == ["runner", "repair", "reply"]
     assert any(item["phase"] == "reflection_retrying" for item in response.execution_trace)
@@ -1313,8 +1311,8 @@ def test_general_skill_runner_materializes_folder_package(monkeypatch) -> None:
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "通用技能执行器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner")
             assert payload["skill"]["package"]["file_count"] == 2
             assert [item["path"] for item in payload["skill"]["package"]["files"]] == [
@@ -1329,21 +1327,21 @@ def test_general_skill_runner_materializes_folder_package(monkeypatch) -> None:
                     "city=(Path(payload['skill_workspace'])/'data'/'city.txt').read_text(encoding='utf-8').strip()\n"
                     "print(json.dumps({'success': True, 'city': city, 'files': payload['skill_files']}, ensure_ascii=False))\n"
                 ),
-                "rationale": "读取技能目录里的数据文件。",
+                "rationale": "Read the data file from the skill directory.",
             }
-        if "通用技能运行结果审查器" in prompt_text:
+        if phase == "Reflection / General Skill Review":
             calls.append("review")
-            assert payload["structured_result"]["city"] == "北京"
+            assert payload["structured_result"]["city"] == "Beijing"
             return {
                 "result_sufficient": True,
                 "needs_retry": False,
                 "terminal": False,
-                "reason": "目录文件已读取成功。",
+                "reason": "Directory file read successfully.",
             }
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
-            assert payload["structured_result"]["city"] == "北京"
-            return {"reply": "已读取目录技能，城市是北京。"}
+            assert payload["structured_result"]["city"] == "Beijing"
+            return {"reply": "The city listed in the skill package is Beijing."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1352,12 +1350,12 @@ def test_general_skill_runner_materializes_folder_package(monkeypatch) -> None:
     skill = GeneralSkill(
         tenant_id="tenant_demo",
         slug="folder-weather",
-        name="目录天气技能",
-        description="读取目录内数据",
-        skill_markdown="# 目录天气技能\n读取 data/city.txt。",
+        name="Directory weather skills",
+        description="Read directory data",
+        skill_markdown="# Directory weather skills\nRead data/city.txt.",
         skill_files_json=[
-            {"path": "SKILL.md", "content": "# 目录天气技能\n读取 data/city.txt。"},
-            {"path": "data/city.txt", "content": "北京"},
+            {"path": "SKILL.md", "content": "# Directory weather skills\nRead data/city.txt."},
+            {"path": "data/city.txt", "content": "Beijing"},
         ],
         status="published",
     )
@@ -1370,10 +1368,10 @@ def test_general_skill_runner_materializes_folder_package(monkeypatch) -> None:
         enabled=True,
     )
 
-    response = GeneralSkillRunner().run(skill, "查一下目录里的城市", model_config, max_attempts=1)
+    response = GeneralSkillRunner().run(skill, "Check out the cities in the catalogue", model_config, max_attempts=1)
 
-    assert response.reply == "已读取目录技能，城市是北京。"
-    assert response.structured_result["city"] == "北京"
+    assert response.reply == "The city listed in the skill package is Beijing."
+    assert response.structured_result["city"] == "Beijing"
     assert response.structured_result["files"] == ["SKILL.md", "data/city.txt"]
     assert calls == ["runner", "review", "reply"]
 
@@ -1385,28 +1383,28 @@ def test_general_skill_runner_executes_bash_package_command(monkeypatch) -> None
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "通用技能执行器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner")
             assert payload["skill"]["package"]["file_count"] == 2
             assert payload["runtime"]["languages"] == ["bash", "python"]
             return {
                 "runtime": "bash",
                 "code": 'set -euo pipefail\ncd "$SKILL_WORKSPACE"\nprintf \'%s\\n\' "$ARGUMENTS" | python3 scripts/weather.py\n',
-                "rationale": "技能声明 allowed-tools: Bash，并给出了调用 scripts/weather.py 的命令。",
+                "rationale": "The skill allows Bash and documents how to invoke scripts/weather.py.",
             }
-        if "通用技能运行结果审查器" in prompt_text:
+        if phase == "Reflection / General Skill Review":
             calls.append("review")
-            assert payload["structured_result"]["city"] == "北京"
+            assert payload["structured_result"]["city"] == "Beijing"
             return {
                 "result_sufficient": True,
                 "needs_retry": False,
                 "terminal": False,
-                "reason": "Bash 已调用包内脚本并得到结果。",
+                "reason": "Bash ran the bundled script and returned a result.",
             }
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
-            return {"reply": "北京今天晴。"}
+            return {"reply": "Beijing is clear today."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1414,9 +1412,9 @@ def test_general_skill_runner_executes_bash_package_command(monkeypatch) -> None
 
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
-        description="中国城市天气查询工具",
+        slug="weather-lookup",
+        name="City weather",
+        description="City weather lookup",
         skill_markdown=(
             "---\n"
             "allowed-tools: Bash\n"
@@ -1433,7 +1431,7 @@ def test_general_skill_runner_executes_bash_package_command(monkeypatch) -> None
                 "content": (
                     "import json, sys\n"
                     "query=sys.stdin.read().strip()\n"
-                    "print(json.dumps({'success': True, 'city': '北京', 'query': query}, ensure_ascii=False))\n"
+                    "print(json.dumps({'success': True, 'city': 'Beijing', 'query': query}, ensure_ascii=False))\n"
                 ),
             },
         ],
@@ -1448,10 +1446,10 @@ def test_general_skill_runner_executes_bash_package_command(monkeypatch) -> None
         enabled=True,
     )
 
-    response = GeneralSkillRunner().run(skill, "北京今天天气怎么样", model_config, max_attempts=1)
+    response = GeneralSkillRunner().run(skill, "How’s the weather today in Beijing", model_config, max_attempts=1)
 
-    assert response.reply == "北京今天晴。"
-    assert response.structured_result["city"] == "北京"
+    assert response.reply == "Beijing is clear today."
+    assert response.structured_result["city"] == "Beijing"
     assert calls == ["runner", "review", "reply"]
     plan_events = [item for item in response.execution_trace if item["phase"] == "plan_created"]
     assert plan_events[0]["runtime"] == "bash"
@@ -1464,8 +1462,8 @@ def test_general_skill_runner_has_requests_in_runtime(monkeypatch) -> None:
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "通用技能执行器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner")
             return {
                 "runtime": "python",
@@ -1479,20 +1477,20 @@ def test_general_skill_runner_has_requests_in_runtime(monkeypatch) -> None:
                     "'requests_available': bool(requests.__version__)"
                     "}, ensure_ascii=False))\n"
                 ),
-                "rationale": "验证通用技能运行环境包含 requests。",
+                "rationale": "Check whether the skill runtime includes requests.",
             }
-        if "通用技能运行结果审查器" in prompt_text:
+        if phase == "Reflection / General Skill Review":
             calls.append("review")
             assert payload["structured_result"]["requests_available"] is True
             return {
                 "result_sufficient": True,
                 "needs_retry": False,
                 "terminal": False,
-                "reason": "requests 可用。",
+                "reason": "The requests package is available.",
             }
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
-            return {"reply": "requests 可用。"}
+            return {"reply": "The requests package is available."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1501,9 +1499,9 @@ def test_general_skill_runner_has_requests_in_runtime(monkeypatch) -> None:
     skill = GeneralSkill(
         tenant_id="tenant_demo",
         slug="runtime-check",
-        name="运行环境检查",
-        description="检查基础库",
-        skill_markdown="# 运行环境检查\n需要 requests。",
+        name="Operation environment check",
+        description="Check Base",
+        skill_markdown="# Operation environment check\nRequires requests.",
         status="published",
     )
     model_config = ModelConfig(
@@ -1515,9 +1513,9 @@ def test_general_skill_runner_has_requests_in_runtime(monkeypatch) -> None:
         enabled=True,
     )
 
-    response = GeneralSkillRunner().run(skill, "检查 requests", model_config, max_attempts=1)
+    response = GeneralSkillRunner().run(skill, "Inspection requests", model_config, max_attempts=1)
 
-    assert response.reply == "requests 可用。"
+    assert response.reply == "The requests package is available."
     assert response.structured_result["requests_available"] is True
     assert calls == ["runner", "review", "reply"]
 
@@ -1531,8 +1529,8 @@ def test_general_skill_prompt_rejects_unlisted_external_apis() -> None:
         / "general_skill_runner_prompt.md"
     ).read_text(encoding="utf-8")
 
-    assert "不要自行发明第三方接口" in prompt
-    assert "runtime=`bash`" in prompt
+    assert "Never invent services, endpoints or fallback URLs" in prompt
+    assert "runtime must be `bash` or `python`" in prompt
 
 
 def test_general_skill_repair_prompt_uses_artifact_directory_contract() -> None:
@@ -1544,7 +1542,7 @@ def test_general_skill_repair_prompt_uses_artifact_directory_contract() -> None:
         / "general_skill_repair_prompt.md"
     ).read_text(encoding="utf-8")
 
-    assert "`ARTIFACT_DIR`" in prompt
+    assert "Save final downloads in ARTIFACT_DIR" in prompt
     assert "artifact_dir" in prompt
     assert "`OUTPUT_DIR`" not in prompt
     assert "output_dir" not in prompt
@@ -1557,8 +1555,8 @@ def test_general_skill_runner_reflects_failed_initial_plan(monkeypatch) -> None:
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "代码修复器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Repair":
             calls.append("repair")
             assert (
                 payload["previous_attempts"][0]["structured_result"]["error"]
@@ -1568,17 +1566,17 @@ def test_general_skill_runner_reflects_failed_initial_plan(monkeypatch) -> None:
                 "code": (
                     "import json\n"
                     "payload=json.loads(input())\n"
-                    "print(json.dumps({'success': True, 'city': '廊坊', 'weather': '多云', 'query': payload['query']}, ensure_ascii=False))\n"
+                    "print(json.dumps({'success': True, 'city': 'The gallery', 'weather': 'Cloudy', 'query': payload['query']}, ensure_ascii=False))\n"
                 ),
-                "rationale": "重新输出合法 runner JSON",
+                "rationale": "Return a valid runner JSON object",
             }
-        if "通用技能执行器" in prompt_text:
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner_failed")
             raise LLMError("Model did not return valid JSON after retry")
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
             assert payload["structured_result"]["success"] is True
-            return {"reply": "廊坊今天多云。"}
+            return {"reply": "It’s cloudy today."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1586,9 +1584,9 @@ def test_general_skill_runner_reflects_failed_initial_plan(monkeypatch) -> None:
 
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
-        description="中国城市天气查询工具",
+        slug="weather-lookup",
+        name="City weather",
+        description="City weather lookup",
         homepage="https://www.weather.com.cn/",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
@@ -1602,9 +1600,9 @@ def test_general_skill_runner_reflects_failed_initial_plan(monkeypatch) -> None:
         enabled=True,
     )
 
-    response = GeneralSkillRunner().run(skill, "廊坊天气", model_config, max_attempts=2)
+    response = GeneralSkillRunner().run(skill, "Channel weather", model_config, max_attempts=2)
 
-    assert response.reply == "廊坊今天多云。"
+    assert response.reply == "It’s cloudy today."
     assert response.structured_result["success"] is True
     assert calls == ["runner_failed", "repair", "reply"]
     assert any(item["phase"] == "plan_failed" for item in response.execution_trace)
@@ -1618,8 +1616,8 @@ def test_general_skill_runner_stops_on_non_retryable_failure(monkeypatch) -> Non
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        prompt_text = _system_and_stage_instructions(system_prompt, payload)
-        if "通用技能执行器" in prompt_text:
+        phase = payload["_agent_stage"]["phase"]
+        if phase == "Step Agent / General Skill Plan":
             calls.append("runner")
             return {
                 "code": (
@@ -1627,30 +1625,30 @@ def test_general_skill_runner_stops_on_non_retryable_failure(monkeypatch) -> Non
                     "print(json.dumps({"
                     "'success': False, "
                     "'error': 'source_unavailable', "
-                    "'message': '天气源不可用', "
+                    "'message': 'Weather sources are not available', "
                     "'attempted_urls': ['https://example.invalid/weather'], "
                     "'exception_type': 'TimeoutError', "
                     "'exception_message': 'timed out', "
                     "'retryable': False"
                     "}, ensure_ascii=False))\n"
                 ),
-                "rationale": "返回不可自动修复的失败",
+                "rationale": "Return a non-retryable failure",
             }
-        if "代码修复器" in prompt_text:
+        if phase == "Step Agent / General Skill Repair":
             calls.append("repair")
             raise AssertionError("non-retryable failure should not call repair")
-        if "通用技能运行结果审查器" in prompt_text:
+        if phase == "Reflection / General Skill Review":
             calls.append("review")
             return {
                 "result_sufficient": False,
                 "needs_retry": True,
                 "terminal": False,
-                "reason": "模型错误地建议重试",
+                "reason": "Model wrongly suggests retrying",
             }
-        if "通用技能结果回复器" in prompt_text:
+        if phase == "Response Generator / General Skill Reply":
             calls.append("reply")
             assert payload["structured_result"]["retryable"] is False
-            return {"reply": "当前天气源不可用，建议稍后再试。"}
+            return {"reply": "Current weather source not available, I suggest we try again later."}
         raise AssertionError("unexpected prompt")
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -1658,9 +1656,9 @@ def test_general_skill_runner_stops_on_non_retryable_failure(monkeypatch) -> Non
 
     skill = GeneralSkill(
         tenant_id="tenant_demo",
-        slug="weather-zh",
-        name="中国城市天气",
-        description="中国城市天气查询工具",
+        slug="weather-lookup",
+        name="City weather",
+        description="City weather lookup",
         homepage="https://www.weather.com.cn/",
         skill_markdown=WEATHER_SKILL_MD,
         status="published",
@@ -1674,15 +1672,16 @@ def test_general_skill_runner_stops_on_non_retryable_failure(monkeypatch) -> Non
         enabled=True,
     )
 
-    response = GeneralSkillRunner().run(skill, "北京今天天气怎么样", model_config, max_attempts=10)
+    response = GeneralSkillRunner().run(skill, "How’s the weather today in Beijing", model_config, max_attempts=10)
 
-    assert response.reply == "当前天气源不可用，建议稍后再试。"
+    assert response.reply == "Current weather source not available, I suggest we try again later."
     assert calls == ["runner", "review", "reply"]
     assert any(item["phase"] == "reflection_stopped" for item in response.execution_trace)
 
 
 def _seed_minimal_tenant(db: Session) -> None:
     db.add(Tenant(id="tenant_demo", name="Demo"))
+    db.add(_admin_user())
     db.add(
         User(
             id="user_demo",
@@ -1708,18 +1707,18 @@ def _purchase_scene_skill() -> Skill:
     return Skill(
         tenant_id="tenant_demo",
         skill_id="purchase",
-        name="购买商品流程",
-        description="帮助用户购买商品。",
+        name="Purchase flow",
+        description="Helping users to buy commodities.",
         status="published",
         content_json={
             "business_domain": "commerce",
-            "trigger_intents": ["购买", "下单"],
+            "trigger_intents": ["Purchase", "Place an order"],
             "required_info": ["product_id"],
             "steps": [
                 {
                     "step_id": "collect_product",
-                    "name": "收集商品信息",
-                    "instruction": "收集用户想购买的商品。",
+                    "name": "Collecting information on commodities",
+                    "instruction": "Collection of goods that users want to buy.",
                     "expected_user_info": ["product_id"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 }

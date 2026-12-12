@@ -120,7 +120,7 @@ def _read_dingtalk_sources(
         profile = personal_dws(request.tenant_id, user_id)
         identity = personal_dingtalk_identity(profile)
         if identity is None or (expected_cloud_account and identity.key != expected_cloud_account):
-            raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "请重新连接个人钉钉账号。")
+            raise DingTalkCliError("TWIN_DINGTALK_CONNECTION_REQUIRED", "Reconnect your personal DingTalk account.")
         urls = changed_cloud_urls
         if urls is None:
             urls = discover_recent_dingtalk_documents(profile, identity)
@@ -313,7 +313,7 @@ def _save_workflow(db: Session, agent: AgentProfile, workflow: TwinWorkflow) -> 
         branch = ensure_agent_skill_branch(db, agent.tenant_id, agent.id, row)
     else:
         branch = update_branch_skill(
-            db, agent.tenant_id, agent.id, row, content, "同步个人分身工作资料",
+            db, agent.tenant_id, agent.id, row, content, "Sync work information",
         )
     branch.status = "active"
     db.add(branch)

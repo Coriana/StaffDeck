@@ -38,7 +38,7 @@ def test_general_skill_rejects_absolute_artifact_paths_without_failing_run(tmp_p
         {
             "path": "/workspace/report.xlsx",
             "code": "artifact_declaration_invalid",
-            "message": "产物路径必须位于当前运行目录，且只能使用相对路径。",
+            "message": "Use a relative artifact path inside the current run directory.",
         }
     ]
 

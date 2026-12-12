@@ -137,7 +137,7 @@ class WebReplyResolver(ReplyResolver):
 
 
 class ChannelCommandReplyResolver(ReplyResolver):
-    """``/回复反馈 <handoff_id> <text>`` and quoted-reply correlation via notify_message_id."""
+    """``/handoff_reply <handoff_id> <text>`` and quoted-reply correlation via notify_message_id."""
 
     name = "channel_command"
 

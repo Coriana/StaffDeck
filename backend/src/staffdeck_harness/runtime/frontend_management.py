@@ -55,10 +55,10 @@ async def dispatch(scope, receive, send, path):
         return False
     try:
         if len(candidates) != 1:
-            raise HTTPException(503, {'code': 'FRONTEND_PROVIDER_CONFLICT', 'message': '资源管理模块装配冲突'})
+            raise HTTPException(503, {'code': 'FRONTEND_PROVIDER_CONFLICT', 'message': 'Conflict of resource management module assembly'})
         handler = getattr(candidates[0].provider, 'handle_frontend', None)
         if not callable(handler):
-            raise HTTPException(503, {'code': 'FRONTEND_CONTRACT_UNAVAILABLE', 'message': '当前管理模块尚未提供此接口契约'})
+            raise HTTPException(503, {'code': 'FRONTEND_CONTRACT_UNAVAILABLE', 'message': 'The interface contract is not yet available in the current management module'})
         request = Request(scope, receive)
         control = provider()
         authorization = request.headers.get('authorization', '')
@@ -69,7 +69,7 @@ async def dispatch(scope, receive, send, path):
         async for chunk in request.stream():
             body.extend(chunk)
             if len(body) > 32 * 1024 * 1024:
-                raise HTTPException(413, {'code': 'REQUEST_TOO_LARGE', 'message': '上传内容超过当前接口限制'})
+                raise HTTPException(413, {'code': 'REQUEST_TOO_LARGE', 'message': 'The upload exceeds the size limit for this endpoint.'})
         headers = {key: request.headers[key] for key in
                    ('authorization', 'content-type', 'accept', 'idempotency-key', 'last-event-id', 'if-match', 'if-none-match', 'range')
                    if key in request.headers}

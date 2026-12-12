@@ -23,7 +23,7 @@ class FakeKnowledgeService:
                     document_id="doc-1",
                     bucket_id="bucket-1",
                     chunk_index=0,
-                    content="报销上限是 1000 元。",
+                    content="The maximum reimbursement is 1000 CNY.",
                     source_ref="doc-1#chunk-1",
                     metadata={"source": "policy"},
                     created_at="2026-07-27T00:00:00Z",
@@ -74,7 +74,7 @@ def test_local_knowledge_adapter_preserves_service_owned_result() -> None:
             turn_id="turn-1",
             channel="web",
         ),
-        KnowledgeSearchQuery(query="报销上限"),
+        KnowledgeSearchQuery(query="Maximum reimbursement"),
     )
 
     assert result.query_id.startswith("kquery_")
@@ -82,7 +82,7 @@ def test_local_knowledge_adapter_preserves_service_owned_result() -> None:
     assert result.extensions["local_knowledge"]["request_id"] == "req-1"
     request, model_config = FakeKnowledgeService.calls[0]
     assert request.tenant_id == "tenant-1"
-    assert request.query == "报销上限"
+    assert request.query == "Maximum reimbursement"
     assert model_config == "model"
     try:
         runtime.resolve_citation(

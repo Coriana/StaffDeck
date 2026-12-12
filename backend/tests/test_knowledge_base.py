@@ -63,12 +63,12 @@ def test_skill_card_rejects_legacy_steps_and_accepts_graph() -> None:
     with pytest.raises(Exception):
         SkillCard(
             skill_id="skill_test",
-            name="测试技能",
+            name="Testing skills",
             steps=[
                 {
                     "step_id": "collect",
-                    "name": "收集信息",
-                    "instruction": "收集用户信息",
+                    "name": "Collect Information",
+                    "instruction": "Collection of user information",
                     "expected_user_info": ["name"],
                     "allowed_actions": ["ask_user", "continue_flow"],
                 }
@@ -77,21 +77,21 @@ def test_skill_card_rejects_legacy_steps_and_accepts_graph() -> None:
 
     card = SkillCard(
         skill_id="skill_test",
-        name="测试技能",
+        name="Testing skills",
         nodes=[
             {
                 "node_id": "collect",
                 "type": "collect_info",
-                "name": "收集信息",
-                "instruction": "收集用户信息",
+                "name": "Collect Information",
+                "instruction": "Collection of user information",
                 "expected_user_info": ["name"],
                 "allowed_actions": ["ask_user", "continue_flow"],
             },
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "回复",
-                "instruction": "回复用户",
+                "name": "Reply",
+                "instruction": "Reply to User",
                 "allowed_actions": ["answer_user"],
             },
         ],
@@ -110,7 +110,7 @@ def test_skill_card_rejects_legacy_steps_and_accepts_graph() -> None:
 def test_knowledge_ingest_creates_document_buckets_and_chunks_without_auto_discovery() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.commit()
         service = KnowledgeService(db)
         job = service.create_ingest_job(
@@ -118,7 +118,7 @@ def test_knowledge_ingest_creates_document_buckets_and_chunks_without_auto_disco
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_demo",
                 filename="policy.md",
-                content_base64=_b64("# 售后政策\n用户可查询订单。\n\n# 配送\n根据地址评估配送。"),
+                content_base64=_b64("# Post-sale policy\nQuery order for user.\n\n# Distribution\nAssess distribution based on address."),
             )
         )
 
@@ -153,7 +153,7 @@ def test_knowledge_ingest_creates_document_buckets_and_chunks_without_auto_disco
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="配送怎么处理",
+                query="What about the distribution",
                 mode="debug",
                 need_evidence_pack=True,
             )
@@ -181,7 +181,7 @@ def test_related_chunk_expansion_returns_all_siblings_in_source_order() -> None:
             document_id="doc_demo",
             bucket_id="bucket_demo",
             chunk_index=index,
-            content=f"片段 {index}",
+            content=f"Snippet {index}",
             metadata_json={"related_group_id": "doc_demo:bucket_demo:section_1"},
         )
         for index in range(3)
@@ -190,7 +190,7 @@ def test_related_chunk_expansion_returns_all_siblings_in_source_order() -> None:
     expanded = _expand_related_chunks([chunks[1]], [chunks[2], chunks[1], chunks[0]])
 
     assert [chunk.id for chunk in expanded] == ["chunk_0", "chunk_1", "chunk_2"]
-    evidence = _build_evidence_pack("片段 1", expanded)
+    evidence = _build_evidence_pack("Snippet 1", expanded)
     assert [item["chunk_id"] for item in evidence] == ["chunk_0", "chunk_1", "chunk_2"]
 
 
@@ -221,14 +221,14 @@ def test_related_chunk_expansion_is_bounded_around_hit() -> None:
 
 def test_related_groups_only_link_parts_from_one_oversized_paragraph() -> None:
     groups = _chunk_text_related_groups(
-        "# 流程标题\n\n第一条独立说明。\n\n第二条独立说明。\n\n" + ("连续正文。" * 300),
+        "# Process Title\n\nFirst separate statement.\n\nSection 2: A separate statement.\n\n" + ("Continuous body." * 300),
         300,
     )
 
-    assert all("流程标题" not in part for group in groups for part in group)
+    assert all("Process Title" not in part for group in groups for part in group)
     assert len(groups[0]) == 1
     assert len(groups[-1]) > 1
-    assert sum("第一条独立说明" in part for group in groups for part in group) == 1
+    assert sum("First separate statement" in part for group in groups for part in group) == 1
 
 
 def test_diverse_chunk_hits_cover_selected_buckets_before_filling() -> None:
@@ -239,7 +239,7 @@ def test_diverse_chunk_hits_cover_selected_buckets_before_filling() -> None:
             knowledge_base_id="kb_demo",
             document_id="doc_demo",
             bucket_key=f"bucket_{index}",
-            title=f"主题 {index}",
+            title=f"Topic {index}",
             summary="",
         )
         for index in range(3)
@@ -271,10 +271,10 @@ def test_diverse_chunk_hits_cover_selected_buckets_before_filling() -> None:
 
 def test_docx_headings_are_preserved_and_numbered_body_items_are_not_sections() -> None:
     document = Document()
-    document.add_heading("HR 模块", level=1)
-    document.add_heading("入离职办理", level=2)
-    document.add_paragraph("1. 准备材料甲")
-    document.add_paragraph("2. 提交登记表乙")
+    document.add_heading("HR Module", level=1)
+    document.add_heading("Separations", level=2)
+    document.add_paragraph("1. Prepare material A")
+    document.add_paragraph("2. Subtask of registration form B")
     payload = BytesIO()
     document.save(payload)
 
@@ -282,10 +282,10 @@ def test_docx_headings_are_preserved_and_numbered_body_items_are_not_sections() 
     sections = _build_section_nodes(text)
 
     assert file_type == "docx"
-    assert text.startswith("# HR 模块\n## 入离职办理")
-    assert [section["title"] for section in sections] == ["HR 模块", "入离职办理"]
-    assert "1. 准备材料甲" in sections[1]["content"]
-    assert "2. 提交登记表乙" in sections[1]["content"]
+    assert text.startswith("# HR Module\n## Separations")
+    assert [section["title"] for section in sections] == ["HR Module", "Separations"]
+    assert "1. Prepare material A" in sections[1]["content"]
+    assert "2. Subtask of registration form B" in sections[1]["content"]
 
 
 def test_pdf_pages_receive_stable_section_labels(monkeypatch) -> None:
@@ -305,25 +305,25 @@ def test_pdf_pages_receive_stable_section_labels(monkeypatch) -> None:
     sections = _build_section_nodes(text)
 
     assert file_type == "pdf"
-    assert text.startswith("# PDF 文档\n\n## 第 1 页")
-    assert [section["title"] for section in sections] == ["PDF 文档", "第 1 页", "第 3 页"]
-    assert sections[-1]["path"] == "PDF 文档 / 第 3 页"
+    assert text.startswith("# PDF Document\n\n## Page 1")
+    assert [section["title"] for section in sections] == ["PDF Document", "Page 1", "Page 3"]
+    assert sections[-1]["path"] == "PDF Document / Page 3"
 
 
 def test_long_section_continuations_share_one_related_section() -> None:
-    paragraphs = [f"{index}. 流程内容" + ("说明" * 150) for index in range(1, 9)]
+    paragraphs = [f"{index}. Process content" + ("Description" * 150) for index in range(1, 9)]
 
-    sections = _build_section_nodes("# 办理流程\n\n" + "\n\n".join(paragraphs))
+    sections = _build_section_nodes("# Processes\n\n" + "\n\n".join(paragraphs))
 
     assert len(sections) > 1
-    assert {section["title"] for section in sections} == {"办理流程"}
+    assert {section["title"] for section in sections} == {"Processes"}
     assert len({section["related_section_id"] for section in sections}) == 1
 
 
 def test_knowledge_ingest_cancel_queued_job_clears_embedded_content() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.commit()
         service = KnowledgeService(db)
         job = service.create_ingest_job(
@@ -331,7 +331,7 @@ def test_knowledge_ingest_cancel_queued_job_clears_embedded_content() -> None:
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_demo",
                 filename="policy.md",
-                content_base64=_b64("# 售后政策\n用户可查询订单。"),
+                content_base64=_b64("# Post-sale policy\nQuery order for user."),
             )
         )
 
@@ -341,21 +341,21 @@ def test_knowledge_ingest_cancel_queued_job_clears_embedded_content() -> None:
         assert cancelled.status == "cancelled"
         assert cancelled.stage == "cancelled"
         assert cancelled.finished_at is not None
-        assert cancelled.metadata_json["stage_label"] == "已取消"
+        assert cancelled.metadata_json["stage_label"] == "Canceled"
         assert "content_base64" not in cancelled.metadata_json
 
 
 def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_partial",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="partial.md",
             file_type="md",
-            title="半成品",
+            title="Semi-finished",
             status="processing",
         )
         bucket = KnowledgeBucket(
@@ -364,8 +364,8 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="partial",
-            title="半成品目录",
-            summary="半成品摘要",
+            title="Semi-finished Catalogue",
+            summary="Summary of semi-finished products",
         )
         chunk = KnowledgeChunk(
             id="kchunk_partial",
@@ -374,7 +374,7 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
             document_id=document.id,
             bucket_id=bucket.id,
             chunk_index=0,
-            content="半成品引用",
+            content="Semi-finished Reference",
         )
         concept = KnowledgeConcept(
             id="kconcept_partial",
@@ -383,8 +383,8 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
             document_id=document.id,
             concept_id="partial",
             concept_type="Source Document",
-            title="半成品概念",
-            content_md="半成品概念",
+            title="Semi-finished concept",
+            content_md="Semi-finished concept",
         )
         suggestion = KnowledgeDiscoverySuggestion(
             id="kdisc_partial",
@@ -393,7 +393,7 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
             document_id=document.id,
             bucket_id=bucket.id,
             suggestion_type="warning",
-            title="半成品建议",
+            title="Recommendations for semi-finished products",
         )
         job = KnowledgeIngestJob(
             id="kjob_partial",
@@ -404,7 +404,7 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
             status="running",
             stage="chunking",
             progress=0.62,
-            metadata_json={"content_base64": _b64("partial"), "stage_label": "生成引用来源"},
+            metadata_json={"content_base64": _b64("partial"), "stage_label": "Prepare citation sources"},
         )
         db.add(document)
         db.add(bucket)
@@ -443,14 +443,14 @@ def test_knowledge_ingest_cancel_running_job_cleans_partial_artifacts() -> None:
 def test_knowledge_ingest_stale_cancel_request_finalizes_without_worker() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_stale_cancel",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="stale.md",
             file_type="md",
-            title="取消中的半成品",
+            title="Semi-finished under Cancel",
             status="processing",
         )
         job = KnowledgeIngestJob(
@@ -462,7 +462,7 @@ def test_knowledge_ingest_stale_cancel_request_finalizes_without_worker() -> Non
             status="cancel_requested",
             stage="chunking",
             progress=70.0,
-            metadata_json={"content_base64": _b64("partial"), "stage_label": "取消中"},
+            metadata_json={"content_base64": _b64("partial"), "stage_label": "Cancel"},
             updated_at=utc_now() - timedelta(seconds=60),
         )
         db.add(document)
@@ -476,7 +476,7 @@ def test_knowledge_ingest_stale_cancel_request_finalizes_without_worker() -> Non
         assert finalized.status == "cancelled"
         assert finalized.stage == "cancelled"
         assert finalized.document_id is None
-        assert finalized.metadata_json["stage_label"] == "已取消"
+        assert finalized.metadata_json["stage_label"] == "Canceled"
         assert "content_base64" not in finalized.metadata_json
         assert db.get(KnowledgeDocument, document.id) is None
 
@@ -484,21 +484,21 @@ def test_knowledge_ingest_stale_cancel_request_finalizes_without_worker() -> Non
 def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_frontend",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="frontend.md",
             file_type="md",
-            title="前端规范资料",
+            title="Frontend standards",
             status="ready",
             bucket_count=2,
             chunk_count=2,
             metadata_json={
                 "document_card": {
-                    "title": "前端规范资料",
-                    "summary": "前端编码规范、Vue 3、组件规范和命名规范。",
+                    "title": "Frontend standards",
+                    "summary": "Frontend standards for Vue 3 components and naming conventions.",
                 }
             },
         )
@@ -508,8 +508,8 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="citation",
-            title="知识引用测试说明",
-            summary="回答引用展示规则。",
+            title="Citation guide",
+            summary="How to display citations in replies.",
         )
         frontend = KnowledgeBucket(
             id="kbucket_frontend",
@@ -517,8 +517,8 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="frontend",
-            title="前端编码规范",
-            summary="Vue 3、Vite、TypeScript、组件编写和命名规范。",
+            title="Frontend coding standards",
+            summary="Component design and naming conventions for Vue 3, Vite and TypeScript.",
         )
         db.add(document)
         db.add(irrelevant)
@@ -530,8 +530,8 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
                 document_id=document.id,
                 bucket_id=irrelevant.id,
                 chunk_index=0,
-                content="知识引用展示规则。",
-                summary="知识引用展示规则。",
+                content="The rules for the presentation of knowledge references.",
+                summary="The rules for the presentation of knowledge references.",
                 source_ref="citation.md",
             )
         )
@@ -542,8 +542,8 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
                 document_id=document.id,
                 bucket_id=frontend.id,
                 chunk_index=0,
-                content="前端规范包括 Vue 3、Vite、TypeScript 和组件编写规范。",
-                summary="前端规范包括 Vue 3、Vite、TypeScript 和组件编写规范。",
+                content="Front-end specifications include Vue 3, Vite, TypeScript and component preparation specifications.",
+                summary="Front-end specifications include Vue 3, Vite, TypeScript and component preparation specifications.",
                 source_ref="frontend.md",
             )
         )
@@ -553,7 +553,7 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="前端规范有哪些？",
+                query="What are the front-end code standards?",
                 mode="chat",
                 max_buckets=2,
                 need_evidence_pack=True,
@@ -566,15 +566,15 @@ def test_knowledge_search_without_model_uses_relevance_rank_order() -> None:
 @pytest.mark.parametrize(
     "query, expected, fast, scope, query_type",
     [
-        ("请问，报销提交时限？", "expense:1", True, "v1", "answer"),
-        ("如何补办门禁卡？", "expense:2", True, "v1", "answer"),
+       ("Excuse me, claim submission deadline?", "expense:1", True, "v1", "answer"),
+       ("How do I replace an access card?", "expense:2", True, "v1", "answer"),
         ("TICKET-2048", "expense:3", True, "v1", "answer"),
-        ("发票拿到后最晚多久要交？", "expense:1", False, "v1", "answer"),
-        ("上海育儿假期多久？", None, False, "v1", "answer"),
+       ("When is my invoice due?", "expense:1", False, "v1", "answer"),
+       ("How much parental leave is available in Shanghai?", None, False, "v1", "answer"),
         ("TICKET-204", None, False, "v1", "answer"),
-        ("报销提交时限\n上海育儿假", None, False, "v1", "answer"),
-        ("报销提交时限", "expense:1", False, None, "answer"),
-        ("报销提交时限", "expense:1", False, "v1", "policy_check"),
+       ("Claim submission deadline\nChildcare leave in Shanghai", None, False, "v1", "answer"),
+       ("Claim submission deadline", "expense:1", False, None, "answer"),
+       ("Claim submission deadline", "expense:1", False, "v1", "policy_check"),
     ],
 )
 def test_small_knowledge_lookup_preserves_evidence_and_uncertain_routing(
@@ -584,22 +584,22 @@ def test_small_knowledge_lookup_preserves_evidence_and_uncertain_routing(
         document = KnowledgeDocument(
             id="expense", tenant_id="tenant_demo", knowledge_base_id="kb_demo",
             knowledge_base_version_id="v1", filename="office.md", file_type="md",
-            title="办公办事指南", status="ready",
+            title="Office guidance", status="ready",
         )
         other_version = KnowledgeDocument(
             id="unselected", tenant_id="tenant_demo", knowledge_base_id="kb_demo",
             knowledge_base_version_id="v2", filename="private.md", file_type="md",
-            title="另一版本", status="ready",
+            title="Another version", status="ready",
         )
         bucket = KnowledgeBucket(
             id="office", tenant_id="tenant_demo", knowledge_base_id="kb_demo",
             knowledge_base_version_id="v1", document_id=document.id, bucket_key="office",
-            title="办公办事索引", summary="报销和办公室常见问题",
+            title="Office index", summary="Claims and common office issues",
         )
         entries = [
-            "报销提交时限。拿到发票后最晚 30 天提交报销。",
-            "补办门禁卡。带工牌到前台登记，旧卡会注销。",
-            "TICKET-2048。审批记录可以从工单详情下载。",
+            "Claim submission deadline: Submit your claim within 30 days of receiving the invoice.",
+            "How do I replace an access card? Register at reception with your employee ID. The old card will be canceled.",
+            "TICKET-2048. Download approval records from the ticket details.",
         ]
         db.add_all([document, other_version, bucket])
         for index, content in enumerate(entries, 1):
@@ -646,7 +646,7 @@ def test_small_knowledge_lookup_preserves_evidence_and_uncertain_routing(
 def test_model_driven_document_route_does_not_fall_back_to_lexical_matching(monkeypatch) -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.add(
             KnowledgeDocument(
                 id="kdoc_frontend",
@@ -654,9 +654,9 @@ def test_model_driven_document_route_does_not_fall_back_to_lexical_matching(monk
                 knowledge_base_id="kb_demo",
                 filename="frontend.md",
                 file_type="md",
-                title="前端规范资料",
+                title="Frontend standards",
                 status="ready",
-                metadata_json={"document_card": {"title": "前端规范资料", "summary": "前端编码规范。"}},
+                metadata_json={"document_card": {"title": "Frontend standards", "summary": "Frontend coding standards."}},
             )
         )
         db.commit()
@@ -666,7 +666,7 @@ def test_model_driven_document_route_does_not_fall_back_to_lexical_matching(monk
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="前端规范有哪些？",
+                query="What are the front-end code standards?",
                 mode="chat",
             ),
             ModelConfig(id="model_route", tenant_id="tenant_demo", name="Route", model="route"),
@@ -680,16 +680,16 @@ def test_model_driven_document_route_does_not_fall_back_to_lexical_matching(monk
 def test_model_route_failure_falls_back_to_lexical_matching(monkeypatch) -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_leave",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="leave.md",
             file_type="md",
-            title="离职办理",
+            title="Separations",
             status="ready",
-            metadata_json={"document_card": {"title": "离职办理", "summary": "离职申请流程"}},
+            metadata_json={"document_card": {"title": "Separations", "summary": "Separation request process"}},
         )
         bucket = KnowledgeBucket(
             id="kbucket_leave",
@@ -697,8 +697,8 @@ def test_model_route_failure_falls_back_to_lexical_matching(monkeypatch) -> None
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="leave",
-            title="离职申请流程",
-            summary="员工申请离职需要提交审批",
+            title="Separation request process",
+            summary="Employee separation requests require approval.",
         )
         db.add(document)
         db.add(bucket)
@@ -709,7 +709,7 @@ def test_model_route_failure_falls_back_to_lexical_matching(monkeypatch) -> None
                 document_id=document.id,
                 bucket_id=bucket.id,
                 chunk_index=0,
-                content="员工申请离职后进入标准审批流程。",
+                content="Employee separation requests go through standard approval.",
             )
         )
         db.commit()
@@ -724,7 +724,7 @@ def test_model_route_failure_falls_back_to_lexical_matching(monkeypatch) -> None
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="怎么申请离职",
+                query="How do you apply for separation",
             ),
             ModelConfig(id="model_route", tenant_id="tenant_demo", name="Route", model="route"),
         )
@@ -738,16 +738,16 @@ def test_model_route_failure_falls_back_to_lexical_matching(monkeypatch) -> None
 def test_document_loading_does_not_hide_relevant_rows_after_first_40() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         relevant = KnowledgeDocument(
             id="kdoc_relevant_old",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="social-security.md",
             file_type="md",
-            title="社保公积金办理",
+            title="Social Security Fund",
             status="ready",
-            metadata_json={"document_card": {"summary": "医保与社保办理规则"}},
+            metadata_json={"document_card": {"summary": "Health and social security rules"}},
         )
         db.add(relevant)
         for index in range(145):
@@ -758,7 +758,7 @@ def test_document_loading_does_not_hide_relevant_rows_after_first_40() -> None:
                     knowledge_base_id="kb_demo",
                     filename=f"other-{index}.md",
                     file_type="md",
-                    title=f"其他资料 {index}",
+                    title=f"Other information {index}",
                     status="ready",
                 )
             )
@@ -768,14 +768,14 @@ def test_document_loading_does_not_hide_relevant_rows_after_first_40() -> None:
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="社保怎么办理",
+                query="What about social security",
             )
         )
 
         assert len(documents) == 146
         assert relevant.id in {document.id for document in documents}
         route_documents = _route_candidates(
-            _score_documents("社保怎么办理", documents), documents, 120
+            _score_documents("What about social security", documents), documents, 120
         )
         assert relevant.id in {document.id for document in route_documents}
 
@@ -792,7 +792,7 @@ def test_document_route_card_keeps_late_outline_entries() -> None:
         metadata_json={
             "document_card": {
                 "outline": [
-                    {"title": f"章节 {index}", "path": f"HR / 章节 {index}"}
+                    {"title": f"Section {index}", "path": f"HR / Section {index}"}
                     for index in range(1, 17)
                 ]
             }
@@ -801,14 +801,14 @@ def test_document_route_card_keeps_late_outline_entries() -> None:
 
     card = _document_card_for_route(document)
 
-    assert card["outline"][-1] == "HR / 章节 16"
+    assert card["outline"][-1] == "HR / Section 16"
 
 
 def test_query_scoring_reduces_generic_question_noise() -> None:
-    query = "怎么申请离职"
+    query = "How do you apply for separation"
 
-    assert _score_text(query, "员工申请离职后进入标准审批流程") > _score_text(
-        query, "申请在职收入证明"
+    assert _score_text(query, "Employee separation requests go through standard approval") > _score_text(
+        query, "Request proof of employment and income"
     )
 
 
@@ -816,16 +816,16 @@ def test_knowledge_search_records_persistent_substep_spans() -> None:
     events: list[tuple[str, dict]] = []
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_frontend",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="frontend.md",
             file_type="md",
-            title="前端规范资料",
+            title="Frontend standards",
             status="ready",
-            metadata_json={"document_card": {"title": "前端规范资料", "summary": "前端规范"}},
+            metadata_json={"document_card": {"title": "Frontend standards", "summary": "Frontend standards"}},
         )
         bucket = KnowledgeBucket(
             id="kbucket_frontend",
@@ -833,8 +833,8 @@ def test_knowledge_search_records_persistent_substep_spans() -> None:
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="frontend",
-            title="前端规范",
-            summary="Vue 3 与 TypeScript",
+            title="Frontend standards",
+            summary="Vue 3 and TypeScript",
         )
         db.add(document)
         db.add(bucket)
@@ -845,8 +845,8 @@ def test_knowledge_search_records_persistent_substep_spans() -> None:
                 document_id=document.id,
                 bucket_id=bucket.id,
                 chunk_index=0,
-                content="前端规范包括 Vue 3 与 TypeScript。",
-                summary="前端规范",
+                content="Front-end specifications include Vue 3 and TypeScript.",
+                summary="Frontend standards",
                 source_ref="frontend.md",
             )
         )
@@ -859,7 +859,7 @@ def test_knowledge_search_records_persistent_substep_spans() -> None:
                 KnowledgeSearchRequest(
                     tenant_id="tenant_demo",
                     knowledge_base_ids=["kb_demo"],
-                    query="前端规范",
+                    query="Frontend standards",
                     mode="chat",
                     need_evidence_pack=True,
                 )
@@ -892,14 +892,14 @@ def test_knowledge_search_records_persistent_substep_spans() -> None:
 def test_legacy_knowledge_without_new_metadata_remains_searchable() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_legacy",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="legacy-policy.txt",
             file_type="txt",
-            title="年假制度",
+            title="Annual leave system",
             status="ready",
             metadata_json={},
         )
@@ -909,7 +909,7 @@ def test_legacy_knowledge_without_new_metadata_remains_searchable() -> None:
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="legacy",
-            title="年假制度",
+            title="Annual leave system",
             summary="",
             metadata_json={},
         )
@@ -920,7 +920,7 @@ def test_legacy_knowledge_without_new_metadata_remains_searchable() -> None:
             document_id=document.id,
             bucket_id=bucket.id,
             chunk_index=0,
-            content="年假余额以系统中的有效记录为准。",
+            content="The annual leave balance is based on valid records in the system.",
             metadata_json={},
         )
         db.add(document)
@@ -932,7 +932,7 @@ def test_legacy_knowledge_without_new_metadata_remains_searchable() -> None:
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
                 knowledge_base_ids=["kb_demo"],
-                query="年假",
+                query="Annual leave",
             )
         )
 
@@ -946,12 +946,12 @@ def test_okf_search_does_not_require_manually_curated_business_terms() -> None:
         knowledge_base_id="kb_demo",
         concept_id="sources/internal-document",
         concept_type="Source Document",
-        title="内部文档说明",
-        description="介绍可用文档及其适用范围。",
-        content_md="# 内部文档说明\n\n这份文档记录服务流程。",
+        title="Description of the internal document",
+        description="Describes the available documents and their scope of application.",
+        content_md="# Description of the internal document\n\nThis document describes the support process.",
     )
 
-    assert search_concepts("文档", [concept]) == [concept]
+    assert search_concepts("Document", [concept]) == [concept]
 
 
 def test_knowledge_search_api_uses_selected_model_config(monkeypatch) -> None:
@@ -965,8 +965,8 @@ def test_knowledge_search_api_uses_selected_model_config(monkeypatch) -> None:
 
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True))
-        db.add(KnowledgeBase(id="kb_search", tenant_id="tenant_demo", name="检索知识库"))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True))
+        db.add(KnowledgeBase(id="kb_search", tenant_id="tenant_demo", name="Retrieve Knowledge Base"))
         db.add(
             ModelConfig(
                 id="model_default",
@@ -994,7 +994,7 @@ def test_knowledge_search_api_uses_selected_model_config(monkeypatch) -> None:
         search_knowledge(
             KnowledgeSearchRequest(
                 tenant_id="tenant_demo",
-                query="测试检索",
+                query="Test Search",
                 model_config_id="model_selected",
             ),
             db,
@@ -1005,7 +1005,7 @@ def test_knowledge_search_api_uses_selected_model_config(monkeypatch) -> None:
 
 
 def test_knowledge_base_read_keeps_archived_rows_visible_despite_active_versions() -> None:
-    row = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库", status="archived")
+    row = KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base", status="archived")
     version = KnowledgeBaseVersion(
         tenant_id="tenant_demo",
         knowledge_base_id=row.id,
@@ -1029,16 +1029,16 @@ def test_knowledge_base_read_keeps_archived_rows_visible_despite_active_versions
 def test_list_documents_without_agent_scope_returns_only_open_gallery_documents() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="开放广场", is_overall=True))
-        db.add(KnowledgeBase(id="kb_open", tenant_id="tenant_demo", name="开放知识库"))
-        db.add(KnowledgeBase(id="kb_private", tenant_id="tenant_demo", name="私有知识库"))
+        db.add(AgentProfile(id="agent_overall", tenant_id="tenant_demo", name="Marketplace", is_overall=True))
+        db.add(KnowledgeBase(id="kb_open", tenant_id="tenant_demo", name="Open knowledge base"))
+        db.add(KnowledgeBase(id="kb_private", tenant_id="tenant_demo", name="Private knowledge base"))
         db.add(
             KnowledgeBaseVersion(
                 id="kbv_open",
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_open",
                 version="1.0.0",
-                name="开放知识库",
+                name="Open knowledge base",
             )
         )
         db.add(
@@ -1047,7 +1047,7 @@ def test_list_documents_without_agent_scope_returns_only_open_gallery_documents(
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_private",
                 version="1.0.0",
-                name="私有知识库",
+                name="Private knowledge base",
             )
         )
         db.add(
@@ -1058,7 +1058,7 @@ def test_list_documents_without_agent_scope_returns_only_open_gallery_documents(
                 knowledge_base_version_id="kbv_open",
                 filename="open.md",
                 file_type="md",
-                title="开放资料",
+                title="Open Information",
                 status="ready",
             )
         )
@@ -1070,7 +1070,7 @@ def test_list_documents_without_agent_scope_returns_only_open_gallery_documents(
                 knowledge_base_version_id="kbv_private",
                 filename="private.md",
                 file_type="md",
-                title="私有资料",
+                title="Private data",
                 status="ready",
             )
         )
@@ -1086,14 +1086,14 @@ def test_list_documents_without_agent_scope_returns_only_open_gallery_documents(
 def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.add(
             KnowledgeBaseVersion(
                 id="kbv_demo",
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_demo",
                 version="1.0.0",
-                name="默认知识库",
+                name="Default Knowledge Base",
                 status="active",
             )
         )
@@ -1104,19 +1104,19 @@ def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
             knowledge_base_version_id="kbv_demo",
             filename="demo.md",
             file_type="md",
-            title="旧标题",
+            title="Old Title",
             status="ready",
             bucket_count=1,
             chunk_count=1,
             metadata_json={
-                "document_card": {"title": "旧卡片标题", "summary": "文档摘要"},
+                "document_card": {"title": "Old card title", "summary": "Document Summary"},
                 "section_tree": [
                     {
                         "section_id": "intro",
-                        "title": "介绍",
-                        "path": "介绍",
-                        "summary": "旧章节摘要",
-                        "content": "旧章节内容",
+                        "title": "Introduction",
+                        "path": "Introduction",
+                        "summary": "Summary of old chapters",
+                        "content": "Previous Chapter Contents",
                     }
                 ],
             },
@@ -1127,10 +1127,10 @@ def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
             knowledge_base_version_id="kbv_demo",
             document_id=document.id,
             bucket_key="intro",
-            title="介绍",
-            summary="旧桶摘要",
+            title="Introduction",
+            summary="Previous topic summary",
             token_estimate=10,
-            metadata_json={"content": "旧桶内容", "section_ids": ["intro"], "section_paths": ["介绍"]},
+            metadata_json={"content": "Previous topic content", "section_ids": ["intro"], "section_paths": ["Introduction"]},
         )
         stale_source = KnowledgeConcept(
             tenant_id="tenant_demo",
@@ -1139,8 +1139,8 @@ def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
             document_id=document.id,
             concept_id="sources/old-title",
             concept_type="Source Document",
-            title="旧卡片标题",
-            description="旧来源",
+            title="Old card title",
+            description="Old Source",
             content_md="# Old",
         )
         db.add(document)
@@ -1150,12 +1150,12 @@ def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
 
         updated = update_document(
             document.id,
-            KnowledgeDocumentUpdateRequest(tenant_id="tenant_demo", title="新标题"),
+            KnowledgeDocumentUpdateRequest(tenant_id="tenant_demo", title="New Title"),
             db,
         )
 
-        assert updated.title == "新标题"
-        assert updated.metadata["document_card"]["title"] == "新标题"
+        assert updated.title == "New Title"
+        assert updated.metadata["document_card"]["title"] == "New Title"
         source_concepts = db.exec(
             select(KnowledgeConcept).where(
                 KnowledgeConcept.tenant_id == "tenant_demo",
@@ -1164,21 +1164,21 @@ def test_update_document_syncs_document_card_and_okf_source_concept() -> None:
             )
         ).all()
         assert len(source_concepts) == 1
-        assert source_concepts[0].title == "新标题"
+        assert source_concepts[0].title == "New Title"
         assert source_concepts[0].concept_id != "sources/old-title"
 
 
 def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.add(
             KnowledgeBaseVersion(
                 id="kbv_demo",
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_demo",
                 version="1.0.0",
-                name="默认知识库",
+                name="Default Knowledge Base",
                 status="active",
             )
         )
@@ -1189,11 +1189,11 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
             knowledge_base_version_id="kbv_demo",
             filename="demo.md",
             file_type="md",
-            title="旧标题",
+            title="Old Title",
             status="ready",
             bucket_count=1,
             chunk_count=1,
-            metadata_json={"raw_text": "# 旧内容\n\n即将被替换。"},
+            metadata_json={"raw_text": "# Old\n\nAbout to be replaced."},
         )
         bucket = KnowledgeBucket(
             id="kbucket_old",
@@ -1202,10 +1202,10 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
             knowledge_base_version_id="kbv_demo",
             document_id=document.id,
             bucket_key="old",
-            title="旧索引",
-            summary="旧摘要",
+            title="Old Index",
+            summary="Old Summary",
             token_estimate=10,
-            metadata_json={"content": "旧内容"},
+            metadata_json={"content": "Old"},
         )
         db.add(document)
         db.add(bucket)
@@ -1217,7 +1217,7 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
                 document_id=document.id,
                 bucket_id=bucket.id,
                 chunk_index=0,
-                content="旧内容",
+                content="Old",
             )
         )
         db.add(
@@ -1228,8 +1228,8 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
                 document_id=document.id,
                 concept_id="sources/old-title",
                 concept_type="Source Document",
-                title="旧标题",
-                content_md="# 旧标题\n\n旧内容",
+                title="Old Title",
+                content_md="# Old Title\n\nOld",
             )
         )
         db.commit()
@@ -1238,15 +1238,15 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
             document.id,
             KnowledgeDocumentUpdateRequest(
                 tenant_id="tenant_demo",
-                title="新版制度",
-                content_md="# 新版制度\n\n## 适用范围\n\n仅适用于在线编辑测试。",
+                title="New version of the system",
+                content_md="# New version of the system\n\n## Scope of application\n\nOnly for online editing tests.",
                 expected_updated_at=document.updated_at.isoformat(),
             ),
             db,
         )
 
-        assert updated.title == "新版制度"
-        assert updated.metadata["raw_text"].startswith("# 新版制度")
+        assert updated.title == "New version of the system"
+        assert updated.metadata["raw_text"].startswith("# New version of the system")
         assert updated.metadata["section_stats"]["section_count"] >= 2
         assert updated.bucket_count >= 1
         assert updated.chunk_count >= 1
@@ -1254,27 +1254,27 @@ def test_update_document_content_rebuilds_all_derived_knowledge() -> None:
             select(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id)
         ).all()
         assert chunks
-        assert all("旧内容" not in row.content for row in chunks)
-        assert any("在线编辑测试" in row.content for row in chunks)
+        assert all("Old" not in row.content for row in chunks)
+        assert any("online editing tests" in row.content for row in chunks)
         concepts = db.exec(
             select(KnowledgeConcept).where(KnowledgeConcept.document_id == document.id)
         ).all()
         assert concepts
         assert all(row.concept_id != "sources/old-title" for row in concepts)
-        assert any(row.title == "新版制度" for row in concepts)
+        assert any(row.title == "New version of the system" for row in concepts)
 
 
 def test_update_document_content_rejects_stale_editor_revision() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         document = KnowledgeDocument(
             id="kdoc_demo",
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             filename="demo.md",
             file_type="md",
-            title="制度",
+            title="System",
             status="ready",
         )
         db.add(document)
@@ -1285,7 +1285,7 @@ def test_update_document_content_rejects_stale_editor_revision() -> None:
                 document.id,
                 KnowledgeDocumentUpdateRequest(
                     tenant_id="tenant_demo",
-                    content_md="# 冲突内容",
+                    content_md="# Conflict content",
                     expected_updated_at="2020-01-01T00:00:00",
                 ),
                 db,
@@ -1297,14 +1297,14 @@ def test_update_document_content_rejects_stale_editor_revision() -> None:
 def test_update_chunk_refreshes_bucket_content_and_okf_topic() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.add(
             KnowledgeBaseVersion(
                 id="kbv_demo",
                 tenant_id="tenant_demo",
                 knowledge_base_id="kb_demo",
                 version="1.0.0",
-                name="默认知识库",
+                name="Default Knowledge Base",
                 status="active",
             )
         )
@@ -1315,11 +1315,11 @@ def test_update_chunk_refreshes_bucket_content_and_okf_topic() -> None:
             knowledge_base_version_id="kbv_demo",
             filename="demo.md",
             file_type="md",
-            title="测试文档",
+            title="Test Document",
             status="ready",
             bucket_count=1,
             chunk_count=1,
-            metadata_json={"document_card": {"title": "测试文档", "summary": "文档摘要"}},
+            metadata_json={"document_card": {"title": "Test Document", "summary": "Document Summary"}},
         )
         bucket = KnowledgeBucket(
             id="kbucket_demo",
@@ -1328,10 +1328,10 @@ def test_update_chunk_refreshes_bucket_content_and_okf_topic() -> None:
             knowledge_base_version_id="kbv_demo",
             document_id=document.id,
             bucket_key="refund",
-            title="退款规则",
-            summary="旧退款规则摘要",
+            title="Refund rules",
+            summary="Summary of old refund rules",
             token_estimate=10,
-            metadata_json={"content": "旧退款规则内容"},
+            metadata_json={"content": "Content of old refund rules"},
         )
         chunk = KnowledgeChunk(
             id="kchunk_demo",
@@ -1341,8 +1341,8 @@ def test_update_chunk_refreshes_bucket_content_and_okf_topic() -> None:
             document_id=document.id,
             bucket_id=bucket.id,
             chunk_index=0,
-            content="旧退款规则内容",
-            summary="旧摘要",
+            content="Content of old refund rules",
+            summary="Old Summary",
         )
         db.add(document)
         db.add(bucket)
@@ -1351,36 +1351,36 @@ def test_update_chunk_refreshes_bucket_content_and_okf_topic() -> None:
 
         update_chunk(
             chunk.id,
-            KnowledgeChunkUpdateRequest(tenant_id="tenant_demo", content="新退款规则内容", summary="新摘要"),
+            KnowledgeChunkUpdateRequest(tenant_id="tenant_demo", content="Content of the new refund rules", summary="New Summary"),
             db,
         )
 
         refreshed_bucket = db.get(KnowledgeBucket, bucket.id)
         assert refreshed_bucket is not None
-        assert "新退款规则内容" in refreshed_bucket.metadata_json["content"]
+        assert "Content of the new refund rules" in refreshed_bucket.metadata_json["content"]
         topic = db.exec(
             select(KnowledgeConcept).where(
                 KnowledgeConcept.tenant_id == "tenant_demo",
                 KnowledgeConcept.document_id == document.id,
-                KnowledgeConcept.title == "退款规则",
+                KnowledgeConcept.title == "Refund rules",
             )
         ).one()
-        assert "新退款规则内容" in topic.content_md
+        assert "Content of the new refund rules" in topic.content_md
 
 
 def test_confirm_discovery_is_required_before_tool_or_skill_enters_runtime() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         suggestion = KnowledgeDiscoverySuggestion(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="tool",
-            title="会员权益核对",
+            title="Member rights checks",
             payload_json={
                 "name": "member.benefit_reconcile",
-                "display_name": "会员权益核对",
+                "display_name": "Member rights checks",
                 "method": "POST",
                 "url": "/api/mock/member/benefit-reconcile",
             },
@@ -1400,19 +1400,19 @@ def test_confirm_discovery_is_required_before_tool_or_skill_enters_runtime() -> 
 def test_confirm_discovery_rejects_tool_without_url() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         suggestion = KnowledgeDiscoverySuggestion(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="tool",
-            title="缺少地址的工具",
+            title="Missing address tool",
             payload_json={"name": "missing.url"},
         )
         db.add(suggestion)
         db.commit()
 
-        with pytest.raises(KnowledgeDiscoveryValidationError, match="缺少 url"):
+        with pytest.raises(KnowledgeDiscoveryValidationError, match="needs a URL"):
             KnowledgeService(db).confirm_discovery(suggestion)
 
         db.refresh(suggestion)
@@ -1423,7 +1423,7 @@ def test_confirm_discovery_rejects_tool_without_url() -> None:
 def test_confirm_discovery_api_returns_422_for_invalid_skill() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         user = User(
             id="user_admin",
             tenant_id="tenant_demo",
@@ -1436,8 +1436,8 @@ def test_confirm_discovery_api_returns_422_for_invalid_skill() -> None:
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="skill",
-            title="错误格式的技能",
-            payload_json={"draft_skill": {"skill_id": "invalid", "name": "错误格式"}},
+            title="Wrong format skills",
+            payload_json={"draft_skill": {"skill_id": "invalid", "name": "Error Formatting"}},
         )
         db.add(user)
         db.add(suggestion)
@@ -1453,7 +1453,7 @@ def test_confirm_discovery_api_returns_422_for_invalid_skill() -> None:
 def test_confirm_discovery_api_returns_409_for_non_pending_status() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         user = User(
             id="user_admin",
             tenant_id="tenant_demo",
@@ -1466,7 +1466,7 @@ def test_confirm_discovery_api_returns_409_for_non_pending_status() -> None:
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="warning",
-            title="已处理建议",
+            title="Recommendations addressed",
             status="confirmed",
         )
         db.add(user)
@@ -1477,27 +1477,27 @@ def test_confirm_discovery_api_returns_409_for_non_pending_status() -> None:
             confirm_discovery_api(suggestion.id, "tenant_demo", db, user)
 
         assert getattr(exc_info.value, "status_code", None) == 409
-        assert "只有待处理建议可以确认" in str(getattr(exc_info.value, "detail", ""))
+        assert "Only pending suggestions can be confirmed" in str(getattr(exc_info.value, "detail", ""))
 
 
 def test_confirm_discovery_rejects_noncanonical_skill_graph() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         suggestion = KnowledgeDiscoverySuggestion(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="skill",
-            title="差旅报销审批",
+            title="Travel claim review",
             payload_json={
                 "draft_skill": {
                     "skill_id": "expense.travel_approval",
-                    "name": "差旅报销审批",
+                    "name": "Travel claim review",
                     "nodes": [
-                        {"id": "start", "type": "start", "label": "开始"},
-                        {"id": "approve", "type": "action", "label": "主管审批", "description": "核对单据"},
-                        {"id": "end", "type": "terminal", "label": "完成"},
+                        {"id": "start", "type": "start", "label": "Start"},
+                        {"id": "approve", "type": "action", "label": "Competent authority for approval", "description": "Checking documents"},
+                        {"id": "end", "type": "terminal", "label": "Complete"},
                     ],
                     "edges": [
                         {"from": "start", "to": "approve"},
@@ -1523,13 +1523,13 @@ def test_confirm_discovery_rejects_noncanonical_skill_graph() -> None:
 def test_confirm_discovery_does_not_overwrite_existing_skill() -> None:
     card = SkillCard(
         skill_id="expense.travel_approval",
-        name="知识发现技能",
+        name="Suggested knowledge skill",
         nodes=[
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "反馈结果",
-                "instruction": "反馈结果。",
+                "name": "Feedback results",
+                "instruction": "Feedback results.",
             }
         ],
         edges=[],
@@ -1538,13 +1538,13 @@ def test_confirm_discovery_does_not_overwrite_existing_skill() -> None:
     )
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         existing = Skill(
             tenant_id="tenant_demo",
             skill_id=card.skill_id,
-            name="生产技能",
+            name="Published skill",
             version="2.0.0",
-            content_json={**card.model_dump(mode="json"), "name": "生产技能", "version": "2.0.0"},
+            content_json={**card.model_dump(mode="json"), "name": "Published skill", "version": "2.0.0"},
             status="published",
         )
         suggestion = KnowledgeDiscoverySuggestion(
@@ -1559,12 +1559,12 @@ def test_confirm_discovery_does_not_overwrite_existing_skill() -> None:
         db.add(suggestion)
         db.commit()
 
-        with pytest.raises(KnowledgeDiscoveryConflictError, match="不能通过知识发现覆盖"):
+        with pytest.raises(KnowledgeDiscoveryConflictError, match="Discovery cannot overwrite"):
             KnowledgeService(db).confirm_discovery(suggestion)
 
         db.refresh(existing)
         db.refresh(suggestion)
-        assert existing.name == "生产技能"
+        assert existing.name == "Published skill"
         assert existing.version == "2.0.0"
         assert existing.status == "published"
         assert suggestion.status == "pending"
@@ -1574,19 +1574,19 @@ def test_confirm_discovery_does_not_overwrite_existing_skill() -> None:
 def test_confirm_discovery_only_allows_pending_status(status: str) -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         suggestion = KnowledgeDiscoverySuggestion(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="warning",
-            title="状态检查",
+            title="Status check",
             status=status,
         )
         db.add(suggestion)
         db.commit()
 
-        with pytest.raises(KnowledgeDiscoveryConflictError, match="只有待处理建议可以确认"):
+        with pytest.raises(KnowledgeDiscoveryConflictError, match="Only pending suggestions can be confirmed"):
             KnowledgeService(db).confirm_discovery(suggestion)
 
         db.refresh(suggestion)
@@ -1596,13 +1596,13 @@ def test_confirm_discovery_only_allows_pending_status(status: str) -> None:
 def test_confirm_discovery_rolls_back_resource_when_status_commit_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         suggestion = KnowledgeDiscoverySuggestion(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id="doc_1",
             suggestion_type="tool",
-            title="会员权益核对",
+            title="Member rights checks",
             payload_json={"name": "member.benefit_reconcile", "url": "/api/mock/member"},
         )
         db.add(suggestion)
@@ -1623,14 +1623,14 @@ def test_confirm_discovery_rolls_back_resource_when_status_commit_fails(monkeypa
 def test_discovered_skill_rejects_unknown_fields_instead_of_dropping_them() -> None:
     payload = {
         "skill_id": "expense.travel_approval",
-        "name": "差旅报销审批",
+        "name": "Travel claim review",
         "nodes": [
             {
                 "node_id": "start",
                 "type": "response",
-                "name": "反馈结果",
-                "instruction": "反馈结果。",
-                "prompt": "这个字段不能被静默丢弃",
+                "name": "Feedback results",
+                "instruction": "Feedback results.",
+                "prompt": "Do not silently discard a node with a misspelled field.",
             }
         ],
         "edges": [],
@@ -1645,26 +1645,26 @@ def test_discovered_skill_rejects_unknown_fields_instead_of_dropping_them() -> N
 def test_discovered_skill_requires_connected_start_to_terminal_graph() -> None:
     payload = {
         "skill_id": "expense.travel_approval",
-        "name": "差旅报销审批",
+        "name": "Travel claim review",
         "nodes": [
             {
                 "node_id": "start",
                 "type": "collect_info",
-                "name": "收集材料",
-                "instruction": "收集材料。",
+                "name": "Collection of materials",
+                "instruction": "Collection of materials.",
             },
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "反馈结果",
-                "instruction": "反馈结果。",
+                "name": "Feedback results",
+                "instruction": "Feedback results.",
                 "allowed_actions": ["answer_user"],
             },
             {
                 "node_id": "orphan",
                 "type": "response",
-                "name": "孤立节点",
-                "instruction": "处理孤立步骤。",
+                "name": "Isolated nodes",
+                "instruction": "Addressing isolated steps.",
             },
         ],
         "edges": [{"source_node_id": "start", "next_node_id": "reply"}],
@@ -1672,30 +1672,30 @@ def test_discovered_skill_requires_connected_start_to_terminal_graph() -> None:
         "terminal_node_ids": ["reply"],
     }
 
-    with pytest.raises(KnowledgeDiscoveryValidationError, match="无法从开始节点到达"):
+    with pytest.raises(KnowledgeDiscoveryValidationError, match="Nodes unreachable from the start"):
         validate_discovered_skill(payload)
 
     payload["edges"].append({"source_node_id": "start", "next_node_id": "orphan"})
-    with pytest.raises(KnowledgeDiscoveryValidationError, match="无法到达结束节点"):
+    with pytest.raises(KnowledgeDiscoveryValidationError, match="Nodes without a path to a terminal node"):
         validate_discovered_skill(payload)
 
 
 def test_discovery_only_marks_valid_skill_as_pending(monkeypatch: pytest.MonkeyPatch) -> None:
     valid_skill = {
         "skill_id": "expense.travel_approval",
-        "name": "差旅报销审批",
+        "name": "Travel claim review",
         "nodes": [
             {
                 "node_id": "collect",
                 "type": "collect_info",
-                "name": "收集材料",
-                "instruction": "收集报销单据。",
+                "name": "Collection of materials",
+                "instruction": "Collection of claims.",
             },
             {
                 "node_id": "reply",
                 "type": "response",
-                "name": "反馈结果",
-                "instruction": "反馈审批结果。",
+                "name": "Feedback results",
+                "instruction": "Feedback on approval results.",
                 "allowed_actions": ["answer_user", "handoff_human"],
             },
         ],
@@ -1707,18 +1707,18 @@ def test_discovery_only_marks_valid_skill_as_pending(monkeypatch: pytest.MonkeyP
         "discoveries": [
             {
                 "suggestion_type": "skill",
-                "title": "差旅报销审批",
-                "reason": "原文包含完整流程。",
+                "title": "Travel claim review",
+                "reason": "Original contains the full process.",
                 "payload": {"draft_skill": valid_skill},
             },
             {
                 "suggestion_type": "skill",
-                "title": "错误格式的技能",
-                "reason": "模型使用了非标准字段。",
+                "title": "Wrong format skills",
+                "reason": "The model uses non-standard fields.",
                 "payload": {
                     "draft_skill": {
                         **valid_skill,
-                        "nodes": [{"id": "collect", "label": "收集材料"}],
+                        "nodes": [{"id": "collect", "label": "Collection of materials"}],
                     }
                 },
             },
@@ -1730,12 +1730,12 @@ def test_discovery_only_marks_valid_skill_as_pending(monkeypatch: pytest.MonkeyP
 
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="默认知识库"))
+        db.add(KnowledgeBase(id="kb_demo", tenant_id="tenant_demo", name="Default Knowledge Base"))
         db.add(
             ModelConfig(
                 id="model_demo",
                 tenant_id="tenant_demo",
-                name="测试模型",
+                name="Test model",
                 api_key_encrypted="unused",
                 model="test",
                 is_default=True,
@@ -1746,16 +1746,16 @@ def test_discovery_only_marks_valid_skill_as_pending(monkeypatch: pytest.MonkeyP
             knowledge_base_id="kb_demo",
             filename="expense.md",
             file_type="md",
-            title="报销制度",
+            title="Reimbursement policy",
         )
         bucket = KnowledgeBucket(
             tenant_id="tenant_demo",
             knowledge_base_id="kb_demo",
             document_id=document.id,
             bucket_key="expense",
-            title="差旅报销",
-            summary="差旅报销审批流程",
-            metadata_json={"content": "提交材料后审批并反馈结果。"},
+            title="Travel reimbursement",
+            summary="Travel claims approval process",
+            metadata_json={"content": "Submit the documents for approval and report the outcome."},
         )
         job = KnowledgeIngestJob(
             tenant_id="tenant_demo",
@@ -1776,8 +1776,8 @@ def test_discovery_only_marks_valid_skill_as_pending(monkeypatch: pytest.MonkeyP
 
         rows = db.exec(select(KnowledgeDiscoverySuggestion)).all()
         assert {row.title: row.status for row in rows} == {
-            "差旅报销审批": "pending",
-            "错误格式的技能": "invalid",
+            "Travel claim review": "pending",
+            "Wrong format skills": "invalid",
         }
         valid_row = next(row for row in rows if row.status == "pending")
         stored_skill = valid_row.payload_json["draft_skill"]

@@ -44,21 +44,21 @@ def test_create_then_reuse_channel_session() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         binding, user = _seed(db)
-        first = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_wxid_1", "你好，帮我查下订单")
+        first = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_wxid_1", "Hello. Check my orders")
         db.commit()
 
         assert first.channel == "wechat"
         assert first.external_conv_id == "wechat_p2p_wxid_1"
         assert first.agent_id == "agent_1"
         assert first.user_id == user.id
-        assert first.title == "你好，帮我查下订单"
+        assert first.title == "Hello. Check my orders"
         assert first.channel_binding_id == binding.id
 
-        second = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_wxid_1", "另一条消息")
+        second = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_wxid_1", "Another message")
         db.commit()
         assert second.id == first.id
-        # 复用时标题不被覆盖
-        assert second.title == "你好，帮我查下订单"
+        # Reusing the conversation must preserve its title.
+        assert second.title == "Hello. Check my orders"
 
 
 def test_user_mismatch_archives_legacy_session_and_starts_clean() -> None:
@@ -78,7 +78,7 @@ def test_user_mismatch_archives_legacy_session_and_starts_clean() -> None:
             old_user,
             "agent_1",
             "wechat_p2p_wxid_1",
-            "旧身份消息",
+            "Old Identity Message",
         )
         legacy.channel_target_json = {"to_user_id": "wxid_1", "context_token": "old"}
         db.add(legacy)
@@ -90,7 +90,7 @@ def test_user_mismatch_archives_legacy_session_and_starts_clean() -> None:
             new_user,
             "agent_1",
             "wechat_p2p_wxid_1",
-            "新身份消息",
+            "New Identity Message",
         )
         db.commit()
 
@@ -116,8 +116,8 @@ def test_different_conversations_get_different_sessions() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         binding, user = _seed(db)
-        one = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_a", "甲")
-        two = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_b", "乙")
+        one = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_a", "Ace")
+        two = find_or_create_channel_session(db, binding, user, "agent_1", "wechat_p2p_b", "B")
         db.commit()
         assert one.id != two.id
 
@@ -163,7 +163,7 @@ def test_web_sessions_coexist_under_unique_index() -> None:
     engine = _test_engine(with_unique_index=True)
     with Session(engine) as db:
         _seed(db)
-        # channel 为 NULL 的 web 会话在唯一索引下互不相等,可重复存在
+        # The unique index permits multiple web sessions whose channel is NULL.
         for session_id in ("web_1", "web_2"):
             db.add(ChatSession(id=session_id, tenant_id="tenant_demo", agent_id="agent_1"))
         db.commit()

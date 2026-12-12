@@ -106,6 +106,6 @@ def prepare(*, backend=True, cli_link=True):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--without-backend', action='store_true')
-    parser.add_argument('--no-cli-link', action='store_true', help='构建机仅构建，不注册用户终端命令')
+    parser.add_argument('--no-cli-link', action='store_true', help='Prepare a build without registering the CLI for the current user')
     args = parser.parse_args()
     prepare(backend=not args.without_backend, cli_link=not args.no_cli_link)

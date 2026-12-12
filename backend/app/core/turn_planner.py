@@ -135,9 +135,9 @@ class TurnPlanner:
                     "previous_output": raw,
                     "validation_errors": _compact_validation_errors(exc),
                     "instruction": (
-                        "上一轮输出是合法 JSON，但不符合输出字段类型。"
-                        "请保留原任务语义，修正列出的字段后重新输出完整 JSON object。"
-                        "空 object 使用 {}，空 array 使用 []，不要为容器字段输出 null。"
+                        "The previous response was valid JSON but contained incorrect field types. "
+                        "Preserve the original task, correct the fields and return the complete JSON object."
+                        "Use {} for empty objects and [] for empty arrays. Never use null for container fields."
                     ),
                 }
         raise AssertionError("unreachable")
@@ -515,10 +515,9 @@ def _first_node_id(skill: Skill) -> str | None:
 def _find_handoff_node_id(
     skill: Skill, active_step_id: str | None = None
 ) -> str | None:
-    """查找 SOP 中从当前节点可达的 handoff 节点。
+    """Find a handoff reachable from the active SOP step.
 
-    使用 GraphRules.find_handoff_node_id 做基于 edges 的 BFS,
-    优先返回从 active_step_id 可达的 handoff 节点,而非数组顺序的第一个。
+    Use breadth-first traversal from active_step_id rather than the node array order.
     """
     content = skill.content_json or {}
     return GraphRules.find_handoff_node_id(content, active_step_id)
@@ -635,7 +634,7 @@ def _requirements(values: list[str], fallback: str) -> list[str]:
     fallback_text = _one_line(fallback)
     if not requirements and fallback_text:
         requirements.append(fallback_text)
-    return requirements or ["完成用户本轮请求。"]
+    return requirements or ["Complete the user's request for this turn."]
 
 
 def _unique_text(values: list[str]) -> list[str]:

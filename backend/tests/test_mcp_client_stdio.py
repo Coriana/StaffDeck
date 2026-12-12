@@ -48,7 +48,7 @@ class _PagedToolSession(_MCPSession):
 
 class _WindowsAnonymousPipe(io.StringIO):
     def fileno(self) -> int:
-        raise OSError(10038, "在一个非套接字上尝试了一个操作")
+        raise OSError(10038, "Try an operation on a non-portkey")
 
 
 def test_tools_list_discovers_new_tools_from_all_cursor_pages() -> None:
@@ -63,7 +63,7 @@ def test_tools_list_discovers_new_tools_from_all_cursor_pages() -> None:
 
 
 def test_tools_list_rejects_repeated_cursor_instead_of_looping() -> None:
-    with pytest.raises(MCPClientError, match="重复分页游标"):
+    with pytest.raises(MCPClientError, match="repeated pagination cursor"):
         _PagedToolSession(repeat_cursor=True).list_tools_with_capabilities()
 
 
@@ -117,7 +117,7 @@ def test_stdio_response_does_not_use_socket_selector_for_windows_pipe() -> None:
 
 
 def test_stdio_response_timeout_is_bounded() -> None:
-    with pytest.raises(MCPClientError, match="等待响应超时"):
+    with pytest.raises(MCPClientError, match="MCP stdio response timed out"):
         _read_response(
             _FakeProcess(),  # type: ignore[arg-type]
             _TimeoutReader(),  # type: ignore[arg-type]
@@ -129,7 +129,7 @@ def test_stdio_response_timeout_is_bounded() -> None:
 def test_stdio_write_timeout_is_bounded() -> None:
     proc = _BlockedWriteProcess()
     try:
-        with pytest.raises(MCPClientError, match="发送请求超时"):
+        with pytest.raises(MCPClientError, match="Timed out sending the MCP stdio request"):
             _send_json(
                 proc,  # type: ignore[arg-type]
                 {"jsonrpc": "2.0", "method": "large", "params": {}},
@@ -152,7 +152,7 @@ def test_real_blocked_stdin_timeout_cleans_up_process_and_threads() -> None:
     proc = None
     started = time.monotonic()
 
-    with pytest.raises(MCPClientError, match="发送请求超时"):
+    with pytest.raises(MCPClientError, match="Timed out sending the MCP stdio request"):
         with session:
             proc = session._require_proc()
             _send_json(
@@ -178,7 +178,7 @@ def test_real_blocked_stdin_timeout_cleans_up_process_and_threads() -> None:
 def test_stdio_rejects_oversized_single_response() -> None:
     reader = _PipeReader(io.StringIO("x" * 33), max_line_size=32)
 
-    with pytest.raises(MCPClientError, match="超过 32 字符限制"):
+    with pytest.raises(MCPClientError, match="exceeded the limit of 32 characters"):
         _read_response(
             _FakeProcess(),  # type: ignore[arg-type]
             reader,
@@ -199,12 +199,12 @@ def test_stdio_early_exit_includes_exit_code_and_stderr() -> None:
             stderr=stderr,
         )
 
-    assert "退出码 1" in str(captured.value)
+    assert "Exit Code 1" in str(captured.value)
     assert "Cannot find module index.js" in str(captured.value)
 
 
 def test_stdio_missing_command_has_actionable_error() -> None:
-    with pytest.raises(MCPClientError, match="找不到命令"):
+    with pytest.raises(MCPClientError, match="not found. Install it and check PATH"):
         list_mcp_tools(
             {"transport": "stdio", "command": "staffdeck-command-that-does-not-exist"},
             timeout_seconds=1,
@@ -214,7 +214,7 @@ def test_stdio_missing_command_has_actionable_error() -> None:
 def test_stdio_missing_working_directory_has_actionable_error(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
 
-    with pytest.raises(MCPClientError, match="工作目录不存在"):
+    with pytest.raises(MCPClientError, match="working directory not found"):
         list_mcp_tools(
             {"transport": "stdio", "command": sys.executable, "cwd": str(missing)},
             timeout_seconds=1,
@@ -222,7 +222,7 @@ def test_stdio_missing_working_directory_has_actionable_error(tmp_path: Path) ->
 
 
 def test_stdio_missing_node_entrypoint_has_actionable_error(tmp_path: Path) -> None:
-    with pytest.raises(MCPClientError, match="入口文件不存在"):
+    with pytest.raises(MCPClientError, match="entry point not found"):
         list_mcp_tools(
             {
                 "transport": "stdio",
@@ -245,7 +245,7 @@ def test_stdio_real_node_process_round_trip() -> None:
           if (!Object.prototype.hasOwnProperty.call(message, 'id')) return;
           let result;
           if (message.method === 'tools/list') {
-            result = { tools: [{ name: 'windows_echo', description: 'Windows 中文回声' }] };
+            result = { tools: [{ name: 'windows_echo', description: 'Windows English Echo' }] };
           } else if (message.method === 'tools/call') {
             result = { content: [{ type: 'text', text: JSON.stringify(message.params.arguments) }] };
           } else {
@@ -265,7 +265,7 @@ def test_stdio_real_node_process_round_trip() -> None:
         {
             "name": "windows_echo",
             "title": "",
-            "description": "Windows 中文回声",
+            "description": "Windows English Echo",
             "input_schema": {},
             "output_schema": {},
             "annotations": {},
@@ -276,9 +276,9 @@ def test_stdio_real_node_process_round_trip() -> None:
 
     result = execute_mcp_tool(
         {"transport": "stdio", "command": "node", "args": ["-e", server]},
-        {"内容": "你好，Windows 👋"},
+        {"Content": "Hello, Windows 👋"},
         timeout_seconds=2,
         tool_name="windows_echo",
     )
 
-    assert result == {"内容": "你好，Windows 👋"}
+    assert result == {"Content": "Hello, Windows 👋"}

@@ -79,8 +79,8 @@ def test_distill_catalog_uses_capabilities_visible_to_selected_agent() -> None:
             id="tool_excel",
             tenant_id=tenant.id,
             name="excel.write",
-            display_name="写入 Excel",
-            description="把结构化数据写入工作簿",
+            display_name="Writing Excel",
+            description="Write structured data into the workbook",
             method="POST",
             url="https://example.test/excel",
         )
@@ -88,7 +88,7 @@ def test_distill_catalog_uses_capabilities_visible_to_selected_agent() -> None:
             id="tool_news",
             tenant_id=tenant.id,
             name="news.search",
-            display_name="新闻检索",
+            display_name="News retrieval",
             method="POST",
             url="https://example.test/news",
         )
@@ -96,16 +96,16 @@ def test_distill_catalog_uses_capabilities_visible_to_selected_agent() -> None:
             id="genskill_table",
             tenant_id=tenant.id,
             slug="table-cleanup",
-            name="表格清洗",
-            skill_markdown="# 表格清洗",
+            name="Table Cleaning",
+            skill_markdown="# Table Cleaning",
             status="published",
         )
         hidden_skill = GeneralSkill(
             id="genskill_news",
             tenant_id=tenant.id,
             slug="news-digest",
-            name="新闻摘要",
-            skill_markdown="# 新闻摘要",
+            name="Public information summaries",
+            skill_markdown="# Public information summaries",
             status="published",
         )
         mark_resource_private_for_agent(visible_tool, agent.id)
@@ -139,8 +139,8 @@ def test_distill_catalog_uses_capabilities_visible_to_selected_agent() -> None:
             SkillDistillRequest(
                 tenant_id=tenant.id,
                 agent_id=agent.id,
-                title="日报生成",
-                raw_content="获取数据并写入 Excel",
+                title="Daily newspaper generation",
+                raw_content="Get data and write Excel",
             ),
         )
 
@@ -153,7 +153,7 @@ def test_distill_catalog_uses_capabilities_visible_to_selected_agent() -> None:
 def test_capability_scope_request_defaults_and_update_compatibility() -> None:
     assert GeneralSkillImportRequest(tenant_id="tenant_demo", markdown="# demo").capability_scope is None
     assert (
-        KnowledgeBaseCreateRequest(tenant_id="tenant_demo", name="制度库").capability_scope
+        KnowledgeBaseCreateRequest(tenant_id="tenant_demo", name="Library").capability_scope
         == "general"
     )
     assert (
@@ -180,7 +180,7 @@ def test_capability_scope_request_defaults_and_update_compatibility() -> None:
     with pytest.raises(ValidationError):
         KnowledgeBaseCreateRequest(
             tenant_id="tenant_demo",
-            name="非法范围",
+            name="Illegal scope",
             capability_scope="unsupported",  # type: ignore[arg-type]
         )
 
@@ -192,7 +192,7 @@ def test_create_update_and_read_apis_round_trip_capability_scope() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -200,7 +200,7 @@ def test_create_update_and_read_apis_round_trip_capability_scope() -> None:
             AgentProfile(
                 id="agent_private",
                 tenant_id="tenant_demo",
-                name="客服员工",
+                name="Client service staff",
                 is_overall=False,
             )
         )
@@ -237,7 +237,7 @@ def test_create_update_and_read_apis_round_trip_capability_scope() -> None:
                 agent_id="agent_private",
                 slug="sop-helper",
                 original_slug="sop-helper",
-                name="员工 SOP Helper",
+                name="Employee SOP Helper",
                 markdown="# Employee SOP Helper",
             ),
             db,
@@ -296,7 +296,7 @@ def test_create_update_and_read_apis_round_trip_capability_scope() -> None:
         knowledge_base = create_knowledge_base(
             KnowledgeBaseCreateRequest(
                 tenant_id="tenant_demo",
-                name="SOP 制度库",
+                name="SOP Library",
                 capability_scope="sop_specific",
             ),
             agent_id="agent_overall",
@@ -334,7 +334,7 @@ def test_read_models_expose_effective_capability_scope() -> None:
     )
     knowledge_base = KnowledgeBase(
         tenant_id="tenant_demo",
-        name="制度库",
+        name="Library",
         capability_scope="sop_specific",
     )
 
@@ -348,7 +348,7 @@ def test_knowledge_base_versions_inherit_root_scope() -> None:
     with _test_session() as db:
         knowledge_base = KnowledgeBase(
             tenant_id="tenant_demo",
-            name="SOP 制度库",
+            name="SOP Library",
             capability_scope="sop_specific",
         )
         db.add(knowledge_base)
@@ -369,7 +369,7 @@ def test_private_knowledge_scope_update_uses_an_isolated_branch_version() -> Non
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -377,14 +377,14 @@ def test_private_knowledge_scope_update_uses_an_isolated_branch_version() -> Non
             AgentProfile(
                 id="agent_private",
                 tenant_id="tenant_demo",
-                name="客服员工",
+                name="Client service staff",
                 is_overall=False,
             )
         )
         knowledge_base = KnowledgeBase(
             id="kb_shared",
             tenant_id="tenant_demo",
-            name="共享制度库",
+            name="Shared Database",
             capability_scope="general",
         )
         db.add(knowledge_base)
@@ -485,7 +485,7 @@ def test_mcp_sync_inherits_server_scope_and_accepts_child_override() -> None:
             AgentProfile(
                 id="agent_overall",
                 tenant_id="tenant_demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )

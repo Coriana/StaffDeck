@@ -32,7 +32,7 @@ def test_hydrate_applies_all_structured_memory_to_primary_and_task_frames() -> N
     memory = [
         {
             "kind": "profile",
-            "content": "小明",
+            "content": "Alex",
             "metadata": {"key": "preferred_name"},
         },
         {
@@ -42,7 +42,7 @@ def test_hydrate_applies_all_structured_memory_to_primary_and_task_frames() -> N
         },
         {
             "kind": "preference",
-            "content": "简洁回答",
+            "content": "A simple answer",
             "metadata": {"key": "communication_style"},
         },
         {
@@ -65,18 +65,18 @@ def test_hydrate_applies_all_structured_memory_to_primary_and_task_frames() -> N
     )
 
     assert decision.slot_hints == {
-        "preferred_name": "小明",
-        "user_name": "小明",
+        "preferred_name": "Alex",
+        "user_name": "Alex",
         "employee_id": "E-1024",
-        "communication_style": "简洁回答",
+        "communication_style": "A simple answer",
         "timezone": "Asia/Shanghai",
     }
     assert decision.awaiting_input is None
     assert decision.task_frames[0].slot_hints == {
-        "preferred_name": "小明",
-        "user_name": "小明",
+        "preferred_name": "Alex",
+        "user_name": "Alex",
         "employee_id": "E-1024",
-        "communication_style": "简洁回答",
+        "communication_style": "A simple answer",
         "timezone": "Asia/Shanghai",
     }
     assert result["awaiting_input_expected_fields"] == []
@@ -87,7 +87,7 @@ def test_hydration_uses_structured_memory_without_replacing_existing_slots() -> 
     memory = [
         {
             "kind": "profile",
-            "content": "小明",
+            "content": "Alex",
             "metadata": {"key": "preferred_name"},
         },
         {
@@ -97,30 +97,30 @@ def test_hydration_uses_structured_memory_without_replacing_existing_slots() -> 
         },
         {
             "kind": "preference",
-            "content": "简洁回答",
+            "content": "A simple answer",
             "metadata": {"key": "communication-style"},
         },
         {
             "kind": "conversation",
-            "content": "不应进入 Slot",
+            "content": "You’re not allowed in Slot",
             "metadata": {"key": "quantity"},
         },
-        {"kind": "fact", "content": "没有稳定 key"},
+        {"kind": "fact", "content": "It’s not stable key"},
     ]
 
     assert SlotHydrationPolicy.patch(
         skill,
-        {"user_name": "已有", "employee_id": "CURRENT"},
+        {"user_name": "Existing", "employee_id": "CURRENT"},
         memory,
     ) == {
-        "preferred_name": "小明",
-        "communication_style": "简洁回答",
+        "preferred_name": "Alex",
+        "communication_style": "A simple answer",
     }
     assert SlotHydrationPolicy.patch(skill, {"user_name": []}, memory) == {
-        "preferred_name": "小明",
-        "user_name": "小明",
+        "preferred_name": "Alex",
+        "user_name": "Alex",
         "employee_id": "E-1024",
-        "communication_style": "简洁回答",
+        "communication_style": "A simple answer",
     }
 
 
@@ -133,21 +133,21 @@ def test_hydrate_plan_applies_profile_before_sop_task_persistence() -> None:
                 kind="sop",
                 decision="start_new_task",
                 target_skill_id="purchase",
-                user_intent="购买商品 A1",
+                user_intent="Buy A1",
                 slot_hints={"product_id": "A1", "quantity": 1},
             ),
             PlannedTaskFrame(
                 task_id="task-weather",
                 kind="conversation",
                 decision="answer_only",
-                user_intent="查询天气",
+                user_intent="Check the weather",
             ),
         ],
     )
     memory = [
         {
             "kind": "profile",
-            "content": "小明",
+            "content": "Alex",
             "metadata": {"key": "preferred_name"},
         },
         {
@@ -157,7 +157,7 @@ def test_hydrate_plan_applies_profile_before_sop_task_persistence() -> None:
         },
         {
             "kind": "preference",
-            "content": "简洁回答",
+            "content": "A simple answer",
             "metadata": {"key": "communication_style"},
         },
     ]
@@ -172,10 +172,10 @@ def test_hydrate_plan_applies_profile_before_sop_task_persistence() -> None:
     assert plan.task_frames[0].slot_hints == {
         "product_id": "A1",
         "quantity": 1,
-        "preferred_name": "小明",
-        "user_name": "小明",
+        "preferred_name": "Alex",
+        "user_name": "Alex",
         "employee_id": "E-1024",
-        "communication_style": "简洁回答",
+        "communication_style": "A simple answer",
     }
     assert plan.task_frames[1].slot_hints == {}
     assert result == {
@@ -184,10 +184,10 @@ def test_hydrate_plan_applies_profile_before_sop_task_persistence() -> None:
                 "task_id": "task-purchase",
                 "target_skill_id": "purchase",
                 "slots": {
-                    "preferred_name": "小明",
-                    "user_name": "小明",
+                    "preferred_name": "Alex",
+                    "user_name": "Alex",
                     "employee_id": "E-1024",
-                    "communication_style": "简洁回答",
+                    "communication_style": "A simple answer",
                 },
             }
         ]
@@ -215,9 +215,9 @@ def test_hydration_projects_keyed_memory_even_without_a_loaded_skill() -> None:
     memory = [
         {
             "kind": "preference",
-            "content": "中文",
+            "content": "English",
             "metadata": {"key": "language"},
         }
     ]
 
-    assert SlotHydrationPolicy.patch(None, {}, memory) == {"language": "中文"}
+    assert SlotHydrationPolicy.patch(None, {}, memory) == {"language": "English"}

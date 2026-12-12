@@ -12,10 +12,10 @@ function makeBid(overrides: Partial<TeamTaskBidRead>): TeamTaskBidRead {
     id: 'bid-1',
     task_id: 'task-1',
     agent_id: 'agent-1',
-    agent_name: '小艾',
+    agent_name: 'Xiaoai',
     round: 1,
     kind: 'statement',
-    content: '陈述内容',
+    content: 'Statement content',
     score: null,
     score_rationale: null,
     created_at: '2026-08-02T00:00:00Z',
@@ -48,30 +48,30 @@ describe('computeBidHp', () => {
 describe('BiddingArena', () => {
   it('renders the winner crown, HP bar width and elimination state', () => {
     const bids = [
-      makeBid({ id: 'bid-1', agent_id: 'agent-1', agent_name: '小艾', round: 1, score: 9 }),
+      makeBid({ id: 'bid-1', agent_id: 'agent-1', agent_name: 'Xiaoai', round: 1, score: 9 }),
       makeBid({
         id: 'bid-2',
         agent_id: 'agent-2',
-        agent_name: '小北',
+        agent_name: 'Xiaobei',
         round: 1,
         kind: 'rebuttal',
-        content: '反驳内容',
+        content: 'Rebuttal content',
         score: 0,
       }),
-      makeBid({ id: 'bid-3', agent_id: 'agent-2', agent_name: '小北', round: 2, score: 0 }),
-      makeBid({ id: 'bid-4', agent_id: 'agent-2', agent_name: '小北', round: 3, score: 1 }),
-      makeBid({ id: 'bid-5', agent_id: 'agent-2', agent_name: '小北', round: 4, score: 0 }),
+      makeBid({ id: 'bid-3', agent_id: 'agent-2', agent_name: 'Xiaobei', round: 2, score: 0 }),
+      makeBid({ id: 'bid-4', agent_id: 'agent-2', agent_name: 'Xiaobei', round: 3, score: 1 }),
+      makeBid({ id: 'bid-5', agent_id: 'agent-2', agent_name: 'Xiaobei', round: 4, score: 0 }),
     ];
     render(<BiddingArena bids={bids} winnerId="agent-1" />);
 
-    expect(screen.getByText('胜者为王')).toBeTruthy();
-    expect(screen.getByText('淘汰')).toBeTruthy();
+    expect(screen.getByText('Winner Takes All')).toBeTruthy();
+    expect(screen.getByText('Eliminated')).toBeTruthy();
     expect(screen.getByText('HP 97')).toBeTruthy();
     expect(screen.getByText('HP 0')).toBeTruthy();
     expect(screen.getByTestId('arena-hp-agent-1').style.width).toBe('97%');
     expect(screen.getByTestId('arena-hp-agent-2').style.width).toBe('0%');
-    expect(screen.getAllByText('陈述内容').length).toBeGreaterThan(0);
-    expect(screen.getByText('反驳内容')).toBeTruthy();
-    expect(screen.getByText('反驳')).toBeTruthy();
+    expect(screen.getAllByText('Statement content').length).toBeGreaterThan(0);
+    expect(screen.getByText('Rebuttal content')).toBeTruthy();
+    expect(screen.getByText('Rebuttal')).toBeTruthy();
   });
 });

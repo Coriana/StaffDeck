@@ -3,7 +3,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import PersonalTwinLearning from './PersonalTwinLearning';
 
 afterEach(() => {
@@ -19,25 +18,25 @@ it('keeps manually specified links usable as a fallback', async () => {
     if (String(input).includes('/personal-twin/prepare')) {
       submissions.push(JSON.parse(String(init?.body)));
       body = {
-        profile: { focus: '交接工作', habits: '', review_with_owner: '' },
-        sources: [{ kind: 'feishu', title: '交接手册', url: link }],
+        profile: { focus: 'Hand over work', habits: '', review_with_owner: '' },
+        sources: [{ kind: 'feishu', title: 'Handoff guide', url: link }],
         workflows: [], skills: [], based_on: null,
       };
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) } as Response;
   }));
   render(
-    <I18nProvider>
+    <>
       <PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} />
-    </I18nProvider>,
+    </>,
   );
 
-  expect(screen.queryByRole('textbox', { name: '飞书文档链接' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '指定链接' }));
-  const pasteBox = await screen.findByRole('textbox', { name: '飞书文档链接' });
-  const read = screen.getByRole<HTMLButtonElement>('button', { name: '读取工作资料' });
+  expect(screen.queryByRole('textbox', { name: 'Feishu document links' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Specify links' }));
+  const pasteBox = await screen.findByRole('textbox', { name: 'Feishu document links' });
+  const read = screen.getByRole<HTMLButtonElement>('button', { name: 'Read work materials' });
   expect(read.disabled).toBe(true);
-  expect(screen.getByText('添加飞书文档链接或上传文件后继续。')).toBeTruthy();
+  expect(screen.getByText('Add a Feishu document link or upload a file to continue.')).toBeTruthy();
   expect(submissions).toEqual([]);
 
   fireEvent.change(pasteBox, { target: { value: 'https://example.org/doc' } });
@@ -48,7 +47,7 @@ it('keeps manually specified links usable as a fallback', async () => {
   expect(read.disabled).toBe(false);
   fireEvent.click(read);
 
-  expect(await screen.findByRole('heading', { name: '核对分身学到的内容' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Review what your twin learned' })).toBeTruthy();
   expect(submissions).toHaveLength(1);
   expect(submissions[0]).toMatchObject({ files: [], feishu_urls: [link] });
 });
@@ -67,22 +66,22 @@ it('starts automatic discovery once the user grants search access, without a pas
     } else if (path.includes('/personal-twin/prepare')) {
       submissions.push(JSON.parse(String(init?.body)));
       body = {
-        profile: { focus: '交接工作', habits: '', review_with_owner: '' },
-        sources: [{ kind: 'feishu', title: '最近的交接手册', url: 'https://example.feishu.cn/wiki/Abc12345' }],
+        profile: { focus: 'Hand over work', habits: '', review_with_owner: '' },
+        sources: [{ kind: 'feishu', title: 'Recent handoff guide', url: 'https://example.feishu.cn/wiki/Abc12345' }],
         workflows: [], skills: [], based_on: null, discover_feishu: true, auto_sync_cloud: true,
       };
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) } as Response;
   }));
-  render(<I18nProvider><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></I18nProvider>);
-  const authorize = await screen.findByRole('button', { name: '授权查找并学习' });
-  expect(screen.getByText('待授权查找')).toBeTruthy();
+  render(<><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></>);
+  const authorize = await screen.findByRole('button', { name: 'Authorize discovery and learn' });
+  expect(screen.getByText('Discovery access needed')).toBeTruthy();
   fireEvent.click(authorize);
-  await screen.findByRole('link', { name: '在飞书授权' });
+  await screen.findByRole('link', { name: 'Authorize in Feishu' });
   expect(submissions).toEqual([]);
   expect(requests.some((path) => path.includes('discover_documents=true'))).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: '我已授权' }));
-  expect(await screen.findByRole('heading', { name: '核对分身学到的内容' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'I have authorized' }));
+  expect(await screen.findByRole('heading', { name: 'Review what your twin learned' })).toBeTruthy();
   expect(submissions).toHaveLength(1);
   expect(submissions[0]).toMatchObject({ discover_feishu: true, auto_sync_cloud: true, feishu_urls: [] });
 });
@@ -118,41 +117,41 @@ it('reads DingTalk automatically after authorization and enables sync without an
       if (submissions.length === 1) {
         status = 422;
         body = { detail: {
-          code: 'DINGTALK_DOCUMENT_AUTH_REQUIRED', message: '请在钉钉授权查找和读取云文档。',
+          code: 'DINGTALK_DOCUMENT_AUTH_REQUIRED', message: 'Grant permission in DingTalk to find and read cloud documents.',
           verification_url: permissionUrl,
         } };
       } else {
         body = {
-          profile: { focus: '数据交接', habits: '先核对口径', review_with_owner: '' },
-          sources: [{ kind: 'dingtalk', title: '验收资料', url: 'https://alidocs.dingtalk.com/i/nodes/QAFixture123' }],
+          profile: { focus: 'Data handover', habits: 'Check the definitions first', review_with_owner: '' },
+          sources: [{ kind: 'dingtalk', title: 'Review documents', url: 'https://alidocs.dingtalk.com/i/nodes/QAFixture123' }],
           workflows: [], skills: [], based_on: null, cloud_provider: 'dingtalk', auto_sync_cloud: true,
         };
       }
     }
     return { ok: status === 200, status, text: async () => JSON.stringify(body) } as Response;
   }));
-  render(<I18nProvider><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></I18nProvider>);
-  fireEvent.click(screen.getByRole('radio', { name: '钉钉' }));
-  expect(screen.queryByRole('button', { name: '指定链接' })).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: '连接钉钉并学习' }));
-  expect((await screen.findByRole('link', { name: '在钉钉授权' })).getAttribute('href')).toBe(authUrl);
+  render(<><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></>);
+  fireEvent.click(screen.getByRole('radio', { name: 'DingTalk' }));
+  expect(screen.queryByRole('button', { name: 'Specify links' })).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect DingTalk and learn' }));
+  expect((await screen.findByRole('link', { name: 'Authorize in DingTalk' })).getAttribute('href')).toBe(authUrl);
   expect(submissions).toEqual([]);
 
   expect(screen.getByRole('timer').textContent).toMatch(/\d+:\d{2}/);
-  fireEvent.click(screen.getByRole('button', { name: '我已授权' }));
-  expect(await screen.findByText('还没收到授权结果。请回到钉钉确认，StaffDeck 会继续检查。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'I have authorized' }));
+  expect(await screen.findByText('Approval has not arrived yet. Confirm it in DingTalk and StaffDeck will keep checking.')).toBeTruthy();
   expect(confirmations).toBe(1);
   expect(submissions).toEqual([]);
 
   authorized = true;
-  fireEvent.click(screen.getByRole('button', { name: '我已授权' }));
-  expect((await screen.findByRole('link', { name: '在钉钉允许读取文档' })).getAttribute('href'))
+  fireEvent.click(screen.getByRole('button', { name: 'I have authorized' }));
+  expect((await screen.findByRole('link', { name: 'Allow document access in DingTalk' })).getAttribute('href'))
     .toBe(permissionUrl);
-  fireEvent.click(screen.getByRole('button', { name: '继续读取' }));
-  expect(await screen.findByRole('heading', { name: '核对分身学到的内容' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue reading' }));
+  expect(await screen.findByRole('heading', { name: 'Review what your twin learned' })).toBeTruthy();
   expect(submissions).toHaveLength(2);
   expect(submissions[1]).toMatchObject({ cloud_provider: 'dingtalk', auto_sync_cloud: true, feishu_urls: [] });
-  expect(screen.getByRole('switch', { name: '自动学习钉钉更新' }).getAttribute('aria-checked')).toBe('true');
+  expect(screen.getByRole('switch', { name: 'Learn from DingTalk updates automatically' }).getAttribute('aria-checked')).toBe('true');
 });
 
 it('shows a progress indicator and the organization rejection after manual confirmation', async () => {
@@ -161,7 +160,7 @@ it('shows a progress indicator and the organization rejection after manual confi
     connected: false, can_connect: true, authorization_id: 'organization-test',
     authorization_state: 'pending', verification_url: authUrl,
   };
-  const rejection = '当前组织未开放钉钉 CLI 访问。请联系组织管理员开通，或重新连接并选择已开通的组织。';
+  const rejection = 'Your organization has not enabled DingTalk CLI access. Ask an administrator to enable it, or reconnect and select an organization that has it enabled.';
   const failed = {
     ...pending, verification_url: null, authorization_state: 'failed',
     code: 'DINGTALK_ORG_ACCESS_REQUIRED', message: rejection,
@@ -186,17 +185,17 @@ it('shows a progress indicator and the organization rejection after manual confi
     }
     return respond(done ? failed : clickedConnect ? pending : { connected: false, can_connect: true });
   }));
-  render(<I18nProvider><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></I18nProvider>);
-  fireEvent.click(screen.getByRole('radio', { name: '钉钉' }));
-  fireEvent.click(await screen.findByRole('button', { name: '连接钉钉并学习' }));
-  fireEvent.click(await screen.findByRole('button', { name: '我已授权' }));
+  render(<><PersonalTwinLearning saving={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></>);
+  fireEvent.click(screen.getByRole('radio', { name: 'DingTalk' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect DingTalk and learn' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'I have authorized' }));
 
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '正在检查…' }).disabled).toBe(true);
-  expect(screen.getByRole('status').textContent).toContain('正在检查授权…');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Checking…' }).disabled).toBe(true);
+  expect(screen.getByRole('status').textContent).toContain('Checking authorization…');
   expect(finishConfirm).toBeDefined();
   finishConfirm?.();
 
   expect((await screen.findByRole('alert')).textContent).toBe(rejection);
-  expect(screen.getByRole('button', { name: '重新连接钉钉' })).toBeTruthy();
-  expect(screen.queryByText('链接已过期')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Reconnect DingTalk' })).toBeTruthy();
+  expect(screen.queryByText('Link expired')).toBeNull();
 });

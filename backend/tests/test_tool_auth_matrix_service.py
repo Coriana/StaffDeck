@@ -85,7 +85,7 @@ def test_real_auth_matrix_service_accepts_tool_configuration(
         )
         db.commit()
         result = ToolExecutor(db).execute(
-            "tenant_demo", ToolCall(name=name, arguments={"source": "现场"})
+            "tenant_demo", ToolCall(name=name, arguments={"source": "Live"})
         )
 
     assert result.success is True, result.error

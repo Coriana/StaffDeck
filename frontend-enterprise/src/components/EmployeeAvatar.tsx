@@ -75,7 +75,7 @@ export default function EmployeeAvatar({
     <span
       className={className_}
       style={boxStyle}
-      aria-label={`${profile.avatarText || '员'}员工头像`}
+      aria-label={`${profile.avatarText || 'E'} employee avatar`}
     >
       <img src={source || employeeAvatarImage({ ...profile, avatarKind: 'preset' })} alt="" style={imageStyle} />
     </span>

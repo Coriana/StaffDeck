@@ -7,10 +7,10 @@ SQLite migrations in `backend/app/db/database.py`), so no manual migration step
 is required for either deployment mode. The supported production migration path
 currently assumes SQLite.
 
-[INSTALL.md](../INSTALL.md) covers the same upgrades in Chinese, including the
-runtime preparation `scripts/dev_up.sh` performs and the pre-upgrade database
-backup written to `backups/`; this page is the English summary linked from the
-README.
+[INSTALL.md](../INSTALL.md) covers runtime preparation and the automatic database
+backup. Schema upgrades preserve existing starter content. To update unchanged
+built-ins, [preview the optional English content migration](../INSTALL.md#translate-existing-starter-content)
+before applying it.
 
 ## Before you upgrade
 
@@ -62,11 +62,15 @@ git fetch --tags origin
 git checkout main
 git pull origin main
 
-# 2. Restart; preparation runs before the old process is stopped
+# 2. Rebuild once when upgrading to the English edition
+python3 prepare.py --no-cli-link
+
+# 3. Restart; preparation runs before the old process is stopped
 scripts/dev_up.sh --detach
 ```
 
-`dev_up.sh` builds missing Harness runtime and frontend artifacts and installs
+`dev_up.sh` reuses an existing Harness build, so run step 2 when the bundled
+engine changes. The script prepares missing runtime and frontend artifacts and installs
 the local Python SDK before it stops the process it started, so the old service
 keeps running if preparation fails. `scripts/dev_down.sh` stops only the
 processes `dev_up.sh` started.

@@ -61,18 +61,16 @@ function collaborationTrace(rows: TurnTraceRead[]): { turnId: string; trace: Tur
 
 function conversationTitle(conversation: TeamConversationRead): string {
   return staffdeckDisplayText(conversation.title)
-    .replace(/^团队任务验收:/, '')
-    .replace(/^团队竞标(?:打分|裁决)?:/, '')
-    .replace(/^团队任务:/, '')
-    .trim() || '团队任务';
+    .replace(/^Team (?:task(?: review)?|bidding|bid scores|bid award|summary):/, '')
+    .trim() || 'Team task';
 }
 
 export function collaborationQuestion(conversation: TeamConversationRead): string {
-  const memberName = conversation.agent_name || '团队成员';
+  const memberName = conversation.agent_name || 'Team member';
   const title = conversationTitle(conversation);
   return conversation.kind === 'member_bid'
-    ? `@${memberName}，请参与「${title}」竞标`
-    : `@${memberName}，请处理「${title}」`;
+    ? `@${memberName}, please bid on "${title}"`
+    : `@${memberName}, please handle "${title}"`;
 }
 
 function conversationTimestamp(conversation: TeamConversationRead): number {
@@ -286,7 +284,7 @@ export default function TeamCollaborationPanel({
     } catch (error) {
       setSubmitErrorByTaskId((current) => ({
         ...current,
-        [taskId]: error instanceof Error ? error.message : '补充信息提交失败',
+        [taskId]: error instanceof Error ? error.message : 'Failed to submit the additional information',
       }));
     } finally {
       setSubmittingTaskId('');
@@ -299,7 +297,7 @@ export default function TeamCollaborationPanel({
     const memberAgent = conversation.agent_id
       ? agentById.get(conversation.agent_id)
       : undefined;
-    const memberName = conversation.agent_name || '团队成员';
+    const memberName = conversation.agent_name || 'Team member';
     const expanded = expandedSessionId === conversation.session_id;
     const loading = loadingSessionId === conversation.session_id;
     const memberReplies = (messagesBySession[conversation.session_id] || [])
@@ -316,12 +314,12 @@ export default function TeamCollaborationPanel({
       streamReply
       && memberReplies.length === 0,
     );
-    const preview = staffdeckDisplayText(conversation.preview || '成员正在处理…');
+    const preview = staffdeckDisplayText(conversation.preview || 'Member is working…');
     const taskId = conversation.task_id || '';
     const waitingForInput = Boolean(conversation.needs_input && taskId);
     const submitted = Boolean(taskId && submittedTaskIds.includes(taskId));
     const pendingQuestion = staffdeckDisplayText(
-      conversation.pending_question || conversation.preview || '请补充任务所需信息。',
+      conversation.pending_question || conversation.preview || 'Please provide the information needed for this task.',
     );
     const taskAnswer = taskId ? (answerByTaskId[taskId] || '') : '';
     const submitError = taskId ? submitErrorByTaskId[taskId] : '';
@@ -329,7 +327,7 @@ export default function TeamCollaborationPanel({
     return (
       <div
         key={conversation.session_id}
-        aria-label={`团队协作 ${memberName}`}
+        aria-label={`Team collaboration ${memberName}`}
         className="relative flex min-w-0 flex-col gap-[10px]"
       >
         <div className="flex min-w-0 items-start gap-[10px]">
@@ -337,17 +335,17 @@ export default function TeamCollaborationPanel({
           <div className="flex min-w-0 max-w-[680px] flex-1 flex-col gap-[5px]">
             <div className="flex items-center gap-[6px] px-[2px]">
               <span className="text-[11px] font-medium text-[#757f9c]">
-                {leaderMember?.agent_name || '项目领导'}
+                {leaderMember?.agent_name || 'Project Lead'}
               </span>
               <span className="rounded-full bg-[#edf3ff] px-[6px] py-px text-[9px] font-medium text-[#1a71ff]">
-                项目领导
+                Project Lead
               </span>
             </div>
             <div className="rounded-[14px] border border-[#d9e5ff] bg-[#f6f9ff] px-[14px] py-[10px] text-[13px] leading-[20px] text-[#18181a]">
               <span className="font-medium text-[#1a71ff]">{`@${memberName}`}</span>
               {conversation.kind === 'member_bid'
-                ? `，请参与「${conversationTitle(conversation)}」竞标`
-                : `，请处理「${conversationTitle(conversation)}」`}
+                ? `, please bid on "${conversationTitle(conversation)}"`
+                : `, please handle "${conversationTitle(conversation)}"`}
             </div>
           </div>
         </div>
@@ -362,9 +360,9 @@ export default function TeamCollaborationPanel({
               <div className="w-full rounded-[16px] border border-[#f0d8a8] bg-[#fffdf7] px-[14px] py-[12px] shadow-[0_8px_24px_rgba(90,61,8,0.06)]">
                 <div className="flex items-center gap-[7px] text-[11px] font-medium text-[#9a6811]">
                   <CircleAlert className="size-[14px]" />
-                  <span>{`${memberName}需要补充信息`}</span>
+                  <span>{`${memberName} needs more information`}</span>
                   <span className="rounded-full bg-[#fff0c8] px-[7px] py-[2px] text-[9px] text-[#8a5b0a]">
-                    等待回复
+                    Waiting for reply
                   </span>
                 </div>
                 <p className="mt-[8px] whitespace-pre-wrap text-[13px] leading-[21px] text-[#34302a]">
@@ -372,12 +370,12 @@ export default function TeamCollaborationPanel({
                 </p>
                 {submitted ? (
                   <div className="mt-[11px] rounded-[10px] bg-[#eef8f3] px-[11px] py-[9px] text-[12px] text-[#277657]">
-                    已补充，任务正在继续执行
+                    Information sent. The task is continuing.
                   </div>
                 ) : (
                   <div className="mt-[11px] flex items-end gap-[8px]">
                     <textarea
-                      aria-label={`回复${memberName}的补充问题`}
+                      aria-label={`Answer ${memberName}'s follow-up question`}
                       value={taskAnswer}
                       onChange={(event) => setAnswerByTaskId((current) => ({
                         ...current,
@@ -390,12 +388,12 @@ export default function TeamCollaborationPanel({
                         }
                       }}
                       rows={2}
-                      placeholder="补充所需信息，Enter 发送"
+                      placeholder="Provide the required details. Press Enter to send."
                       className="min-h-[58px] min-w-0 flex-1 resize-none rounded-[11px] border border-[#e5d7b7] bg-white px-[11px] py-[8px] text-[12px] leading-[18px] text-[#18181a] outline-none transition focus:border-[#c99838] focus:ring-2 focus:ring-[#efdba8]/60"
                     />
                     <button
                       type="button"
-                      aria-label="补充并继续"
+                      aria-label="Provide details and continue"
                       disabled={!taskAnswer.trim() || submittingTaskId === taskId}
                       onClick={() => void resumeTask(conversation)}
                       className="flex h-[36px] shrink-0 items-center gap-[5px] rounded-[10px] bg-[#18181a] px-[12px] text-[11px] font-medium text-white transition hover:bg-[#343437] disabled:cursor-not-allowed disabled:opacity-40"
@@ -403,7 +401,7 @@ export default function TeamCollaborationPanel({
                       {submittingTaskId === taskId
                         ? <LoaderCircle className="size-[13px] animate-spin" />
                         : <SendHorizontal className="size-[13px]" />}
-                      继续执行
+                      Continue task
                     </button>
                   </div>
                 )}
@@ -417,13 +415,13 @@ export default function TeamCollaborationPanel({
               >
                 <button
                   type="button"
-                  aria-label={`${expanded ? '收起' : '展开'}${memberName}的回复`}
+                  aria-label={`${expanded ? 'Collapse' : 'Expand'} ${memberName}'s reply`}
                   aria-expanded={expanded}
                   onClick={() => void toggleReply(conversation)}
                   className="flex w-full items-center gap-[8px] text-left"
                 >
                   <span className="min-w-0 flex-1 truncate text-[12px] text-[#464c5e]">
-                    {`${memberName}回复：${preview}`}
+                    {`${memberName} replied: ${preview}`}
                   </span>
                   {loading ? (
                     <LoaderCircle className="size-[13px] shrink-0 animate-spin text-[#858b9c]" />
@@ -465,7 +463,7 @@ export default function TeamCollaborationPanel({
                       <div
                         key={message.id}
                         className="mb-[10px] text-[13px] leading-[21px] text-[#18181a] last:mb-0"
-                        data-i18n-ignore
+
                       >
                         <MarkdownMessage content={visibleContent} />
                         <HarnessArtifactDownloads
@@ -484,7 +482,7 @@ export default function TeamCollaborationPanel({
                     <div
                       className="mb-[8px] block text-[13px] leading-[21px] text-[#18181a] last:mb-0"
                       aria-live="polite"
-                      data-i18n-ignore
+
                     >
                       <MarkdownMessage content={streamReply} />
                       {stream?.status === 'running' && (
@@ -497,7 +495,7 @@ export default function TeamCollaborationPanel({
                       {stream?.status === 'running' && (
                         <LoaderCircle className="size-[12px] animate-spin" />
                       )}
-                      {stream?.phase || '成员正在处理，回复会实时显示在这里'}
+                      {stream?.phase || 'The member is working. The reply will appear here live.'}
                     </span>
                   )}
                 </div>

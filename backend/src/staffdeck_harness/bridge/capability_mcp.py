@@ -165,7 +165,7 @@ class CapabilityMcpServer:
         if act is None:
             return mt.CallToolResult(content=_text({"success": False, "error": {"code": "ACTIVATION_FENCED", "message": "no live activation for this connection"}}), isError=True)
         if act.host is None or not callable(getattr(act.host, "invoke_proxy", None)):
-            return mt.CallToolResult(content=_text({"success": False, "error": {"code": "ACTIVATION_FENCED", "message": "此阶段不能调用能力（当前没有正在执行的任务步骤）"}}), isError=True)
+            return mt.CallToolResult(content=_text({"success": False, "error": {"code": "ACTIVATION_FENCED", "message": "No task step is running. Capabilities are unavailable during this phase."}}), isError=True)
         act.calls += 1
         trace_id = f"hcall_{act.calls}_{secrets.token_hex(4)}"
         inv_ctx = act.context_factory(trace_id) if act.context_factory is not None else None

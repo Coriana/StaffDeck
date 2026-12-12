@@ -140,7 +140,7 @@ def test_external_account_scope_resolution() -> None:
         assert external_account_scope(db, empty) == "chan_fallback"
 
 
-# ---------- 维护者场景 ----------
+# ---------- Maintainer scenario ----------
 
 
 def test_same_userid_different_tenants_get_different_users() -> None:
@@ -155,11 +155,11 @@ def test_same_userid_different_tenants_get_different_users() -> None:
     )
 
     binding = _load_binding(engine, binding_a)
-    assert process_inbound(binding, _wecom_inbound("m1", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m1", "Hello"), db_engine=engine) is True
     user_a = RecordingAgentLoop.calls[-1].user_id
 
     binding = _load_binding(engine, binding_b)
-    assert process_inbound(binding, _wecom_inbound("m1", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m1", "Hello"), db_engine=engine) is True
     user_b = RecordingAgentLoop.calls[-1].user_id
 
     assert user_a != user_b
@@ -171,15 +171,15 @@ def test_same_tenant_different_corp_same_userid_get_different_users() -> None:
     binding_b = _seed_wecom_binding(engine, corp_id="corpB", bot_id="bot_b", agent_id="agent_2")
 
     binding = _load_binding(engine, binding_a)
-    assert process_inbound(binding, _wecom_inbound("m1", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m1", "Hello"), db_engine=engine) is True
     binding = _load_binding(engine, binding_b)
-    assert process_inbound(binding, _wecom_inbound("m2", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m2", "Hello"), db_engine=engine) is True
 
     user_a, user_b = RecordingAgentLoop.calls[0].user_id, RecordingAgentLoop.calls[1].user_id
     assert user_a != user_b
     with Session(engine) as db:
         usernames = {row.username for row in db.exec(select(User)).all()}
-        # 同租户两企业同名不撞 username
+        # Reuse the username from the other tenant.
         assert channel_username("tenant_demo", "wecom", "zhangsan", "corpA") in usernames
         assert channel_username("tenant_demo", "wecom", "zhangsan", "corpB") in usernames
         identities = db.exec(select(ChannelIdentity)).all()
@@ -193,9 +193,9 @@ def test_same_corp_different_bindings_share_identity() -> None:
     binding_2 = _seed_wecom_binding(engine, corp_id="corpX", bot_id="bot_2", agent_id="agent_2")
 
     binding = _load_binding(engine, binding_1)
-    assert process_inbound(binding, _wecom_inbound("m1", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m1", "Hello"), db_engine=engine) is True
     binding = _load_binding(engine, binding_2)
-    assert process_inbound(binding, _wecom_inbound("m2", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m2", "Hello"), db_engine=engine) is True
 
     assert RecordingAgentLoop.calls[0].user_id == RecordingAgentLoop.calls[1].user_id
     with Session(engine) as db:
@@ -208,10 +208,10 @@ def test_cross_corp_same_msgid_events_both_processed() -> None:
     binding_b = _seed_wecom_binding(engine, corp_id="corpB", bot_id="bot_b", agent_id="agent_2")
 
     binding = _load_binding(engine, binding_a)
-    assert process_inbound(binding, _wecom_inbound("same_msgid", "甲企业消息"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("same_msgid", "Message from Enterprise A"), db_engine=engine) is True
     binding = _load_binding(engine, binding_b)
-    # 同一 msgid 在另一企业(另一绑定)不再被幂等误杀
-    assert process_inbound(binding, _wecom_inbound("same_msgid", "乙企业消息"), db_engine=engine) is True
+    # Do not deduplicate identical message IDs across different companies.
+    assert process_inbound(binding, _wecom_inbound("same_msgid", "Enterprise B News"), db_engine=engine) is True
 
     assert len(RecordingAgentLoop.calls) == 2
     with Session(engine) as db:
@@ -226,13 +226,13 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
     _seed_wecom_binding(engine, corp_id="corpB", bot_id="bot_b", agent_id="agent_2")
     with Session(engine) as db:
         db.add(
-            User(id="user_web", tenant_id="tenant_demo", username="webadmin", display_name="管理员", password_hash="x")
+            User(id="user_web", tenant_id="tenant_demo", username="webadmin", display_name="Administrator", password_hash="x")
         )
         lazy_a = User(
             id="lazy_a",
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wecom", "zhangsan", "corpA"),
-            display_name="企微用户 zhangsan",
+            display_name="WeCom user zhangsan",
             source="wecom",
             password_hash="x",
         )
@@ -240,7 +240,7 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
             id="lazy_b",
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wecom", "zhangsan", "corpB"),
-            display_name="企微用户 zhangsan",
+            display_name="WeCom user zhangsan",
             source="wecom",
             password_hash="x",
         )
@@ -291,7 +291,7 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
                 user_id="lazy_a",
                 username=lazy_a.username,
                 session_id="s_a",
-                content="A 企业偏好",
+                content="A Business preferences",
             )
         )
         db.add(
@@ -301,7 +301,7 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
                 user_id="lazy_b",
                 username=lazy_b.username,
                 session_id="s_b",
-                content="B 企业偏好",
+                content="B Business preferences",
             )
         )
         from datetime import timedelta
@@ -319,17 +319,17 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
         db.commit()
 
     binding = _load_binding(engine, binding_a)
-    # 绑定 corpA 身份到 web 账号:只迁 corpA 的会话与记忆
-    assert process_inbound(binding, _wecom_inbound("m_bind", "/绑定 123456"), db_engine=engine) is False
+    # Linking the corpA identity moves only its conversations and memories.
+    assert process_inbound(binding, _wecom_inbound("m_bind", "/bind 123456"), db_engine=engine) is False
     with Session(engine) as db:
         assert db.get(ChatSession, "s_a").user_id == "user_web"
         assert db.get(MemoryRecord, "mem_a").user_id == "user_web"
-        # 他企业(corpB)的会话与记忆不动
+        # Conversations and memories in corpB remain with the original account.
         assert db.get(ChatSession, "s_b").user_id == "lazy_b"
         assert db.get(MemoryRecord, "mem_b").user_id == "lazy_b"
 
-    # 解绑:corpA 迁回懒建账号,corpB 仍然不动
-    assert process_inbound(binding, _wecom_inbound("m_unbind", "/解绑"), db_engine=engine) is False
+    # Unlinking moves only corpA data back to the automatically created account.
+    assert process_inbound(binding, _wecom_inbound("m_unbind", "/unbind"), db_engine=engine) is False
     with Session(engine) as db:
         assert db.get(ChatSession, "s_a").user_id == "lazy_a"
         assert db.get(MemoryRecord, "mem_a").user_id == "lazy_a"
@@ -337,7 +337,7 @@ def test_bind_unbind_never_migrates_other_corp_data() -> None:
         assert db.get(MemoryRecord, "mem_b").user_id == "lazy_b"
 
 
-# ---------- 认领不认领他 scope 会话 ----------
+# ---------- Claim conversations only within the matching scope ----------
 
 
 def test_adopt_skips_other_scope_sessions() -> None:
@@ -374,11 +374,11 @@ def test_adopt_skips_other_scope_sessions() -> None:
         assert db.get(ChatSession, "s_legacy").channel_binding_id == "chan_dead"
 
 
-# ---------- 迁移 ----------
+# ---------- Migration ----------
 
 
 def _build_legacy_scope_schema(engine) -> None:
-    """手工搭出 scope 重构前的老表结构。"""
+    """Recreate the schema that predates channel identity scopes."""
     with engine.begin() as conn:
         conn.execute(
             sa_text(
@@ -506,7 +506,7 @@ def test_channel_scope_rebuild_migration(monkeypatch, tmp_path) -> None:
             "s_2": "wecom_legacy_p2p_lisi",
             "s_3": "wecom_corpA_group_wr_room1",
         }
-        # 新唯一约束生效:同 binding 同 event 冲突、跨 binding 同 event 放行
+        # Reject duplicate events within a binding but accept the same event across bindings.
         conn.execute(
             sa_text(
                 "INSERT INTO channel_inbound_events (id, tenant_id, binding_id, channel, event_id, status) "
@@ -521,7 +521,7 @@ def test_channel_scope_rebuild_migration(monkeypatch, tmp_path) -> None:
                 )
             )
 
-    # 幂等:重跑不炸、数据不变
+    # Repeating the migration must leave the data unchanged.
     database._migrate_sqlite_skill_schema()
     with engine.begin() as conn:
         assert conn.execute(sa_text("SELECT COUNT(*) FROM channel_identities")).scalar_one() == 3
@@ -609,11 +609,11 @@ def test_scope_rebuild_uses_session_binding_in_multi_corp_tenant(
         )
         assert scopes == {
             "ci_alice": "corpB",
-            # ②无会话引用但 tenant 下 scope 不唯一(corpA/corpB):不猜归属,留 legacy
+            # Multiple possible scopes and no conversation reference: retain the legacy scope.
             "ci_ambiguous": "legacy",
             "ci_group": "corpB",
             "ci_polluted": "legacy_cross_tenant",
-            # 多 scope 会话引用歧义:留 legacy 并隔离会话(安全例外)
+            # For conflicting references, retain the legacy scope and isolate the conversations.
             "ci_shared": "legacy",
         }
         group_identity = conn.execute(
@@ -645,7 +645,7 @@ def test_scope_rebuild_uses_session_binding_in_multi_corp_tenant(
         assert polluted[1].startswith("legacy_cross_tenant:s_polluted:")
 
 
-# ---------- API:corp_id 与 meta ----------
+# ---------- API: corp_id and metadata ----------
 
 
 def _make_api_client(engine):
@@ -678,7 +678,7 @@ def test_wecom_credentials_accepts_corp_id_and_meta_lists_it(monkeypatch) -> Non
             AgentProfile(
                 id="agent_1",
                 tenant_id="tenant_demo",
-                name="客服",
+                name="Customer service",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -721,7 +721,7 @@ def test_wecom_credentials_accepts_corp_id_and_meta_lists_it(monkeypatch) -> Non
     assert fields["corp_id"]["secret"] is False
 
 
-# ---------- scope 变化连续性迁移 ----------
+# ---------- Preserving identity across scope changes ----------
 
 
 def _seed_owner(engine):
@@ -735,7 +735,7 @@ def _seed_owner(engine):
             AgentProfile(
                 id="agent_1",
                 tenant_id="tenant_demo",
-                name="客服",
+                name="Customer service",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -746,7 +746,7 @@ def _seed_owner(engine):
 
 
 def _seed_scope_history(engine, binding_id: str, scope: str) -> None:
-    """bot_id scope 时期的存量:身份/会话/指针。"""
+    """Seed an identity, conversation and pointer from the period when bot_id defined the scope."""
     from app.db.models import ChannelConvState
 
     with Session(engine) as db:
@@ -754,7 +754,7 @@ def _seed_scope_history(engine, binding_id: str, scope: str) -> None:
             id="lazy_scope",
             tenant_id="tenant_demo",
             username=f"wecom_{scope}_zhangsan",
-            display_name="企微用户 zhangsan",
+            display_name="WeCom user zhangsan",
             source="wecom",
             password_hash="x",
         )
@@ -816,16 +816,16 @@ def test_credentials_corp_id_fill_migrates_identity_sessions_and_pointer(monkeyp
 
     with Session(engine) as db:
         identity = db.exec(select(ChannelIdentity)).one()
-        # 身份连续:scope 更新为 corpA,仍指向同一 User
+        # Move the identity to corpA without changing the associated user.
         assert identity.external_account_scope == "corpA"
         assert identity.staffdeck_user_id == "lazy_scope"
         assert db.get(ChatSession, "s_scope").external_conv_id == "wecom_corpA_p2p_zhangsan"
         state = db.exec(select(ChannelConvState)).one()
         assert state.external_conv_id == "wecom_corpA_p2p_zhangsan"
 
-    # 新消息按新 scope 解析到同一 User,正常路由
+    # New messages in the updated scope still resolve to the same user.
     binding = _load_binding(engine, binding_id)
-    assert process_inbound(binding, _wecom_inbound("m_after", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m_after", "Hello"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].user_id == "lazy_scope"
 
 
@@ -835,7 +835,7 @@ def test_scope_migration_includes_identities_without_sessions() -> None:
     with Session(engine) as db:
         db.add(User(id="l1", tenant_id="tenant_demo", username="wecom_aib_bot1_zhangsan", source="wecom", password_hash="x"))
         db.add(User(id="l2", tenant_id="tenant_demo", username="wecom_aib_bot1_lisi", source="wecom", password_hash="x"))
-        # l1 被该 binding 的会话引用;l2 的旧 scope 身份无任何该 binding 会话引用
+        # This binding's conversations reference l1 but never reference l2.
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
@@ -894,7 +894,7 @@ def test_scope_migration_includes_identities_without_sessions() -> None:
             row.external_user_id: row.external_account_scope
             for row in db.exec(select(ChannelIdentity)).all()
         }
-        # 被当前 binding 会话引用的身份迁移;未被引用的旧 scope 行不动
+        # Migrate only identities referenced by this binding's conversations.
         assert identities == {"zhangsan": "corpA", "lisi": "corpA"}
         assert db.get(ChatSession, "s_ref").external_conv_id == "wecom_corpA_p2p_zhangsan"
         assert db.get(ChatSession, "s_unref").external_conv_id == "wecom_aib_bot1_p2p_lisi"
@@ -953,7 +953,7 @@ def test_scope_migration_roundtrip_and_noop(monkeypatch) -> None:
     monkeypatch.setattr(channels_api, "channel_services_enabled", lambda: False)
 
     url = f"/api/enterprise/channels/{binding_id}/wecom/credentials"
-    # ① 补填 corp_id:迁移到 corpA
+    # Setting corp_id for the first time migrates the scope to corpA.
     client.post(url, json={"tenant_id": "tenant_demo", "bot_id": "aib_bot1", "secret": "s1", "corp_id": "corpA"}, headers=headers)
     with Session(engine) as db:
         assert db.exec(select(ChannelIdentity)).one().external_account_scope == "corpA"
@@ -965,21 +965,21 @@ def test_scope_migration_roundtrip_and_noop(monkeypatch) -> None:
             "wecom:corp:5:corpA:bot:8:aib_bot1"
         )
 
-    # ② 显式空串去掉 corp_id:跨企业变更,400 拦截且数据零变化
+    # Reject an explicit empty corp_id as a cross-company change without modifying data.
     cleared = client.post(url, json={"tenant_id": "tenant_demo", "bot_id": "aib_bot1", "secret": "s2", "corp_id": ""}, headers=headers)
     assert cleared.status_code == 400
-    assert "corp_id" in cleared.json()["detail"]
+    assert "organization ID" in cleared.json()["detail"]
     with Session(engine) as db:
         assert db.exec(select(ChannelIdentity)).one().external_account_scope == "corpA"
         assert db.get(ChatSession, "s_scope").external_conv_id == "wecom_corpA_p2p_zhangsan"
 
-    # ②b corpA→corpB:同样 400 拦截且零变化
+    # Switching from corpA to corpB must also return HTTP 400 and preserve all data.
     changed = client.post(url, json={"tenant_id": "tenant_demo", "bot_id": "aib_bot1", "secret": "s2", "corp_id": "corpB"}, headers=headers)
     assert changed.status_code == 400
     with Session(engine) as db:
         assert db.exec(select(ChannelIdentity)).one().external_account_scope == "corpA"
 
-    # ③ 再保存一次(scope 无变化):不触发迁移
+    # Saving the same scope again must not trigger a migration.
     calls: list = []
     original = identity_module.migrate_scope_for_binding
     monkeypatch.setattr(
@@ -1005,19 +1005,19 @@ def test_migrate_scope_noop_when_unchanged() -> None:
         assert stats == {"identities": 0, "identities_conflicted": 0, "sessions": 0, "conv_states": 0}
 
 
-# ---------- 同企业多 Bot:会话与出站按 binding 隔离 ----------
+# ---------- Isolate conversations and deliveries by bot binding within one company ----------
 
 
 def test_same_corp_two_bots_get_isolated_sessions_and_outbound() -> None:
     engine = _test_engine()
     binding_a = _seed_wecom_binding(engine, corp_id="corpX", bot_id="bot_a")
-    # uq(agent_id, channel) 全局唯一:同 tenant 两绑定用不同默认员工
+    # Use different defaults for two bindings in this tenant to satisfy the unique index.
     binding_b = _seed_wecom_binding(engine, corp_id="corpX", bot_id="bot_b", agent_id="agent_2")
 
     binding = _load_binding(engine, binding_a)
-    assert process_inbound(binding, _wecom_inbound("m_a", "你好 A"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m_a", "Hello A"), db_engine=engine) is True
     binding = _load_binding(engine, binding_b)
-    assert process_inbound(binding, _wecom_inbound("m_b", "你好 B"), db_engine=engine) is True
+    assert process_inbound(binding, _wecom_inbound("m_b", "Hello B"), db_engine=engine) is True
 
     session_a = RecordingAgentLoop.calls[0].session_id
     session_b = RecordingAgentLoop.calls[1].session_id
@@ -1026,7 +1026,7 @@ def test_same_corp_two_bots_get_isolated_sessions_and_outbound() -> None:
         assert db.get(ChatSession, session_a).channel_binding_id == binding_a
         assert db.get(ChatSession, session_b).channel_binding_id == binding_b
 
-        # 出站各自按会话直挂 binding 投递(second_incoming_binding=bot_b → outbound=bot_b)
+        # Send each reply through the binding stored on its conversation.
         from app.channels.service_outbox import stage_channel_delivery
         from app.db.models import ChannelDelivery, Message
 
@@ -1037,7 +1037,7 @@ def test_same_corp_two_bots_get_isolated_sessions_and_outbound() -> None:
                 tenant_id="tenant_demo",
                 session_id=session_id,
                 role="assistant",
-                content="回复",
+                content="Reply",
             )
             db.add(message)
             stage_channel_delivery(db, chat_session, message)
@@ -1048,7 +1048,7 @@ def test_same_corp_two_bots_get_isolated_sessions_and_outbound() -> None:
         assert deliveries == {"msg_out_a": binding_a, "msg_out_b": binding_b}
 
 
-# ---------- scope 迁移限定当前 binding + 冲突合并一致 ----------
+# ---------- Scope migration and conflict resolution within the current binding ----------
 
 
 def test_scope_migration_narrowed_to_current_binding() -> None:
@@ -1111,7 +1111,7 @@ def test_scope_migration_narrowed_to_current_binding() -> None:
 
         from app.channels.service_identity import migrate_scope_for_binding
 
-        # A 首次补填企业信息(bot_a → corpY):只有 A 的身份/会话/指针迁移
+        # Setting corpY on bot_a migrates only A's identities, conversations and pointers.
         binding_a_row = db.get(ChannelBinding, binding_a)
         config = dict(binding_a_row.config_json or {})
         config["corp_id"] = "corpY"
@@ -1134,7 +1134,7 @@ def test_scope_migration_narrowed_to_current_binding() -> None:
         ).one()
         assert state_a.external_conv_id == "wecom_corpY_p2p_zhangsan"
 
-        # B 的身份/会话/指针零影响
+        # Bot B's identities, conversations and pointers remain unchanged.
         identity_b = db.exec(
             select(ChannelIdentity).where(ChannelIdentity.external_user_id == "lisi")
         ).one()
@@ -1188,14 +1188,14 @@ def test_scope_migration_conflict_aborts_without_merging_users() -> None:
                 user_id="lazy_old",
                 username=channel_username("tenant_demo", "wecom", "zhangsan", "aib_bot1"),
                 session_id="s_conflict",
-                content="偏好",
+                content="Preferences",
             )
         )
         db.commit()
 
         from app.channels.service_identity import migrate_scope_for_binding
 
-        # 首次补填企业信息(aib_bot1 → corpY):冲突合并
+        # Resolve conflicts when moving aib_bot1 to corpY for the first time.
         binding = db.get(ChannelBinding, binding_id)
         config = dict(binding.config_json or {})
         config["corp_id"] = "corpY"
@@ -1210,7 +1210,7 @@ def test_scope_migration_conflict_aborts_without_merging_users() -> None:
             )
         db.rollback()
 
-        # 合并后身份与会话一致:同一 User、同一 conv 前缀
+        # The merged identity and conversation must agree on the user and conversation prefix.
         rows = db.exec(select(ChannelIdentity)).all()
         assert len(rows) == 2
         assert {(row.external_account_scope, row.staffdeck_user_id) for row in rows} == {
@@ -1224,7 +1224,7 @@ def test_scope_migration_conflict_aborts_without_merging_users() -> None:
         assert memory.user_id == "lazy_old"
 
 
-# ---------- corp_id 可读取 + 不传不清空 ----------
+# ---------- Read corp_id and preserve it when omitted ----------
 
 
 def test_corp_id_read_and_reconfig_keeps_unless_explicit(monkeypatch) -> None:
@@ -1254,7 +1254,7 @@ def test_corp_id_read_and_reconfig_keeps_unless_explicit(monkeypatch) -> None:
     assert listed.json()[0]["corp_id"] == "corpA"
     assert "s1" not in listed.text
 
-    # 不传 corp_id 字段重新配置:不被静默清空
+    # Omitting corp_id during reconfiguration must not silently clear it.
     client.post(
         url,
         json={"tenant_id": "tenant_demo", "bot_id": "aib_bot1", "secret": "s2"},
@@ -1263,7 +1263,7 @@ def test_corp_id_read_and_reconfig_keeps_unless_explicit(monkeypatch) -> None:
     with Session(engine) as db:
         assert db.get(ChannelBinding, binding_id).config_json["corp_id"] == "corpA"
 
-    # 显式传空串想清除:属于跨企业变更,400 拦截,corpA 保留(与本轮禁止迁移语义一致)
+    # Refuse an explicit empty value with HTTP 400 and retain corpA.
     cleared = client.post(
         url,
         json={"tenant_id": "tenant_demo", "bot_id": "aib_bot1", "secret": "s3", "corp_id": ""},
@@ -1274,7 +1274,7 @@ def test_corp_id_read_and_reconfig_keeps_unless_explicit(monkeypatch) -> None:
         assert db.get(ChannelBinding, binding_id).config_json["corp_id"] == "corpA"
 
 
-# ---------- 同 Agent 多 binding 迁移(去 uq 重建) ----------
+# ---------- Rebuild the index to allow multiple bindings per employee ----------
 
 
 def test_channel_bindings_multi_migration_removes_uq(monkeypatch, tmp_path) -> None:
@@ -1312,7 +1312,7 @@ def test_channel_bindings_multi_migration_removes_uq(monkeypatch, tmp_path) -> N
 
     database._migrate_sqlite_skill_schema()
     with engine.begin() as conn:
-        # 重建后同 (agent_id, channel) 可重复
+        # The same (agent_id, channel) pair can now appear more than once.
         conn.execute(
             sa_text(
                 "INSERT INTO channel_bindings (id, tenant_id, agent_id, channel, status) "
@@ -1322,7 +1322,7 @@ def test_channel_bindings_multi_migration_removes_uq(monkeypatch, tmp_path) -> N
         count = conn.execute(sa_text("SELECT COUNT(*) FROM channel_bindings")).scalar_one()
         assert count == 2
 
-    # 幂等重跑不炸
+    # Rerunning the migration is safe.
     database._migrate_sqlite_skill_schema()
     with engine.begin() as conn:
         assert conn.execute(sa_text("SELECT COUNT(*) FROM channel_bindings")).scalar_one() == 2
@@ -1408,7 +1408,7 @@ def test_channel_account_key_migration_rolls_back_duplicate_corp_bot(
     monkeypatch.setattr(database, "database_url", f"sqlite:///{db_path}")
     monkeypatch.setattr(database, "engine", engine)
 
-    with pytest.raises(RuntimeError, match="同一外部 Bot"):
+    with pytest.raises(RuntimeError, match="Multiple bindings use the same external bot"):
         database._migrate_sqlite_skill_schema()
 
     with Session(engine) as db:
@@ -1476,7 +1476,7 @@ def test_channel_account_key_failure_rolls_back_real_legacy_schema(
     monkeypatch.setattr(database, "database_url", f"sqlite:///{db_path}")
     monkeypatch.setattr(database, "engine", engine)
 
-    with pytest.raises(RuntimeError, match="同一外部 Bot"):
+    with pytest.raises(RuntimeError, match="Multiple bindings use the same external bot"):
         database._migrate_sqlite_skill_schema()
 
     with engine.begin() as conn:
@@ -1520,7 +1520,7 @@ def test_channel_account_key_failure_rolls_back_real_legacy_schema(
         assert session_key == keys["chan_a"]
 
 
-# ---------- scope 回填三优先级 ----------
+# ---------- Scope backfill precedence ----------
 
 
 def test_scope_backfill_priority_rules(monkeypatch, tmp_path) -> None:
@@ -1534,7 +1534,7 @@ def test_scope_backfill_priority_rules(monkeypatch, tmp_path) -> None:
                 "id VARCHAR PRIMARY KEY, tenant_id VARCHAR, username VARCHAR, source VARCHAR)"
             )
         )
-        # 两个 active wecom binding:chan_corpA 与 chan_corpB(tenant 下 scope 不唯一)
+        # The tenant has two active WeCom bindings, one for corpA and one for corpB.
         conn.execute(
             sa_text(
                 "INSERT INTO channel_bindings (id, tenant_id, agent_id, channel, status, config_json) "
@@ -1578,15 +1578,15 @@ def test_scope_backfill_priority_rules(monkeypatch, tmp_path) -> None:
             ).all()
         )
         assert scopes == {
-            # ①被会话引用:按其会话所在 binding(chan_corpB)的 scope
+            # Use the scope of the referencing conversation's binding, chan_corpB.
             "id_alice": "corpB",
-            # ②无会话引用且 tenant 下 scope 不唯一(corpA/corpB):不猜归属,归 legacy
+            # Without a reference or unique tenant scope, fall back to the legacy scope.
             "id_nobody": "legacy",
-            # ③取不到(tenant_b 无任何 binding):归 legacy
+            # tenant_b has no bindings, so use the legacy scope.
             "id_ghost": "legacy",
         }
 
-    # 幂等:重跑不炸、数据不变
+    # Repeating the migration must leave the data unchanged.
     database._migrate_sqlite_skill_schema()
     with engine.begin() as conn:
         assert dict(

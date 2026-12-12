@@ -1,83 +1,74 @@
-const fs = require('fs');
-const path = require('path');
-const ts = require('typescript');
+// Include NUL-containing test fixtures, which ordinary text searches can miss.
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
-const projectRoot = path.resolve(__dirname, '..');
-const sourceRoot = path.join(projectRoot, 'src');
-const catalog = require(path.join(sourceRoot, 'i18n', 'en.json'));
-const ignoredFiles = new Set([
-  path.join(sourceRoot, 'components', 'LanguageSwitcher.tsx'),
-]);
-const ignoredFragments = ["after:content-['展开']"];
-const missing = new Map();
+const engineOnly = process.argv.includes('--engine');
+const root = path.resolve(__dirname, '../..', engineOnly ? 'harness-engine' : '.');
+const han = /\p{Script=Han}/u;
+const localeFile = /(?:^|[./_-])zh(?:[-_](?:cn|tw|hk|hans|hant))?(?:[./]|$)|\.i18n\.ya?ml$|_banner_cn\./i;
+const localeDefault = /(?:\b(?:locale|language|lang|defaultLocale)\b["']?\s*[:=]\s*|(?:setLocale|setLanguage)\(\s*)["']zh(?:[-_]\w+)?["']/i;
+const decoder = new TextDecoder('utf-8', { fatal: true });
 
-function sourceFiles(directory) {
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      if (entry.name === 'i18n') return [];
-      return sourceFiles(fullPath);
+function sources() {
+  try {
+    const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024 * 1024 });
+    if (files) return files.split('\0').filter(Boolean);
+  } catch {
+    // Source releases do not include the Git index.
+  }
+  const skip = new Set(['.git', '.venv', '.runtime_venv', 'node_modules', 'dist', '__pycache__', 'coverage', '.cache']);
+  function walk(dir) {
+    return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
+      const name = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        const engineOutput = entry.name === 'lib' && (engineOnly || name.startsWith('harness-engine/'));
+        return skip.has(entry.name) || engineOutput ? [] : walk(name);
+      }
+      return entry.isFile() && (entry.name === '.env.example' || !entry.name.startsWith('.env')) ? [name] : [];
+    });
+  }
+  return walk('');
+}
+
+function decoded(text) {
+  // Character ranges also match user-provided international input.
+  return text.replace(/\\u[\da-fA-F]{4}-\\u[\da-fA-F]{4}|\\U[\da-fA-F]{8}-\\U[\da-fA-F]{8}/g, '')
+    .replace(/\\U([\da-fA-F]{8})|\\u([\da-fA-F]{4})|\\u\{([\da-fA-F]{1,6})\}|&#[xX]([\da-fA-F]+);|&#(\d+);/g,
+      (match, long, short, braced, hex, decimal) => {
+        const code = decimal ? Number(decimal) : parseInt(short || braced || long || hex, 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      })
+    .replace(/(?:%[\da-f]{2}){3,}|(?:\\x[\da-f]{2}){3,}/gi,
+      value => Buffer.from(value.replace(/%|\\x/gi, ''), 'hex').toString());
+}
+
+let checked = 0;
+const errors = [];
+for (const name of sources()) {
+  const file = path.join(root, name);
+  if (!fs.existsSync(file) || !fs.lstatSync(file).isFile()) continue;
+  if (han.test(name) || localeFile.test(name)) errors.push(`${name}: alternate-language filename`);
+  let text;
+  const bytes = fs.readFileSync(file);
+  try {
+    text = decoder.decode(bytes);
+  } catch {
+    continue; // Images and other binary assets.
+  }
+  checked++;
+  if (!han.test(text) && !localeDefault.test(text) && !han.test(decoded(text))) continue;
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (han.test(line) || han.test(decoded(line)) || localeDefault.test(line)) {
+      errors.push(`${name}:${index + 1}: expected English source`);
     }
-    if (/\.(test|spec)\.(ts|tsx)$/.test(entry.name)) return [];
-    return /\.(ts|tsx)$/.test(entry.name) ? [fullPath] : [];
   });
 }
-
-function record(rawValue, sourceFile, node, kind) {
-  const value = rawValue.replace(/\s+/g, ' ').trim();
-  if (!/[\u3400-\u9fff]/.test(value)) return;
-  if (ignoredFragments.some((fragment) => value.includes(fragment))) return;
-  if (Object.prototype.hasOwnProperty.call(catalog, value)) return;
-  const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
-  const key = `${sourceFile.fileName}:${line}:${kind}`;
-  missing.set(key, value);
+if (!checked) throw new Error(`No source files found in ${root}`);
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exitCode = 1;
+} else {
+  console.log(`English source check passed (${checked} UTF-8 files).`);
 }
-
-for (const filePath of sourceFiles(sourceRoot)) {
-  if (ignoredFiles.has(filePath)) continue;
-  const sourceText = fs.readFileSync(filePath, 'utf8');
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const visit = (node) => {
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      record(node.text, sourceFile, node, 'string');
-    }
-    if (ts.isJsxText(node)) record(node.getText(sourceFile), sourceFile, node, 'jsx');
-    if (ts.isTemplateExpression(node)) {
-      const parts = [
-        node.head.text,
-        ...node.templateSpans.map((span, index) => `{${index + 1}}${span.literal.text}`),
-      ];
-      record(parts.join(''), sourceFile, node, 'template');
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sourceFile);
-}
-
-const invalidTargets = Object.entries(catalog).filter(
-  ([, target]) => !target.trim() || /[\u3400-\u9fff]/.test(target),
-);
-
-if (missing.size || invalidTargets.length) {
-  if (missing.size) {
-    console.error(`Missing English translations (${missing.size}):`);
-    for (const [location, value] of missing) {
-      console.error(`- ${path.relative(projectRoot, location)}: ${JSON.stringify(value)}`);
-    }
-  }
-  if (invalidTargets.length) {
-    console.error(`Invalid English translations (${invalidTargets.length}):`);
-    for (const [source, target] of invalidTargets) {
-      console.error(`- ${JSON.stringify(source)} => ${JSON.stringify(target)}`);
-    }
-  }
-  process.exit(1);
-}
-
-console.log(`i18n coverage OK: ${Object.keys(catalog).length} English translations.`);

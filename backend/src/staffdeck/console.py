@@ -27,7 +27,7 @@ class UsageError(Exception):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise UsageError(f'参数不完整或命令不正确。请运行：{self.prog} --help')
+        raise UsageError(f'Parameters are incomplete or the command is incorrect. Please run: {self.prog} --help')
 
 
 def _clean(value):
@@ -55,17 +55,17 @@ def _options(parser, root=False):
 
 
 def _parser():
-    parser = Parser(prog='staffdeck', description='StaffDeck 开源版命令行',
+    parser = Parser(prog='staffdeck', description='StaffDeck Open Source Command Line',
                     formatter_class=argparse.RawDescriptionHelpFormatter,
-                    epilog='快速开始：\n  staffdeck login                 登录（默认 admin / admin）\n'
-                           '  staffdeck agent list            查看员工和个人分身\n'
-                           '  staffdeck agent create --help   创建员工或仅本人可用的个人分身\n'
-                           '  staffdeck chat                  选择员工并持续对话\n'
-                           '  staffdeck chat --agent 财务      直接与财务助手对话\n'
-                           '  staffdeck chat --agent IT "你好" 只问一句\n'
-                           '  staffdeck setup --help          查看本机、局域网或公网设置\n'
-                           '  staffdeck guide                 查看资源与执行记录的命令指南\n'
-                           '  staffdeck --output json ...     使用脚本友好的 JSON 输出')
+                    epilog='Quick Start:\n  staffdeck login                 Log in (Default admin / admin)\n'
+                           '  staffdeck agent list            List employees and personal twins\n'
+                           '  staffdeck agent create --help   Create an employee or a private personal twin\n'
+                           '  staffdeck chat                  Choose an employee and start a chat\n'
+                           '  staffdeck chat --agent Finance  Chat with Finance\n'
+                           '  staffdeck chat --agent IT "Hello" Send one message and exit\n'
+                           '  staffdeck setup --help          View local, LAN and public network settings\n'
+                           '  staffdeck guide                 Read the resource and run command guide\n'
+                           '  staffdeck --output json ...     Print JSON for scripts')
     _options(parser, root=True)
     root = Path(os.environ.get('STAFFDECK_INSTALL_ROOT') or
                 (sys._MEIPASS if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[3]))
@@ -73,24 +73,24 @@ def _parser():
     version = json.loads(manifest.read_text(encoding='utf-8')).get('version', '0.6.0') if manifest.is_file() else '0.6.0'
     parser.add_argument('--version', action='version', version='StaffDeck CLI ' + version)
     groups = parser.add_subparsers(dest='command')
-    chat = groups.add_parser('chat', help='直接开始交互对话，或发送一句话')
+    chat = groups.add_parser('chat', help='Start an interactive chat or send one message')
     _options(chat)
-    chat.add_argument('--agent-id', '--agent', dest='agent_id', help='员工名称或 ID；只有一个员工时自动选择')
-    chat.add_argument('prompt', nargs='*', help='可直接写一句话；省略则进入交互聊天')
-    chat.add_argument('--message', help='发送一句话；- 表示读取标准输入')
-    chat.add_argument('--session-id', help='继续已有会话')
-    chat.add_argument('--stream', action='store_true', help='逐步显示回复')
+    chat.add_argument('--agent-id', '--agent', dest='agent_id', help='Name or employee ID. A single employee is selected automatically.')
+    chat.add_argument('prompt', nargs='*', help='Message to send. Omit for interactive chat.')
+    chat.add_argument('--message', help='Send a message or use - to read from stdin')
+    chat.add_argument('--session-id', help='Continue an existing session by ID')
+    chat.add_argument('--stream', action='store_true', help='Show step-by-step responses')
     chat.add_argument('--timeout', type=float, default=420)
-    agents = groups.add_parser('agents', aliases=['agent'], help='查看可用员工')
+    agents = groups.add_parser('agents', aliases=['agent'], help='View available employees')
     _options(agents)
     actions = agents.add_subparsers(dest='action')
-    listing = actions.add_parser('list', help='列出员工名称、ID 和状态')
+    listing = actions.add_parser('list', help='List employee names, IDs and statuses')
     _options(listing)
     listing.add_argument('--limit', type=int, default=100)
-    auth = groups.add_parser('auth', help='登录、查看连接或退出')
+    auth = groups.add_parser('auth', help='Sign in, check connection status or sign out')
     _options(auth)
     actions = auth.add_subparsers(dest='action')
-    login = actions.add_parser('login', help='登录；开源版默认账号密码均为 admin')
+    login = actions.add_parser('login', help='Log in. Fresh installations use admin / admin')
     _options(login)
     login.add_argument('--username', default='admin')
     login.add_argument('--tenant-id', default=os.environ.get('STAFFDECK_TENANT_ID'))
@@ -107,10 +107,10 @@ def _connection(args):
         profile = ProfileStore(args.profile).load()
         if profile:
             if base and connection_url(base) != profile['base_url']:
-                raise UsageError('此连接属于另一个服务，请选择对应的 --profile 和 --base-url。')
+                raise UsageError('This profile belongs to another service. Check --profile and --base-url.')
             base, key = profile['base_url'], profile['api_key']
     if not key or not base:
-        raise UsageError('尚未登录。先运行 staffdeck login；默认账号密码均为 admin。')
+        raise UsageError('Sign in with staffdeck login. Fresh installations use admin / admin.')
     return StaffDeck(base_url=base, api_key=key, timeout=args.http_timeout,
                      max_retries=args.max_retries)
 
@@ -128,29 +128,29 @@ def _choose_agent(client, reference):
         matches = [row for row in rows if reference in (row['id'], row['name'])]
         if not matches:
             matches = [row for row in rows if reference.casefold()
-                       == row['name'].removesuffix('助手').casefold()]
+                       == row['name'].removesuffix('Assistant').strip().casefold()]
         if len(matches) == 1:
             return matches[0]
-        raise UsageError('找不到唯一匹配的员工。运行 staffdeck agent list 查看名称和 ID。')
+        raise UsageError('No unique match. Run staffdeck agent list to check employee names and IDs.')
     if not rows:
-        raise UsageError('暂无可用员工，请先在网页的“我的数字员工”中创建。')
+        raise UsageError('No employees available. Create one in My Employees.')
     if len(rows) == 1:
         return rows[0]
     if not sys.stdin.isatty():
-        raise UsageError('存在多个员工，请指定名称，例如 staffdeck chat --agent 财务助手。')
-    print('选择数字员工：')
+        raise UsageError('Choose an employee, for example: staffdeck chat --agent Finance.')
+    print('Select an employee:')
     for index, row in enumerate(rows, 1):
         print(f'  {index}. {_clean(row["name"])}')
     while True:
-        answer = input('输入序号或员工名称（/exit 退出）：').strip()
-        if answer in {'/exit', '/quit', '退出'}:
+        answer = input('Enter a number or employee name, or /exit to quit: ').strip()
+        if answer in {'/exit', '/quit', 'Exit'}:
             return None
         if answer.isdecimal() and 1 <= int(answer) <= len(rows):
             return rows[int(answer) - 1]
         matches = [row for row in rows if answer in (row['name'], row['id'])]
         if len(matches) == 1:
             return matches[0]
-        print('没有找到这个员工，请重新输入。')
+        print('No unique match. Try again.')
 
 
 def _turn(client, agent, message, session, args):
@@ -160,9 +160,9 @@ def _turn(client, agent, message, session, args):
     receipt = client.runs.create(agent['id'], body)
     run_id = receipt.data.get('run_id') or receipt.data.get('id')
     if not run_id:
-        raise UsageError('服务没有返回运行编号，请先在网页检查执行记录，避免重复提交。')
+        raise UsageError('The service returned no run ID. Check your runs before submitting again.')
     args.last_run_id = run_id
-    print('正在执行…', file=sys.stderr, flush=True)
+    print('Running…', file=sys.stderr, flush=True)
     streamed = False
     if args.stream:
         with closing(client.runs.events(run_id)) as events:
@@ -179,7 +179,7 @@ def _turn(client, agent, message, session, args):
     else:
         result = client.runs.wait(run_id, timeout=args.timeout).data
     if not streamed:
-        print(_clean(result.get('reply') or '本次执行完成，暂无文字回复。'), flush=True)
+        print(_clean(result.get('reply') or 'Run completed without a text response.'), flush=True)
     else:
         print()
     return result.get('session_id', session)
@@ -190,7 +190,7 @@ def _chat(client, args):
     if agent is None:
         return 0
     if args.message and args.prompt:
-        raise UsageError('一句话可以直接写在 chat 后，或使用 --message，请任选一种。')
+        raise UsageError('Enter a prompt after chat or use --message, but not both.')
     message = args.message if args.message is not None else (' '.join(args.prompt) or None)
     interactive = message is None and sys.stdin.isatty()
     if message == '-' or (message is None and not interactive):
@@ -198,24 +198,24 @@ def _chat(client, args):
     session = args.session_id
     if not interactive:
         if not message or not message.strip():
-            raise UsageError('请输入内容，例如 staffdeck chat --agent 财务助手 "你好"。')
+            raise UsageError('Enter a message, for example: staffdeck chat --agent Finance "Hello".')
         _turn(client, agent, message, session, args)
         return 0
-    print(f'正在与 {_clean(agent["name"])} 对话。/new 新会话，/exit 退出。')
+    print(f'Chatting with {_clean(agent["name"])}. Use /new to start over or /exit to quit.')
     while True:
         try:
-            message = input('\n你：').strip()
+            message = input('\nYou: ').strip()
         except EOFError:
-            print('\n已退出对话。')
+            print('\nChat ended.')
             return 0
-        if message in {'/exit', '/quit', 'exit', 'quit', '退出'}:
-            print('已退出对话。')
+        if message in {'/exit', '/quit', 'exit', 'quit', 'Exit'}:
+            print('Chat ended.')
             return 0
         if message == '/new':
             session = None
-            print('已开始新会话。')
+            print('New session started.')
         elif message:
-            print(f'\n{_clean(agent["name"])}：', flush=True)
+            print(f'\n{_clean(agent["name"])}:', flush=True)
             session = _turn(client, agent, message, session, args)
 
 
@@ -223,10 +223,10 @@ def _auth(args):
     profile = ProfileStore(args.profile).load()
     if args.action == 'login' and profile:
         if profile.get('user', {}).get('username') != args.username:
-            raise UsageError('已有另一个账号连接，请先 staffdeck logout，或使用另一个 --profile。')
+            raise UsageError('Another account is signed in. Run staffdeck logout or choose a different --profile.')
         with _connection(args) as client:
             identity = client.system.whoami().data
-        print(f'已登录：{_clean(identity["username"])}（{_clean(profile["base_url"])}）')
+        print(f'Login: {_clean(identity["username"])} ({_clean(profile["base_url"])})')
         return 0
     if args.action == 'login' and not args.tenant_id:
         root = Path(os.environ.get('STAFFDECK_INSTALL_ROOT') or
@@ -252,11 +252,11 @@ def _auth(args):
         result = api_cli._auth(args)
     data = json.loads(output.getvalue())
     if args.action == 'logout':
-        print('已退出本机 CLI 连接。')
+        print('Signed out.')
     elif args.action == 'login':
-        print(f'登录成功：{_clean(data["user"]["username"])}')
+        print(f'Signed in: {_clean(data["user"]["username"])}')
     else:
-        print(f'已登录：{_clean(data["data"]["username"])}（租户 {_clean(data["data"]["tenant_id"])}）')
+        print(f'Login: {_clean(data["data"]["username"])} (Tenant {_clean(data["data"]["tenant_id"])})')
     return result
 
 
@@ -285,7 +285,7 @@ def main(argv=None):
             parser.print_help()
             return 0
         if resource == 'auth' and index + 1 == len(raw):
-            print('登录：staffdeck login\n查看连接：staffdeck auth status\n退出：staffdeck logout')
+            print('Log in: staffdeck login\nCheck connection: staffdeck auth status\nExit: staffdeck logout')
             return 0
         args = parser.parse_args(raw)
         if args.command == 'auth':
@@ -295,30 +295,30 @@ def main(argv=None):
                 return _chat(client, args)
             if args.command in {'agents', 'agent'}:
                 rows = _rows(client, getattr(args, 'limit', 100))
-                print('名称\tID\t状态')
+                print('Name\tID\tStatus')
                 for row in rows:
                     print(f'{_clean(row["name"])}\t{_clean(row["id"])}\t{_clean(row["status"])}')
                 if not rows:
-                    print('暂无可用员工。')
+                    print('No available employees.')
                 return 0
     except api_cli.UsageError:
-        print('尚未连接，请运行 staffdeck login。开源版默认账号密码均为 admin。', file=sys.stderr)
+        print('Not yet connected, please run staffdeck login. Fresh installations use admin / admin.', file=sys.stderr)
         return 2
     except UsageError as exc:
         print(str(exc), file=sys.stderr)
         return 2
     except (EOFError, KeyboardInterrupt):
-        print('\n已退出；已提交的远端运行不会自动取消。', file=sys.stderr)
+        print('\nInterrupted. Remote runs are not automatically cancelled.', file=sys.stderr)
         return 130
     except WaitTimeout as exc:
-        print(f'等待超时，运行仍可能继续。查看：staffdeck runs get --run-id {_clean(exc.run_id)}', file=sys.stderr)
+        print(f'Timed out. The run may still be active. Check: staffdeck runs get --run-id {_clean(exc.run_id)}', file=sys.stderr)
         return 5
     except APIError as exc:
-        print(f'服务返回 HTTP {exc.status_code}。请用 staffdeck auth status 检查连接。', file=sys.stderr)
+        print(f'HTTP {exc.status_code}. Run staffdeck auth status to check your connection.', file=sys.stderr)
         return 1
     except (StaffDeckError, ValueError, OSError):
-        print('连接或执行失败，请检查本地服务和模型配置。运行 staffdeck --help 查看用法。', file=sys.stderr)
+        print('Connection or execution failed. Check the local service and model configuration. Run staffdeck --help for usage.', file=sys.stderr)
         if args is not None and getattr(args, 'last_run_id', None):
-            print(f'查看运行：staffdeck runs get --run-id {_clean(args.last_run_id)}', file=sys.stderr)
+            print(f'View Run: staffdeck runs get --run-id {_clean(args.last_run_id)}', file=sys.stderr)
         return 3
     return 0

@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.notifier.web`` (站内通知) — the web inbox Notifier."""
+"""Test handoff notifications in the web inbox."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from staffdeck_harness.modules.taxonomy import tree
 from .conftest import FakeSettings
 
 MODULE_ID = "handoff.notifier.web"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -37,7 +37,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned")
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -60,8 +60,8 @@ def test_manifest_handoff_notifier_web(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.notifier" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "站内通知"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Inbox notifications"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.request/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     # a module that declares policy actions must sit under a guarded slot; this one declares none
@@ -104,7 +104,7 @@ def test_provider_handoff_notifier_web_records_inbox_event(module, db, handoff):
     assert notifier.slot == "handoff.notifier"
     assert isinstance(notifier, Notifier)
 
-    mid = notifier.notify(db, handoff, pending_question="需要人工确认", context_summary="用户申请退款")
+    mid = notifier.notify(db, handoff, pending_question="Need manual confirmation", context_summary="The user requested a refund.")
     db.commit()
     # the web inbox has no external message id
     assert mid is None

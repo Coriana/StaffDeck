@@ -59,21 +59,21 @@ def test_approve_gallery_skill_creates_employee_private_copy_and_can_rollback() 
         overall = AgentProfile(
             id="agent_overall",
             tenant_id="tenant_test",
-            name="开放广场",
+            name="Marketplace",
             is_overall=True,
         )
         agent = AgentProfile(
             id="agent_finance",
             tenant_id="tenant_test",
-            name="财务员工",
+            name="Finance Employee",
             metadata_json={"owner_user_id": owner.id},
         )
         source = GeneralSkill(
             id="genskill_policy",
             tenant_id="tenant_test",
             slug="policy-answer",
-            name="政策答疑",
-            skill_markdown="# 政策答疑\n旧说明\n",
+            name="Policy answer",
+            skill_markdown="# Policy answer\nOld Notes\n",
             status="published",
         )
         db.add(owner)
@@ -99,9 +99,9 @@ def test_approve_gallery_skill_creates_employee_private_copy_and_can_rollback() 
             resource_key=source.slug,
             resource_name=source.name,
             status="ready_for_review",
-            hypothesis="指令不够明确",
+            hypothesis="The instructions are not clear",
             candidate_json={
-                "skill_markdown": "# 政策答疑\n只引用正式政策回答。\n",
+                "skill_markdown": "# Policy answer\nOnly formal policy responses are quoted.\n",
                 "description": source.description,
             },
             diff_json=[
@@ -109,7 +109,7 @@ def test_approve_gallery_skill_creates_employee_private_copy_and_can_rollback() 
                     "op": "replace",
                     "path": "/skill_markdown",
                     "before": source.skill_markdown,
-                    "after": "# 政策答疑\n只引用正式政策回答。\n",
+                    "after": "# Policy answer\nOnly formal policy responses are quoted.\n",
                 }
             ],
             created_by_user_id=owner.id,
@@ -122,10 +122,10 @@ def test_approve_gallery_skill_creates_employee_private_copy_and_can_rollback() 
 
         assert published.status == "published"
         assert published.resource_id != source.id
-        assert source.skill_markdown == "# 政策答疑\n旧说明\n"
+        assert source.skill_markdown == "# Policy answer\nOld Notes\n"
         private = db.get(GeneralSkill, published.resource_id)
         assert private is not None
-        assert private.skill_markdown == "# 政策答疑\n只引用正式政策回答。\n"
+        assert private.skill_markdown == "# Policy answer\nOnly formal policy responses are quoted.\n"
         assert not is_open_gallery_resource(db, "tenant_test", "general_skill", private)
         binding = db.exec(
             select(AgentResourceBinding).where(
@@ -212,5 +212,5 @@ def test_analyze_without_feedback_returns_localizable_error_code() -> None:
         assert caught.value.status_code == 404
         assert caught.value.detail == {
             "code": "EVOLUTION_FEEDBACK_NOT_FOUND",
-            "message": "未找到可用于改进的 Skill 或 SOP 反馈",
+            "message": "No actionable skill or SOP feedback found",
         }

@@ -28,23 +28,23 @@ from app.skills.skill_schema import SkillCard
 
 EXPECTED_KNOWLEDGE_COUNTS = {
     "IT": 2,
-    "人事": 3,
-    "法务": 4,
-    "行政": 2,
-    "财务": 3,
-    "销售": 1,
-    "市场": 1,
-    "采购": 1,
-    "项目管理": 1,
-    "数据分析": 1,
+    "HR": 3,
+    "Legal": 4,
+    "Administration": 2,
+    "Finance": 3,
+    "Sales": 1,
+    "Marketing": 1,
+    "Procurement": 1,
+    "Project Management": 1,
+    "Data Analysis": 1,
 }
 
 EXPECTED_EXPANDED_EMPLOYEE_PROFILES = {
-    "销售": ("客户拓展顾问", "sales-handshake", "sales-advisor"),
-    "市场": ("市场内容策划", "marketing-spark", "marketing-planner"),
-    "采购": ("采购协同专员", "procurement-check", "procurement-coordinator"),
-    "项目管理": ("项目推进经理", "project-board", "project-manager"),
-    "数据分析": ("经营分析师", "data-insight", "data-analyst"),
+    "Sales": ("Sales Advisor", "sales-handshake", "sales-advisor"),
+    "Marketing": ("Marketing Planner", "marketing-spark", "marketing-planner"),
+    "Procurement": ("Procurement Coordinator", "procurement-check", "procurement-coordinator"),
+    "Project Management": ("Project Manager", "project-board", "project-manager"),
+    "Data Analysis": ("Business Analyst", "data-insight", "data-analyst"),
 }
 
 
@@ -93,6 +93,17 @@ def test_staffdeck_seed_requires_every_bundled_fixture(tmp_path) -> None:
 
 def test_expanded_staffdeck_skills_match_runtime_schema() -> None:
     data = json.loads(staffdeck_seed.EXPANDED_FIXTURE_PATH.read_text(encoding="utf-8"))
+    skills = {row["id"]: row["skill_id"] for row in data["skills"]}
+    assert len(skills) == 6
+    assert {row["skill_id"] for row in data["skill_versions"]} == set(skills.values())
+    bindings = {
+        row["agent_id"]: row["resource_id"]
+        for row in data["agent_resource_bindings"] if row["resource_type"] == "skill"
+    }
+    assert skills[bindings.pop(staffdeck_seed.DEFAULT_AGENT_IDS["administration"])] == "lark_approval_submit"
+    assert set(bindings) == {row["id"] for row in data["agent_profiles"]}
+    assert {row["agent_id"]: row["source_skill_id"] for row in data["agent_skill_branches"]} == bindings
+    assert len(data["agent_skill_branch_versions"]) == len(bindings)
 
     for key in (
         "skills",
@@ -101,7 +112,6 @@ def test_expanded_staffdeck_skills_match_runtime_schema() -> None:
         "agent_skill_branch_versions",
     ):
         rows = data[key]
-        assert len(rows) == len(EXPECTED_EXPANDED_EMPLOYEE_PROFILES)
         for row in rows:
             SkillCard.model_validate(row["content_json"])
 
@@ -121,7 +131,7 @@ def test_staffdeck_seed_exposes_selected_agents_with_knowledge_bases() -> None:
         assert not db.exec(
             select(AgentProfile).where(
                 AgentProfile.tenant_id == "tenant_demo",
-                AgentProfile.name == "默认智能体",
+                AgentProfile.name == "Default Agent",
                 AgentProfile.status == "active",
             )
         ).first()
@@ -329,7 +339,7 @@ def test_staffdeck_seed_does_not_overwrite_non_seed_employee_name_conflict() -> 
                 id="agent_custom_it",
                 tenant_id="tenant_demo",
                 name="IT",
-                description="用户原有的 IT 员工",
+                description="User’s original IT Employee",
                 status="active",
                 metadata_json={
                     "owner_user_id": "user_custom",
@@ -346,7 +356,7 @@ def test_staffdeck_seed_does_not_overwrite_non_seed_employee_name_conflict() -> 
         row = db.get(AgentProfile, "agent_custom_it")
 
         assert row is not None
-        assert row.description == "用户原有的 IT 员工"
+        assert row.description == "User’s original IT Employee"
         assert row.metadata_json.get("owner_user_id") == "user_custom"
         assert row.metadata_json.get("seed_source") is None
 
@@ -360,8 +370,8 @@ def test_staffdeck_seed_archives_legacy_default_agent() -> None:
             AgentProfile(
                 id="agent_tenant_demo_default",
                 tenant_id="tenant_demo",
-                name="默认智能体",
-                description="默认对话可见域",
+                name="Default Agent",
+                description="Default chat scope",
                 status="active",
             )
         )

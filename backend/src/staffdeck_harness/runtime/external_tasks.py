@@ -14,7 +14,7 @@ def local_definition(db, inv, *, active_sop_id=None):
     from app.db.models import Tool
     row = db.get(Tool, inv.binding_id)
     if row is None or row.tenant_id != inv.context.tenant_id or not row.enabled:
-        raise ModuleSdkError("工具已停用或不存在", code="RESOURCE_UNAVAILABLE")
+        raise ModuleSdkError("Tools are disabled or non-existent", code="RESOURCE_UNAVAILABLE")
     if row.tool_type != "http":
         return None
     from app.tools.tool_executor import ToolExecutor
@@ -57,7 +57,7 @@ def execute_http(inv, authorized, *, db, active_sop_id=None, active_node_id=None
             **({"retry_before_send": True} if guarded_write else {}))
         return ModuleResult.ok(result.data) if result.success else ModuleResult.fail(result.error.code, result.error.message)
     if not authorized.digest:
-        raise ModuleSdkError("异步工具缺少可校验的配置版本", code="ASYNC_CONTRACT_INCOMPLETE")
+        raise ModuleSdkError("The walk tool lacks a verifiable configuration version", code="ASYNC_CONTRACT_INCOMPLETE")
     runtime = {
         "actor": capture_actor(db, legacy_owner=inv.context.user_id),
         "module_id": authorized.module_id, "module_version": authorized.module_version,
@@ -93,14 +93,14 @@ def task_activation(db, task):
     saved = (task.status_config_json or {}).get("_runtime")
     if not saved:
         if registry is not None:
-            raise ModuleSdkError("任务缺少模块执行身份，禁止自动重放", code="ASYNC_CONTEXT_MISSING")
+            raise ModuleSdkError("The job lacks a module execution identity. Automatic execution is disabled.", code="ASYNC_CONTEXT_MISSING")
         tool = db.get(Tool, task.tool_id)
         if tool is None or tool.tenant_id != task.tenant_id or not tool.enabled:
-            raise ModuleSdkError("工具已停用或不存在", code="RESOURCE_UNAVAILABLE")
+            raise ModuleSdkError("Tools are disabled or non-existent", code="RESOURCE_UNAVAILABLE")
         yield tool
         return
     if registry is None:
-        raise ModuleSdkError("异步任务所属模块尚未装配", code="ENGINE_UNAVAILABLE")
+        raise ModuleSdkError("The modules of the walker task have not yet been assembled", code="ENGINE_UNAVAILABLE")
     from staffdeck_harness.runtime.actors import restore_actor
     from staffdeck_harness.composition.sources import resolve_staff
     from staffdeck_harness.composition.compiler import CompositionCompiler
@@ -113,7 +113,7 @@ def task_activation(db, task):
     actor = restore_actor(db, task.tenant_id, saved["actor"])
     session = db.get(ChatSession, task.session_id)
     if session is None or (session.tenant_id, session.agent_id, session.user_id) != (task.tenant_id, task.agent_id, actor.id):
-        raise ModuleSdkError("任务会话身份已改变", code="ASYNC_CONTEXT_MISMATCH")
+        raise ModuleSdkError("The job session identity changed.", code="ASYNC_CONTEXT_MISMATCH")
     profile = get_profile()
     staff, identity = resolve_staff(registry, db, SourceContext(task.tenant_id, task.agent_id,
         task.session_id, saved["channel"], task.user_id), profile)
@@ -121,7 +121,7 @@ def task_activation(db, task):
     owner = SimpleNamespace(registry=registry, db=db, staff_composition=staff, security_context=identity)
     attempt = new_id("extattempt")
     request = ChatTurnRequest(tenant_id=task.tenant_id, agent_id=task.agent_id,
-        session_id=task.session_id, user_id=task.user_id, message="异步任务跟踪",
+        session_id=task.session_id, user_id=task.user_id, message="Track background task",
         client_turn_id=attempt, channel=saved["channel"])
     begin(owner, request, session, SimpleNamespace(id=attempt))
     try:
@@ -143,7 +143,7 @@ def task_activation(db, task):
         authorized = host.authorize_http_task(inv)
         if (authorized.module_id != saved["module_id"]
                 or authorized.module_version != saved["module_version"] or authorized.digest != saved["digest"]):
-            raise ModuleSdkError("任务工具或模块版本已改变，未继续外部调用", code="CAPABILITY_SNAPSHOT_CHANGED")
+            raise ModuleSdkError("The task tool or module version changed. No further external requests will be made.", code="CAPABILITY_SNAPSHOT_CHANGED")
         from staffdeck_harness.composition.compiler import compile_hooks
         from staffdeck_harness.interactions.pipeline_host import InteractionPipelineHost, PipelineState
         from staffdeck_harness.contracts.hooks import HookContext

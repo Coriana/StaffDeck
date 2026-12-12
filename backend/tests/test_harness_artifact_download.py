@@ -75,14 +75,14 @@ def _seed_artifact(
             tenant_id=tenant_id,
             session_id=session_id,
             role="assistant",
-            content="文件已生成。",
+            content="File generated.",
             metadata_json={
                 "harness_artifacts": [
                     {
                         "type": "workspace_file",
                         "task_frame_id": task_frame_id,
                         "path": artifact_path,
-                        "display_name": "最终结果.txt",
+                        "display_name": "Final result.txt",
                         "size": 13,
                     }
                 ]

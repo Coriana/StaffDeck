@@ -85,7 +85,7 @@ from app.skills.nesting import (
     validate_sop_nesting,
 )
 
-_CHANNEL_LABELS = {"wechat": "微信", "wecom": "企业微信", "feishu": "飞书", "dingtalk": "钉钉"}
+_CHANNEL_LABELS = {"wechat": "WeChat", "wecom": "WeCom", "feishu": "Feishu", "dingtalk": "DingTalk"}
 
 router = APIRouter(
     prefix="/api/enterprise/skills",
@@ -111,7 +111,7 @@ def validate_published_sop(
         )
     except (ModuleSdkError, ValueError, LookupError) as exc:
         db.rollback()
-        raise HTTPException(status_code=400, detail=f"SOP 模块装配无效：{exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Invalid SOP configuration: {exc}") from exc
 
 
 def _read_persisted_skill_content(value):
@@ -241,13 +241,7 @@ def list_skills(
 
 
 def _validate_handoff_assignees(db: Session, content: SkillCard, tenant_id: str) -> None:
-    """校验 SOP 人工节点的处理人:由当前身份目录确认存在、同租户且启用。
-
-    assignee_notify_channel 为 None 时按默认投递(网页收件箱,可达则渠道通知);
-    为 "web" 时仅网页端;为具体渠道时要求该渠道支持私聊通知(有可用适配器),
-    且该成员在租户内任一该渠道 active 员工绑定的作用域下绑定了非群聊渠道身份
-    (scope 级可达,跨企业绑定不互通),否则渠道转接不可达。
-    """
+    """Validate each handoff assignee and the requested channel within the current tenant."""
     assignee_specs = {
         (node.assignee_user_id.strip(), str(node.assignee_notify_channel or "").strip())
         for node in content.nodes
@@ -267,8 +261,7 @@ def _validate_handoff_assignees(db: Session, content: SkillCard, tenant_id: str)
     }
     if not channel_specs:
         return
-    # 渠道转接通知要求渠道支持主动私聊(飞书/企微);钉钉/微信适配器只能回
-    # 会话内消息,无法私聊处理人,其余渠道一律拒绝,避免"配置成功但收不到通知"。
+    # Explicit channel notifications require a direct message adapter.
     from app.channels.service_outbox import HANDOFF_NOTIFY_CHANNELS
 
     unsupported = sorted({channel for _, channel in channel_specs if channel not in HANDOFF_NOTIFY_CHANNELS})
@@ -277,11 +270,10 @@ def _validate_handoff_assignees(db: Session, content: SkillCard, tenant_id: str)
         unsupported_text = ", ".join(f"{labels[name]}({name})" for name in unsupported)
         raise HTTPException(
             status_code=400,
-            detail=f"人工节点处理人通知渠道暂不支持私聊通知(当前支持飞书/企业微信): {unsupported_text}",
+            detail=f"Handoff notifications support only Feishu and WeCom. Unsupported channels: {unsupported_text}",
         )
     channel_user_ids = {user_id for user_id, _ in channel_specs}
-    # scope 级可达性:成员身份必须挂在租户内该渠道某个 active 员工绑定的
-    # external_account_scope 下(跨企业/跨应用绑定不互通,不能仅按"绑定过该渠道"判断)。
+    # Require an active employee binding in the same organization and application scope.
     from app.channels.service_identity import external_account_scope as _binding_scope
 
     reachable_by_user: dict[str, set[str]] = {}
@@ -317,8 +309,8 @@ def _validate_handoff_assignees(db: Session, content: SkillCard, tenant_id: str)
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"人工节点处理人在租户内可用的{label}绑定作用域下未绑定渠道身份,"
-                    f"无法按该渠道转接: {user_id}"
+                    f"No active {label} account in this tenant can reach "
+                    f"the assigned user: {user_id}"
                 ),
             )
 
@@ -469,7 +461,7 @@ def update_skill(
             agent.id,
             row,
             normalized_content.model_dump(),
-            "技能分支改写",
+            "Rewrite SOP branch",
         )
         _sync_skill_tool_bindings(
             db,
@@ -489,7 +481,7 @@ def update_skill(
     if request.status is not None and request.status != row.status:
         raise HTTPException(status_code=409, detail={
             "code": "SOP_LIFECYCLE_ACTION_REQUIRED",
-            "message": "内容保存不能改变 SOP 可用状态，请使用独立的启用或停用操作",
+            "message": "Saving content cannot change SOP availability. Enable or disable the SOP separately.",
         })
     db.exec(select(Skill).where(Skill.id == row.id).with_for_update()).one()
     db.refresh(row)
@@ -954,7 +946,7 @@ def cancel_skill_stream_job(
 ) -> dict[str, str]:
     _owned_stream_job(job_id, current_user)
     stream_jobs.cancel(job_id)
-    stream_jobs.append(job_id, "status", {"text": "已请求停止生成"})
+    stream_jobs.append(job_id, "status", {"text": "Cancellation requested"})
     return {"status": "cancel_requested", "job_id": job_id}
 
 
@@ -1026,10 +1018,10 @@ def _run_distill_stream_job(job_id: str, request_data: dict[str, object]) -> Non
             ensure_tenant(db, request.tenant_id)
             model_config = _get_request_model(db, request.tenant_id, request.model_config_id)
             enriched_request = _with_available_context_for_distill(db, request)
-            stream_jobs.append(job_id, "status", {"text": "正在调用模型生成新技能"})
+            stream_jobs.append(job_id, "status", {"text": "Generating an SOP draft"})
             for item in SkillDistiller().stream_text(enriched_request, model_config):
                 if stream_jobs.is_cancelled(job_id):
-                    stream_jobs.append(job_id, "status", {"text": "已停止生成"})
+                    stream_jobs.append(job_id, "status", {"text": "Generation stopped"})
                     stream_jobs.complete(job_id)
                     return
                 stream_jobs.append(job_id, str(item["event"]), dict(item["data"]))
@@ -1047,10 +1039,10 @@ def _run_rewrite_stream_job(job_id: str, skill_id: str, request_data: dict[str, 
         with Session(get_session_engine()) as db:
             ensure_tenant(db, request.tenant_id)
             model_config = _get_request_model(db, request.tenant_id, request.model_config_id)
-            stream_jobs.append(job_id, "status", {"text": "正在调用模型分析改写要求"})
+            stream_jobs.append(job_id, "status", {"text": "Analyzing the requested changes"})
             for item in SkillEditor().stream_text(request, model_config):
                 if stream_jobs.is_cancelled(job_id):
-                    stream_jobs.append(job_id, "status", {"text": "已停止改写"})
+                    stream_jobs.append(job_id, "status", {"text": "Rewrite canceled"})
                     stream_jobs.complete(job_id)
                     return
                 stream_jobs.append(job_id, str(item["event"]), dict(item["data"]))
@@ -1237,7 +1229,7 @@ def _with_available_context_for_distill(
                     "name": tool.name,
                     "display_name": tool.display_name,
                     "description": tool.description,
-                    "bucket": tool.bucket or "未分桶",
+                    "bucket": tool.bucket or "Uncategorized",
                     "method": tool.method,
                     "url": tool.url,
                     "input_schema": tool.input_schema,
@@ -1320,7 +1312,7 @@ def _with_available_context_for_rewrite(
                     "name": tool.name,
                     "display_name": tool.display_name,
                     "description": tool.description,
-                    "bucket": tool.bucket or "未分桶",
+                    "bucket": tool.bucket or "Uncategorized",
                     "method": tool.method,
                     "url": tool.url,
                     "input_schema": tool.input_schema,
@@ -1348,9 +1340,9 @@ def _with_available_context_for_rewrite(
             "selectable": row.skill_id != request.current_skill.skill_id
             and row.status in {"published", "active"},
             "unavailable_reason": (
-                "不能调用当前 SOP 自身"
+                "An SOP cannot call itself."
                 if row.skill_id == request.current_skill.skill_id
-                else "SOP 尚未发布"
+                else "This SOP has not been published."
                 if row.status not in {"published", "active"}
                 else None
             ),

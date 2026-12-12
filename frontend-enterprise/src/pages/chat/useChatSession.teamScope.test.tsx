@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import { ENTERPRISE_AGENT_STORAGE_KEY } from '@/lib/agent-scope-storage';
 import { COMPUTER_USE_CATALOG_ENTRY } from '@/lib/computer-use';
 import type { ChatSession } from '@/types';
@@ -19,8 +18,9 @@ const teamSession: ChatSession = {
   tenant_id: 'tenant_demo',
   status: 'active',
   team_id: 'team-1',
-  team_name: '增长团队',
-  title: '团队 增长团队 · TL 对话',
+  team_name: 'Growth Team',
+  team_conversation_kind: 'tl_chat',
+  title: 'Operations planning',
   updated_at: '2026-08-01T00:00:00Z',
 };
 
@@ -86,14 +86,15 @@ function renderChatSession(
   state?: { composerTool: string },
 ) {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <I18nProvider>
+    <>
       <MemoryRouter initialEntries={[state ? { pathname: initialPath, state } : initialPath]}>
         <Routes>
           <Route path="/workspace/chat/:sessionId" element={<>{children}</>} />
           <Route path="/workspace/chat" element={<>{children}</>} />
+          <Route path="/enterprise/teams/:teamId" element={<div>Team details</div>} />
         </Routes>
       </MemoryRouter>
-    </I18nProvider>
+    </>
   );
   return renderHook(() => useChatSession(options), { wrapper });
 }
@@ -164,6 +165,13 @@ describe('useChatSession team scope', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY)).toBe('team:team-1');
     });
+    expect(screen.queryByText('Team details')).toBeNull();
+  });
+
+  it('redirects a read-only team task even when its name contains the chat label', async () => {
+    stubComputerUseFetch([{ ...teamSession, title: 'Team task: Explain TL Chat', team_conversation_kind: 'member_task' }]);
+    renderChatSession('/workspace/chat/session-team-1');
+    expect(await screen.findByText('Team details')).toBeTruthy();
   });
 
   it('keeps the employee scope for regular employee sessions', async () => {
@@ -174,7 +182,6 @@ describe('useChatSession team scope', () => {
     await waitFor(() => {
       expect(window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY)).toBe('agent-1');
     });
-    // 给员工会话留足同步窗口，确认不会被误写成团队作用域。
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY)).toBe('agent-1');
   });
@@ -189,13 +196,13 @@ describe('useChatSession team scope', () => {
       expect(result.current.sessionsLoading).toBe(false);
       expect(result.current.computerUseAvailable).toBe(true);
     });
-    act(() => result.current.setInput('读取临时测试窗口'));
+    act(() => result.current.setInput('Read temporary test window'));
     act(() => result.current.setComputerUse(true));
     await act(() => result.current.send());
 
     const streamRequest = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/chat/stream'));
     expect(JSON.parse(String(streamRequest?.[1]?.body))).toMatchObject({
-      message: '读取临时测试窗口',
+      message: 'Read temporary test window',
       use_computer: true,
     });
   });
@@ -251,12 +258,15 @@ describe('useChatSession team scope', () => {
     act(() => result.current.openSession(team.id));
     await waitFor(() => expect(result.current.currentSession?.id).toBe(team.id));
     const armedAfterSwitch = result.current.computerUse;
-    act(() => result.current.setInput('请团队整理进度'));
+    // Keep delayed end-of-stream refreshes inside this test's fetch mock. The
+    // polling test uses the same team session and measures its initial request.
+    vi.useFakeTimers();
+    act(() => result.current.setInput('Have the team summarize progress'));
     await act(() => result.current.send());
 
     const streamRequest = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/chat/stream'));
     const payload = JSON.parse(String(streamRequest?.[1]?.body));
-    expect(payload).toMatchObject({ message: '请团队整理进度', session_id: team.id });
+    expect(payload).toMatchObject({ message: 'Have the team summarize progress', session_id: team.id });
     expect(payload).not.toHaveProperty('use_computer');
     expect(armedAfterSwitch).toBe(false);
   });
@@ -278,7 +288,7 @@ describe('useChatSession team scope', () => {
       expect(result.current.computerUseAvailable).toBe(true);
     });
     act(() => result.current.setComputerUse(true));
-    act(() => result.current.setInput('读取临时测试窗口'));
+    act(() => result.current.setInput('Read temporary test window'));
     let sending: Promise<void>;
     act(() => { sending = result.current.send(); });
     await waitFor(() => expect(bodyController).toBeDefined());
@@ -289,11 +299,11 @@ describe('useChatSession team scope', () => {
       ));
     };
     await act(async () => emit('computer_use_approval', {
-      client_turn_id: 'another-turn', approval: { id: 'wrong', message: '忽略另一个请求' },
+      client_turn_id: 'another-turn', approval: { id: 'wrong', message: 'Ignore another request' },
     }));
     expect(result.current.computerApproval).toBeNull();
     await act(async () => emit('computer_use_approval', {
-      client_turn_id: turnId, approval: { id: 'approval-1', message: '读取测试窗口？' },
+      client_turn_id: turnId, approval: { id: 'approval-1', message: 'Read test window?' },
     }));
     await waitFor(() => expect(result.current.computerApproval?.id).toBe('approval-1'));
 

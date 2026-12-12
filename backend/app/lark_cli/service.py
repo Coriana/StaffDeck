@@ -1,13 +1,8 @@
-"""``lark_cli`` 内置能力的调用入口（由 HarnessCapabilityInvoker 转发）。
+"""Enforce identity, command policy and preview confirmation for lark_cli.
 
-职责：身份与凭据解析 → 策略裁决 → 确认闸（真实提交必须命中本会话已
-落库的 dry-run 预览；推荐零参数提交，由受信层重放预览内容）→ 受信
-argv 重组（注入 --as user / uuid / --yes）→ 执行与错误翻译。
-
-约定：所有"尚未产生外部副作用"的失败一律用主错误码
-``INVALID_ARGUMENTS``（子码放 ``error.subcode``），这样 invoker 的
-``_failure_was_not_sent`` 会释放防重放声明，允许修正后重试；执行后
-的失败保留具体错误码，声明被保守地保留。
+Failures before dispatch use INVALID_ARGUMENTS and a detailed subcode so the
+invoker can release the deduplication claim. After dispatch, preserve the
+original error code and claim because the operation may have taken effect.
 """
 
 from __future__ import annotations
@@ -46,17 +41,16 @@ LARK_CLI_INPUT_SCHEMA: dict[str, Any] = {
             "minItems": 1,
             "maxItems": 32,
             "description": (
-                "lark-cli 的 argv（不含二进制名），例如 "
-                '["approval","approvals","search","--data","{\\"keyword\\":\\"报销\\"}"]。'
+                "lark-cli arguments without the executable name, for example "
+                '["approval","approvals","search","--data","{\\"keyword\\":\\"Reimbursement\\"}"].'
             ),
         },
         "confirmed_form_digest": {
             "type": "string",
             "description": (
-                "仅当真实提交（approval instances create 且无 --dry-run）显式携带 "
-                "--data 时需要：原样回传 dry-run 预览结果里的 submission_digest。"
-                "推荐做法是提交时不带 --data 也不带本字段，系统会自动重放本会话"
-                "最近一次 dry-run 预览（即用户确认过）的内容。"
+                "Required only for an explicit --data submission. Copy submission_digest from the "
+                "dry run unchanged. Prefer omitting both this field and --data to replay the latest "
+                "confirmed preview from this session."
             ),
         },
     },
@@ -65,19 +59,15 @@ LARK_CLI_INPUT_SCHEMA: dict[str, Any] = {
 }
 
 LARK_CLI_DESCRIPTION = (
-    "运行飞书官方 lark-cli（读宽写严：只读命令支持官方原生参数直接调用，"
-    "如 approval approvals get --approval-code <code>；未登记的只读命令也"
-    "会按 CLI 自身的 Risk 分级自动放行；写命令仅限白名单：auth 登录/登出、"
-    "approval 实例 dry-run 预览与创建、config init 应用配置）。用户要换"
-    "飞书账号时：auth logout 清除当前登录态，再重新走设备码登录流程。若报应用未配置，可在对话中完成：用户提供"
-    "现有应用凭据则 config init --app-id <id> --app-secret <secret>；或 "
-    "config init --new 现场创建新应用（把返回的 verification_url 发给用户，"
-    "完成后重复调用查询进度）。登录走设备码分回合流程：auth login "
-    "--scope ... --no-wait --json 拿到 verification_url 先发给用户，用户"
-    "确认授权后再用 --device-code 收尾。真实提交前必须先 --dry-run 预览、"
-    "把表单逐字段展示给用户并获得明确同意；确认后在提交节点直接调用 "
-    "approval instances create（不带 --data），系统会自动重放已确认的预览"
-    "内容并注入 --yes 与幂等 uuid，禁止自带。"
+    "Use the official lark-cli for Feishu. Read-only commands such as approval approvals get "
+    "--approval-code <code> are allowed after a risk check. Writes are limited to authentication, "
+    "config init and approval creation. To switch users, run auth logout and sign in again. "
+    "Configure an existing app with config init --app-id <id> --app-secret <secret> or create one "
+    "with config init --new, share verification_url and repeat the command after confirmation. "
+    "Run auth login --scope ... --no-wait --json. Send verification_url and wait for the user "
+    "to authorize, then complete login with --device-code. Preview every approval with --dry-run. "
+    "Show every field and ask for explicit confirmation. Only in the submission step, call "
+    "approval instances create without --data to replay that preview. The system adds --yes and uuid."
 )
 
 
@@ -94,11 +84,11 @@ def invoke_lark_cli(
 ) -> dict[str, Any]:
     if not get_settings().lark_cli_enabled:
         return _precondition_failure(
-            "LARK_CLI_DISABLED", "lark-cli 集成未启用（settings.lark_cli_enabled）。"
+            "LARK_CLI_DISABLED", "The lark-cli integration is disabled (settings.lark_cli_enabled)."
         )
     raw_args = arguments.get("args")
     if not isinstance(raw_args, list) or not raw_args:
-        return _precondition_failure("LARK_CLI_ARGS_REQUIRED", "args 必须是非空字符串数组。")
+        return _precondition_failure("LARK_CLI_ARGS_REQUIRED", "args must be a nonempty array of strings.")
     try:
         resolved = policy.resolve([str(item) for item in raw_args])
     except policy.LarkCliPolicyError as exc:
@@ -108,33 +98,30 @@ def invoke_lark_cli(
     if not user_key:
         return _precondition_failure(
             "LARK_CLI_USER_UNRESOLVED",
-            "当前会话没有可用的 StaffDeck 用户身份，无法定位该用户的飞书登录态。",
+            "No StaffDeck user identity is available for this session. Cannot locate the Feishu login.",
         )
     credential_error, app_id, app_secret = _resolve_app_credentials(db, tenant_id, agent_id)
     if credential_error is not None:
         return credential_error
 
     argv = list(resolved.argv)
-    # 审批域命令只允许 user 身份（policy 已锁死取值），由受信代码统一注入，
-    # 不依赖模型记得传 --as user（CLI 侧缺省会解析成 bot 而报错）。
+    # Inject the user identity for domain commands rather than relying on CLI defaults.
     if argv[0] == "approval" and not resolved.is_help:
         argv = _ensure_flag_pair(argv, "--as", "user")
     stashed_digest: str | None = None
     stashed_body: dict[str, Any] | None = None
     if resolved.is_help:
-        pass  # --help 纯只读，跳过所有提交闸。
+        pass  # --help is read-only and requires no further checks.
     elif resolved.rule.action == "gated_write" and not resolved.is_dry_run:
         if not _step_authorizes_submission(active_skill, active_step_id):
-            # 真实案例：模型收到旧版拒绝文案后误判"任务失败"，在提交节点
-            # 空手 finish(failed)。消息必须重定向到正确动作，而不是只说不行。
+            # A step transition is recoverable. Do not report a failed submission before dispatch.
             return _precondition_failure(
                 "LARK_CLI_SUBMIT_REQUIRES_SOP",
-                "当前步骤不允许执行真实提交（只有 capability_refs.tool_ids 显式"
-                "包含 lark_cli 的 SOP 提交节点可以）。这不是任务失败：请立即"
-                "结束当前步骤并给出 next_step_id 进入提交节点，进入提交节点后"
-                "第一时间直接调用 approval instances create（不带 --data），"
-                "系统会自动提交用户确认过的预览内容。登录、查询与 --dry-run "
-                "预览不受此限制。",
+                "This step cannot submit approvals. This is not a task failure. Only an SOP submission "
+                "step with lark_cli in capability_refs.tool_ids may submit. After confirmation, finish "
+                "with next_step_id pointing to the submission step. There, first call approval instances "
+                "create without --data to replay the confirmed preview. Login, queries and --dry-run "
+                "remain available.",
             )
         try:
             gate_error, argv = _apply_submission_gate(
@@ -151,13 +138,11 @@ def invoke_lark_cli(
     elif resolved.rule.action == "gated_write" and resolved.is_dry_run:
         try:
             stashed_digest = policy.submission_digest(resolved.data_json)
-            # 规范化提交体随预览结果落库（response_cache_json），供提交节点
-            # 跨帧零参数重放——模型在新帧里重组表单曾多次自造控件 id。
+            # Save the canonical form with the preview so later submission can reuse exact control IDs.
             body = policy.canonical_submission_body(resolved.data_json)
             stashed_body = body if isinstance(body, dict) else None
             if resolved.data_json is not None:
-                # 预览与提交走同一线上格式（form 序列化为 JSON 字符串），
-                # 保证 dry-run 展示的就是真正会发出去的请求体。
+                # Serialize form data identically for preview and submission.
                 argv = _replace_flag_value(
                     argv,
                     "--data",
@@ -185,17 +170,16 @@ def invoke_lark_cli(
         risk, help_text = _probe_command_risk(binary, home, resolved.rule.prefix)
         if risk != "read":
             detail = (
-                f"CLI 将其标记为 {risk}（写操作需在策略表显式登记后才可用）"
+                f"the CLI classifies it as {risk}, which requires an explicit write policy"
                 if risk
-                else "无法确认其为只读命令"
+                else "Could not confirm this as a read-only command"
             )
             return _precondition_failure(
                 "LARK_CLI_COMMAND_BLOCKED",
-                f"命令 {' '.join(resolved.rule.prefix)} 未在策略表登记，且{detail}；"
-                "只读（Risk: read）命令可直接使用。请如实告知用户此操作暂不"
-                "支持（可由管理员评估后开放）；不要建议用户在本地终端自行执行"
-                "——飞书登录态保存在系统托管的隔离环境中，用户终端里的 "
-                "lark-cli 既看不到它也操作不了它。",
+                f"Command {' '.join(resolved.rule.prefix)} is not in the command policy and {detail}. "
+                "Only verified read-only commands (Risk: read) can run without a registered policy. "
+                "Tell the user to contact an administrator. Do not suggest running this in a local "
+                "terminal: it cannot access the managed Feishu login.",
             )
         if "--as" in help_text and "--as" not in argv:
             argv = [*argv, "--as", "user"]
@@ -203,19 +187,16 @@ def invoke_lark_cli(
         if app_id and app_secret:
             ensure_configured(binary, home, app_id=app_id, app_secret=app_secret)
         elif not configured_app_ids(home):
-            # 三级凭据（settings / 渠道绑定 / 对话内配置）全部缺失。
+            # No app was found in the settings, an existing binding or the managed CLI profile.
             return _precondition_failure(
                 "LARK_CLI_APP_NOT_CONFIGURED",
-                "尚无飞书应用凭据，可直接在对话中完成配置：① 用户已有应用："
-                "请用户提供 app_id 与 app_secret（开放平台应用详情页可查），"
-                "然后调用 config init --app-id <id> --app-secret <secret>；"
-                "② 现场创建：调用 config init --new，把返回的 verification_url "
-                "发给用户在浏览器完成创建，之后重复同命令查询进度。",
+                "No Feishu application credentials are configured. For an existing app, request the "
+                "App ID and App Secret from its details page and run config init --app-id <id> "
+                "--app-secret <secret>. Otherwise run config init --new, send verification_url to "
+                "the user, then run the same command again to check progress.",
             )
         if resolved.is_dry_run and isinstance(stashed_body, dict):
-            # CLI 的 --dry-run 不打服务端、零校验：编造的控件结构会一路
-            # 通过预览、被用户确认，直到真实提交才暴雷。受信层拿定义原文
-            # 在预览前做结构校验，把这类错误拦在用户确认之前。
+            # A local dry run does not contact the server. Validate controls against the definition before asking for confirmation.
             mismatch = _validate_form_structure(binary, home, stashed_body)
             if mismatch is not None:
                 return mismatch
@@ -240,13 +221,7 @@ def invoke_lark_cli(
 def _resolve_app_credentials(
     db: Any, tenant_id: str, agent_id: str | None
 ) -> tuple[dict[str, Any] | None, str, str]:
-    """复用已激活的飞书渠道绑定里的应用凭据（若有）。
-
-    返回 (错误或 None, app_id, app_secret 明文)。没有绑定时返回空凭据而非
-    错误——常态是用户 HOME 已通过对话内 ``config init`` 配置过，是否可用由
-    调用方结合 HOME 状态判定。用户级身份始终来自 ``auth login`` 设备码
-    流程；这里只解决"应用载体"从哪来。
-    """
+    """Reuse application credentials from an active Feishu binding when available."""
 
     binding = _feishu_binding(db, tenant_id, agent_id)
     if binding is None or not binding.credentials_enc:
@@ -260,7 +235,7 @@ def _resolve_app_credentials(
         return (
             _precondition_failure(
                 "LARK_CLI_CREDENTIALS_UNREADABLE",
-                "飞书应用凭据解密失败，请检查 CHANNEL_SECRET/APP_SECRET 配置。",
+                "Cannot decrypt the Feishu app credentials. Check CHANNEL_SECRET and APP_SECRET.",
             ),
             "",
             "",
@@ -276,11 +251,7 @@ _RISK_PATTERN = re.compile(r"(?im)^\s*Risk:\s*(read|write|high-risk-write)\b")
 def _probe_command_risk(
     binary: Any, home: Any, prefix: tuple[str, ...]
 ) -> tuple[str | None, str]:
-    """未登记命令的动态裁决：跑一次 ``--help`` 读 CLI 自带的 Risk 分级。
-
-    返回 (risk 或 None, help 文本)。结果按二进制路径+前缀缓存；解析不到
-    Risk 行时返回 None（调用方按拒绝处理，保守默认）。
-    """
+    """Read the risk classification from --help for an unregistered command."""
 
     key = (str(binary), tuple(prefix))
     with _RISK_CACHE_LOCK:
@@ -308,11 +279,7 @@ _DEFINITION_TTL_SECONDS = 600.0
 def _validate_form_structure(
     binary: Any, home: Any, body: dict[str, Any]
 ) -> dict[str, Any] | None:
-    """dry-run 前的定义结构校验；返回错误结果或 None（通过/无法校验）。
-
-    定义获取失败（网络等）时静默跳过，不阻塞预览——校验是增强而非门槛，
-    最终裁决权在服务端。
-    """
+    """Return a preflight error on a confirmed mismatch with the approval definition."""
 
     approval_code = str(body.get("approval_code") or "").strip()
     form = body.get("form")
@@ -326,7 +293,7 @@ def _validate_form_structure(
         return None
     return _precondition_failure(
         "LARK_CLI_FORM_MISMATCH",
-        "表单与审批定义不一致，已在预览前拦截（按下述修正后重新 --dry-run）：\n- "
+        "The form does not match the approval definition. Fix these fields before --dry-run:\n- "
         + "\n- ".join(problems),
     )
 
@@ -334,7 +301,7 @@ def _validate_form_structure(
 def _approval_definition_widgets(
     binary: Any, home: Any, approval_code: str
 ) -> list[Any] | None:
-    """获取并缓存审批定义的控件树（受信只读调用）；失败返回 None。"""
+    """Fetch and cache the approval control tree. Return None if retrieval fails."""
 
     key = (str(home), approval_code)
     now = time.monotonic()
@@ -378,12 +345,11 @@ def _approval_definition_widgets(
 
 
 def _handle_config_init(binary: Any, home: Any, argv: list[str]) -> dict[str, Any]:
-    """对话内应用配置的受信路由：不透传 argv，改走加固过的执行路径。
+    """Route setup through the trusted configuration helpers.
 
-    两种形态：``--new`` 走后台进程（阻塞式浏览器创建流程，URL 接力给
-    用户）；``--app-id`` + ``--app-secret`` 走幂等的 ``ensure_configured``
-    （secret 截下后经 stdin 注入 CLI 并全程脱敏输出——用户在对话里提供
-    的 secret 无法从聊天记录里抹掉，但至少不进 CLI argv 与执行结果）。
+    ``--new`` starts the browser flow in the background and returns a URL.
+    For an existing app, ensure_configured passes the secret over stdin and
+    redacts output. This cannot remove a secret already entered in chat.
     """
 
     if "--new" in argv:
@@ -393,7 +359,7 @@ def _handle_config_init(binary: Any, home: Any, argv: list[str]) -> dict[str, An
                 "success": False,
                 "error": {
                     "code": "LARK_CLI_CONFIG_INIT_FAILED",
-                    "message": str(status.get("detail") or "应用创建失败。"),
+                    "message": str(status.get("detail") or "Application creation failed."),
                     "retryable": True,
                 },
             }
@@ -403,7 +369,7 @@ def _handle_config_init(binary: Any, home: Any, argv: list[str]) -> dict[str, An
     if not app_id or not app_secret:
         return _precondition_failure(
             "LARK_CLI_CONFIG_ARGS_REQUIRED",
-            "config init 需要 --app-id 与 --app-secret（或使用 --new 现场创建应用）。",
+            "config init requires --app-id and --app-secret or --new to create an app.",
         )
     brand = str(_flag_value(argv, "--brand") or "feishu").strip() or "feishu"
     try:
@@ -420,8 +386,7 @@ def _handle_config_init(binary: Any, home: Any, argv: list[str]) -> dict[str, An
         "data": {
             "configured_app_ids": sorted(configured_app_ids(home)),
             "next_step": (
-                "应用凭据已配置。继续调用 auth status 检查用户登录态，"
-                "未登录则走设备码登录流程。"
+                "App credentials configured. Run auth status and start device-code login if needed."
             ),
         },
     }
@@ -435,11 +400,7 @@ def _flag_value(argv: list[str], flag: str) -> str | None:
 
 
 def _step_authorizes_submission(active_skill: Any | None, active_step_id: str | None) -> bool:
-    """结构性流程闸：提交动作必须被当前 SOP 节点显式授权。
-
-    这保证"展示表单 → 用户确认"的暂停节点无法被绕过——conversation 帧
-    与未引用 lark_cli 的 SOP 节点里，模型即便持有正确摘要也无法提交。
-    """
+    """Only the active SOP submission step can authorize a write after preview."""
 
     if active_skill is None:
         return False
@@ -458,13 +419,7 @@ def _apply_submission_gate(
     arguments: dict[str, Any],
     resolved: policy.ResolvedCommand,
 ) -> tuple[dict[str, Any] | None, list[str]]:
-    """真实提交的确认闸；返回 (错误或 None, 重组后的 argv)。
-
-    两条路径：① 推荐——不带 --data 的零参数提交，受信层重放本会话最近
-    一次 dry-run 预览的规范化内容（跨帧后模型无需重组表单，从根上消灭
-    自造控件 id / 格式回退类错误；提交内容与用户看到的预览按构造一致）。
-    ② 显式携带 --data 时维持原语义：摘要必须与本会话内某条预览记录一致。
-    """
+    """Replay the latest preview or match explicit data against a stored session digest."""
 
     argv = list(resolved.argv)
     confirmed = str(arguments.get("confirmed_form_digest") or "").strip()
@@ -474,9 +429,8 @@ def _apply_submission_gate(
             return (
                 _precondition_failure(
                     "LARK_CLI_CONFIRMATION_REQUIRED",
-                    "显式携带 --data 提交时缺少 confirmed_form_digest。更简单的"
-                    "做法：去掉 --data 与本字段直接调用，系统会自动提交本会话"
-                    "最近一次 dry-run 预览（用户已确认）的内容。",
+                    "Explicit --data requires confirmed_form_digest. Omit both to submit the latest "
+                    "confirmed preview from this session.",
                 ),
                 argv,
             )
@@ -484,8 +438,7 @@ def _apply_submission_gate(
             return (
                 _precondition_failure(
                     "LARK_CLI_PREVIEW_DIGEST_MISMATCH",
-                    "confirmed_form_digest 与本次提交内容不一致：提交体被修改过，"
-                    "必须重新 dry-run 预览并让用户确认新内容。",
+                    "The form differs from confirmed_form_digest. Run --dry-run and confirm the changes.",
                 ),
                 argv,
             )
@@ -493,8 +446,7 @@ def _apply_submission_gate(
             return (
                 _precondition_failure(
                     "LARK_CLI_PREVIEW_NOT_FOUND",
-                    "本会话内没有该内容的 dry-run 预览记录：不允许提交未经"
-                    "用户预览确认的内容。",
+                    "No matching dry-run preview exists in this session. Preview and confirm the form first.",
                 ),
                 argv,
             )
@@ -506,9 +458,8 @@ def _apply_submission_gate(
             return (
                 _precondition_failure(
                     "LARK_CLI_PREVIEW_NOT_FOUND",
-                    "本会话内没有可重放的 dry-run 预览记录：请先组装 --data 并"
-                    "执行 --dry-run 预览、向用户逐字段展示并获得明确确认，"
-                    "然后再提交。",
+                    "No preview to replay. Use --data with --dry-run, show all fields and obtain "
+                    "explicit confirmation before submitting.",
                 ),
                 argv,
             )
@@ -526,11 +477,7 @@ def _apply_submission_gate(
 def _find_preview_data(
     db: Any, session_id: str, digest: str | None = None
 ) -> dict[str, Any] | None:
-    """按时间倒序找本会话内最近一条 dry-run 预览的缓存数据。
-
-    指定 digest 时要求摘要一致（显式 --data 路径）；未指定时取最近一条
-    （零参数重放路径——正常流程里进入提交节点时它就是用户刚确认的那次）。
-    """
+    """Return the most recent approval preview in this session, even across task frames."""
 
     rows = db.exec(
         select(HarnessInvocationRecord)
@@ -560,17 +507,16 @@ def _translate(
 ) -> dict[str, Any]:
     envelope = result.envelope
     if result.exit_code == 10:
-        # 不应发生：--yes 由本模块注入。出现说明策略表与 CLI 风险面失配。
+        # Only this service may add --yes after explicit confirmation.
         return {
             "success": False,
             "error": {
                 "code": "LARK_CLI_UNEXPECTED_CONFIRMATION",
-                "message": "CLI 要求确认标志但系统未注入——请反馈给管理员检查策略表。",
+                "message": "The CLI requires a confirmation flag that the system could not supply. Ask an administrator to check the command policy.",
                 "retryable": False,
             },
         }
-    # 部分命令（如 auth status）的信封没有 ok 字段：显式 ok 优先，
-    # 否则以「退出码 0 且无 error 字段」为成功。
+    # Prefer the explicit ok flag. Otherwise require exit code zero and no error field.
     if isinstance(envelope, dict):
         if "ok" in envelope:
             ok = bool(envelope.get("ok"))
@@ -585,27 +531,25 @@ def _translate(
         if stashed_digest:
             data["submission_digest"] = stashed_digest
             if stashed_body is not None:
-                # 落库供提交节点零参数重放（response_cache_json 持久化的就是
-                # 本返回值）；对模型也是一份"已预览内容"的权威快照。
+                # Store the canonical form in the response cache for replay in the submission step.
                 data["canonical_data"] = stashed_body
             data["next_step"] = (
-                "向用户逐字段展示上述表单内容；用户明确确认后，在提交节点直接"
-                "调用 approval instances create（不带 --data），系统会自动提交"
-                "本次预览的内容。"
+                "Show all form fields and ask for explicit confirmation. Once confirmed, call "
+                "approval instances create without --data in the submission step to replay this preview."
             )
         return {"success": True, "data": data}
     error = envelope.get("error") if isinstance(envelope, dict) else None
     if isinstance(error, dict):
-        message = str(error.get("message") or "lark-cli 返回错误。")
+        message = str(error.get("message") or "lark-cli returned an error.")
         hint = str(error.get("hint") or "").strip()
         if hint:
-            message = f"{message}（提示：{hint}）"
+            message = f"{message} (Note: {hint})"
         subtype = str(error.get("subtype") or error.get("type") or "error")
         code = "LARK_CLI_" + subtype.upper()
         message += _form_error_guidance(message, subtype)
     else:
         tail = (result.stderr or result.stdout).strip()[-800:]
-        message = f"lark-cli 执行失败（exit {result.exit_code}）：{tail}"
+        message = f"lark-cli failed (exit {result.exit_code}): {tail}"
         code = "LARK_CLI_EXEC_FAILED"
     message += _auth_scopes_error_guidance(resolved.rule.prefix)
     retryable = resolved.rule.action != "gated_write" or resolved.is_dry_run
@@ -616,48 +560,36 @@ def _translate(
 
 
 def _auth_scopes_error_guidance(prefix: tuple[str, ...]) -> str:
-    """auth scopes 失败的确定性纠偏（真实案例驱动）。
-
-    该诊断命令自身需要应用管理类权限（admin:app.info:readonly 等），普通
-    审批应用未申请时必然失败；错误原文"app has not applied for the
-    required scope(s)"曾被模型误读为"应用没有审批权限、流程无法继续"，
-    未调一次 auth login 就 finish(failed)，整条 SOP 被暂停。指引必须把
-    错误重定向到正确动作，而不是任由模型自行归因。
-    """
+    """A diagnostic permission failure does not imply missing approval permissions."""
 
     if prefix != ("auth", "scopes"):
         return ""
     return (
-        "（说明：auth scopes 是诊断命令，本身需要应用管理类权限，普通审批"
-        "应用未申请时必然失败；此失败只关乎该诊断命令自身，与审批流程所需"
-        "权限无关，更不代表任务失败。请不要依赖此命令：用户未登录时直接"
-        "执行 auth login --scope <所需审批 scope> --no-wait 发起设备码"
-        "授权即可。）"
+        " (auth scopes requires separate app management permissions. A diagnostic failure "
+        "does not mean the task failed. If signed out, run auth login --scope <required scopes> "
+        "--no-wait to start device authorization.)"
     )
 
 
 def _form_error_guidance(message: str, subtype: str) -> str:
-    """把服务端拒绝表单的高频错误翻译成可执行的修正指引（真实案例驱动）。"""
+    """Explain how to correct rejected forms before requesting fresh confirmation."""
 
-    if "未找到表单控件" in message or "widget" in message.lower():
+    if "Form control not found" in message or "widget" in message.lower():
         return (
-            "（控件 id、type 与嵌套结构必须逐一取自 approvals get 返回的 form 定义，"
-            "不得自造；复合控件（如 leaveGroupV2）的子控件必须嵌套在该复合控件的 "
-            "value 数组内整体提交，不得平铺到 form 顶层。请重新获取定义详情、按其"
-            "结构重组 form，然后重新 --dry-run 预览后再提交。）"
+            " (Use the IDs, types and structure returned by approvals get. Nest child controls "
+            "in the value array of composite controls such as leaveGroupV2. Do not flatten them. "
+            "Correct the form, repeat --dry-run and obtain confirmation.)"
         )
     if "RFC3339" in message:
         return (
-            "（date 控件的值需为 RFC3339 格式；系统会自动把 YYYY-MM-DD[ HH:MM[:SS]] "
-            "等常见写法补全时区，仍报此错说明该值不是可解析的日期字符串——请检查"
-            "对应控件的取值，修正后重新 --dry-run 预览再提交。）"
+            " (Check the date field. Use an RFC3339 timestamp with a time zone. Repeat --dry-run "
+            "and confirm the corrected preview before submitting.)"
         )
     if "form" in message and ("invalid" in subtype.lower() or "Invalid parameter" in message):
         return (
-            "（表单被服务端拒绝的常见原因：radioV2/select 的 value 必须用 "
-            "approvals get 返回的选项 key 而非选项文字；请假类定义若含 "
-            "leaveGroupV2 复合控件需按其结构整体组装。修正后必须重新 "
-            "--dry-run 预览并再次征得用户确认。）"
+            " (Use the option key from approvals get for radioV2/select, not the label. "
+            "Preserve nested controls such as leaveGroupV2. Repeat --dry-run and request "
+            "confirmation of the corrected form.)"
         )
     return ""
 
@@ -700,7 +632,7 @@ def _replace_flag_value(argv: list[str], flag: str, value: str) -> list[str]:
 
 
 def _precondition_failure(subcode: str, message: str) -> dict[str, Any]:
-    # 主码固定 INVALID_ARGUMENTS：见模块 docstring 的防重放声明约定。
+    # Keep the public error code stable for invalid-argument recovery.
     return {
         "success": False,
         "error": {

@@ -1,4 +1,4 @@
-"""Per-module tests for ``security.oss_local`` — 开源版 · 本地权限 (kernel, slot security.pep).
+"""Per-module tests for ``security.oss_local`` — Local authorization (kernel, slot security.pep).
 
 Offline and deterministic: the provider builds the OSS_LOCAL SecurityProfile from
 plain dataclasses; no network, no engine, no LLM.
@@ -23,7 +23,7 @@ from staffdeck_harness.security.profile import Guard, get_profile
 from .conftest import FakeSettings
 
 MODULE_ID = "security.oss_local"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -47,10 +47,10 @@ def test_manifest_security_oss_local(registry, module, settings):
     assert item.enabled is True  # FakeSettings.security_profile == OSS_LOCAL → this is the active PEP module
 
     d = _describe(registry)
-    assert d["name"] == "开源版权限（本地）"
+    assert d["name"] == "Local authorization"
     assert d["kind"] == "K" and d["slot"] == "security.pep" and d["enabled"] is True
     assert d["provides"] == [] and d["requires"] == [] and d["policy_actions"] == [] and d["hooks"] == []
-    assert d["summary"] and CJK.search(d["summary"]) and d["summary"].endswith("。")
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"]) and d["summary"].endswith(".")
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1" and d["source"] == "builtin"
 
@@ -81,9 +81,9 @@ def test_manifest_security_oss_local_is_the_single_active_pep(registry):
 def test_placement_security_oss_local(registry):
     nodes = tree(registry.describe())
     big = next(b for b in nodes if b["id"] == "permission")
-    assert big["name"] == "统一权限" and big["pep"] is False and big["order"] == 8
+    assert big["name"] == "Authorization" and big["pep"] is False and big["order"] == 8
     sub = next(s for s in big["subs"] if s["id"] == "permission.oss_local")
-    assert sub["kind"] == "K" and sub["name"] == "开源版 · 本地权限"
+    assert sub["kind"] == "K" and sub["name"] == "Local authorization"
     assert "app.security.permissions" in sub["legacy"]
     mods = [m for m in sub["modules"] if m["module_id"] == MODULE_ID]
     assert len(mods) == 1

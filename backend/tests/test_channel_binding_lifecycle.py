@@ -180,7 +180,7 @@ def _seed_users(engine) -> dict[str, User]:
             AgentProfile(
                 id="agent_xz",
                 tenant_id="tenant_demo",
-                name="行政",
+                name="Administration",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -188,7 +188,7 @@ def _seed_users(engine) -> dict[str, User]:
             AgentProfile(
                 id="agent_cw",
                 tenant_id="tenant_demo",
-                name="财务",
+                name="Finance",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -204,7 +204,7 @@ def _auth(user: User) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token(user)}"}
 
 
-# ---------- 级联删除 ----------
+# ---------- Cascading deletion ----------
 
 
 def test_delete_binding_cascades_mounts_and_conv_states(monkeypatch) -> None:
@@ -257,7 +257,7 @@ def test_delete_binding_cascades_mounts_and_conv_states(monkeypatch) -> None:
         assert db.exec(select(ChannelConvState)).all() == []
 
 
-# ---------- 重绑自愈(孤儿会话认领) ----------
+# ---------- Reconnecting orphaned conversations ----------
 
 
 def test_adopt_orphan_channel_sessions() -> None:
@@ -297,7 +297,7 @@ def test_adopt_orphan_channel_sessions() -> None:
             )
         )
         sessions = [
-            # 指向已删除绑定 → 认领
+            # Recognize a reference to a deleted binding.
             ChatSession(
                 id="s_dead",
                 tenant_id="tenant_demo",
@@ -307,7 +307,7 @@ def test_adopt_orphan_channel_sessions() -> None:
                 channel_binding_id=dead_binding_id,
                 channel_account_key="wechat:ilink_bot:bot_new",
             ),
-            # 空 channel_binding_id 且 agent 在挂载集 → 认领
+            # Also recognize unlinked conversations for an assigned employee.
             ChatSession(
                 id="s_null",
                 tenant_id="tenant_demo",
@@ -316,7 +316,7 @@ def test_adopt_orphan_channel_sessions() -> None:
                 external_conv_id="wechat_p2p_u2",
                 channel_account_key="wechat:ilink_bot:bot_new",
             ),
-            # 他渠道 → 不动
+            # Leave other channels alone.
             ChatSession(
                 id="s_other_channel",
                 tenant_id="tenant_demo",
@@ -326,7 +326,7 @@ def test_adopt_orphan_channel_sessions() -> None:
                 channel_binding_id=dead_binding_id,
                 channel_account_key="wechat:ilink_bot:bot_new",
             ),
-            # 挂载集外 agent → 不动
+            # Leave unassigned employees alone.
             ChatSession(
                 id="s_outside_mounts",
                 tenant_id="tenant_demo",
@@ -336,7 +336,7 @@ def test_adopt_orphan_channel_sessions() -> None:
                 channel_binding_id=dead_binding_id,
                 channel_account_key="wechat:ilink_bot:bot_new",
             ),
-            # 已挂在现存绑定上 → 不动
+            # Leave conversations with an existing binding alone.
             ChatSession(
                 id="s_alive",
                 tenant_id="tenant_demo",
@@ -365,7 +365,7 @@ def test_adopt_orphan_sessions_legacy_mount_fallback() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        # 无挂载行(存量绑定):挂载集回退为 [binding.agent_id]
+        # Legacy bindings without assignment rows fall back to binding.agent_id.
         binding = ChannelBinding(
             tenant_id="tenant_demo",
             agent_id="agent_xz",
@@ -443,7 +443,7 @@ def test_same_wecom_bot_id_in_different_corps_is_allowed() -> None:
         assert len(db.exec(select(ChannelBinding)).all()) == 2
 
 
-# ---------- 投递回退挂载感知 ----------
+# ---------- Outbound delivery after reassignment ----------
 
 
 def _stageable_session(**overrides) -> ChatSession:
@@ -464,7 +464,7 @@ def _message(session_id: str) -> Message:
         tenant_id="tenant_demo",
         session_id=session_id,
         role="assistant",
-        content="回复",
+        content="Reply",
     )
 
 
@@ -472,7 +472,7 @@ def test_delivery_does_not_fallback_when_original_binding_is_deleted() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        # 会话直挂的绑定已删除;新 active 绑定挂载了 agent_cw
+        # The old binding was removed. The new active binding includes agent_cw.
         alive = ChannelBinding(
             tenant_id="tenant_demo", agent_id="agent_xz", channel="wechat", status="active"
         )
@@ -501,7 +501,7 @@ def test_delivery_fallback_default_agent_still_works() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        # 无挂载行:挂载集回退 binding.agent_id(与旧 (agent_id, channel) 反查等价)
+        # Without assignment rows, look up the binding by employee and channel as before.
         binding = ChannelBinding(
             tenant_id="tenant_demo",
             agent_id="agent_xz",
@@ -533,7 +533,7 @@ def test_delivery_gives_up_when_no_active_binding_matches() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        # 唯一绑定已停用,且无其他 active 绑定
+        # The only binding is disabled. No active alternative exists.
         binding = ChannelBinding(
             tenant_id="tenant_demo", agent_id="agent_xz", channel="wechat", status="disabled"
         )

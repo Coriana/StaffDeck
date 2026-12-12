@@ -29,93 +29,93 @@ type Scenario = {
 
 const TOC_GROUPS: TocGroup[] = [
   {
-    title: '开始使用',
+    title: 'Get Started',
     items: [
-      { id: 'intro', label: '项目简介' },
-      { id: 'install', label: '安装说明' },
-      { id: 'quickstart', label: '快速开始' },
+      { id: 'intro', label: 'Project Overview' },
+      { id: 'install', label: 'Installation Guide' },
+      { id: 'quickstart', label: 'Quick Start' },
     ],
   },
   {
-    title: '核心功能',
+    title: 'Core Capabilities',
     items: [
-      { id: 'core-features', label: '能力总览' },
-      { id: 'runtime', label: '运行闭环' },
-      { id: 'governance', label: '治理与复盘' },
+      { id: 'core-features', label: 'Capability Overview' },
+      { id: 'runtime', label: 'Execution Loop' },
+      { id: 'governance', label: 'Governance and Review' },
     ],
   },
   {
-    title: '架构说明',
+    title: 'Architecture Guide',
     items: [
-      { id: 'architecture', label: '架构概览' },
-      { id: 'flow', label: '执行流程' },
+      { id: 'architecture', label: 'Architecture Overview' },
+      { id: 'flow', label: 'Execution Flow' },
     ],
   },
   {
-    title: '参考与案例',
+    title: 'References and Examples',
     items: [
-      { id: 'reference', label: '配置参考' },
-      { id: 'development', label: '开发指南' },
-      { id: 'showcase', label: '案例展示' },
-      { id: 'faq', label: '常见问题' },
+      { id: 'reference', label: 'Configuration Reference' },
+      { id: 'development', label: 'Developer Guide' },
+      { id: 'showcase', label: 'Examples' },
+      { id: 'faq', label: 'FAQ' },
     ],
   },
 ];
 
 const FEATURES: Feature[] = [
   {
-    title: '数字员工',
-    subtitle: '岗位边界',
-    body: '每个员工独立维护岗位描述、服务范围、资源绑定和运营记录，适合把客服、导购、运营、知识助手拆成不同角色。',
+    title: 'Digital Employee',
+    subtitle: 'Role Boundaries',
+    body: 'Each employee maintains its own role description, service scope, resource bindings, and operations history, separating support, commerce, operations, and knowledge roles.',
     icon: 'user',
-    proof: '档案 / 资源 / 权限',
+    proof: 'Profile / Resources / Permissions',
   },
   {
-    title: '知识库',
-    subtitle: '可信来源',
-    body: '把制度、商品、交付和服务口径解析为可检索片段，回复时保留引用线索，降低“听起来对但查不到来源”的风险。',
+    title: 'Knowledge Base',
+    subtitle: 'Trusted Source',
+    body: 'Parse policies, product, delivery, and service standards into searchable chunks, preserving citation trails in replies so answers remain verifiable.',
     icon: 'database',
-    proof: '文档 / 桶 / 片段 / 引用',
+    proof: 'Document / Bucket / snippet / Citation',
   },
   {
-    title: '技能',
-    subtitle: '可复用能力',
-    body: '把浏览器、查询、文档处理、MCP 或项目工作流沉淀为技能，让能力能被多个员工复用和迭代。',
+    title: 'Skills',
+    subtitle: 'Reusable Capabilities',
+    body: 'Package browser, query, document-processing, MCP, and project workflows as skills that multiple employees can reuse and improve.',
     icon: 'spark',
-    proof: '运行测试 / 版本 / 发布',
+    proof: 'Run Test / Version / Publish',
   },
   {
     title: 'SOP',
-    subtitle: '流程约束',
-    body: '用节点、必填信息、允许动作、中断策略和回复规则描述流程；已满足的信息不重复追问，只推进真正缺失的部分。',
+    subtitle: 'Flow Constraints',
+    body: 'Describe flows with nodes, required information, allowed actions, interruption policy, and response rules. Do not ask again for information already provided.',
     icon: 'filter',
-    proof: '节点 / 槽位 / 动作白名单',
+    proof: 'Node / Slot / Action Allowlist',
   },
   {
-    title: '工具',
-    subtitle: '业务动作',
-    body: '通过 HTTP 工具和内置工具连接订单、商品、知识检索或内部服务，让员工可以查询、校验、创建和触发动作。',
+    title: 'Tools',
+    subtitle: 'Business Actions',
+    body: 'Use HTTP and built-in tools to connect orders, products, knowledge retrieval, or internal services so employees can query, validate, create, and trigger actions.',
     icon: 'tool',
-    proof: 'Schema / 测试 / 调用日志',
+    proof: 'Schema / Test / Call Logs',
   },
   {
-    title: '记忆',
-    subtitle: '长期上下文',
-    body: '把用户偏好、项目背景、复盘结论和协作习惯沉淀为可查记录，帮助后续会话继承已验证的上下文。',
+    title: 'Memory',
+    subtitle: 'Long-term Context',
+    body: 'Retain user preferences, project context, review conclusions, and collaboration habits as searchable records so future conversations can inherit verified context.',
     icon: 'history',
-    proof: '抽取 / 回忆 / 复用',
+    proof: 'Extract / Recall / Reuse',
   },
   {
-    title: '定时任务',
-    subtitle: '后台常驻',
-    body: '让员工按一次性、每日、每周或每月计划执行提示词，适合巡检、周报、提醒、异常跟进和周期分析。',
+    title: 'Scheduled Tasks',
+    subtitle: 'Always On',
+    body: 'Run employee prompts once, daily, weekly, or monthly for inspections, reports, reminders, exception follow-up, and recurring analysis.',
     icon: 'clock',
-    proof: '计划 / 执行 / 历史',
+    proof: 'Plan / Execute / History',
   },
   {
-    title: '追踪与反馈',
-    subtitle: '运营闭环',
-    body: '用对话日志、Trace、反馈分析和事件记录串起路由、工具调用、回复与改进线索，失败后能定位到具体环节。',
+    title: 'Tracking and Feedback',
+    subtitle: 'Operations Loop',
+    body: 'Connect routing, tool calls, replies, and improvement evidence with conversation logs, Trace, feedback analysis, and events so failures can be located precisely.',
     icon: 'eye',
     proof: 'Trace / Feedback / Event',
   },
@@ -123,70 +123,70 @@ const FEATURES: Feature[] = [
 
 const QUICK_STEPS: QuickStep[] = [
   {
-    title: '建立运行底座',
-    body: '准备 OpenAI 兼容模型、单端口服务和 demo 租户数据，让企业端、对话端、API 文档在同一个本地入口下运行。',
-    outcome: '系统可启动、页面可访问、模型可用于生成。',
+    title: 'Start StaffDeck and connect a model',
+    body: 'Start the local service, open Models and test the connection to your provider.',
+    outcome: 'The console, chat and API documentation are available on the same port.',
   },
   {
-    title: '定义一个真实岗位',
-    body: '先选一个低风险但流程密集的岗位，例如售后服务、导购、运营巡检或内部知识助手。',
-    outcome: '岗位边界清楚，知道它能处理什么、不能处理什么。',
+    title: 'Choose a role',
+    body: 'Start with a familiar task, such as looking up a return policy or answering questions about internal procedures.',
+    outcome: 'The employee knows which requests it can handle and which ones to hand off.',
   },
   {
-    title: '补齐知识与 SOP',
-    body: '把业务文档沉淀为知识库，把关键流程拆成节点、必填信息、允许动作和回复规则。',
-    outcome: '员工能按业务规则推进，而不是自由发挥。',
+    title: 'Add knowledge and an SOP',
+    body: 'Upload the relevant documents to a knowledge base. For each step in the SOP, specify what information to collect, which actions to allow and how to respond.',
+    outcome: 'Employees follow business rules instead of improvising.',
   },
   {
-    title: '连接必要工具',
-    body: '只给员工接入它真正需要的工具，例如订单查询、商品购买、内部查询或知识检索。',
-    outcome: '工具调用可验证，参数和结果都能复盘。',
+    title: 'Connect the necessary tools',
+    body: 'Connect only the tools an employee truly needs, such as order lookup, product purchase, internal queries, or knowledge retrieval.',
+    outcome: 'Tool calls are verifiable, and their parameters and results can be reviewed.',
   },
   {
-    title: '用真实表达试跑',
-    body: '不要只用标准话术测试，要用用户真实表达覆盖缺信息、信息已给全、改口、插话和转人工。',
-    outcome: '流程能跳过已满足信息，并在关键动作前确认。',
+    title: 'Test realistic requests',
+    body: 'Try a complete request, then leave out a required detail. Correct an earlier answer, interrupt a task and ask for a human handoff.',
+    outcome: 'The flow skips information already provided and asks for confirmation before critical actions.',
   },
   {
-    title: '把结果变成运营资产',
-    body: '通过 Trace、反馈、记忆和定时任务沉淀失败原因、稳定口径和长期任务。',
-    outcome: '一次测试能变成下一轮配置改进。',
+    title: 'Review and improve',
+    body: 'Use execution traces and feedback to find where tasks go wrong. Update the instructions and repeat the same test.',
+    outcome: 'You can compare results before and after each change.',
   },
 ];
 
 const SCENARIOS: Scenario[] = [
   {
-    title: '售后服务员工',
-    body: '退款、退货、换货流程需要确认订单、查询资格、收集原因并控制承诺边界，是最适合验证 SOP 和工具调用的场景。',
-    stack: '售后 SOP -> 订单查询工具 -> 风险回复规则 -> Trace 复盘',
-    tags: ['订单确认', '资格查询', '转人工'],
+    title: 'After-sales Support Assistant',
+    body: 'Refund, return, and exchange flows require order confirmation, eligibility checks, reason collection, and controlled commitments, making them ideal for validating SOPs and tool calls.',
+    stack: 'After-sales SOP -> Order Lookup Tool -> risk response rules -> Trace Review',
+    tags: ['Order Confirmation', 'Eligibility Lookup', 'Hand Off to a Human'],
   },
   {
-    title: '电商导购员工',
-    body: '通过商品知识库、比价技能和购买工具，完成推荐、价格解释、下单确认和结果反馈。',
-    stack: '商品知识库 -> 比价技能 -> 购买 SOP -> 工具结果反馈',
-    tags: ['商品知识', '价格对比', '下单确认'],
+    title: 'Commerce Assistant',
+    body: 'Combine product knowledge, price-comparison skills, and purchase tools for recommendations, price explanations, order confirmation, and result feedback.',
+    stack: 'Product Knowledge Base -> Price Comparison Skill -> Purchase SOP -> Tool Result Feedback',
+    tags: ['Product Knowledge', 'Price Comparison', 'Order Confirmation'],
   },
   {
-    title: '运营常驻员工',
-    body: '周期巡检、周报、异常提醒和待办跟进可以配置为定时任务，让员工在后台持续推进。',
-    stack: '定时任务 -> 运行记录 -> 记忆沉淀 -> 下轮复用',
-    tags: ['Cron', '周报', '持续跟踪'],
+    title: 'Operations Assistant',
+    body: 'Configure inspections, weekly reports, exception reminders, and follow-ups as scheduled tasks so employees can keep working in the background.',
+    stack: 'Scheduled Task -> Run Record -> Memory Retention -> Reuse in the Next Run',
+    tags: ['Cron', 'Weekly Report', 'Ongoing Tracking'],
   },
   {
-    title: '内部知识助手',
-    body: '把制度、交付文档和服务规范沉淀为知识库，再用引用和反馈持续修正口径。',
-    stack: '知识库 -> 引用回复 -> 反馈分析 -> 知识更新',
-    tags: ['制度问答', '引用来源', '口径治理'],
+    title: 'Internal Knowledge Assistant',
+    body: 'Capture policies, delivery documents, and service standards in a knowledge base, then refine them continuously with citations and feedback.',
+    stack: 'Knowledge Base -> Citation Response -> Feedback Analysis -> Knowledge Update',
+    tags: ['Policy Q&A', 'Citation Sources', 'Standards Governance'],
   },
 ];
 
 const ARCHITECTURE_LAYERS = [
-  ['入口层', '对话端承接真实用户表达；企业端负责配置、运营和复盘。'],
-  ['配置层', '模型、员工、知识库、技能、SOP、工具、定时任务共同定义员工能力。'],
-  ['运行层', 'Router、Agent Loop、Skill Runtime 和 Response Generator 推进任务。'],
-  ['上下文层', '知识引用、长期记忆、会话状态和反馈结果进入下一次决策。'],
-  ['观测层', 'Trace、事件日志和反馈分析让每次执行都能被追踪和改进。'],
+  ['Entry Layer', 'Chat handles real user requests; the enterprise console handles configuration, operations, and review.'],
+  ['Configuration Layer', 'Models, employees, knowledge bases, skills, SOPs, tools, and scheduled tasks define employee capabilities together.'],
+  ['Runtime Layer', 'The router, agent loop, skill runtime and response generator work together to complete each task.'],
+  ['Context Layer', 'Knowledge citations, long-term memory, conversation state, and feedback feed the next decision.'],
+  ['Observability Layer', 'Trace, event logs, and feedback analysis make every execution traceable and improvable.'],
 ];
 
 export default function TutorialPage() {
@@ -218,19 +218,18 @@ export default function TutorialPage() {
       <section className="tutorial-doc-hero" id="intro">
         <div className="tutorial-doc-hero-copy">
           <span className="ui-typography tutorial-doc-eyebrow">StaffDeck Docs</span>
-          <h1 className="ui-typography">企业数字员工运行时，从配置到持续运营</h1>
+          <h1 className="ui-typography">Set up and manage digital employees</h1>
           <p className="ui-typography">
-            StaffDeck 把模型、数字员工、知识库、技能、SOP、工具、记忆、定时任务和 Trace 放到一条链路里，
-            让企业拥有可配置、可验证、可复盘的业务流程对话系统。
+            Connect a model, assign knowledge and tools, and define the steps an employee follows. Use conversation history and execution traces to review the results.
           </p>
           <div className="tutorial-doc-actions">
-            <a className="tutorial-doc-primary-action" href="#quickstart">快速开始</a>
-            <a className="tutorial-doc-secondary-action" href="#core-features">查看核心功能</a>
+            <a className="tutorial-doc-primary-action" href="#quickstart">Quick Start</a>
+            <a className="tutorial-doc-secondary-action" href="#core-features">View Core Capabilities</a>
           </div>
           <div className="tutorial-doc-proof-row">
-            <span><strong>8</strong>核心模块</span>
-            <span><strong>6</strong>步运行闭环</span>
-            <span><strong>4</strong>推荐场景</span>
+            <span><strong>8</strong>Core Modules</span>
+            <span><strong>6</strong>Execution Steps</span>
+            <span><strong>4</strong>Recommended Scenarios</span>
           </div>
         </div>
         <div className="tutorial-doc-hero-map" aria-label="StaffDeck runtime map">
@@ -254,10 +253,10 @@ export default function TutorialPage() {
       </section>
 
       <div className="tutorial-doc-shell">
-        <aside className="tutorial-doc-nav" aria-label="StaffDeck 单页文档目录">
+        <aside className="tutorial-doc-nav" aria-label="StaffDeck guide contents">
           <div className="tutorial-doc-nav-title">
-            <span>目录</span>
-            <strong>页面章节</strong>
+            <span>Directory</span>
+            <strong>Page Section</strong>
           </div>
           {TOC_GROUPS.map((group) => (
             <nav key={group.title}>
@@ -273,47 +272,46 @@ export default function TutorialPage() {
 
       <section className="tutorial-doc-section tutorial-doc-intro-panel">
         <div>
-          <span className="ui-typography tutorial-doc-eyebrow">项目简介</span>
-          <h2 className="ui-typography">不是通用 Agent 框架，而是面向业务流程的企业对话运行时</h2>
+          <span className="ui-typography tutorial-doc-eyebrow">Project Overview</span>
+          <h2 className="ui-typography">Give each employee a clear role and a workflow.</h2>
           <p className="ui-typography">
-            StaffDeck 的核心不是“能聊天”，而是让一个真实岗位拥有自己的配置、资源、执行规则和运营记录。
-            每个员工都可以有独立知识、SOP、工具和记忆；每次对话都能回看路由、工具调用、回复和反馈。
+            Each employee has its own knowledge, SOPs, tools and memory. You can review the steps behind a reply, see which sources the employee used and identify where a task needs human attention.
           </p>
         </div>
         <div className="tutorial-doc-pain-grid">
-          <span>流程靠人盯</span>
-          <span>知识口径漂移</span>
-          <span>工具调用不可控</span>
-          <span>失败无法复盘</span>
+          <span>Track workflow progress</span>
+          <span>Keep knowledge current</span>
+          <span>Control tool access</span>
+          <span>Review failed tasks</span>
         </div>
       </section>
 
       <section className="tutorial-doc-section" id="install">
         <SectionHeading
           eyebrow="Getting Started"
-          title="安装与入口"
-          body="推荐单端口启动：企业端、对话端和 API 文档都由同一个 FastAPI 进程挂载，适合本地演示和外部隧道测试。"
+          title="Installation and Access"
+          body="Recommended single-port startup: the console, chat, and API docs are mounted by one FastAPI process for local demos and external tunnel testing."
         />
         <div className="tutorial-doc-install-grid">
           <div className="tutorial-doc-command-card">
-            <span>一键启动</span>
+            <span>One-click Start</span>
             <code>scripts/dev_up.sh</code>
-            <p>构建前端，并挂载对话端、企业端和 API。</p>
+            <p>Build the frontend and mount Chat, the enterprise console, and the API.</p>
           </div>
           <div className="tutorial-doc-command-card">
-            <span>后台运行</span>
+            <span>Run in Background</span>
             <code>DETACH=1 scripts/dev_up.sh</code>
-            <p>适合浏览器验证和长时间演示。</p>
+            <p>Suitable for browser validation and long-running demos.</p>
           </div>
           <div className="tutorial-doc-command-card">
-            <span>查看状态</span>
+            <span>View Status</span>
             <code>scripts/dev_status.sh</code>
-            <p>确认端口、健康检查和日志位置。</p>
+            <p>Confirm the port, health check, and log location.</p>
           </div>
           <div className="tutorial-doc-command-card">
-            <span>停止服务</span>
+            <span>Stop Service</span>
             <code>scripts/dev_down.sh</code>
-            <p>停止脚本托管的本地进程。</p>
+            <p>Stop the local process managed by the script.</p>
           </div>
         </div>
       </section>
@@ -321,8 +319,8 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="quickstart">
         <SectionHeading
           eyebrow="Quick Start"
-          title="从空系统到一个可复盘员工"
-          body="这不是单次 demo，而是一条最短运营闭环：配置、验证、复盘、沉淀。"
+          title="Configure your first employee"
+          body="Start with one common request. Test the response, review the execution trace and save the configuration that worked."
         />
         <div className="tutorial-doc-steps">
           {QUICK_STEPS.map((step, index) => (
@@ -341,8 +339,8 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="core-features">
         <SectionHeading
           eyebrow="Core Features"
-          title="核心功能不是散点，而是一套员工运行系统"
-          body="PilotDeck 把能力分成 WorkSpace、Router、Memory、Always On、Gateway；StaffDeck 对应到企业数字员工场景，重点是岗位边界、知识治理、流程执行、工具调用和运营复盘。"
+          title="What a digital employee can do"
+          body="Define the employee’s responsibilities, choose which sources it can consult and decide which actions require confirmation."
         />
         <div className="tutorial-doc-feature-grid">
           {FEATURES.map((feature) => (
@@ -360,11 +358,11 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section tutorial-doc-runtime" id="runtime">
         <SectionHeading
           eyebrow="Runtime Loop"
-          title="一条业务请求如何被推进"
-          body="StaffDeck 的对话不是单轮问答。它会在路由、知识、技能、SOP、工具和回复生成之间形成可追踪执行链路。"
+          title="How a business request moves forward"
+          body="Follow a request from the first message through the final reply. The execution trace records the decisions along the way."
         />
         <div className="tutorial-doc-loop">
-          {['用户消息', 'Router 判断', 'SOP / 技能推进', '知识与工具调用', '回复生成', 'Trace / 反馈 / 记忆'].map((item) => (
+          {['Receive a message', 'Identify intent', 'Run an SOP or skill', 'Search knowledge and call tools', 'Generate a reply', 'Record results and feedback'].map((item) => (
             <span key={item}>{item}</span>
           ))}
         </div>
@@ -373,11 +371,11 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="governance">
         <SectionHeading
           eyebrow="Operations"
-          title="让 AI 员工可运营、可治理"
-          body="真正能落地的企业 AI，需要知道它做了什么、为什么这么做、哪里失败、下一次如何改。"
+          title="Monitor and improve digital employees"
+          body="Production enterprise AI must show what it did, why it did it, where it failed, and how to improve next time."
         />
         <div className="tutorial-doc-governance-grid">
-          {['对话日志记录每轮输入输出', 'Trace 展示路由、槽位和工具调用', '反馈分析定位失败原因', '记忆沉淀长期偏好和复盘结论', '定时任务把周期工作常驻化', '开放广场让能力复制和复用'].map((item) => (
+          {['Conversation logs record the input and output of every turn.', 'The execution trace shows routing decisions, collected fields and tool calls.', 'Analyze feedback to find out why tasks failed.', 'Memory keeps preferences and review findings for future conversations.', 'Schedule recurring work to run automatically.', 'Copy and reuse capabilities from the marketplace.'].map((item) => (
             <span key={item}><StaffdeckIcon name="check" />{item}</span>
           ))}
         </div>
@@ -386,8 +384,8 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="architecture">
         <SectionHeading
           eyebrow="Architecture"
-          title="架构概览"
-          body="当前仓库由后端服务、企业端控制台和对话端组成。企业端负责配置，对话端负责使用，后端运行对话、知识、工具和任务。"
+          title="Architecture Overview"
+          body="This repository contains the backend service, enterprise console, and chat experience. The console configures, chat consumes, and the backend runs conversations, knowledge, tools, and tasks."
         />
         <div className="tutorial-doc-architecture">
           {ARCHITECTURE_LAYERS.map(([title, body]) => (
@@ -402,8 +400,8 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="flow">
         <SectionHeading
           eyebrow="Execution Flow"
-          title="核心执行流程"
-          body="从用户消息到最终回复，中间的每一步都应该能在日志和 Trace 中找到证据。"
+          title="Core Execution Flow"
+          body="Every step from user message to final reply should have evidence in logs and Trace."
         />
         <pre className="tutorial-doc-code">{`User message
   -> Chat API
@@ -417,38 +415,38 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="reference">
         <SectionHeading
           eyebrow="Reference"
-          title="配置参考"
-          body="这些不是跳转入口，而是配置时应当检查的对象和验收标准。"
+          title="Configure Reference"
+          body="These are configuration checks and acceptance criteria, not navigation shortcuts."
         />
         <div className="tutorial-doc-reference-grid">
-          <span>模型：默认模型唯一，测试连接成功，密钥脱敏展示。</span>
-          <span>员工：岗位边界明确，资源绑定清楚，状态可管理。</span>
-          <span>知识：文档解析完成，能命中引用，口径可复查。</span>
-          <span>SOP：节点、槽位、允许动作和回复规则明确。</span>
-          <span>工具：参数 schema 可验证，测试调用有结果。</span>
-          <span>运营：日志、Trace、反馈、记忆能形成闭环。</span>
+          <span>Model: one default model, successful connection test, and masked credentials.</span>
+          <span>Employee: clear role boundaries, explicit resource bindings, and manageable status.</span>
+          <span>Knowledge: documents are parsed, citations can be retrieved, and standards can be reviewed.</span>
+          <span>SOP: define each step, required fields, allowed actions and response rules.</span>
+          <span>Tool: validate the parameters and check the result of a test call.</span>
+          <span>Operations: logs, Trace, feedback, and memory form a closed loop.</span>
         </div>
       </section>
 
       <section className="tutorial-doc-section" id="development">
         <SectionHeading
           eyebrow="Development"
-          title="开发指南"
-          body="功能开发时保持一个原则：配置变更要能被运行验证，运行失败要能被 Trace 解释。"
+          title="Developer Guide"
+          body="Keep one principle during development: configuration changes must be runtime-verifiable, and failures must be explainable through Trace."
         />
         <div className="tutorial-doc-dev-grid">
-          <div><code>scripts/dev_status.sh</code><span>查看当前服务状态</span></div>
-          <div><code>scripts/dev_down.sh</code><span>停止单端口服务</span></div>
-          <div><code>cd backend && .venv/bin/pytest</code><span>运行后端测试</span></div>
-          <div><code>cd frontend-enterprise && npm run build</code><span>验证企业端构建</span></div>
+          <div><code>scripts/dev_status.sh</code><span>View Current Service Status</span></div>
+          <div><code>scripts/dev_down.sh</code><span>Stop the Single-port Service</span></div>
+          <div><code>cd backend && .venv/bin/pytest</code><span>Run Backend Tests</span></div>
+          <div><code>cd frontend-enterprise && npm run build</code><span>Validate the Enterprise Console Build</span></div>
         </div>
       </section>
 
       <section className="tutorial-doc-section" id="showcase">
         <SectionHeading
           eyebrow="Showcase"
-          title="适合先试跑的企业场景"
-          body="先从低风险、高流程密度、可复盘的任务开始，再逐步接入更强工具和更高风险动作。"
+          title="Enterprise scenarios to pilot first"
+          body="Start with low-risk, process-heavy, reviewable tasks, then gradually connect stronger tools and higher-risk actions."
         />
         <div className="tutorial-doc-showcase-grid">
           {SCENARIOS.map((scenario) => (
@@ -467,25 +465,25 @@ export default function TutorialPage() {
       <section className="tutorial-doc-section" id="faq">
         <SectionHeading
           eyebrow="FAQ"
-          title="常见问题排查"
-          body="大多数问题可以落到模型、知识、SOP、工具、权限和 Trace 六个层面定位。"
+          title="Troubleshooting"
+          body="Most issues can be diagnosed across six layers: model, knowledge, SOP, tools, permissions, and Trace."
         />
         <div className="tutorial-doc-faq">
           <details open>
-            <summary>模型测试失败怎么办？</summary>
-            <p>检查 API Key、Base URL 是否包含 `/v1`、模型 ID、余额和网络。先让默认模型测试通过，再验证对话端。</p>
+            <summary>Why did the model connection test fail?</summary>
+            <p>Check the API key, model ID, account balance and network connection. Confirm whether your provider requires <code>/v1</code> in the base URL. Test the default model again before opening chat.</p>
           </details>
           <details>
-            <summary>SOP 为什么重复追问？</summary>
-            <p>检查节点 instruction、expected_user_info 和槽位抽取策略，确保已满足信息会被跳过。</p>
+            <summary>Why does the SOP repeat follow-up questions?</summary>
+            <p>Check the node instructions, <code>expected_user_info</code> and the fields extracted from earlier replies. Ask only for information that is still missing.</p>
           </details>
           <details>
-            <summary>工具没有被调用怎么办？</summary>
-            <p>检查 SOP 节点 allowed_actions、工具启用状态、参数 schema 和当前员工绑定关系。</p>
+            <summary>What if a tool is not called?</summary>
+            <p>Check that the tool is enabled, assigned to this employee and included in the node’s <code>allowed_actions</code>. Verify that the arguments match the tool schema.</p>
           </details>
           <details>
-            <summary>知识库没有引用怎么办？</summary>
-            <p>检查文档解析状态、知识库是否绑定到当前员工，以及问题是否覆盖文档中的关键概念。</p>
+            <summary>Why are citations missing from my knowledge base?</summary>
+            <p>Check document parsing, whether the knowledge base is bound to the current employee, and whether the question covers key document concepts.</p>
           </details>
         </div>
       </section>

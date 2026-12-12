@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.reply.web`` (网页回复) — WebReplyResolver."""
+"""Module tests: ``handoff.reply.web`` (Web response) — WebReplyResolver."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from staffdeck_harness.modules.taxonomy import tree
 from .conftest import FakeSettings
 
 MODULE_ID = "handoff.reply.web"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -36,7 +36,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned")
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -74,8 +74,8 @@ def test_manifest_handoff_reply_web(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.reply_endpoint" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "网页回复"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Web replies"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.reply/v1"] and d["requires"] == [] and d["hooks"] == []
     assert d["policy_actions"] == ["handoff.reply/v1"]
@@ -117,7 +117,7 @@ def test_provider_handoff_reply_web_resolves_inbound_payload(module, db):
     resolver = module(MODULE_ID).provider
     assert resolver.name == "web" and resolver.slot == "handoff.reply_endpoint"
     assert isinstance(resolver, ReplyResolver)
-    assert resolver.resolve(db, "t1", {"handoff_id": "h1", "reply": "  已处理，可以退款  "}) == ("h1", "已处理，可以退款")
+    assert resolver.resolve(db, "t1", {"handoff_id": "h1", "reply": "  Checked. Eligible for a refund.  "}) == ("h1", "Checked. Eligible for a refund.")
     # both parts are mandatory; blank reply or missing id yields nothing to act on
     assert resolver.resolve(db, "t1", {"handoff_id": "h1", "reply": "   "}) is None
     assert resolver.resolve(db, "t1", {"reply": "x"}) is None
@@ -137,9 +137,9 @@ def test_provider_handoff_reply_web_drives_core_reply(module, db, guard, securit
     with pytest.raises(PermissionDenied):
         core.reply(security_ctx(principal_id="stranger"), "web", {"handoff_id": "h1", "reply": "x"}, source="web")
     # assignee replies → legacy apply path runs with the replier and source
-    out = core.reply(security_ctx(principal_id="admin", tenant_role="admin"), "web", {"handoff_id": "h1", "reply": "已处理"}, source="web")
-    assert out is not None and out.status == "answered" and out.human_reply == "已处理"
-    assert core._applied == [("h1", "已处理", "admin", "web")]  # type: ignore[attr-defined]
+    out = core.reply(security_ctx(principal_id="admin", tenant_role="admin"), "web", {"handoff_id": "h1", "reply": "Processed"}, source="web")
+    assert out is not None and out.status == "answered" and out.human_reply == "Processed"
+    assert core._applied == [("h1", "Processed", "admin", "web")]  # type: ignore[attr-defined]
     with pytest.raises(HandoffTransitionError):
         core.reply(security_ctx(principal_id="admin", tenant_role="admin"), "web", {"handoff_id": "h1", "reply": "again"}, source="web")
 

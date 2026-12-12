@@ -62,7 +62,7 @@ export default function AccountApiKeyDialog({
   const [copied, setCopied] = useState(false);
   const revealedKeyRef = useRef<HTMLInputElement | null>(null);
   const displayName = useMemo(
-    () => account?.display_name || account?.username || '账号',
+    () => account?.display_name || account?.username || 'Username',
     [account],
   );
 
@@ -75,7 +75,7 @@ export default function AccountApiKeyDialog({
       );
       setCredentials(rows);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载账号 API 密钥失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load account API keys');
     } finally {
       setLoading(false);
     }
@@ -95,15 +95,15 @@ export default function AccountApiKeyDialog({
       const created = await api.post<AccountApiCredentialCreated>(
         '/api/auth/me/api-credentials',
         {
-          name: `${displayName} 账号全量密钥`,
+          name: `${displayName} account full-access key`,
         },
       );
       setRevealed(created);
       setCopied(false);
       await load();
-      notify.success('账号全量密钥已创建，请立即复制保存');
+      notify.success('Account full-access key created. Copy and save it now.');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '创建账号 API 密钥失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to create account API key');
     } finally {
       setCreating(false);
     }
@@ -120,16 +120,16 @@ export default function AccountApiKeyDialog({
       setRevealed(rotated);
       setCopied(false);
       await load();
-      notify.success('密钥已轮换，旧密钥立即失效');
+      notify.success('Key rotated. The old key is now invalid.');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '轮换账号 API 密钥失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to rotate account API key');
     } finally {
       setActingId(null);
     }
   }
 
   async function revokeCredential(row: AccountApiCredential) {
-    if (!account || !window.confirm(`确认禁用「${row.name}」？禁用后调用会立即失败。`)) return;
+    if (!account || !window.confirm(`Disable "${row.name}"? API calls using it will fail immediately.`)) return;
     setActingId(row.id);
     try {
       await api.post(
@@ -138,9 +138,9 @@ export default function AccountApiKeyDialog({
       );
       if (revealed?.id === row.id) setRevealed(null);
       await load();
-      notify.success('账号 API 密钥已禁用');
+      notify.success('Account API key disabled');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '禁用账号 API 密钥失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to disable account API key');
     } finally {
       setActingId(null);
     }
@@ -151,12 +151,12 @@ export default function AccountApiKeyDialog({
     try {
       await copyTextToClipboard(revealed.api_key);
       setCopied(true);
-      notify.success('密钥已复制');
+      notify.success('Key copied');
     } catch {
       revealedKeyRef.current?.focus();
       revealedKeyRef.current?.select();
       setCopied(false);
-      notify.error('自动复制受浏览器限制，密钥已选中，请按 Command/Ctrl+C');
+      notify.error('Automatic copy is restricted by the browser. The key is selected; press Command/Ctrl+C.');
     }
   }
 
@@ -164,7 +164,7 @@ export default function AccountApiKeyDialog({
     <Dialog open={open} onOpenChange={(next) => { if (!next && !creating && !actingId) onClose(); }}>
       <DialogContent
         aria-describedby="account-api-key-description"
-        data-i18n-ignore
+
         className="flex max-h-[calc(100dvh-3rem)] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-[18px] border-0 bg-[#f7f8fa] p-0 shadow-[0_28px_80px_rgba(24,31,46,0.20)] sm:max-w-[780px]"
       >
         <DialogHeader className="border-b border-[#e9ecf2] bg-white px-[26px] py-[22px]">
@@ -173,9 +173,9 @@ export default function AccountApiKeyDialog({
               <KeyRound className="size-[18px]" />
             </span>
             <div>
-              <DialogTitle className="text-[16px] font-semibold text-[#18181a]">账号 API 密钥 · {displayName}</DialogTitle>
+              <DialogTitle className="text-[16px] font-semibold text-[#18181a]">Account API Keys · {displayName}</DialogTitle>
               <DialogDescription id="account-api-key-description" className="mt-[5px] text-[12px] text-[#757f9c]">
-                这是您自己的账号密钥；明文只显示一次，请创建后立即保存。
+                This is your own account key. It is shown only once, so save it immediately.
               </DialogDescription>
             </div>
           </div>
@@ -183,15 +183,15 @@ export default function AccountApiKeyDialog({
 
         <div className="min-h-0 flex-1 space-y-[18px] overflow-y-auto px-[26px] py-[22px]">
           <section className="relative overflow-hidden rounded-[16px] border border-[#cfe7dc] bg-[#eef8f3] p-[18px]">
-            <span className="absolute right-[14px] top-[14px] rounded-full bg-[#d8efe4] px-[8px] py-[3px] text-[10px] font-semibold text-[#207451]">账号级</span>
+            <span className="absolute right-[14px] top-[14px] rounded-full bg-[#d8efe4] px-[8px] py-[3px] text-[10px] font-semibold text-[#207451]">Account-level</span>
             <ShieldCheck className="size-[20px] text-[#207451]" />
-            <h3 className="mt-[13px] text-[14px] font-semibold text-[#18181a]">账号全量密钥</h3>
-            <p className="mt-[4px] text-[12px] font-medium text-[#464c5e]">以当前账号身份访问和管理数字员工</p>
+            <h3 className="mt-[13px] text-[14px] font-semibold text-[#18181a]">Account full-access key</h3>
+            <p className="mt-[4px] text-[12px] font-medium text-[#464c5e]">Access and manage digital employees as the current account</p>
             <div className="mt-[10px] grid gap-[7px] text-[11px] leading-[17px] text-[#647064] sm:grid-cols-2">
-              <span className="flex gap-[6px]"><UsersRound className="mt-[1px] size-[14px] shrink-0" />可浏览广场、选择加入员工，并运行当前账号可访问的全部数字员工。</span>
-              <span className="flex gap-[6px]"><RefreshCw className="mt-[1px] size-[14px] shrink-0" />可创建和管理本人有权管理的员工；权限随账号角色、员工归属和发布状态自动更新。</span>
+              <span className="flex gap-[6px]"><UsersRound className="mt-[1px] size-[14px] shrink-0" />Browse the gallery, add employees, and run every digital employee available to the current account.</span>
+              <span className="flex gap-[6px]"><RefreshCw className="mt-[1px] size-[14px] shrink-0" />Create and manage employees allowed by your account; permissions update automatically with role, ownership, and publication status.</span>
             </div>
-            <p className="mt-[10px] text-[10px] leading-[16px] text-[#7f897f]">可按本人界面权限管理员工、SOP、知识、技能、工具和定时任务；不能越过账号权限、跨租户访问、读取供应商密钥或管理其他账号密钥。</p>
+            <p className="mt-[10px] text-[10px] leading-[16px] text-[#7f897f]">Manage employees, SOPs, knowledge, skills, tools, and scheduled tasks within your UI permissions; the key cannot exceed account permissions, cross tenants, read provider secrets, or manage other account keys.</p>
             <Button
               type="button"
               disabled={creating || Boolean(actingId)}
@@ -199,7 +199,7 @@ export default function AccountApiKeyDialog({
               className="mt-[14px] h-[32px] w-full rounded-[10px] bg-[#207451] text-[12px] text-white hover:bg-[#185d40]"
             >
               {creating && <LoaderCircle className="size-[14px] animate-spin" />}
-              创建账号全量密钥
+              Create account full-access key
             </Button>
           </section>
 
@@ -207,10 +207,10 @@ export default function AccountApiKeyDialog({
             <section className="rounded-[16px] border border-[#f0d28e] bg-[#fff9e9] p-[18px]" aria-live="polite">
               <div className="flex items-start justify-between gap-[14px]">
                 <div>
-                  <strong className="text-[13px] text-[#6b4d12]">请现在复制，关闭后无法再次查看</strong>
-                  <p className="mt-[4px] text-[11px] text-[#96732f]">账号全量密钥 · {revealed.name}</p>
+                  <strong className="text-[13px] text-[#6b4d12]">Copy it now. It cannot be viewed again after closing.</strong>
+                  <p className="mt-[4px] text-[11px] text-[#96732f]">Account full-access key · {revealed.name}</p>
                 </div>
-                <span className="rounded-full bg-[#f7e8bc] px-[8px] py-[3px] text-[10px] text-[#7b5c19]">仅显示一次</span>
+                <span className="rounded-full bg-[#f7e8bc] px-[8px] py-[3px] text-[10px] text-[#7b5c19]">Shown once</span>
               </div>
               <div className="mt-[12px] flex items-center gap-[8px] rounded-[12px] bg-[#1d2027] p-[8px] pl-[12px]">
                 <input
@@ -222,7 +222,7 @@ export default function AccountApiKeyDialog({
                 />
                 <Button type="button" onClick={() => void copyKey()} className="h-[30px] shrink-0 rounded-[8px] bg-white px-[10px] text-[11px] text-[#18181a] hover:bg-[#edf0f5]">
                   {copied ? <Check className="size-[13px]" /> : <Copy className="size-[13px]" />}
-                  {copied ? '已复制' : '复制'}
+                  {copied ? 'Copied' : 'Copy'}
                 </Button>
               </div>
             </section>
@@ -231,12 +231,12 @@ export default function AccountApiKeyDialog({
           <section>
             <div className="mb-[10px] flex items-center justify-between">
               <div>
-                <h3 className="text-[13px] font-semibold text-[#18181a]">已创建密钥</h3>
-                <p className="mt-[3px] text-[11px] text-[#8a92a3]">仅显示前缀、权限和使用状态。</p>
+                <h3 className="text-[13px] font-semibold text-[#18181a]">Created keys</h3>
+                <p className="mt-[3px] text-[11px] text-[#8a92a3]">Only the prefix, permissions, and usage status are shown.</p>
               </div>
               <Button type="button" variant="ghost" disabled={loading} onClick={() => void load()} className="h-[30px] rounded-[9px] px-[9px] text-[11px] text-[#687187] hover:bg-white">
                 <RefreshCw className={loading ? 'size-[13px] animate-spin' : 'size-[13px]'} />
-                刷新
+                Refresh
               </Button>
             </div>
 
@@ -248,35 +248,35 @@ export default function AccountApiKeyDialog({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-[7px]">
                       <strong className="truncate text-[12px] text-[#252932]">{row.name}</strong>
-                      <span className="rounded-full bg-[#e5f4ec] px-[7px] py-[2px] text-[9px] font-medium text-[#207451]">账号全量密钥</span>
+                      <span className="rounded-full bg-[#e5f4ec] px-[7px] py-[2px] text-[9px] font-medium text-[#207451]">Account full-access key</span>
                       <span className={row.status === 'active'
                         ? 'rounded-full bg-[#e8f7ec] px-[7px] py-[2px] text-[9px] text-[#218546]'
                         : 'rounded-full bg-[#f1f2f5] px-[7px] py-[2px] text-[9px] text-[#8a92a2]'}
                       >
-                        {row.status === 'active' ? '启用' : '已禁用'}
+                        {row.status === 'active' ? 'Enable' : 'Disabled'}
                       </span>
                     </div>
                     <div className="mt-[6px] flex flex-wrap gap-x-[14px] gap-y-[3px] text-[10px] text-[#8a92a3]">
                       <code>{row.key_prefix}</code>
-                      <span>创建于 {formatDate(row.created_at)}</span>
-                      <span>{row.last_used_at ? `最后使用 ${formatDate(row.last_used_at)}` : '尚未使用'}</span>
+                      <span>Created {formatDate(row.created_at)}</span>
+                      <span>{row.last_used_at ? `Last used ${formatDate(row.last_used_at)}` : 'Not used yet'}</span>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-[6px]">
                     <Button type="button" variant="outline" disabled={Boolean(actingId)} onClick={() => void rotateCredential(row)} className="h-[29px] rounded-[9px] border-[#e2e6ed] px-[9px] text-[10px] text-[#5e687c] hover:bg-[#f4f6f9]">
                       <RefreshCw className={actingId === row.id ? 'size-[12px] animate-spin' : 'size-[12px]'} />
-                      轮换
+                      Rotate
                     </Button>
                     <Button type="button" variant="outline" disabled={row.status !== 'active' || Boolean(actingId)} onClick={() => void revokeCredential(row)} className="h-[29px] rounded-[9px] border-[#f0d8d8] px-[9px] text-[10px] text-[#bd4141] hover:bg-[#fff1f1] hover:text-[#a62d2d]">
                       <Ban className="size-[12px]" />
-                      禁用
+                      Disable
                     </Button>
                   </div>
                 </div>
               )) : (
                 <div className="flex h-[92px] flex-col items-center justify-center text-[#9098a9]">
                   <KeyRound className="size-[18px]" />
-                  <span className="mt-[7px] text-[11px]">您还没有创建账号 API 密钥</span>
+                  <span className="mt-[7px] text-[11px]">You have not created an account API key yet</span>
                 </div>
               )}
             </div>
@@ -291,7 +291,7 @@ function formatDate(value?: string | null): string {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

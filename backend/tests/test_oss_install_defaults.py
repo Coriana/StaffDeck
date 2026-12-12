@@ -41,7 +41,7 @@ def test_fresh_oss_admin_and_five_owned_employees_are_initialized_once(tmp_path,
         user = db.exec(select(User)).one()
         assert user.username == 'admin' and verify_password('admin', user.password_hash)
         employees = db.exec(select(AgentProfile)).all()
-        assert {row.name for row in employees} == {'IT', '人事', '行政', '财务', '法务'}
+        assert {row.name for row in employees} == {'IT', 'HR', 'Administration', 'Finance', 'Legal'}
         assert all(row.metadata_json['owner_user_id'] == user.id
                    and row.metadata_json['owner_username'] == 'admin' for row in employees)
         assert len(db.exec(select(Skill)).all()) == 15
@@ -57,9 +57,28 @@ def test_fresh_oss_admin_and_five_owned_employees_are_initialized_once(tmp_path,
                 AgentSkillBranch.agent_id == employee.id)).all()
         for model in (AgentResourceBinding, AgentSkillBranch, Skill, KnowledgeBase, Tool):
             assert all(row.tenant_id == 'local' for row in db.exec(select(model)).all())
-        employees[0].name = '用户改名'
+        employees[0].name = 'Renamed by owner'
         db.add(employees[0]); db.commit()
         initialize_defaults(db, manifest)
         assert len(db.exec(select(AgentProfile)).all()) == 5
-        assert db.get(AgentProfile, employees[0].id).name == '用户改名'
+        assert db.get(AgentProfile, employees[0].id).name == 'Renamed by owner'
+    engine.dispose()
+
+
+def test_starter_resources_follow_manifest_keys_not_display_names():
+    manifest = make_manifest(PackageRequest(tenant_id='local', kind='source'), RuntimeOverrides())
+    staff = manifest['installation']['default_staff']
+    finance = next(row for row in staff if row['key'] == 'finance')
+    finance['name'] = 'Expenses'
+    staff.append({**finance, 'key': 'custom', 'name': 'Finance'})
+    engine = create_engine('sqlite://')
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as db:
+        initialize_defaults(db, manifest)
+        employees = {row.name: row.id for row in db.exec(select(AgentProfile))}
+        bindings = db.exec(select(AgentResourceBinding).where(
+            AgentResourceBinding.status == 'active')).all()
+        assert len(bindings) == 49
+        assert sum(b.agent_id == employees['Expenses'] for b in bindings) == 11
+        assert all(b.agent_id != employees['Finance'] for b in bindings)
     engine.dispose()

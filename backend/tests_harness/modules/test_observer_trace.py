@@ -1,4 +1,4 @@
-"""Per-module tests for ``observer.trace`` (执行轨迹记录, kind T, slot event.observer)."""
+"""Test execution tracing in the event.observer slot."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "observer.trace"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -52,8 +52,8 @@ def test_manifest_observer_trace(registry, module) -> None:
 
     d = _described(registry)
     assert d["kind"] == "T" and d["slot"] == "event.observer"
-    assert d["name"] == "执行轨迹记录"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Execution traces"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert registry_mod.SEMVER_RE.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["provides"] == ["event.observe/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
@@ -76,7 +76,7 @@ def test_manifest_observer_trace_unguarded_without_pep_host(settings) -> None:
 
 def test_placement_observer_trace(registry) -> None:
     big, sub, m = _placement(registry)
-    assert big["id"] == "governance" and big["name"] == "运行治理"
+    assert big["id"] == "governance" and big["name"] == "Operations"
     assert sub["id"] == "governance.trace" and sub["kind"] == "T"
     assert m["placement"] == {"big_id": "governance", "sub_id": "governance.trace", "source": "taxonomy"}
     assert m["switchable"] is False
@@ -96,7 +96,7 @@ def test_placement_observer_trace_override_only_affects_display(registry) -> Non
 def test_disable_observer_trace_is_not_switchable(registry, settings) -> None:
     d = _described(registry)
     assert d["kind"] == "T" and d["switchable"] is False
-    # The admin API refuses to add non-switchable modules to disabled_modules ("是平台核心组成部分，不能停用").
+    # Non-switchable modules cannot be added to disabled_modules.
     # Deployment discovery also refuses to disable protected platform infrastructure.
     settings.harness_disabled_modules = MODULE_ID
     reg = discover_and_install(ModuleRegistry(), settings)
@@ -130,7 +130,7 @@ def test_provider_observer_trace_receives_relayed_events(registry, monkeypatch) 
     sink: list[tuple] = []
     relay = SessionEventRelay("t1", "s1", lambda et, p: sink.append((et, p)))
     relay({"type": "turn/start", "data": {"turn": 1}})
-    relay({"type": "assistant/chunk", "data": {"text": "你好"}})
+    relay({"type": "assistant/chunk", "data": {"text": "Hello"}})
     relay({"type": "tool/call", "data": {"name": "search", "arguments": '{"q": 1}', "callId": "c1"}})
     relay({"type": "unknown/kind", "data": {}})
     assert relay.count == 3

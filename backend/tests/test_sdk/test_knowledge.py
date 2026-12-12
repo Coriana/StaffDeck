@@ -12,7 +12,7 @@ from staffdeck.knowledge import MAX_DOCUMENT_BYTES
 
 def test_upload_multipart(tmp_path):
     source = tmp_path / "policy.md"
-    source.write_text("# 差旅制度\n允许报销", encoding="utf-8")
+    source.write_text("# Travel system\nAllow reimbursement", encoding="utf-8")
 
     def handle(request):
         assert request.method == "POST"
@@ -24,14 +24,14 @@ def test_upload_multipart(tmp_path):
         parts = {p.get_param("name", header="content-disposition"): p for p in message.iter_parts()}
         assert parts["file"].get_filename() == "policy.md"
         assert parts["file"].get_payload(decode=True) == source.read_bytes()
-        assert parts["title"].get_payload(decode=True).decode() == "制度"
+        assert parts["title"].get_payload(decode=True).decode() == "System"
         return httpx.Response(202, json={"id": "job"}, headers={"X-Request-ID": "req"})
 
     with StaffDeck(
         base_url="https://example.test/proxy/api/v1", api_key="test",
         transport=httpx.MockTransport(handle),
     ) as sdk:
-        result = sdk.knowledge_bases.upload_document("a", "k", source, title="制度")
+        result = sdk.knowledge_bases.upload_document("a", "k", source, title="System")
         assert result.status_code == 202 and result.request_id == "req"
 
 

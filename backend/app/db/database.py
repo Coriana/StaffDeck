@@ -70,7 +70,7 @@ def init_db() -> None:
 
 
 def _purge_orphaned_chat_sessions() -> None:
-    """清理孤儿会话:团队/员工已被删除但会话残留(级联清理上线前的历史数据)。"""
+    """Remove orphaned team sessions left behind by earlier deletions."""
     from app.db.models import AgentProfile, ChatSession, Team
     from app.session.cleanup import (
         purge_chat_session_records,
@@ -221,8 +221,24 @@ def _migrate_sqlite_skill_schema() -> None:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN channel_account_key VARCHAR"))
             if "team_id" not in session_columns:
                 conn.execute(text("ALTER TABLE sessions ADD COLUMN team_id VARCHAR"))
-            # SQLite 唯一索引中 NULL 互不相等，web 会话（channel 为空）不受约束；
-            # 含 channel_binding_id 以隔离同企业多 Bot(老三列索引先 DROP 再按新四列重建)
+            if "team_conversation_kind" not in session_columns:
+                from app.db.team_session_titles import legacy_team_title
+
+                conn.execute(text("ALTER TABLE sessions ADD COLUMN team_conversation_kind VARCHAR"))
+                # Classify existing sessions once. Updating display text is a separate opt-in.
+                rows = conn.execute(text(
+                    "SELECT id, title FROM sessions WHERE team_id IS NOT NULL AND title IS NOT NULL"
+                )).all()
+                updates = [
+                    {"id": row.id, "kind": label[0]}
+                    for row in rows if (label := legacy_team_title(row.title))
+                ]
+                if updates:
+                    conn.execute(
+                        text("UPDATE sessions SET team_conversation_kind=:kind WHERE id=:id"),
+                        updates,
+                    )
+            # SQLite treats nulls as distinct. Scope channel sessions by binding while leaving web sessions unrestricted.
             session_index_columns = {
                 tuple(index["column_names"])
                 for index in inspector.get_indexes("sessions")
@@ -319,7 +335,7 @@ def _migrate_sqlite_skill_schema() -> None:
         if "tools" in tables:
             tool_columns = {column["name"] for column in inspector.get_columns("tools")}
             if "bucket" not in tool_columns:
-                conn.execute(text("ALTER TABLE tools ADD COLUMN bucket VARCHAR NOT NULL DEFAULT '未分桶'"))
+                conn.execute(text("ALTER TABLE tools ADD COLUMN bucket VARCHAR NOT NULL DEFAULT 'Uncategorized'"))
             if "tool_type" not in tool_columns:
                 conn.execute(text("ALTER TABLE tools ADD COLUMN tool_type VARCHAR NOT NULL DEFAULT 'http'"))
             if "config_json" not in tool_columns:
@@ -488,14 +504,14 @@ def _migrate_sqlite_skill_schema() -> None:
                 conn.execute(
                     text(
                         "ALTER TABLE ui_configs ADD COLUMN context_long_summary_prefix "
-                        "VARCHAR NOT NULL DEFAULT '历史的信息可以被总结为：'"
+                        "VARCHAR NOT NULL DEFAULT 'Earlier context:'"
                     )
                 )
             if "context_medium_summary_prefix" not in ui_columns:
                 conn.execute(
                     text(
                         "ALTER TABLE ui_configs ADD COLUMN context_medium_summary_prefix "
-                        "VARCHAR NOT NULL DEFAULT '近期的历史信息总结为：'"
+                        "VARCHAR NOT NULL DEFAULT 'Recent context:'"
                     )
                 )
             if "sandbox_enabled" not in ui_columns:
@@ -727,7 +743,7 @@ def _migrate_default_model_output_limit(conn, tables: set[str]) -> None:
 
 
 def _migrate_channel_binding_agents_backfill(conn, tables: set[str]) -> None:
-    """为存量渠道绑定补挂载行(binding_id, agent_id, is_default=1),只跑一次。"""
+    """Assign each legacy binding's original employee as its default once."""
     if "channel_bindings" not in tables or "channel_binding_agents" not in tables:
         return
 
@@ -784,7 +800,7 @@ def _migrate_channel_binding_agents_backfill(conn, tables: set[str]) -> None:
 
 
 def _migrate_user_source_backfill(conn) -> None:
-    """存量渠道懒建账号(username 以 wechat_ 开头,含群账号)source 置 'wechat',只跑一次。"""
+    """Mark existing WeChat accounts, including group accounts, as channel-provisioned."""
     conn.execute(
         text(
             """
@@ -817,16 +833,7 @@ def _wecom_scope_from_config(config: object, binding_id: str) -> str:
 
 
 def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
-    """身份作用域重构(一次性,app_data_migrations 守卫):
-
-    1) channel_identities 重建:加 external_account_scope 列,唯一约束改
-       (tenant_id, channel, external_account_scope, external_user_id)。存量行 scope
-       回填优先级:①被会话引用的 identity 按其会话所在 binding 的 scope(多 scope
-       歧义则留 legacy 并隔离相关会话);②无会话引用且该 tenant+channel 现存 scope
-       唯一时用之(多 scope 不猜);③取不到归 'legacy'。
-    2) channel_inbound_events 重建:唯一约束 (channel, event_id) 改 (binding_id, event_id)。
-    3) sessions 的 wecom external_conv_id 改写为 wecom_{scope}_p2p_/group_ 格式(孤儿归 legacy)。
-    """
+    """Scope identities by tenant and account, deduplicate events per binding and isolate ambiguous legacy WeCom conversations."""
     conn.execute(
         text(
             """
@@ -864,8 +871,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                 (str(row["tenant_id"]), str(row["channel"])), set()
             ).add(scope)
 
-    # 旧全局 identity bug 可能让 tenantB session 指向 tenantA User。迁移时立即
-    # 解除错误 User 关联并隔离会话，避免升级后被正常 external_conv_id 再次命中。
+    # Disconnect and isolate sessions pointing to another tenant's user before reusing external IDs.
     if "sessions" in tables and "users" in tables:
         session_columns = {column["name"] for column in inspector.get_columns("sessions")}
         user_columns = {column["name"] for column in inspector.get_columns("users")}
@@ -967,10 +973,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                 text("SELECT * FROM channel_identities ORDER BY id")
             ).mappings().all():
                 external_user_id = str(row["external_user_id"])
-                # wechat 是全局 wxid,scope 恒空。企微存量 identity 的 scope 回填优先级:
-                # ①被会话引用(单 scope)按其会话所在 binding;多 scope 歧义留 legacy 并
-                # 隔离相关会话;②无会话引用且该 tenant+channel 现存 scope 唯一时用之
-                # (创建时间不能证明归属,多 scope 不猜);③取不到归 legacy。
+                # Prefer the scope of linked sessions. Without a session accept only a unique account scope; isolate ambiguous rows as legacy.
                 if str(row["channel"]) == "wecom":
                     if external_user_id.startswith("group_"):
                         external_user_id = f"group:{external_user_id.removeprefix('group_')}"
@@ -1019,8 +1022,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                 if user_tenant_by_id is not None and user_tenant_by_id.get(
                     current_user_id
                 ) != str(row["tenant_id"]):
-                    # 丢失 User 或跨租户 User 指针不可进入正常 scope；保留记录供审计，
-                    # 正常入站会在当前 tenant 重新建立 User 与 identity。
+                    # A missing or cross-tenant user requires a new identity on the next message.
                     scope = "legacy_cross_tenant"
                 unique_key = (
                     str(row["tenant_id"]),
@@ -1033,7 +1035,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                     if prior[0] == current_user_id:
                         continue
                     raise RuntimeError(
-                        "渠道身份迁移冲突:规范化后同一身份指向不同 User "
+                        "Channel identity migration conflict: the same normalized identity maps to different users "
                         f"identities={prior[1]},{row['id']}"
                     )
                 identity_owner_by_key[unique_key] = (current_user_id, str(row["id"]))
@@ -1073,7 +1075,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                 conn.execute(text(index_sql))
 
     if "channel_inbound_events" in tables:
-        # 新形态判定:SQLite 内联唯一约束在 get_indexes 中不可见,按 sqlite_master 的 DDL 文本判定
+        # Inspect table SQL as well as indexes for inline SQLite constraints.
         compact = _table_sql_compact(conn, "channel_inbound_events")
         if "UNIQUE(CHANNEL,EVENT_ID)" in compact:
             conn.execute(
@@ -1120,8 +1122,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
                 conn.execute(text(index_sql))
 
     if "sessions" in tables:
-        # 列级守卫:老库 sessions 可能尚无渠道列(本函数内的 ALTER 在其后执行),
-        # 没有这些列就不可能有 wecom 会话数据,直接跳过
+        # Older session tables without channel columns cannot contain WeCom conversations.
         session_columns = {column["name"] for column in inspector.get_columns("sessions")}
         if {"channel_binding_id", "external_conv_id"} <= session_columns:
             rows = conn.execute(
@@ -1150,7 +1151,7 @@ def _migrate_channel_scope_rebuild(conn, inspector, tables: set[str]) -> None:
 
 
 def _table_sql_compact(conn, table_name: str) -> str:
-    """sqlite_master 中表 DDL 的去空白大写文本(SQLite 内联约束在 get_indexes 不可见时用它判定)。"""
+    """Normalize SQLite table DDL to detect constraints not exposed by get_indexes."""
     row = conn.execute(
         text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :name"),
         {"name": table_name},
@@ -1161,7 +1162,7 @@ def _table_sql_compact(conn, table_name: str) -> str:
 
 
 def _migrate_channel_bindings_multi(conn, inspector, tables: set[str]) -> None:
-    """channel_bindings 重建:移除 (agent_id, channel) 表级唯一约束,支持同 Agent 多渠道实例。"""
+    """Allow several bindings for the same employee and channel."""
     if "channel_bindings" not in tables:
         return
     conn.execute(
@@ -1217,7 +1218,7 @@ def _migrate_channel_bindings_multi(conn, inspector, tables: set[str]) -> None:
 
 
 def _migrate_wechat_kf_accounts(conn, tables: set[str]) -> None:
-    """Add the per-客服账号 routing table for multi-account WeChat客服 bindings."""
+    """Add per-account routing for WeChat Customer Service."""
     if "wechat_kf_accounts" in tables:
         return
     conn.execute(
@@ -1409,14 +1410,14 @@ def _migrate_feishu_channel_schema(conn, tables: set[str]) -> None:
 def _migrate_channel_bind_code_constraints(conn, tables: set[str]) -> None:
     if "channel_bind_codes" not in tables:
         return
-    # 已使用/过期码不再参与当前码模型，先清理以释放六位码空间。
+    # Remove used and expired binding codes before applying uniqueness constraints.
     conn.execute(
         text(
             "DELETE FROM channel_bind_codes "
             "WHERE used_at IS NOT NULL OR expires_at <= CURRENT_TIMESTAMP"
         )
     )
-    # 同一码存在多个 owner 时归属已不可信，整组作废，要求用户重新生成。
+    # Discard codes associated with more than one owner.
     conn.execute(
         text(
             "DELETE FROM channel_bind_codes WHERE (tenant_id, code) IN ("
@@ -1424,7 +1425,7 @@ def _migrate_channel_bind_code_constraints(conn, tables: set[str]) -> None:
             "GROUP BY tenant_id, code HAVING COUNT(*) > 1)"
         )
     )
-    # 同一用户多个有效码只保留最新一条。
+    # Keep only the latest active code per user.
     conn.execute(
         text(
             "DELETE FROM channel_bind_codes AS older WHERE EXISTS ("
@@ -1451,7 +1452,7 @@ def _migrate_channel_bind_code_constraints(conn, tables: set[str]) -> None:
 
 
 def _migrate_channel_account_key_schema(conn, tables: set[str]) -> None:
-    """为渠道绑定补稳定账号键、身份 scope 与 revision，并回填会话账号锚点。"""
+    """Add stable channel keys, identity scopes and revisions, then backfill session accounts."""
     if "channel_bindings" not in tables:
         return
     conn.execute(
@@ -1494,7 +1495,7 @@ def _migrate_channel_account_key_schema(conn, tables: set[str]) -> None:
                 legacy_owner = legacy_wecom_bots.get(bot_id)
                 if legacy_owner:
                     raise RuntimeError(
-                        "检测到缺少 corp_id 的存量 Bot 与企业 Bot 冲突: "
+                        "Legacy bot without corp_id conflicts with an organization bot: "
                         f"bot_id={bot_id} bindings={legacy_owner},{row['id']}"
                     )
                 scoped_wecom_bots.setdefault(bot_id, str(row["id"]))
@@ -1502,7 +1503,7 @@ def _migrate_channel_account_key_schema(conn, tables: set[str]) -> None:
                 scoped_owner = scoped_wecom_bots.get(bot_id)
                 if scoped_owner:
                     raise RuntimeError(
-                        "检测到缺少 corp_id 的存量 Bot 与企业 Bot 冲突: "
+                        "Legacy bot without corp_id conflicts with an organization bot: "
                         f"bot_id={bot_id} bindings={row['id']},{scoped_owner}"
                     )
                 legacy_wecom_bots.setdefault(bot_id, str(row["id"]))
@@ -1518,7 +1519,7 @@ def _migrate_channel_account_key_schema(conn, tables: set[str]) -> None:
             owner = seen.get(account_key)
             if owner and owner != str(row["id"]):
                 raise RuntimeError(
-                    "检测到同一外部 Bot 被多个 binding 使用: "
+                    "Multiple bindings use the same external bot: "
                     f"account_key={account_key} bindings={owner},{row['id']}"
                 )
             seen[account_key] = str(row["id"])
@@ -1961,7 +1962,7 @@ def _ensure_skill_graph(content: dict[str, object]) -> dict[str, object]:
             "source_node_id": str(normalized_steps[index].get("step_id") or f"step_{index + 1}"),
             "next_node_id": str(normalized_steps[index + 1].get("step_id") or f"step_{index + 2}"),
             "priority": index,
-            "label": "默认推进",
+            "label": "Continue",
         }
         for index in range(len(normalized_steps) - 1)
     ]
@@ -2010,7 +2011,7 @@ def _step_to_node_dict(step: dict[str, object]) -> dict[str, object]:
     return {
         "node_id": str(step.get("step_id") or step.get("node_id") or "step"),
         "type": node_type,
-        "name": str(step.get("name") or step.get("step_id") or "步骤"),
+        "name": str(step.get("name") or step.get("step_id") or "Step"),
         "instruction": str(step.get("instruction") or ""),
         "optional": bool(step.get("optional") or False),
         "condition": step.get("condition") if isinstance(step.get("condition"), str) else None,
@@ -2300,7 +2301,7 @@ def _migrate_knowledge_base_schema(conn, inspector, tables: set[str]) -> None:
             default_id = _default_knowledge_base_id(tenant_id)
             existing = conn.execute(
                 text("SELECT id FROM knowledge_bases WHERE tenant_id = :tenant_id AND (id = :id OR name = :name) ORDER BY CASE WHEN id = :id THEN 0 ELSE 1 END LIMIT 1"),
-                {"id": default_id, "tenant_id": tenant_id, "name": "默认知识库"},
+                {"id": default_id, "tenant_id": tenant_id, "name": "Default Knowledge Base"},
             ).first()
             default_ids[tenant_id] = str(existing[0]) if existing else default_id
             if not existing:
@@ -2320,8 +2321,8 @@ def _migrate_knowledge_base_schema(conn, inspector, tables: set[str]) -> None:
                     {
                         "id": default_id,
                         "tenant_id": tenant_id,
-                        "name": "默认知识库",
-                        "description": "系统默认知识库",
+                        "name": "Default Knowledge Base",
+                        "description": "System Default Knowledge Base",
                     },
                 )
 
@@ -2531,7 +2532,7 @@ def _split_document_backed_knowledge_bases(conn, tables: set[str]) -> None:
                         "id": target_id,
                         "tenant_id": source["tenant_id"],
                         "name": target_name,
-                        "description": f"由文档 {document.get('filename') or document['id']} 创建",
+                        "description": f"Created from {document.get('filename') or document['id']}",
                         "status": "active",
                         "capability_scope": (
                             source.get("capability_scope")
@@ -2567,7 +2568,7 @@ def _split_document_backed_knowledge_bases(conn, tables: set[str]) -> None:
                         "tenant_id": source["tenant_id"],
                         "knowledge_base_id": target_id,
                         "name": target_name,
-                        "description": f"由文档 {document.get('filename') or document['id']} 创建",
+                        "description": f"Created from {document.get('filename') or document['id']}",
                         "capability_scope": (
                             source.get("capability_scope")
                             if source.get("capability_scope") in {"general", "sop_specific"}
@@ -2668,7 +2669,7 @@ def _document_knowledge_base_name(document) -> str:
         return title
     filename = str(document.get("filename") or "").strip()
     stem = Path(filename).stem.strip()
-    return stem or filename or "未命名知识库"
+    return stem or filename or "Untitled knowledge base"
 
 
 def _unique_migrated_knowledge_base_name(
@@ -2677,7 +2678,7 @@ def _unique_migrated_knowledge_base_name(
     base_name: str,
     target_id: str,
 ) -> str:
-    normalized = base_name.strip() or "未命名知识库"
+    normalized = base_name.strip() or "Untitled knowledge base"
     existing_names = {
         str(row[0])
         for row in conn.execute(
@@ -2702,7 +2703,7 @@ def _seed_default_agents(conn, tables: set[str]) -> None:
     tenant_ids = _tenant_ids(conn, tables)
     for tenant_id in tenant_ids:
         for agent_id, name, is_overall in (
-            (_overall_agent_id(tenant_id), "整体智能体", True),
+            (_overall_agent_id(tenant_id), "Shared resources", True),
         ):
             existing = conn.execute(text("SELECT id FROM agent_profiles WHERE tenant_id = :tenant_id AND (id = :id OR is_overall = 1)"), {"id": agent_id, "tenant_id": tenant_id}).first()
             if existing:
@@ -2724,7 +2725,7 @@ def _seed_default_agents(conn, tables: set[str]) -> None:
                     "id": agent_id,
                     "tenant_id": tenant_id,
                     "name": name,
-                    "description": "全局资源池" if is_overall else "默认对话可见域",
+                    "description": "Global pool" if is_overall else "Default chat scope",
                     "is_overall": 1 if is_overall else 0,
                 },
             )
@@ -3041,7 +3042,7 @@ def _seed_agent_skill_branch(conn, agent_id: str, row) -> None:
             )
             VALUES (
                 :id, :tenant_id, :agent_id, :skill_id, :source_skill_id, :version, :base_version,
-                :content_json, :status, 'synced', '初始化分支', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                :content_json, :status, 'synced', 'Initialize branch', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             )
             """
         ),

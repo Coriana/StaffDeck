@@ -12,8 +12,8 @@ def test_expense_quota_query_returns_found_employee() -> None:
     )
 
     assert result["found"] is True
-    assert result["employee_name"] == "李明"
-    assert result["department"] == "销售部"
+    assert result["employee_name"] == "Li Ming"
+    assert result["department"] == "Sales Department"
     assert result["month"] == "2026-09"
     assert result["total_quota"] == 20000.0
     assert result["used"] == 6350.0

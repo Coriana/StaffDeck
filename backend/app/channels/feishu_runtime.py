@@ -71,7 +71,7 @@ def _text_content(message) -> str:
 
 
 def _post_text_content(message) -> str:
-    """从 post(富文本)消息中提取纯文本,拼接所有 tag=="text" 节点的 text 字段。"""
+    """Join the text spans from a Feishu rich post."""
     parts: list[str] = []
     for node in _parse_post_content(message):
         if str(node.get("tag") or "").strip().lower() == "text":
@@ -80,11 +80,7 @@ def _post_text_content(message) -> str:
 
 
 def _image_file_content(message) -> dict[str, str]:
-    """从 message.content JSON 中提取 image_key/file_key。
-
-    飞书 image 消息 content 形如: {"image_key": "img_v3_xxxx"}
-    飞书 file 消息 content 形如: {"file_key": "file_v3_xxxx", "file_name": "xxx.pdf"}
-    """
+    """Decode image and file metadata, including the image_key or file_key."""
     try:
         parsed = json.loads(str(message.content or "{}"))
     except (TypeError, ValueError):
@@ -95,14 +91,7 @@ def _image_file_content(message) -> dict[str, str]:
 
 
 def _parse_post_content(message) -> list[dict]:
-    """解析 post(富文本)消息的 content,返回扁平化的内容节点列表。
-
-    飞书 post 消息 content 标准结构形如:
-    {"zh_cn": {"title": "...", "content": [[{"tag": "img", ...}, ...]]}}
-    但部分客户端(如群聊图片+@)会发送不带 locale 包裹的结构:
-    {"title": "...", "content": [[...]], "content_v2": [[...]]}
-    本函数同时兼容两种结构,优先查找 locale 包裹,找不到则在顶层查找 content。
-    """
+    """Flatten a rich post, preferring the localized envelope to top-level content."""
     try:
         parsed = json.loads(str(message.content or "{}"))
     except (TypeError, ValueError):
@@ -110,7 +99,7 @@ def _parse_post_content(message) -> list[dict]:
     if not isinstance(parsed, dict):
         return []
     locale_block = None
-    for key in ("zh_cn", "en_us", "ja_jp", "ko_kr"):
+    for key in ("en_us", "zh_cn", "ja_jp", "ko_kr"):
         block = parsed.get(key)
         if isinstance(block, dict):
             locale_block = block
@@ -133,12 +122,7 @@ def _parse_post_content(message) -> list[dict]:
 
 
 def _extract_feishu_attachments(message) -> list[ChannelInboundAttachment]:
-    """从飞书 message 提取图片/文件附件。
-
-    image 消息使用 image_key,file 消息使用 file_key + file_name。
-    post(富文本)消息从 content 二维数组中提取 tag=="img" 的 image_key。
-    message_id 写入 download_params,供 download_media 拼接资源下载 URL。
-    """
+    """Retain image and file keys with the parent message ID for subsequent downloads."""
     message_type = str(message.message_type or "").strip().lower()
     message_id = str(message.message_id or "").strip()
     attachments: list[ChannelInboundAttachment] = []
@@ -222,7 +206,6 @@ def _normalize_event(event, *, bot_open_id: str, on_drop=None) -> tuple[ChannelI
     chat_id = str(message.chat_id or "").strip()
     chat_type = str(message.chat_type or "").strip().lower()
     message_type = str(message.message_type or "").strip().lower()
-    # 放宽 message_type 过滤:允许 text / image / file / post
     if message_type not in {"text", "image", "file", "post"}:
         return drop('unsupported_message_type')
     if not app_id or not tenant_key or not message_id or not open_id:
@@ -230,10 +213,8 @@ def _normalize_event(event, *, bot_open_id: str, on_drop=None) -> tuple[ChannelI
     if sender_type in {"app", "bot"} or open_id == bot_open_id:
         return drop('bot_sender')
 
-    # 提取图片/文件附件(image/file 消息)
     attachments = _extract_feishu_attachments(message)
 
-    # 文本在 text / post 类型时提取
     text = ""
     if message_type == "text":
         text = _text_content(message)
@@ -264,9 +245,7 @@ def _normalize_event(event, *, bot_open_id: str, on_drop=None) -> tuple[ChannelI
             return drop('group_empty_content')
 
     thread_id = str(message.thread_id or "").strip()
-    # 飞书回复消息时,message.parent_id 为被回复消息的 message_id(话题回复时
-    # parent_id 指向被回复的那条,root_id 指向话题根)。阶段 4 据此关联 handoff 通知。
-    # 优先取 parent_id;话题内回复时若 parent_id 为空回退 root_id。
+    # Use the direct parent for handoff replies, falling back to the thread root.
     parent_id = str(getattr(message, "parent_id", "") or "").strip()
     if not parent_id:
         parent_id = str(getattr(message, "root_id", "") or "").strip()

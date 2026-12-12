@@ -56,16 +56,16 @@ from app.session.session_schema import ChatTurnResponse
 def _skill_card() -> dict:
     return {
         "skill_id": "expense_policy_v1",
-        "name": "报销制度",
+        "name": "Reimbursement policy",
         "version": "1.0.0",
-        "description": "回答报销政策",
-        "trigger_intents": ["查询报销制度"],
+        "description": "Response to reimbursement policy",
+        "trigger_intents": ["Access to the reimbursement system"],
         "nodes": [
             {
                 "node_id": "answer",
                 "type": "respond",
-                "name": "回答",
-                "instruction": "依据制度回答并给出引用",
+                "name": "Answer",
+                "instruction": "Answer using the policy and include citations.",
                 "capability_refs": {
                     "general_skill_ids": [],
                     "tool_ids": [],
@@ -215,12 +215,12 @@ def test_api_key_scope_agent_boundary_and_idempotent_run(monkeypatch) -> None:
     first = client.post(
         "/agents/agent_api/runs",
         headers=headers,
-        json={"input": "查询制度", "session_mode": "stateless"},
+        json={"input": "Query system", "session_mode": "stateless"},
     )
     second = client.post(
         "/agents/agent_api/runs",
         headers=headers,
-        json={"input": "查询制度", "session_mode": "stateless"},
+        json={"input": "Query system", "session_mode": "stateless"},
     )
     assert first.status_code == second.status_code == 202
     assert first.json()["id"] == second.json()["id"]
@@ -263,7 +263,7 @@ def test_streaming_run_endpoint_emits_reply_deltas(monkeypatch) -> None:
                     tenant_id=request.tenant_id,
                     session_id=request.session_id,
                     event_type="stream_delta",
-                    payload_json={"content": "流式答复", "turn_id": request.client_turn_id},
+                    payload_json={"content": "Streamed response", "turn_id": request.client_turn_id},
                 )
             )
             self.db.add(
@@ -279,13 +279,13 @@ def test_streaming_run_endpoint_emits_reply_deltas(monkeypatch) -> None:
                     tenant_id=request.tenant_id,
                     session_id=request.session_id,
                     role="assistant",
-                    content="流式答复",
+                    content="Streamed response",
                     metadata_json={"client_turn_id": request.client_turn_id},
                 )
             )
             self.db.commit()
             response = ChatTurnResponse(
-                reply="流式答复",
+                reply="Streamed response",
                 session_id=request.session_id,
                 session_state=public_session(session),
             )
@@ -305,13 +305,13 @@ def test_streaming_run_endpoint_emits_reply_deltas(monkeypatch) -> None:
             "Idempotency-Key": "stream-run-1",
             "Accept": "text/event-stream",
         },
-        json={"input": "请流式回答", "session_mode": "stateless"},
+        json={"input": "Stream your response, please.", "session_mode": "stateless"},
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["x-run-id"].startswith("apijob_")
     assert "event: run.output.delta" in response.text
-    assert '"content": "流式答复"' in response.text
+    assert '"content": "Streamed response"' in response.text
     assert "event: run.output.completed" in response.text
 
 
@@ -513,7 +513,7 @@ def test_sop_changes_remain_isolated_until_publish(monkeypatch) -> None:
     missing_etag = client.patch(
         f"/agents/agent_api/sops/expense_policy_v1?draft_id={draft['id']}",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json-patch+json"},
-        json=[{"op": "replace", "path": "/description", "value": "新版"}],
+        json=[{"op": "replace", "path": "/description", "value": "New edition"}],
     )
     assert missing_etag.status_code == 428
 
@@ -524,14 +524,14 @@ def test_sop_changes_remain_isolated_until_publish(monkeypatch) -> None:
             "Content-Type": "application/json-patch+json",
             "If-Match": draft["etag"],
         },
-        json=[{"op": "replace", "path": "/description", "value": "新版"}],
+        json=[{"op": "replace", "path": "/description", "value": "New edition"}],
     )
     assert patched.status_code == 200, patched.text
-    assert patched.json()["content"]["description"] == "新版"
+    assert patched.json()["content"]["description"] == "New edition"
     stale = client.patch(
         f"/agents/agent_api/sops/expense_policy_v1?draft_id={draft['id']}",
         headers={"Authorization": f"Bearer {key}", "If-Match": '"stale"'},
-        json=[{"op": "replace", "path": "/description", "value": "覆盖"}],
+        json=[{"op": "replace", "path": "/description", "value": "Overwrite"}],
     )
     assert stale.status_code == 412
     validation = client.post(
@@ -686,7 +686,7 @@ def test_resource_wrappers_derive_tenant_and_mask_tool_secrets(monkeypatch) -> N
         headers=auth,
         json={
             "title": "Daily policy check",
-            "prompt": "检查报销制度更新",
+            "prompt": "Review of the updated reimbursement system",
             "schedule_type": "daily",
             "schedule": {"time": "09:00"},
             "timezone": "Asia/Shanghai",
@@ -722,7 +722,7 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
             agent_id="agent_api",
             kind="run",
             status="running",
-            request_json={"input": "查询政策", "session_mode": "stateless"},
+            request_json={"input": "Query policy", "session_mode": "stateless"},
         )
         db.add(client)
         db.add(credential)
@@ -753,7 +753,7 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
                     tenant_id=request.tenant_id,
                     session_id=request.session_id,
                     role="assistant",
-                    content="制度答复 [1]",
+                    content="Institutional response [1]",
                     metadata_json={
                         "client_turn_id": request.client_turn_id,
                         "knowledge_citations": [{"label": "[1]", "document_id": "doc_1"}],
@@ -762,7 +762,7 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
             )
             self.db.commit()
             return ChatTurnResponse(
-                reply="制度答复 [1]",
+                reply="Institutional response [1]",
                 session_id=request.session_id,
                 session_state=public_session(session),
             )
@@ -774,7 +774,7 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
                     tenant_id=request.tenant_id,
                     session_id=request.session_id,
                     event_type="stream_delta",
-                    payload_json={"content": "制度答复 [1]", "turn_id": request.client_turn_id},
+                    payload_json={"content": "Institutional response [1]", "turn_id": request.client_turn_id},
                     # A late database insert may carry an older source timestamp.
                     created_at=utc_now() - timedelta(days=1),
                 )
@@ -784,7 +784,7 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
                     tenant_id=request.tenant_id,
                     session_id=request.session_id,
                     event_type="stream_delta",
-                    payload_json={"content": "另一轮内容", "client_turn_id": "other-run"},
+                    payload_json={"content": "Another round of content", "client_turn_id": "other-run"},
                 )
             )
             self.db.add(
@@ -811,9 +811,9 @@ def test_run_handler_relays_live_public_trace_and_returns_citations(monkeypatch)
     assert plan_event.data_json["decision"] == "answer_only"
     assert "system_prompt" not in plan_event.data_json
     output_event = next(event for event in public_events if event.event_type == "run.output.delta")
-    assert output_event.data_json["content"] == "制度答复 [1]"
+    assert output_event.data_json["content"] == "Institutional response [1]"
     assert not any(
-        event.data_json.get("content") == "另一轮内容"
+        event.data_json.get("content") == "Another round of content"
         for event in public_events
         if event.event_type == "run.output.delta"
     )
@@ -833,7 +833,7 @@ def test_employee_settings_manage_runtime_keys(monkeypatch) -> None:
             "agent_api",
             AgentAPICredentialCreateRequest(
                 tenant_id="tenant_api",
-                name="财务助手运行密钥",
+                name="Finance Assistant Run Key",
                 access="runtime",
             ),
             db,
@@ -920,7 +920,7 @@ def test_account_master_key_follows_user_visible_agents(monkeypatch) -> None:
 
         created = create_account_api_credential(
             AccountAPICredentialCreateRequest(
-                name="成员账号全量密钥",
+                name="Member Account Full Key",
             ),
             member,
             db,
@@ -983,7 +983,7 @@ def test_account_master_key_follows_user_visible_agents(monkeypatch) -> None:
     forbidden = client.patch(
         "/agents/agent_published",
         headers={**auth, "If-Match": published.headers["etag"]},
-        json={"description": "不应允许修改"},
+        json={"description": "Changes should not be allowed"},
     )
     assert forbidden.status_code == 403
     assert forbidden.json()["code"] == "AGENT_MANAGE_FORBIDDEN"
@@ -1024,47 +1024,47 @@ def test_gallery_directory_supports_search_and_cursor_pagination(monkeypatch) ->
                 AgentProfile(
                     id="gallery_hr",
                     tenant_id="tenant_api",
-                    name="人事助手",
-                    description="查询员工休假与薪酬制度",
+                    name="Personnel Assistant",
+                    description="Checking the staff leave and remuneration system",
                     status="active",
                     is_overall=False,
                     metadata_json={
                         "owner_user_id": admin.id,
                         "published_to_gallery": True,
-                        "expertise_tags": ["年假", "薪酬"],
+                        "expertise_tags": ["Annual leave", "Remuneration"],
                     },
                 ),
                 AgentProfile(
                     id="gallery_legal",
                     tenant_id="tenant_api",
-                    name="法务助手",
-                    description="处理合同、用印和合规问题",
+                    name="Attorney’s assistant",
+                    description="Reviews contracts, company seals, and compliance questions",
                     status="active",
                     is_overall=False,
                     metadata_json={
                         "owner_user_id": admin.id,
                         "published_to_gallery": True,
-                        "expertise_tags": ["合同", "用印"],
+                        "expertise_tags": ["Contract", "Print"],
                     },
                 ),
                 AgentProfile(
                     id="gallery_finance",
                     tenant_id="tenant_api",
-                    name="财务助手",
-                    description="处理报销与预算问题",
+                    name="Finance Assistant",
+                    description="Processing of claims and budgetary issues",
                     status="active",
                     is_overall=False,
                     metadata_json={
                         "owner_user_id": admin.id,
                         "published_to_gallery": True,
-                        "expertise_tags": ["报销", "预算"],
+                        "expertise_tags": ["Reimbursement", "Budget"],
                     },
                 ),
             ]
         )
         db.commit()
         created = create_account_api_credential(
-            AccountAPICredentialCreateRequest(name="目录分页密钥"),
+            AccountAPICredentialCreateRequest(name="Directory pagination key"),
             admin,
             db,
         )
@@ -1089,7 +1089,7 @@ def test_gallery_directory_supports_search_and_cursor_pagination(monkeypatch) ->
     searched = client.get(
         "/gallery/agents",
         headers=auth,
-        params={"query": "用印", "limit": 20},
+        params={"query": "Print", "limit": 20},
     )
     assert searched.status_code == 200, searched.text
     assert [row["id"] for row in searched.json()["data"]] == ["gallery_legal"]
@@ -1119,7 +1119,7 @@ def test_admin_account_master_key_sees_all_visible_tenant_agents(monkeypatch) ->
         db.commit()
         created = create_account_api_credential(
             AccountAPICredentialCreateRequest(
-                name="管理员账号全量密钥",
+                name="Administrator Account Full Key",
             ),
             admin,
             db,
@@ -1180,13 +1180,13 @@ def test_run_artifact_list_and_download_use_run_identity(monkeypatch, tmp_path):
     client, engine, admin_token = _client(monkeypatch)
     key = _tenant_key(client, admin_token, ['runs:create', 'runs:read'])
     headers = {'Authorization': f'Bearer {key}'}
-    created = client.post('/agents/agent_api/runs', headers=headers, json={'input': '核算'})
+    created = client.post('/agents/agent_api/runs', headers=headers, json={'input': 'Accounting'})
     assert created.status_code == 202, created.text
     run_id = created.json()['id']
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
-    artifact_path = '核算 #1&2.json'
-    content = '{"total":720,"proof":"真实执行"}'.encode()
+    artifact_path = 'Accounting #1&2.json'
+    content = '{"total":720,"proof":"Real implementation"}'.encode()
     (workspace / artifact_path).write_bytes(content)
     selected = {'type': 'workspace_file', 'task_frame_id': 'artifact_frame',
                 'path': artifact_path, 'content_type': 'application/json'}
@@ -1202,11 +1202,11 @@ def test_run_artifact_list_and_download_use_run_identity(monkeypatch, tmp_path):
             user_message_id='artifact_user_message',
         ))
         db.add(Message(tenant_id=job.tenant_id, session_id=job.session_id, role='assistant',
-                       content='核算完成', metadata_json={
+                       content='Accounting completed', metadata_json={
                            'turn_id': 'artifact_user_message', 'harness_artifacts': [selected],
                        }))
         db.add(Message(tenant_id=job.tenant_id, session_id=job.session_id, role='assistant',
-                       content='另一次运行', metadata_json={
+                       content='Another run', metadata_json={
                            'client_turn_id': 'other-run', 'harness_artifacts': [other],
                        }))
         db.commit()

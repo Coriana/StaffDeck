@@ -12,29 +12,29 @@
   - img
 - heading "CJK strong emphasis" [level=2]
 - paragraph:
-  - strong: 注意：
-  - text: 内容
+  - strong: "Attention:"
+  - text: ア
 - paragraph:
   - strong: "Notice:"
-  - text: 内容
+  - text: イ
 - paragraph:
-  - strong: 事件中间件（waterfall）
-  - text: 实现
+  - strong: Timeline (waterfall)
+  - text: ウ
 - paragraph:
-  - strong: 事件中间件(waterfall)
-  - text: 实现
-- paragraph:
-  - strong: 句号。
-  - text: 后续
+  - strong: Timeline(waterfall)
+  - text: エ
 - paragraph:
   - strong: Period.
-  - text: 后续
+  - text: オ
 - paragraph:
-  - strong: 提醒！
-  - text: 继续
+  - strong: Period.
+  - text: 가
 - paragraph:
   - strong: Warning!
-  - text: 继续
+  - text: カ
+- paragraph:
+  - strong: Warning!
+  - text: 각
 - paragraph: CJK_STRONG_DONE
 - button "Copy":
   - img

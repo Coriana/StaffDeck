@@ -11,14 +11,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import type { Nodes } from 'mdast'
 import { markdownHeadingLines, parseMarkdown, visitMarkdown } from './markdown.ts'
-import { isArchivedAgentNotePath, uniqueRepoFiles } from './repo-files.ts'
+import { isArchivedAgentNotePath, isOmittedMaintainerDoc, uniqueRepoFiles } from './repo-files.ts'
 
 const root = resolve(import.meta.dirname, '..')
 
 /** Repo-authored Markdown checked for relative links. */
 const PATTERNS = [
   'README.md',
-  'README.zh.md',
   '.agents/notes/**/*.md',
   'docs/**/*.md',
   'packages/*/*.md',
@@ -176,6 +175,7 @@ export function findViolations(
     const target = pathPart(url)
     const resolved = target === '' ? absPath : resolve(dir, target)
     if (!existsSync(resolved)) {
+      if (isOmittedMaintainerDoc(scanRoot, resolved)) return
       out.push({ file, line: node.position?.start.line ?? 0, url, reason: 'target' })
       return
     }

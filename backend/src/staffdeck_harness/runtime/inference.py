@@ -25,7 +25,7 @@ class RuntimeInference:
         from app.llm import LLMClient
         model = resolve_model(self.db, tenant_id, staff_id)
         if model is None:
-            raise ValueError('缺少默认模型配置')
+            raise ValueError('Default model configuration is missing')
         client = LLMClient(model)
         def call(current, attempt):
             return client.generate_text(system, current, response_format={'type':'json_object'})

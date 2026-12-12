@@ -104,7 +104,7 @@ def test_terminal_named_event_does_not_skip_persisted_tail(monkeypatch, name):
 def test_cli_stdin_uses_utf8_not_system_encoding(monkeypatch, capsys):
     monkeypatch.setenv("STAFFDECK_API_KEY", "key")
     monkeypatch.setenv("STAFFDECK_BASE_URL", "https://test")
-    payload = {"input": "你好"}
+    payload = {"input": "Hello"}
     stdin = io.TextIOWrapper(io.BytesIO(json.dumps(payload, ensure_ascii=False).encode()),
                              encoding="cp1252")
     monkeypatch.setattr("sys.stdin", stdin)

@@ -59,7 +59,7 @@ def _seed_users(engine) -> dict[str, User]:
         agent = AgentProfile(
             id="agent_1",
             tenant_id="tenant_demo",
-            name="客服员工",
+            name="Client service staff",
             is_overall=False,
             metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
         )
@@ -293,8 +293,8 @@ def test_create_binding_generates_default_name() -> None:
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    # 默认名:渠道名 + YYYYMMDDHHMM,如「飞书202608250910」
-    assert re.fullmatch(r"飞书\d{12}", response.json()["name"])
+    # Default names use the channel name and a YYYYMMDDHHMM timestamp.
+    assert re.fullmatch(r"Feishu\d{12}", response.json()["name"])
 
 
 def test_create_binding_with_custom_name() -> None:
@@ -308,16 +308,16 @@ def test_create_binding_with_custom_name() -> None:
             "tenant_id": "tenant_demo",
             "agent_id": "agent_1",
             "channel": "feishu",
-            "name": "  客服飞书专用  ",
+            "name": "  Feishu support  ",
         },
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    # 名称去首尾空白后落库
-    assert response.json()["name"] == "客服飞书专用"
+    # Trim the name before saving.
+    assert response.json()["name"] == "Feishu support"
     with Session(engine) as db:
         rows = db.exec(select(ChannelBinding)).all()
-        assert rows[0].name == "客服飞书专用"
+        assert rows[0].name == "Feishu support"
 
 
 def test_create_binding_blank_name_falls_back_to_default() -> None:
@@ -331,7 +331,7 @@ def test_create_binding_blank_name_falls_back_to_default() -> None:
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    assert re.fullmatch(r"微信\d{12}", response.json()["name"])
+    assert re.fullmatch(r"WeChat\d{12}", response.json()["name"])
 
 
 def test_create_binding_rejects_long_name() -> None:
@@ -341,11 +341,11 @@ def test_create_binding_rejects_long_name() -> None:
 
     response = client.post(
         "/api/enterprise/channels",
-        json={"tenant_id": "tenant_demo", "agent_id": "agent_1", "channel": "wechat", "name": "名" * 51},
+        json={"tenant_id": "tenant_demo", "agent_id": "agent_1", "channel": "wechat", "name": "x" * 51},
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 400
-    assert "接入名称" in response.json()["detail"]
+    assert "connection name" in response.json()["detail"]
 
 
 def test_tenant_mismatch_forbidden() -> None:
@@ -424,7 +424,7 @@ def test_qrcode_confirm_activates_binding(monkeypatch) -> None:
     client = _make_client(engine)
     _FakeWeChatClient.reset()
     monkeypatch.setattr(channels_api, "WeChatClient", _FakeWeChatClient)
-    # 测试中不启动真实长轮询线程
+    # Do not start a real long-polling thread during the test.
     monkeypatch.setattr(channels_api, "channel_services_enabled", lambda: False)
 
     qrcode = client.post(
@@ -444,7 +444,7 @@ def test_qrcode_confirm_activates_binding(monkeypatch) -> None:
     assert payload["status"] == "confirmed"
     assert payload["binding"]["status"] == "active"
     assert payload["binding"]["ilink_bot_id"] == "bot@im.bot"
-    # 任何响应都不得携带 bot_token 明文
+    # No response may expose a plaintext bot_token.
     assert "ilinkbot_secret_token" not in status.text
 
     with Session(engine) as db:
@@ -739,12 +739,12 @@ def test_wechat_kf_account_update_and_delete_api(monkeypatch) -> None:
         json={
             "tenant_id": "tenant_demo",
             "open_kfid": "wk_edit",
-            "name": "更新后的客服",
+            "name": "Updated client service",
         },
         headers=_auth(users["owner"]),
     )
     assert updated.status_code == 200
-    assert updated.json()["wechat_kf_accounts"][0]["name"] == "更新后的客服"
+    assert updated.json()["wechat_kf_accounts"][0]["name"] == "Updated client service"
 
     deleted = client.delete(
         f"/api/enterprise/channels/{binding_id}/wechat_kf/account/wk_edit?tenant_id=tenant_demo",
@@ -770,7 +770,7 @@ def test_deliveries_listing(monkeypatch) -> None:
                 message_id="msg_1",
                 target_json={"to_user_id": "u1", "context_token": "ctx"},
                 kind="reply",
-                text="回复",
+                text="Reply",
                 status="delivered",
                 idempotency_key="msg_1",
                 next_attempt_at=utc_now(),
@@ -882,7 +882,7 @@ def test_scaned_but_redirect_stores_and_reuses_redirect_baseurl(monkeypatch) -> 
         binding = db.get(ChannelBinding, binding_id)
         assert binding.config_json["qrcode_redirect_baseurl"] == "https://szilinkai.weixin.qq.com"
 
-    # 后续轮询应使用 redirect 后的域名
+    # Use the redirected host for subsequent polls.
     _FakeWeChatClient.reset({"status": "wait"})
     client.get(
         f"/api/enterprise/channels/{binding_id}/wechat/qrcode-status",
@@ -903,7 +903,7 @@ def test_confirmed_clears_redirect_baseurl(monkeypatch) -> None:
         db.commit()
 
     client = _make_client(engine)
-    _FakeWeChatClient.reset()  # 默认 confirmed 响应
+    _FakeWeChatClient.reset()  # Return a confirmed response by default.
     monkeypatch.setattr(channels_api, "WeChatClient", _FakeWeChatClient)
     monkeypatch.setattr(channels_api, "channel_services_enabled", lambda: False)
 
@@ -982,7 +982,7 @@ def test_list_bindings_visibility_scoped_for_non_admin() -> None:
             AgentProfile(
                 id="agent_2",
                 tenant_id="tenant_demo",
-                name="财务员工",
+                name="Finance Employee",
                 metadata_json={"owner_user_id": users["owner"].id},
             )
         )
@@ -1025,9 +1025,9 @@ def test_list_bindings_exposes_creator_name() -> None:
     with Session(engine) as db:
         owner = db.get(User, users["owner"].id)
         assert owner is not None
-        owner.display_name = "张三"
+        owner.display_name = "Sam Lee"
         db.add(owner)
-        # 创建者已删除的存量绑定:创建人展示应回退为空而不是报错
+        # If the creator has been deleted, leave the creator field blank.
         orphan = ChannelBinding(
             tenant_id="tenant_demo",
             agent_id="agent_1",
@@ -1044,7 +1044,7 @@ def test_list_bindings_exposes_creator_name() -> None:
     response = client.get("/api/enterprise/channels?tenant_id=tenant_demo", headers=_auth(users["admin"]))
     assert response.status_code == 200
     rows = {row["id"]: row for row in response.json()}
-    assert rows[owned_id]["created_by_name"] == "张三"
+    assert rows[owned_id]["created_by_name"] == "Sam Lee"
     assert rows[orphan_id]["created_by_name"] is None
 
 
@@ -1070,7 +1070,7 @@ def test_list_bindings_with_agent_id_unchanged() -> None:
             AgentProfile(
                 id="agent_2",
                 tenant_id="tenant_demo",
-                name="财务员工",
+                name="Finance Employee",
                 metadata_json={"owner_user_id": users["owner"].id},
             )
         )
@@ -1086,7 +1086,7 @@ def test_list_bindings_with_agent_id_unchanged() -> None:
         other_id = others.id
 
     client = _make_client(engine)
-    # 带 agent_id 时走 viewer 校验,不按创建者过滤:owner 可见他人创建的 agent_2 绑定
+    # With agent_id, check viewer access. The owner can see bindings created by others.
     owner_scoped = client.get(
         "/api/enterprise/channels?tenant_id=tenant_demo&agent_id=agent_2",
         headers=_auth(users["owner"]),
@@ -1094,7 +1094,7 @@ def test_list_bindings_with_agent_id_unchanged() -> None:
     assert owner_scoped.status_code == 200
     assert {row["id"] for row in owner_scoped.json()} == {other_id}
 
-    # 非 viewer 依旧 403
+    # Users without viewer access still receive HTTP 403.
     forbidden = client.get(
         "/api/enterprise/channels?tenant_id=tenant_demo&agent_id=agent_1",
         headers=_auth(users["other"]),
@@ -1108,16 +1108,16 @@ def _seed_conversations(engine, binding_id: str) -> None:
     from app.db.models import ChannelIdentity, ChatSession, Message
 
     with Session(engine) as db:
-        db.add(User(id="u_wx1", tenant_id="tenant_demo", username="wechat_u1", display_name="兜底名", password_hash="x"))
+        db.add(User(id="u_wx1", tenant_id="tenant_demo", username="wechat_u1", display_name="Underground name", password_hash="x"))
         db.add(User(id="u_grp", tenant_id="tenant_demo", username="wechat_group_room_1", password_hash="x"))
-        db.add(User(id="u_legacy", tenant_id="tenant_demo", username="wechat_ulegacy", display_name="老用户", password_hash="x"))
+        db.add(User(id="u_legacy", tenant_id="tenant_demo", username="wechat_ulegacy", display_name="Old User", password_hash="x"))
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
                 channel="wechat",
                 external_user_id="u1",
                 staffdeck_user_id="u_wx1",
-                display_name="微信用户 ab12cd34",
+                display_name="WeChat user ab12cd34",
             )
         )
         db.add(
@@ -1126,10 +1126,10 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 channel="wechat",
                 external_user_id="group_room_1",
                 staffdeck_user_id="u_grp",
-                display_name="微信群聊 room_1",
+                display_name="We’ll talk about it room_1",
             )
         )
-        # 直挂会话:私聊 + 群聊
+        # Include both direct and group chats linked to this binding.
         db.add(
             ChatSession(
                 id="s_p2p",
@@ -1154,7 +1154,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 updated_at=datetime(2026, 7, 18, 12, 0, 0),
             )
         )
-        # legacy 会话:无 binding_id,但 channel/external_conv_id/agent 匹配
+        # A legacy session can match by channel, external_conv_id and agent without binding_id.
         db.add(
             ChatSession(
                 id="s_legacy",
@@ -1166,7 +1166,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 updated_at=datetime(2026, 7, 18, 11, 0, 0),
             )
         )
-        # legacy 但 agent 不在挂载集 → 排除
+        # Exclude legacy sessions for employees outside the binding.
         db.add(
             ChatSession(
                 id="s_legacy_other_agent",
@@ -1178,7 +1178,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 updated_at=datetime(2026, 7, 18, 13, 0, 0),
             )
         )
-        # 其他绑定的会话 → 排除
+        # Exclude sessions from other bindings.
         db.add(
             ChatSession(
                 id="s_other_binding",
@@ -1191,7 +1191,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 updated_at=datetime(2026, 7, 18, 14, 0, 0),
             )
         )
-        # web 会话 → 排除
+        # Exclude web sessions.
         db.add(ChatSession(id="s_web", tenant_id="tenant_demo", agent_id="agent_1"))
         db.add(
             Message(
@@ -1199,7 +1199,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 tenant_id="tenant_demo",
                 session_id="s_p2p",
                 role="user",
-                content="你好",
+                content="Hello",
                 created_at=datetime(2026, 7, 18, 9, 0, 0),
             )
         )
@@ -1219,7 +1219,7 @@ def _seed_conversations(engine, binding_id: str) -> None:
                 tenant_id="tenant_demo",
                 session_id="s_group",
                 role="user",
-                content="群里第一句",
+                content="First sentence in the group",
                 created_at=datetime(2026, 7, 18, 11, 0, 0),
             )
         )
@@ -1243,27 +1243,27 @@ def test_list_channel_conversations_shape_and_order() -> None:
     assert payload["offset"] == 0
     assert payload["limit"] == 20
     rows = payload["items"]
-    # 按 updated_at 倒序:group(12:00) > legacy(11:00) > p2p(10:00)
+    # Sort by updated_at descending: group (12:00), legacy (11:00), then direct (10:00).
     assert [row["session_id"] for row in rows] == ["s_group", "s_legacy", "s_p2p"]
 
     group = rows[0]
     assert group["is_group"] is True
-    assert group["display_name"] == "微信群聊 room_1"
+    assert group["display_name"] == "We’ll talk about it room_1"
     assert group["agent_id"] == "agent_1"
-    assert group["agent_name"] == "客服员工"
+    assert group["agent_name"] == "Client service staff"
     assert group["message_count"] == 1
-    assert group["last_message_preview"] == "群里第一句"
+    assert group["last_message_preview"] == "First sentence in the group"
 
     legacy = rows[1]
-    # 无 identity 时回退 User.display_name
-    assert legacy["display_name"] == "老用户"
+    # Fall back to User.display_name if the channel identity is missing.
+    assert legacy["display_name"] == "Old User"
     assert legacy["is_group"] is False
     assert legacy["message_count"] == 0
     assert legacy["last_message_preview"] is None
 
     p2p = rows[2]
-    # identity 的 display_name 优先于 User.display_name
-    assert p2p["display_name"] == "微信用户 ab12cd34"
+    # Prefer the channel identity's display name over User.display_name.
+    assert p2p["display_name"] == "WeChat user ab12cd34"
     assert p2p["message_count"] == 2
     assert p2p["last_message_preview"] == "x" * 60
 
@@ -1318,10 +1318,10 @@ def test_list_channel_conversation_messages_order_and_404() -> None:
     )
     assert response.status_code == 200
     rows = response.json()
-    # created_at 升序
+    # Sort by created_at ascending.
     assert [row["id"] for row in rows] == ["m1", "m2"]
     assert rows[0]["role"] == "user"
-    assert rows[0]["content"] == "你好"
+    assert rows[0]["content"] == "Hello"
     assert rows[0]["created_at"]
     assert rows[0]["attachments"] == [
         {
@@ -1334,7 +1334,7 @@ def test_list_channel_conversation_messages_order_and_404() -> None:
     ]
     assert rows[1]["attachments"] is None
 
-    # 其他绑定的会话 → 404
+    # Sessions on other bindings return HTTP 404.
     other = client.get(
         f"/api/enterprise/channels/{binding_id}/conversations/s_other_binding/messages?tenant_id=tenant_demo",
         headers=_auth(users["owner"]),
@@ -1348,7 +1348,7 @@ def test_list_channel_conversation_messages_order_and_404() -> None:
 
 
 def test_list_channel_conversation_messages_includes_attachments() -> None:
-    """metadata_json 中存储的 attachments 应回填到响应里。"""
+    """Include attachments stored in metadata_json in the response."""
     from datetime import datetime
 
     from app.db.models import ChatSession, Message
@@ -1374,7 +1374,7 @@ def test_list_channel_conversation_messages_includes_attachments() -> None:
                 tenant_id="tenant_demo",
                 session_id="s_att",
                 role="user",
-                content="看这张图",
+                content="Look at this",
                 created_at=datetime(2026, 7, 18, 9, 0, 0),
                 metadata_json={
                     "attachments": [
@@ -1384,7 +1384,7 @@ def test_list_channel_conversation_messages_includes_attachments() -> None:
                             "content_type": "image/png",
                             "size": 1024,
                             "kind": "image",
-                            # 内部/大体量字段不应回传给渠道管理页面
+                            # Omit internal fields and large payloads from the management view.
                             "data_url": "data:image/png;base64,iVBORw0KGgo=",
                             "sandbox_path": "/sandbox/attachments/photo.png",
                             "sha256": "abc123",
@@ -1434,7 +1434,7 @@ def test_channel_conversations_require_manager() -> None:
     assert messages.status_code == 403
 
 
-# ---------- PUT agents 可选化 ----------
+# ---------- Optional agents field on PUT ----------
 
 
 def test_put_binding_auto_route_only() -> None:
@@ -1451,7 +1451,7 @@ def test_put_binding_auto_route_only() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["auto_route"] is False
-    # 挂载集未动(legacy 回退仍为默认员工)
+    # Keep the existing assignments. Legacy bindings still use the default employee.
     assert [(a["agent_id"], a["is_default"]) for a in payload["agents"]] == [("agent_1", True)]
     with Session(engine) as db:
         assert db.get(ChannelBinding, binding_id).config_json["auto_route"] is False
@@ -1471,7 +1471,7 @@ def test_put_binding_agents_only() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert [(a["agent_id"], a["is_default"]) for a in payload["agents"]] == [("agent_1", True)]
-    # auto_route 不传不动(默认 True)
+    # Leave auto_route at its default value of True.
     assert payload["auto_route"] is True
     with Session(engine) as db:
         assert "auto_route" not in (db.get(ChannelBinding, binding_id).config_json or {})
@@ -1516,22 +1516,22 @@ def test_put_binding_rename() -> None:
 
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
-        json={"name": "  客服飞书专用  "},
+        json={"name": "  Feishu support  "},
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    assert response.json()["name"] == "客服飞书专用"
+    assert response.json()["name"] == "Feishu support"
     with Session(engine) as db:
-        assert db.get(ChannelBinding, binding_id).name == "客服飞书专用"
+        assert db.get(ChannelBinding, binding_id).name == "Feishu support"
 
-    # 不带 name 的更新不影响已有名称
+    # Omitting name preserves the existing name.
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"auto_route": False},
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    assert response.json()["name"] == "客服飞书专用"
+    assert response.json()["name"] == "Feishu support"
 
 
 def test_put_binding_rename_rejects_blank_and_long_name() -> None:
@@ -1549,7 +1549,7 @@ def test_put_binding_rename_rejects_blank_and_long_name() -> None:
 
     too_long = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
-        json={"name": "名" * 51},
+        json={"name": "x" * 51},
         headers=_auth(users["owner"]),
     )
     assert too_long.status_code == 400
@@ -1563,7 +1563,7 @@ def test_put_binding_rename_requires_manager() -> None:
 
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
-        json={"name": "新名字"},
+        json={"name": "New name"},
         headers=_auth(users["other"]),
     )
     assert response.status_code == 403
@@ -1577,7 +1577,7 @@ def test_put_binding_default_handoff_assignee() -> None:
     binding_id = _seed_binding(engine)
     client = _make_client(engine)
 
-    # 设置默认人工处理人
+    # Set the default human assignee.
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"default_handoff_assignee_user_id": "user_owner"},
@@ -1592,7 +1592,7 @@ def test_put_binding_default_handoff_assignee() -> None:
             "default_handoff_assignee_user_id"
         ] == "user_owner"
 
-    # 清空
+    # Clear
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"default_handoff_assignee_user_id": None},
@@ -1647,7 +1647,7 @@ def test_put_binding_default_handoff_assignee_rejects_channel_customer() -> None
 
 
 def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_identity() -> None:
-    """飞书绑定:网页端选项不要求绑定;渠道选项要求当前 scope 下的非群聊身份。"""
+    """Web delivery needs no linked account. Feishu delivery requires an identity in this scope."""
     engine = _test_engine()
     users = _seed_users(engine)
     with Session(engine) as db:
@@ -1665,7 +1665,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
         binding_id = binding.id
     client = _make_client(engine)
 
-    # 网页端选项:未绑定也允许(收件箱兜底)
+    # The web inbox remains available without a linked channel identity.
     web_variant = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"default_handoff_assignee_user_id": "user_owner"},
@@ -1674,7 +1674,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
     assert web_variant.status_code == 200
     assert web_variant.json()["default_handoff_assignee_channel"] is None
 
-    # 渠道选项:未绑定当前飞书账号 → 400
+    # No Feishu account in the current scope: HTTP 400.
     unbound_channel = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={
@@ -1685,7 +1685,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
     )
     assert unbound_channel.status_code == 400
 
-    # 渠道选项与绑定渠道不一致 → 400
+    # The requested channel must match the binding.
     wrong_channel = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={
@@ -1709,7 +1709,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
         )
         db.commit()
 
-    # 绑定后渠道选项 → 200 且落库
+    # After linking, persist the channel preference and return HTTP 200.
     reachable = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={
@@ -1726,7 +1726,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
         config = db.get(ChannelBinding, binding_id).config_json or {}
         assert config["default_handoff_assignee_channel"] == "feishu"
 
-    # 清空处理人时同步清空渠道
+    # Clearing the assignee also clears the channel preference.
     cleared = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"default_handoff_assignee_user_id": None},
@@ -1741,7 +1741,7 @@ def test_put_feishu_default_handoff_assignee_channel_variant_requires_bound_iden
 
 
 def test_put_binding_default_handoff_assignee_web_variant_stores_web_channel() -> None:
-    """网页端选项落库为 web 渠道,运行时不再发渠道通知。"""
+    """Store web as the delivery channel and skip external notifications."""
     engine = _test_engine()
     users = _seed_users(engine)
     binding_id = _seed_binding(engine)
@@ -1765,19 +1765,19 @@ def test_put_binding_default_handoff_assignee_web_variant_stores_web_channel() -
 
 
 def test_put_binding_default_handoff_assignee_unchanged_by_default() -> None:
-    """不传 default_handoff_assignee_user_id 时,现有值保持不动。"""
+    """Preserve the default assignee when the field is omitted."""
     engine = _test_engine()
     users = _seed_users(engine)
     binding_id = _seed_binding(engine)
     client = _make_client(engine)
 
-    # 先设置
+    # Set the initial assignee.
     client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"default_handoff_assignee_user_id": "user_owner"},
         headers=_auth(users["owner"]),
     )
-    # 再更新 auto_route,不传 default_handoff_assignee_user_id
+    # Update auto_route without supplying default_handoff_assignee_user_id.
     response = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"auto_route": False},
@@ -1789,7 +1789,9 @@ def test_put_binding_default_handoff_assignee_unchanged_by_default() -> None:
 
 
 def test_put_non_feishu_default_handoff_assignee_channel_rejected() -> None:
-    """渠道转接通知要求渠道支持私聊:钉钉绑定即使处理人已绑定钉钉身份也拒绝保存。"""
+    """Reject DingTalk delivery even for a linked assignee because the bot cannot send direct
+    messages.
+    """
     engine = _test_engine()
     users = _seed_users(engine)
     with Session(engine) as db:
@@ -1801,7 +1803,7 @@ def test_put_non_feishu_default_handoff_assignee_channel_rejected() -> None:
             created_by_user_id="user_owner",
         )
         db.add(binding)
-        # 处理人已绑定当前钉钉账号的非群聊身份(可达性本身没问题)
+        # The assignee already has a linked, non-group DingTalk identity.
         db.add(
             ChannelIdentity(
                 tenant_id="tenant_demo",
@@ -1825,9 +1827,9 @@ def test_put_non_feishu_default_handoff_assignee_channel_rejected() -> None:
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 400
-    assert "暂不支持私聊通知" in response.json()["detail"]
+    assert "cannot send handoff notifications" in response.json()["detail"]
 
-    # 网页端选项不受影响
+    # Delivery to the web inbox is still allowed.
     web_variant = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={
@@ -1841,7 +1843,7 @@ def test_put_non_feishu_default_handoff_assignee_channel_rejected() -> None:
 
 
 def test_put_wecom_default_handoff_assignee_channel_variant_requires_scope_identity() -> None:
-    """企微绑定:渠道选项要求当前 binding scope 下的非群聊身份(scope 级可达)。"""
+    """WeCom delivery requires a linked identity in the binding's corporate scope."""
     engine = _test_engine()
     users = _seed_users(engine)
     with Session(engine) as db:
@@ -1858,7 +1860,7 @@ def test_put_wecom_default_handoff_assignee_channel_variant_requires_scope_ident
         binding_id = binding.id
     client = _make_client(engine)
 
-    # 身份挂在其他企业 scope 下 → 400(跨企业绑定不互通)
+    # Linking an identity from a different corporate account must fail with HTTP 400.
     with Session(engine) as db:
         db.add(
             ChannelIdentity(
@@ -1880,7 +1882,7 @@ def test_put_wecom_default_handoff_assignee_channel_variant_requires_scope_ident
     )
     assert wrong_scope.status_code == 400
 
-    # 当前 scope 身份 → 200 且落库
+    # Persist the preference once the identity matches the current scope.
     with Session(engine) as db:
         db.add(
             ChannelIdentity(
@@ -1904,7 +1906,7 @@ def test_put_wecom_default_handoff_assignee_channel_variant_requires_scope_ident
     assert reachable.json()["default_handoff_assignee_channel"] == "wecom"
 
 
-# ---------- 分页 ----------
+# ---------- Pagination ----------
 
 
 def test_conversations_pagination() -> None:
@@ -1915,7 +1917,7 @@ def test_conversations_pagination() -> None:
     client = _make_client(engine)
     url = f"/api/enterprise/channels/{binding_id}/conversations"
 
-    # 默认 offset=0 limit=20:全部 3 条,顺序不变
+    # Default pagination (offset 0, limit 20) returns all three entries in order.
     default = client.get(url, params={"tenant_id": "tenant_demo"}, headers=_auth(users["owner"]))
     payload = default.json()
     assert payload["total"] == 3 and payload["offset"] == 0 and payload["limit"] == 20
@@ -1964,7 +1966,7 @@ def test_deliveries_pagination() -> None:
                     message_id=f"msg_{index}",
                     target_json={"to_user_id": "u1", "context_token": "ctx"},
                     kind="reply",
-                    text=f"回复{index}",
+                    text=f"Reply {index}",
                     status="delivered",
                     idempotency_key=f"msg_{index}",
                     created_at=datetime(2026, 7, 18, 10, 0, index),
@@ -1977,7 +1979,7 @@ def test_deliveries_pagination() -> None:
 
     default = client.get(url, params={"tenant_id": "tenant_demo"}, headers=_auth(users["owner"]))
     payload = default.json()
-    # created_at 倒序:msg_2 最新
+    # Newest first: msg_2 has the latest created_at.
     assert payload["total"] == 3 and payload["offset"] == 0 and payload["limit"] == 50
     assert [row["message_id"] for row in payload["items"]] == ["msg_2", "msg_1", "msg_0"]
 
@@ -2004,13 +2006,13 @@ def test_deliveries_pagination() -> None:
     assert forbidden.status_code == 403
 
 
-# ---------- 投递日志按天分组 ----------
+# ---------- Group the delivery logs by day ----------
 
 
 def _seed_delivery_days(engine, binding_id: str) -> None:
     from datetime import datetime
 
-    # 时间取正午附近,避免时区换算跨日影响断言
+    # Use noon to keep the date stable during time zone conversion.
     seeds = [
         ("d1_a", datetime(2026, 7, 16, 10, 0, 0)),
         ("d1_b", datetime(2026, 7, 16, 12, 0, 0)),
@@ -2029,7 +2031,7 @@ def _seed_delivery_days(engine, binding_id: str) -> None:
                     message_id=f"msg_{key}",
                     target_json={"to_user_id": "u1", "context_token": "ctx"},
                     kind="reply",
-                    text=f"回复{key}",
+                    text=f"Reply {key}",
                     status="delivered",
                     idempotency_key=f"msg_{key}",
                     created_at=created,
@@ -2055,10 +2057,10 @@ def test_deliveries_days_grouping_and_order() -> None:
     assert payload["offset"] == 0 and payload["limit"] == 7
 
     days = payload["days"]
-    # 日期倒序
+    # Order dates from newest to oldest.
     assert [day["date"] for day in days] == ["2026-07-18", "2026-07-17", "2026-07-16"]
     assert [day["count"] for day in days] == [3, 1, 2]
-    # 整天不截断:7-18 三条全在,组内 created_at 倒序
+    # Include all three July 18 entries, sorted by created_at descending.
     assert [row["message_id"] for row in days[0]["items"]] == ["msg_d3_c", "msg_d3_b", "msg_d3_a"]
     assert [row["message_id"] for row in days[2]["items"]] == ["msg_d1_b", "msg_d1_a"]
 
@@ -2115,19 +2117,19 @@ def test_deliveries_days_requires_manager() -> None:
     assert forbidden.status_code == 403
 
 
-# ---------- 绑定管理权限不随默认员工漂移 ----------
+# ---------- Binding management rights are independent of the default employee ----------
 
 
 def test_binding_manager_not_drifted_by_default_agent() -> None:
     engine = _test_engine()
     users = _seed_users(engine)
     with Session(engine) as db:
-        # agent_3 属于 other;绑定由 owner 创建、默认员工是 agent_3
+        # The owner created the binding, but another user owns its default employee, agent_3.
         db.add(
             AgentProfile(
                 id="agent_3",
                 tenant_id="tenant_demo",
-                name="他人的员工",
+                name="His staff",
                 metadata_json={"owner_user_id": users["other"].id},
             )
         )
@@ -2143,7 +2145,7 @@ def test_binding_manager_not_drifted_by_default_agent() -> None:
         binding_id = binding.id
 
     client = _make_client(engine)
-    # other 拥有默认员工,但不是绑定创建者也不是 admin → 不能管
+    # Owning the employee alone does not grant binding management rights.
     assert client.get(
         f"/api/enterprise/channels/{binding_id}/agents?tenant_id=tenant_demo",
         headers=_auth(users["other"]),
@@ -2157,25 +2159,25 @@ def test_binding_manager_not_drifted_by_default_agent() -> None:
         headers=_auth(users["other"]),
     ).status_code == 403
 
-    # 创建者换默认员工后仍可管(PUT 换默认 → 再 PUT/DELETE 均放行)
+    # The creator keeps management rights after changing the default employee.
     with Session(engine) as db:
         db.add(
             AgentProfile(
                 id="agent_2",
                 tenant_id="tenant_demo",
-                name="财务员工",
+                name="Finance Employee",
                 metadata_json={"owner_user_id": users["other"].id},
             )
         )
         db.commit()
-    # agent_2 属于 other,owner 无管理权 → PUT 校验逐员工 manager 应 403(该校验不变)
+    # Assigning agent_2 requires permission to manage that employee.
     assert client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_3"}, {"agent_id": "agent_2"}]},
         headers=_auth(users["owner"]),
     ).status_code == 403
 
-    # 创建者 PUT 换默认员工为自己拥有的 agent_1 → 放行(绑定权限看 created_by,不看默认员工归属)
+    # The creator may switch to agent_1, an employee they manage.
     updated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_1", "is_default": True}]},
@@ -2184,20 +2186,20 @@ def test_binding_manager_not_drifted_by_default_agent() -> None:
     assert updated.status_code == 200
     assert updated.json()["agent_id"] == "agent_1"
 
-    # 换完默认员工后创建者仍可管
+    # The creator can still manage the binding after the change.
     assert client.get(
         f"/api/enterprise/channels/{binding_id}/agents?tenant_id=tenant_demo",
         headers=_auth(users["owner"]),
     ).status_code == 200
 
-    # admin 恒可
+    # Administrators retain access.
     assert client.delete(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         headers=_auth(users["admin"]),
     ).status_code == 204
 
 
-# ---------- redirect_host / baseurl 域名校验 ----------
+# ---------- Host validation for redirect_host and baseurl ----------
 
 
 def test_scaned_but_redirect_rejects_untrusted_host(monkeypatch) -> None:
@@ -2217,7 +2219,7 @@ def test_scaned_but_redirect_rejects_untrusted_host(monkeypatch) -> None:
         )
         assert response.status_code == 502, bad_host
         with Session(engine) as db:
-            # 非法域名不存不用
+            # Reject hosts outside the allowed domains.
             assert "qrcode_redirect_baseurl" not in (db.get(ChannelBinding, binding_id).config_json or {})
 
 
@@ -2266,7 +2268,7 @@ def test_confirmed_sanitizes_baseurl(monkeypatch) -> None:
     )
     assert response.status_code == 200
     with Session(engine) as db:
-        # 非法 baseurl 不落库,回退官方默认
+        # Do not persist an invalid baseurl. Use the official default.
         assert db.get(ChannelBinding, binding_id).config_json["baseurl"] == (
             "https://ilinkai.weixin.qq.com"
         )
@@ -2286,7 +2288,7 @@ def test_confirmed_sanitizes_baseurl(monkeypatch) -> None:
     )
     assert response.status_code == 200
     with Session(engine) as db:
-        # 合法子域:规范化为 https://{host}
+        # Normalize an allowed subdomain to https://{host}.
         assert db.get(ChannelBinding, binding_id).config_json["baseurl"] == (
             "https://szilinkai.weixin.qq.com"
         )
@@ -2308,5 +2310,5 @@ def test_post_binding_allows_multiple_bindings_per_agent_channel() -> None:
         headers=_auth(users["owner"]),
     )
     assert first.status_code == 200 and second.status_code == 200
-    # 同 Agent 同渠道:总是创建新绑定,不再命中返回旧实例
+    # Always create a new binding, even for the same employee and channel.
     assert first.json()["id"] != second.json()["id"]

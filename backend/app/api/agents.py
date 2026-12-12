@@ -110,7 +110,7 @@ enterprise_router = APIRouter(prefix="/api/enterprise/agents", tags=["enterprise
 chat_router = APIRouter(prefix="/api/chat/agents", tags=["chat:agents"])
 scope_router = APIRouter(prefix="/api/enterprise/agent-scope", tags=["enterprise:agent-scope"])
 
-STAFFDECK_AGENT_API_CLIENT_NAME = "StaffDeck 员工 API 密钥"
+STAFFDECK_AGENT_API_CLIENT_NAME = "StaffDeck Employee API Key"
 
 
 @scope_router.get("", response_model=AgentScopeRead)
@@ -188,7 +188,7 @@ def create_agent(
     user = current_user
     _ensure_request_tenant(request.tenant_id, user)
     if request.personal_twin and request.is_overall:
-        raise HTTPException(400, "个人分身不能作为开放广场")
+        raise HTTPException(400, "Personal twins cannot be published to the marketplace.")
     if request.personal_twin:
         _ensure_personal_twin_available(db, request.tenant_id, user.id)
     if request.personal_twin_learning and (
@@ -206,7 +206,7 @@ def create_agent(
         )
     ).first()
     if existing:
-        raise HTTPException(status_code=409, detail="已存在同名数字员工，请换一个名称")
+        raise HTTPException(status_code=409, detail="That employee name is already in use. Choose another name.")
     metadata = _metadata_with_creator(request.metadata, user)
     metadata.pop("personal_twin", None)
     metadata.pop(TWIN_LEARNING_KEY, None)
@@ -539,7 +539,7 @@ def get_agent_work_record(
             kind="chat",
             phase="reply",
             timestamp=_iso_utc(message.created_at),
-            label="对话回复",
+            label="Conversation reply",
         )
         for message in reply_rows
     ]
@@ -550,7 +550,7 @@ def get_agent_work_record(
     source = resolve_source(registry, SlotName.STAFF_SOURCE, db) if registry else LocalStaffSource(db)
     timeline = getattr(source, "resource_timeline", None)
     if not callable(timeline):
-        raise HTTPException(503, "当前员工来源尚不支持资源工作记录")
+        raise HTTPException(503, "The current employee directory does not support resource activity records.")
     from staffdeck_harness.contracts.errors import ModuleSdkError, PermissionDenied
     try:
         rows = timeline(directory_context(db, tenant_id, agent_id, user=current_user),
@@ -560,7 +560,7 @@ def get_agent_work_record(
                     or (row.tenant_id, row.staff_id) != (tenant_id, agent_id)
                     or not isinstance(row.timestamp, datetime)
                     or row.kind not in {"sop", "skill", "knowledge", "tool"}):
-                raise HTTPException(503, "员工工作记录来源返回了不匹配的数据")
+                raise HTTPException(503, "The work records do not match the requested employee.")
             events.append(AgentWorkRecordEventRead(id=row.id, kind=row.kind, phase="assigned",
                 timestamp=_iso_utc(row.timestamp), label=row.label))
     except ModuleSdkError as exc:
@@ -605,7 +605,7 @@ def update_agent(
             )
         ).first()
         if conflict:
-            raise HTTPException(status_code=409, detail="已存在同名数字员工，请换一个名称")
+            raise HTTPException(status_code=409, detail="That employee name is already in use. Choose another name.")
         row.name = name
     if request.description is not None:
         row.description = request.description
@@ -746,7 +746,7 @@ def _ensure_personal_twin_available(db: Session, tenant_id: str, user_id: str) -
     if existing:
         raise HTTPException(409, detail={
             "code": "PERSONAL_TWIN_ALREADY_EXISTS",
-            "message": "每个账号只能创建一个个人分身。",
+            "message": "Each user can create only one personal twin.",
             "agent_id": existing.id,
         })
 
@@ -819,10 +819,7 @@ def delete_agent(
     ).all()
     for binding in bindings:
         db.delete(binding)
-    # 渠道挂载同步清理:否则孤儿挂载行会让 /员工 列出已删除员工的裸 ID,
-    # 甚至可被 /切换 路由到。默认挂载被删时把首个剩余挂载提升为默认并同步
-    # binding.agent_id,保持存量绑定回退路径有效。会话指针无需处理:
-    # resolve_current_agent 发现指针不在挂载集会自动重置默认。
+    # Remove channel assignments so /list and /switch cannot expose a deleted employee. Promote the first remaining assignment if the default was deleted. Routing resets stale conversation selections on demand.
     channel_mounts = db.exec(
         select(ChannelBindingAgent).where(ChannelBindingAgent.agent_id == row.id)
     ).all()
@@ -844,8 +841,7 @@ def delete_agent(
             channel_binding.updated_at = utc_now()
             db.add(remaining)
             db.add(channel_binding)
-    # 会话级联清理:员工删除后其会话若保留,新消息会由租户默认 persona 静默接管,
-    # 与删除团队一致,直接清空其全部会话(消息/事件/反馈/Harness 记录与工作区)。
+    # Delete related sessions and workspaces so a new message cannot silently switch to the tenant default.
     sessions = db.exec(
         select(ChatSession).where(
             ChatSession.tenant_id == tenant_id, ChatSession.agent_id == row.id
@@ -854,11 +850,11 @@ def delete_agent(
     workspace_keys = [(session.tenant_id, session.id) for session in sessions]
     for session in sessions:
         purge_chat_session_records(db, session)
-    # 团队成员关系同步清理,避免花名册/TL 会话悬挂在已删除员工上。
+    # Remove team memberships so rosters and team chats no longer reference this employee.
     memberships = db.exec(select(TeamMember).where(TeamMember.agent_id == row.id)).all()
     for membership in memberships:
         db.delete(membership)
-    # 定时任务立即暂停,而不是等到下次触发才失败。
+    # Pause scheduled tasks immediately instead of waiting for the next run to fail.
     scheduled_tasks = db.exec(
         select(ScheduledTask).where(
             ScheduledTask.tenant_id == tenant_id,
@@ -871,7 +867,7 @@ def delete_agent(
         task.next_run_at = None
         task.updated_at = utc_now()
         db.add(task)
-    # 待处理人工转接直接取消,避免悬挂在已删员工的收件箱里。
+    # Cancel pending handoffs that would otherwise remain in the deleted employee's inbox.
     pending_handoffs = db.exec(
         select(HumanHandoffRequest).where(
             HumanHandoffRequest.tenant_id == tenant_id,
@@ -989,7 +985,7 @@ def _import_agent_resources_once(
     if source_agent.id == target_agent.id:
         raise HTTPException(status_code=400, detail="Source and target agent cannot be the same")
     if target_agent.is_overall and request.resource_type not in {"skill", "knowledge_base"}:
-        raise HTTPException(status_code=400, detail="此导入入口仅支持发布 SOP 和知识库到广场")
+        raise HTTPException(status_code=400, detail="Only SOPs and knowledge bases can be published to the gallery here.")
     resource_ids = _dedupe_ids(request.resource_ids)
     if not resource_ids:
         raise HTTPException(status_code=400, detail="No resources selected")
@@ -1481,7 +1477,7 @@ def _ensure_staffdeck_agent_api_client(
     row = APIClient(
         tenant_id=tenant_id,
         name=name,
-        description="由数字员工设置页管理的单员工运行密钥。",
+        description="Runtime key for an individual employee, managed in employee settings.",
         scopes_json=required_scopes,
         created_by_user_id=current_user.id,
         metadata_json={"managed_by": "agent_settings"},
@@ -1613,7 +1609,7 @@ def _validate_module_composition(db: Session, tenant_id: str, agent_id: str) -> 
         validate_configuration(get_registry(get_settings()), db, SourceContext(tenant_id, agent_id))
     except (ModuleSdkError, ValueError, LookupError) as exc:
         db.rollback()
-        raise HTTPException(status_code=400, detail=f"模块装配无效：{exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Invalid module assembly: {exc}") from exc
 
 
 def _ensure_can_access_agent(row: AgentProfile, user: User) -> None:
@@ -1625,7 +1621,7 @@ def _ensure_can_access_agent(row: AgentProfile, user: User) -> None:
 def _ensure_can_copy_from_agent(row: AgentProfile, user: User) -> None:
     _ensure_request_tenant(row.tenant_id, user)
     if row.is_personal_twin:
-        raise HTTPException(403, "个人分身不能作为数字员工的复制来源。")
+        raise HTTPException(403, "A personal twin cannot be used as a template for a digital employee.")
     if row.is_overall or _agent_visible_to_user(row, user):
         return
     raise HTTPException(status_code=403, detail="Cannot copy resources from this agent")
@@ -1634,7 +1630,7 @@ def _ensure_can_copy_from_agent(row: AgentProfile, user: User) -> None:
 def _ensure_can_manage_agent(row: AgentProfile, user: User) -> None:
     _ensure_request_tenant(row.tenant_id, user)
     if row.is_personal_twin and not _agent_owned_by_user(row, user):
-        raise HTTPException(403, "只有本人可以管理个人分身")
+        raise HTTPException(403, "Only the owner can manage this personal twin.")
     if _is_admin_user(user):
         return
     if row.is_overall:
@@ -1939,7 +1935,7 @@ def _check_gallery_sop_copy(
     except (RequiredSlotMissing, SlotNotBound, SopNestingError) as exc:
         branch.status = "inactive"
         db.add(branch)
-        _ensure_copied_skill_branch_version(db, branch, "从广场复制，等待配置资源")
+        _ensure_copied_skill_branch_version(db, branch, "Copied from the marketplace. Waiting for resources.")
         if isinstance(exc, SlotNotBound) and (resource_id := exc.details.get("resource")):
             tool = db.get(Tool, resource_id)
             if tool and tool.tenant_id == tenant_id:
@@ -1947,7 +1943,7 @@ def _check_gallery_sop_copy(
         return str(exc)
     except (ModuleSdkError, ValueError, LookupError) as exc:
         db.rollback()
-        raise HTTPException(status_code=400, detail=f"SOP 模块装配无效：{exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Invalid SOP configuration: {exc}") from exc
     return None
 
 
@@ -2031,7 +2027,7 @@ def _upsert_imported_resource_binding(
     if resource_type == "skill" and isinstance(resolved, Skill):
         if source_agent.is_overall:
             branch = sync_branch_from_overall(db, tenant_id, target_agent.id, resolved)
-            _ensure_copied_skill_branch_version(db, branch, "导入自整体智能体")
+            _ensure_copied_skill_branch_version(db, branch, "Import from the shared gallery")
         else:
             _copy_or_update_skill_branch(db, tenant_id, source_agent.id, target_agent.id, resolved)
     elif resource_type == "knowledge_base" and isinstance(resolved, KnowledgeBase):
@@ -2112,7 +2108,7 @@ def _copy_or_update_skill_branch(
         ).first()
     if not source_branch:
         branch = sync_branch_from_overall(db, tenant_id, target_agent_id, skill)
-        _ensure_copied_skill_branch_version(db, branch, "导入自整体智能体")
+        _ensure_copied_skill_branch_version(db, branch, "Import from the shared gallery")
         return
     with db.no_autoflush:
         target_branch = db.exec(
@@ -2138,7 +2134,7 @@ def _copy_or_update_skill_branch(
     target_branch.updated_at = utc_now()
     db.add(target_branch)
     db.flush()
-    _ensure_copied_skill_branch_version(db, target_branch, f"导入自 {source_agent_id}")
+    _ensure_copied_skill_branch_version(db, target_branch, f"Import from {source_agent_id}")
 
 
 def _ensure_copied_skill_branch_version(
@@ -2292,7 +2288,7 @@ def _copy_skill_branch(
             content_json=dict(target_branch.content_json or {}),
             status=target_branch.status,
             sync_state=target_branch.sync_state,
-            change_summary=f"复制自 {source_agent_id}",
+            change_summary=f"Copy from {source_agent_id}",
         )
     )
 
@@ -2420,10 +2416,11 @@ def _resource_binding_visible_in_agent_summary(
     if not resource or resource.tenant_id != tenant_id:
         return False
     if isinstance(resource, KnowledgeBase):
-        meta = resource.metadata_json or {}
-        empty = (resource.id not in facts['populated'] and (
-            meta.get('created_from_document_upload') and not meta.get('source_document_id') or resource.name == '默认知识库')
-        ) if facts is not None else _is_empty_default_knowledge_base(db, tenant_id, resource)
+        empty = (
+            resource.id not in facts["populated"] and _is_placeholder_knowledge_base(resource)
+            if facts is not None
+            else _is_empty_default_knowledge_base(db, tenant_id, resource)
+        )
         if empty:
             return False
 
@@ -2477,9 +2474,18 @@ def _resource_binding_visible_in_agent_summary(
     return False
 
 
-def _is_empty_default_knowledge_base(db: Session, tenant_id: str, kb: KnowledgeBase) -> bool:
+def _is_placeholder_knowledge_base(kb: KnowledgeBase) -> bool:
     metadata = kb.metadata_json or {}
-    has_runtime_rows = any(
+    # The tenant-specific ID is stable across upgrades. Some earlier seeds used a custom ID.
+    return (
+        kb.id == f"kb_{kb.tenant_id}_default"
+        or kb.name == "Default Knowledge Base"
+        or (bool(metadata.get("created_from_document_upload")) and not metadata.get("source_document_id"))
+    )
+
+
+def _is_empty_default_knowledge_base(db: Session, tenant_id: str, kb: KnowledgeBase) -> bool:
+    return _is_placeholder_knowledge_base(kb) and not any(
         db.exec(
             select(model.id).where(
                 model.tenant_id == tenant_id,
@@ -2488,11 +2494,6 @@ def _is_empty_default_knowledge_base(db: Session, tenant_id: str, kb: KnowledgeB
         ).first()
         for model in (KnowledgeDocument, KnowledgeBucket, KnowledgeChunk)
     )
-    if has_runtime_rows:
-        return False
-    if metadata.get("created_from_document_upload") and not metadata.get("source_document_id"):
-        return True
-    return kb.name == "默认知识库"
 
 
 def _ensure_resource_exists(db: Session, tenant_id: str, item: AgentResourceBindingInput) -> None:

@@ -8,105 +8,105 @@ from app.knowledge.citations import (
 
 def test_compact_knowledge_citation_labels_renumbers_by_first_appearance() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "先参考手册。[4] 再确认规范。[1] 最后仍参考手册。[4]",
+        "Consult the handbook. [4] Verify the standard. [1] Check the handbook again. [4]",
         [
-            {"id": "kref_1", "label": "[1]", "title": "规范"},
-            {"id": "kref_2", "label": "[2]", "title": "无关来源"},
-            {"id": "kref_3", "label": "[3]", "title": "另一无关来源"},
-            {"id": "kref_4", "label": "[4]", "title": "手册"},
+            {"id": "kref_1", "label": "[1]", "title": "Standard"},
+            {"id": "kref_2", "label": "[2]", "title": "Unrelated source"},
+            {"id": "kref_3", "label": "[3]", "title": "Another unrelated source"},
+            {"id": "kref_4", "label": "[4]", "title": "Handbook"},
         ],
     )
 
-    assert content == "先参考手册。[1] 再确认规范。[2] 最后仍参考手册。[1]"
+    assert content == "Consult the handbook. [1] Verify the standard. [2] Check the handbook again. [1]"
     assert [(item["label"], item["title"]) for item in citations] == [
-        ("[1]", "手册"),
-        ("[2]", "规范"),
+        ("[1]", "Handbook"),
+        ("[2]", "Standard"),
     ]
 
 
 def test_compact_knowledge_citation_labels_supports_historical_filtered_metadata() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "排查步骤来自手册。[1] 区域故障需要报修。[4]",
+        "Check the troubleshooting guide. [1] Report regional outages. [4]",
         [
-            {"id": "kref_1", "label": "[1]", "title": "排查手册"},
-            {"id": "kref_4", "label": "[4]", "title": "网络故障"},
+            {"id": "kref_1", "label": "[1]", "title": "Troubleshooting guide"},
+            {"id": "kref_4", "label": "[4]", "title": "Network Issues"},
         ],
     )
 
-    assert content == "排查步骤来自手册。[1] 区域故障需要报修。[2]"
+    assert content == "Check the troubleshooting guide. [1] Report regional outages. [2]"
     assert [item["label"] for item in citations] == ["[1]", "[2]"]
 
 
 def test_compact_knowledge_citation_labels_preserves_range_order() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "请假制度依据员工手册。[1]-[4]\n\n参考来源：[1] [2] [3] [4] [5]",
+        "The employee handbook sets out the leave policy. [1]-[4]\n\nReferences: [1] [2] [3] [4] [5]",
         [
-            {"id": f"kref_{index}", "label": f"[{index}]", "title": f"来源 {index}"}
+            {"id": f"kref_{index}", "label": f"[{index}]", "title": f"Source {index}"}
             for index in range(1, 6)
         ],
     )
 
-    assert content == "请假制度依据员工手册。[1]-[4]"
+    assert content == "The employee handbook sets out the leave policy. [1]-[4]"
     assert [item["label"] for item in citations] == ["[1]", "[2]", "[3]", "[4]"]
 
 
 def test_compact_knowledge_citation_labels_removes_unsupported_model_labels() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "制度正文。[1]\n\n参考来源：[1] [2] [3] [4]",
-        [{"id": "kref_1", "label": "[1]", "title": "付款制度"}],
+        "Policy text. [1]\n\nReferences: [1] [2] [3] [4]",
+        [{"id": "kref_1", "label": "[1]", "title": "Payment system"}],
     )
 
-    assert content == "制度正文。[1]"
-    assert citations == [{"id": "kref_1", "label": "[1]", "title": "付款制度"}]
+    assert content == "Policy text. [1]"
+    assert citations == [{"id": "kref_1", "label": "[1]", "title": "Payment system"}]
 
 
 def test_compact_knowledge_citation_labels_removes_footer_without_sources() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "没有检索依据的回答。\n\n参考来源：[1] [2]",
+        "Answers without a search basis.\n\nReferences: [1] [2]",
         [],
     )
 
-    assert content == "没有检索依据的回答。"
+    assert content == "Answers without a search basis."
     assert citations == []
 
 
 def test_compact_knowledge_citation_labels_keeps_sources_without_adding_a_footer() -> None:
     content, citations = compact_knowledge_citation_labels(
-        "制度规定七天内可以申请退款。",
+        "The policy allows refund requests within seven days.",
         [
-            {"id": "kref_1", "label": "[1]", "title": "退款政策"},
-            {"id": "kref_4", "label": "[4]", "title": "退款流程"},
+            {"id": "kref_1", "label": "[1]", "title": "Refund policy"},
+            {"id": "kref_4", "label": "[4]", "title": "Refund workflow"},
         ],
     )
 
-    assert content == "制度规定七天内可以申请退款。"
+    assert content == "The policy allows refund requests within seven days."
     assert [(item["label"], item["title"]) for item in citations] == [
-        ("[1]", "退款政策"),
-        ("[2]", "退款流程"),
+       ("[1]", "Refund policy"),
+       ("[2]", "Refund workflow"),
     ]
 
 
 def test_restore_truncated_email_from_unique_cited_evidence() -> None:
-    reply = "请将材料发送至 ops@example... [1]"
+    reply = "Please send the material to ops@example... [1]"
     citations = [
         {
             "label": "[1]",
             "source_path": "employee-guide.md",
-            "excerpt": "材料准备完成后发送至 ops@example.test。",
+            "excerpt": "Send completed forms to ops@example.test.",
         }
     ]
 
     assert restore_truncated_atomic_references(reply, citations) == (
-        "请将材料发送至 ops@example.test [1]"
+        "Please send the material to ops@example.test [1]"
     )
 
 
 def test_restore_truncated_email_keeps_ambiguous_prefix_unchanged() -> None:
-    reply = "联系 ops@example... [1]"
+    reply = "Contact ops@example... [1]"
     citations = [
         {
             "label": "[1]",
-            "excerpt": "可联系 ops@example.test 或 ops@example.team。",
+            "excerpt": "Contact ops@example.test or ops@example.team.",
         }
     ]
 
@@ -121,8 +121,8 @@ def test_knowledge_citations_use_evidence_pack_as_canonical_source() -> None:
                     {
                         "concept_id": f"sources/vue3-coding-standards-{index}",
                         "type": "Source Document",
-                        "title": f"前端编码规范 {index}",
-                        "description": "Vue 3、Vite、TypeScript、组件编写和命名规范。",
+                        "title": f"Frontend coding standards {index}",
+                        "description": "Component design and naming conventions for Vue 3, Vite and TypeScript.",
                         "source_refs": [{"source_path": "vue3-coding-standards.md"}],
                     }
                     for index in range(4)
@@ -133,9 +133,9 @@ def test_knowledge_citations_use_evidence_pack_as_canonical_source() -> None:
                         "document_id": "kdoc_citation_demo",
                         "bucket_id": "kbucket_citation_demo",
                         "source_path": "citation-demo.md",
-                        "section_path": "知识引用测试说明 / 引用规则",
-                        "summary": "回答基于业务资料时必须展示可点击知识引用。",
-                        "excerpt": "StaffDeck 引用测试规则。",
+                        "section_path": "Citation guide / Citation rules",
+                        "summary": "Answers based on company documents must include clickable citations.",
+                        "excerpt": "StaffDeck citation test rules.",
                     }
                 ],
             }
@@ -144,7 +144,7 @@ def test_knowledge_citations_use_evidence_pack_as_canonical_source() -> None:
 
     assert len(citations) == 1
     assert citations[0]["kind"] == "evidence"
-    assert citations[0]["title"] == "知识引用测试说明 / 引用规则"
+    assert citations[0]["title"] == "Citation guide / Citation rules"
     assert citations[0]["source_path"] == "citation-demo.md"
 
 
@@ -156,8 +156,8 @@ def test_knowledge_citations_fall_back_to_wiki_concepts_without_evidence() -> No
                     {
                         "concept_id": "sources/vue3-coding-standards",
                         "type": "Source Document",
-                        "title": "前端编码规范",
-                        "description": "Vue 3、Vite、TypeScript、组件编写和命名规范。",
+                        "title": "Frontend coding standards",
+                        "description": "Component design and naming conventions for Vue 3, Vite and TypeScript.",
                         "source_refs": [{"source_path": "vue3-coding-standards.md"}],
                     }
                 ]
@@ -166,7 +166,7 @@ def test_knowledge_citations_fall_back_to_wiki_concepts_without_evidence() -> No
     )
 
     assert citations[0]["kind"] == "concept"
-    assert citations[0]["title"] == "前端编码规范"
+    assert citations[0]["title"] == "Frontend coding standards"
     assert citations[0]["source_path"] == "vue3-coding-standards.md"
 
 
@@ -178,8 +178,8 @@ def test_empty_evidence_does_not_block_concept_fallback() -> None:
                 "selected_concepts": [
                     {
                         "concept_id": "sources/refund-policy",
-                        "title": "退款政策",
-                        "content": "七天内可申请退款。",
+                        "title": "Refund policy",
+                        "content": "You can apply for refund within seven days.",
                         "source_refs": [{"source_path": "refund-policy.md"}],
                     }
                 ],
@@ -200,7 +200,7 @@ def test_knowledge_citations_support_chunks_only_results() -> None:
                     {
                         "id": "chunk_historical",
                         "source_ref": "historical-guide.md",
-                        "content": "历史知识结果中的有效证据。",
+                        "content": "Valid evidence from a previous knowledge search.",
                     }
                 ]
             }
@@ -210,7 +210,7 @@ def test_knowledge_citations_support_chunks_only_results() -> None:
     assert len(citations) == 1
     assert citations[0]["kind"] == "evidence"
     assert citations[0]["source_path"] == "historical-guide.md"
-    assert citations[0]["content"] == "历史知识结果中的有效证据。"
+    assert citations[0]["content"] == "Valid evidence from a previous knowledge search."
 
 
 def test_knowledge_citations_fall_back_to_okf_without_evidence_or_concepts() -> None:
@@ -220,9 +220,9 @@ def test_knowledge_citations_fall_back_to_okf_without_evidence_or_concepts() -> 
                 "okf_citations": [
                     {
                         "concept_id": "sources/refund-policy",
-                        "title": "退款政策",
+                        "title": "Refund policy",
                         "target": "refund-policy.md",
-                        "label": "七天内可申请退款",
+                        "label": "You can apply for refund within seven days",
                     }
                 ]
             }
@@ -230,7 +230,7 @@ def test_knowledge_citations_fall_back_to_okf_without_evidence_or_concepts() -> 
     )
 
     assert citations[0]["kind"] == "okf"
-    assert citations[0]["title"] == "退款政策"
+    assert citations[0]["title"] == "Refund policy"
     assert citations[0]["source_path"] == "refund-policy.md"
 
 
@@ -242,8 +242,8 @@ def test_knowledge_citations_apply_source_fallback_per_result() -> None:
                     {
                         "chunk_id": "chunk_policy",
                         "source_path": "policy.pdf",
-                        "section_path": "报销制度",
-                        "content": "制度证据",
+                        "section_path": "Reimbursement policy",
+                        "content": "Institutional evidence",
                     }
                 ]
             },
@@ -251,9 +251,9 @@ def test_knowledge_citations_apply_source_fallback_per_result() -> None:
                 "okf_citations": [
                     {
                         "concept_id": "sources/login-guide",
-                        "title": "登录指南",
+                        "title": "Login Guide",
                         "target": "login.md",
-                        "label": "登录步骤",
+                        "label": "Login Step",
                     }
                 ]
             },
@@ -275,7 +275,7 @@ def test_knowledge_citations_default_to_latest_result_like_answer_context() -> N
                     {
                         "chunk_id": "old_chunk",
                         "source_path": "old-policy.pdf",
-                        "content": "旧检索结果",
+                        "content": "Old Search Results",
                     }
                 ]
             },
@@ -284,7 +284,7 @@ def test_knowledge_citations_default_to_latest_result_like_answer_context() -> N
                     {
                         "chunk_id": "latest_chunk",
                         "source_path": "latest-policy.pdf",
-                        "content": "最新检索结果",
+                        "content": "Recent Retrieval Results",
                     }
                 ]
             },
@@ -302,13 +302,13 @@ def test_knowledge_citations_keep_distinct_chunks_in_the_same_section() -> None:
                 "evidence_pack": [
                     {
                         "chunk_id": "chunk_1",
-                        "section_path": "报销制度",
-                        "content": "内容一",
+                        "section_path": "Reimbursement policy",
+                        "content": "First passage",
                     },
                     {
                         "chunk_id": "chunk_2",
-                        "section_path": "报销制度",
-                        "content": "内容二",
+                        "section_path": "Reimbursement policy",
+                        "content": "Second passage",
                     },
                 ]
             }
@@ -326,12 +326,12 @@ def test_knowledge_citations_keep_distinct_okf_targets_for_one_concept() -> None
                     {
                         "concept_id": "sources/refund",
                         "target": "refund-a.md",
-                        "label": "退款条件 A",
+                        "label": "Conditions for refunds A",
                     },
                     {
                         "concept_id": "sources/refund",
                         "target": "refund-b.md",
-                        "label": "退款条件 B",
+                        "label": "Conditions for refunds B",
                     },
                 ]
             }
@@ -345,7 +345,7 @@ def test_knowledge_citations_keep_distinct_okf_targets_for_one_concept() -> None
 
 
 def test_knowledge_citations_use_concept_content_instead_of_summary() -> None:
-    content = "完整 Content 段落。" * 120
+    content = "Complete Content Paragraph." * 120
     citations = knowledge_citations_from_results(
         [
             {
@@ -353,8 +353,8 @@ def test_knowledge_citations_use_concept_content_instead_of_summary() -> None:
                     {
                         "concept_id": "sources/chatgpt-memory/sections/sec-4",
                         "type": "Source Section",
-                        "title": "段落组 1",
-                        "description": "段落组 1 摘要，不完整。",
+                        "title": "Paragraph Group 1",
+                        "description": "Paragraph Group 1 Summary, incomplete.",
                         "content": content,
                         "source_refs": [{"source_path": "memory.md"}],
                     }
@@ -365,11 +365,11 @@ def test_knowledge_citations_use_concept_content_instead_of_summary() -> None:
 
     assert citations[0]["content"] == content
     assert citations[0]["excerpt"] == content
-    assert citations[0]["summary"] == "段落组 1 摘要，不完整。"
+    assert citations[0]["summary"] == "Paragraph Group 1 Summary, incomplete."
 
 
 def test_knowledge_citations_keep_long_evidence_excerpt_until_display_limit() -> None:
-    excerpt = "引用片段" * 900
+    excerpt = "Source" * 900
     citations = knowledge_citations_from_results(
         [
             {
@@ -379,8 +379,8 @@ def test_knowledge_citations_keep_long_evidence_excerpt_until_display_limit() ->
                         "document_id": "kdoc_long_excerpt",
                         "bucket_id": "kbucket_long_excerpt",
                         "source_path": "long-citation.md",
-                        "section_path": "长引用测试",
-                        "summary": "长引用摘要",
+                        "section_path": "Long Reference Test",
+                        "summary": "Long Quoted Summary",
                         "excerpt": excerpt,
                     }
                 ],
@@ -402,8 +402,8 @@ def test_knowledge_citations_cap_evidence_excerpt_at_display_limit() -> None:
                         "document_id": "kdoc_capped_excerpt",
                         "bucket_id": "kbucket_capped_excerpt",
                         "source_path": "capped-citation.md",
-                        "section_path": "引用上限测试",
-                        "summary": "引用上限摘要",
+                        "section_path": "Quote upper limit test",
+                        "summary": "Quoted ceiling summary",
                         "excerpt": excerpt,
                     }
                 ],

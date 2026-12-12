@@ -6,8 +6,8 @@ function values() {
   return {
     ...TOOL_FORM_INITIAL_VALUES,
     name: 'orders.submit',
-    display_name: '提交订单',
-    description: '提交订单任务',
+    display_name: 'Place Order',
+    description: 'Place order task',
     allowed_skills: '',
     url: 'https://provider.test/tasks',
   };

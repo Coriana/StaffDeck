@@ -27,9 +27,9 @@ def _seed_tenant(db: Session) -> None:
 
 
 def test_channel_labels_use_canonical_names() -> None:
-    assert channel_label("wechat") == "微信"
-    assert channel_label("wecom") == "企业微信"
-    assert channel_label("feishu") == "飞书"
+    assert channel_label("wechat") == "WeChat"
+    assert channel_label("wecom") == "WeCom"
+    assert channel_label("feishu") == "Feishu"
 
 
 def test_external_identity_for_p2p_and_group() -> None:
@@ -37,13 +37,13 @@ def test_external_identity_for_p2p_and_group() -> None:
         "wechat", is_group=False, conv_key="", from_user_id="o9cq800kum_ab12cd34@im.wechat"
     )
     assert external_id == "o9cq800kum_ab12cd34@im.wechat"
-    assert display == "微信用户 ab12cd34"
+    assert display == "WeChat user ab12cd34"
 
     external_id, display = external_identity_for_message(
         "wechat", is_group=True, conv_key="room_123456", from_user_id="sender"
     )
     assert external_id == "group:room_123456"
-    assert display == "微信群聊 3456"
+    assert display == "WeChat group chat 3456"
 
 
 def test_wecom_account_key_is_unambiguous_for_delimiter_like_ids() -> None:
@@ -59,12 +59,12 @@ def test_provision_creates_member_user_and_identity() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "微信用户 ab12cd34")
+        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "WeChat user ab12cd34")
         db.commit()
 
         assert user.role == "member"
         assert user.username == channel_username("tenant_demo", "wechat", "wxid_ab12cd34")
-        assert user.display_name == "微信用户 ab12cd34"
+        assert user.display_name == "WeChat user ab12cd34"
         assert user.password_hash
 
         identity = db.exec(
@@ -80,9 +80,9 @@ def test_second_call_hits_existing_mapping() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        first = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "微信用户 ab12cd34")
+        first = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "WeChat user ab12cd34")
         db.commit()
-        second = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "另一个名字")
+        second = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_ab12cd34", "Another name")
         db.commit()
 
         assert second.id == first.id
@@ -120,7 +120,7 @@ def test_corrupt_cross_tenant_identity_is_replaced_in_current_tenant() -> None:
             "tenant_b",
             "wecom",
             "zhangsan",
-            "张三",
+            "Sam Lee",
             "corpB",
         )
         db.commit()
@@ -141,11 +141,11 @@ def test_group_account_provision() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "group_room_123456", "微信群聊 3456")
+        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "group_room_123456", "WeChat group chat 3456")
         db.commit()
 
         assert user.username == channel_username("tenant_demo", "wechat", "group_room_123456")
-        assert user.display_name == "微信群聊 3456"
+        assert user.display_name == "WeChat group chat 3456"
 
 
 def test_username_conflict_falls_back_to_existing_user() -> None:
@@ -155,14 +155,14 @@ def test_username_conflict_falls_back_to_existing_user() -> None:
         existing = User(
             tenant_id="tenant_demo",
             username=channel_username("tenant_demo", "wechat", "wxid_conflict"),
-            display_name="老账号",
+            display_name="Old account number",
             role="member",
             password_hash="x",
         )
         db.add(existing)
         db.commit()
 
-        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_conflict", "微信用户 conflict")
+        user = resolve_or_provision_user(db, "tenant_demo", "wechat", "wxid_conflict", "WeChat user conflict")
         db.commit()
 
         assert user.id == existing.id
@@ -192,7 +192,7 @@ def test_long_external_id_username_uses_stable_hash_suffix() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        # 两个前缀相同、尾部不同的长 userid:截断时代会撞名,hash 后缀后不再冲突
+        # Long IDs with identical prefixes would collide after truncation without a hash suffix.
         shared = "corp_user_" + "x" * 55
         id_a = shared + "aaaa"
         id_b = shared + "bbbb"
@@ -205,11 +205,11 @@ def test_long_external_id_username_uses_stable_hash_suffix() -> None:
         assert len(user_a.username) <= 64
         assert len(user_b.username) <= 64
         assert ".." in user_a.username
-        # 稳定:同输入同输出
+        # Identical inputs produce the same username.
         from app.channels.service_identity import channel_username
 
         assert channel_username("tenant_demo", "wecom", id_a, "corpX") == user_a.username
-        # 短 id 同样带 hash 后缀(本轮语义)
+        # Short IDs also receive a hash suffix.
         assert ".." in channel_username("tenant_demo", "wecom", "zhangsan", "corpX")
 
 
@@ -217,7 +217,7 @@ def test_username_always_carries_stable_hash() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         _seed_tenant(db)
-        # 清洗后同形的两个 id,hash 后不再同名,各自建不同 User
+        # Distinct IDs that normalize to the same text still produce different users.
         user_a = resolve_or_provision_user(db, "tenant_demo", "wechat", "a/b", None)
         user_b = resolve_or_provision_user(db, "tenant_demo", "wechat", "a_b", None)
         db.commit()
@@ -225,13 +225,13 @@ def test_username_always_carries_stable_hash() -> None:
         assert user_a.username != user_b.username
         assert ".." in user_a.username and ".." in user_b.username
 
-        # 不同租户同 id:身份键含 tenant,username 不同
+        # Include the tenant in the identity key so identical IDs get different usernames.
         db.add(Tenant(id="tenant_b", name="B"))
         user_c = resolve_or_provision_user(db, "tenant_b", "wechat", "a/b", None)
         db.commit()
         assert user_c.username != user_a.username
 
-        # 超长 id 仍 ≤64 且带 hash 后缀
+        # Even long IDs must fit in 64 characters including the hash suffix.
         long_user = resolve_or_provision_user(db, "tenant_demo", "wecom", "x" * 100, None, "corpX")
         db.commit()
         assert len(long_user.username) <= 64

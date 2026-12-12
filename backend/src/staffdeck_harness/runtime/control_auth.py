@@ -51,7 +51,7 @@ def project_subject(db, subject):
     if user and (user.tenant_id != subject.tenant_id or user.source != subject.provider):
         raise HTTPException(409, "Control identity conflicts with existing local account")
     if user is None and db.get(Tenant, subject.tenant_id) is None:
-        db.add(Tenant(id=subject.tenant_id, name="Harness v3 测试租户"))
+        db.add(Tenant(id=subject.tenant_id, name="Harness v3 Testing tenants"))
     changed = user is None or (user.username, user.display_name, user.role) != (subject.username, subject.display_name, subject.role)
     if user is None:
         user = User(id=subject.user_id, tenant_id=subject.tenant_id, username=subject.username,

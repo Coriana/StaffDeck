@@ -29,8 +29,8 @@ const artifact: HarnessWorkspaceArtifact = {
   type: 'workspace_file',
   task_frame_id: 'task/frame',
   path: 'reports/quarterly summary.txt',
-  display_name: 'Q2 财务报告.txt',
-  description: '最终交付版',
+  display_name: 'Q2 Financial report.txt',
+  description: 'Final delivery',
   size: 2048,
 };
 
@@ -60,9 +60,9 @@ describe('Harness artifact downloads', () => {
       />,
     );
 
-    expect(screen.getByText('Q2 财务报告.txt')).toBeTruthy();
-    expect(screen.getByText(/最终交付版 · 2\.0 KB$/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Q2 财务报告\.txt$/ }));
+    expect(screen.getByText('Q2 Financial report.txt')).toBeTruthy();
+    expect(screen.getByText(/Final delivery · 2\.0 KB$/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Q2 Financial report\.txt$/ }));
 
     await waitFor(() => {
       expect(mocks.blob).toHaveBeenCalledWith(
@@ -74,7 +74,7 @@ describe('Harness artifact downloads', () => {
     expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:artifact');
     expect(mocks.notifySuccess).toHaveBeenCalledWith(
-      expect.stringContaining('Q2 财务报告.txt'),
+      expect.stringContaining('Q2 Financial report.txt'),
     );
   });
 
@@ -89,7 +89,7 @@ describe('Harness artifact downloads', () => {
 
     const button = screen.getByRole(
       'button',
-      { name: /Q2 财务报告\.txt$/ },
+      { name: /Q2 Financial report\.txt$/ },
     ) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(mocks.blob).not.toHaveBeenCalled();
@@ -98,8 +98,8 @@ describe('Harness artifact downloads', () => {
   it('loads generated image artifacts through the authenticated API and renders a preview', async () => {
     const imageArtifact: HarnessWorkspaceArtifact = {
       ...artifact,
-      path: 'charts/趋势图.png',
-      display_name: '趋势图.png',
+      path: 'charts/Trend.png',
+      display_name: 'Trend.png',
       content_type: 'image/png',
       size: 4096,
     };
@@ -116,12 +116,12 @@ describe('Harness artifact downloads', () => {
     await waitFor(() => {
       expect(mocks.blob).toHaveBeenCalledWith(
         '/api/chat/sessions/session%20demo/artifacts/task%2Fframe'
-          + '?tenant_id=tenant+demo&path=charts%2F%E8%B6%8B%E5%8A%BF%E5%9B%BE.png',
+          + '?tenant_id=tenant+demo&path=charts%2FTrend.png',
       );
-      expect(screen.getByRole('img', { name: '趋势图.png' })).toBeTruthy();
+      expect(screen.getByRole('img', { name: 'Trend.png' })).toBeTruthy();
     });
-    expect(screen.getByRole('link', { name: '查看图片 趋势图.png' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '下载图片 趋势图.png' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View image Trend.png' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download image Trend.png' })).toBeTruthy();
   });
 
   it('reports a failed download without creating an object URL', async () => {
@@ -135,7 +135,7 @@ describe('Harness artifact downloads', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: /Q2 财务报告\.txt$/ }));
+    await user.click(screen.getByRole('button', { name: /Q2 Financial report\.txt$/ }));
 
     await waitFor(() => {
       expect(mocks.notifyError).toHaveBeenCalledWith('Artifact not found');

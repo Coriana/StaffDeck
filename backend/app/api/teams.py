@@ -98,10 +98,10 @@ router = APIRouter(prefix="/api/enterprise/teams", tags=["enterprise:teams"])
 
 TEAM_LOG_EXPORT_SCHEMA = "staffdeck.team-conversation-log.v1"
 
-# 可被人改判的任务状态:TL 验收后(review)或已升级(escalated)
+# A reviewer can override tasks in review or escalated to a human.
 OVERRIDABLE_STATUSES = {"review", "escalated"}
 
-# 可被人推翻判罚(改派中标者)的任务状态:竞标中(bidding)或执行开始前(pending)
+# Reassign a bid winner only before execution starts.
 AWARD_OVERRIDABLE_STATUSES = {"bidding", "pending"}
 
 
@@ -111,7 +111,7 @@ def _ensure_request_tenant(tenant_id: str, user: User) -> None:
 
 
 def _ensure_team_manager(team: Team, user: User) -> None:
-    """写操作权限:团队创建者(owner)或管理员。"""
+    """Allow changes by the team owner or an administrator."""
     if team.owner_user_id != user.id and not _is_admin_user(user):
         raise HTTPException(status_code=403, detail="Only team owner or administrator can manage this team")
 
@@ -392,14 +392,13 @@ def tl_chat_endpoint(
         raise HTTPException(status_code=400, detail="Team leader agent is unavailable")
     if request.session_id:
         session = db.get(ChatSession, request.session_id)
-        # 同一 Agent 可同时担任多个团队的 TL,必须同时校验 team_id 与「TL 对话」类型,
-        # 否则会把 A 团队的会话写进 B 团队的上下文(任务/审计串线)
+        # A leader can serve multiple teams. Require an interactive conversation from this team.
         if (
             session is None
             or session.tenant_id != team.tenant_id
             or session.team_id != team.id
             or session.agent_id != tl_agent.id
-            or "TL 对话" not in (session.title or "")
+            or session.team_conversation_kind != "tl_chat"
         ):
             raise HTTPException(status_code=404, detail="TL chat session not found")
     else:
@@ -408,7 +407,8 @@ def tl_chat_endpoint(
             tenant_id=team.tenant_id,
             user_id=current_user.id,
             agent_id=tl_agent.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
             status="active",
             team_id=team.id,
         )
@@ -454,7 +454,7 @@ def tl_session_endpoint(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamTLSessionResponse:
-    """get-or-create 团队 TL 会话,供前端跳转工作区聊天(幂等)。"""
+    """Find or create the team leader's chat for the workspace."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -464,14 +464,13 @@ def tl_session_endpoint(
     tl_agent = optional_staff_profile(db, team.tenant_id, leader.agent_id)
     if tl_agent is None or tl_agent.tenant_id != team.tenant_id or tl_agent.status != "active":
         raise HTTPException(status_code=400, detail="Team leader agent is unavailable")
-    # 每个团队只有一个人类群聊。项目领导变更时沿用同一会话并更新承接 Agent，
-    # 避免把同一团队拆成多个与普通单聊冲突的会话。
+    # Keep one conversation per team across leadership changes.
     session = db.exec(
         select(ChatSession)
         .where(
             ChatSession.tenant_id == team.tenant_id,
             ChatSession.team_id == team.id,
-            ChatSession.title.like("%TL 对话%"),
+            ChatSession.team_conversation_kind == "tl_chat",
         )
         .order_by(ChatSession.created_at)
     ).first()
@@ -481,7 +480,8 @@ def tl_session_endpoint(
             tenant_id=team.tenant_id,
             user_id=current_user.id,
             agent_id=tl_agent.id,
-            title=f"团队 {team.name} · TL 对话",
+            title=f"Team {team.name} · TL Chat",
+            team_conversation_kind="tl_chat",
             status="active",
             team_id=team.id,
         )
@@ -499,35 +499,25 @@ def tl_session_endpoint(
     return TeamTLSessionResponse(session_id=session.id)
 
 
-# ---------- 团队 TL 工作台聊天室(按团队维度查询会话与消息) ----------
+# Team conversations and messages
 
 
 def _conversation_kind(session: ChatSession) -> TeamConversationKind:
-    """会话种类按标题前缀判定,与 wakeup.py / tl_chat 端点的命名约定一一对应(测试锁定):
-
-    「团队任务验收:」-> tl_review、「团队任务:」-> member_task、
-    「团队竞标」(竞标:/竞标打分:/竞标裁决:)-> member_bid、
-    其余(「团队 xx · TL 对话」)-> tl_chat。
-    标题前缀是当前唯一的持久化判据(session 无 kind 列),改命名约定需同步改这里。
-    """
-    title = session.title or ""
-    if title.startswith("团队任务验收:"):
-        return "tl_review"
-    if title.startswith("团队任务:"):
-        return "member_task"
-    if title.startswith("团队竞标"):
-        return "member_bid"
-    return "tl_chat"
+    """Treat unknown legacy conversations as read-only and omit injected instructions."""
+    kind = session.team_conversation_kind
+    if kind in {"tl_chat", "tl_review", "member_bid"}:
+        return kind
+    return "member_task"
 
 
 def _tl_conversation_session(db: Session, team: Team) -> ChatSession | None:
-    """已有 TL 对话会话(与 tl/session 端点同判据:「TL 对话」标题,取最早一个)。"""
+    """Find the first existing interactive conversation for this team."""
     return db.exec(
         select(ChatSession)
         .where(
             ChatSession.tenant_id == team.tenant_id,
             ChatSession.team_id == team.id,
-            ChatSession.title.like("%TL 对话%"),
+            ChatSession.team_conversation_kind == "tl_chat",
         )
         .order_by(ChatSession.created_at)
     ).first()
@@ -540,7 +530,7 @@ def list_team_conversations(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamConversationsResponse:
-    """团队会话列表:本租户登录用户可读(对齐 GET tasks);严格按 team_id 过滤,不串团队。"""
+    """Return only conversations that belong to this team in the current tenant."""
     ensure_tenant(db, tenant_id)
     _ensure_request_tenant(tenant_id, current_user)
     team = get_team(db, tenant_id, team_id)
@@ -562,8 +552,7 @@ def list_team_conversations(
             )
         ).all()
     )
-    # 每个会话只用对人可见的消息做摘要；成员执行会话优先取 assistant 回复，
-    # 避免把注入给成员的任务提示误显示成“成员回复”。
+    # Preview the visible reply, excluding internal instructions sent to the employee.
     messages_by_session: dict[str, list[Message]] = {}
     if sessions:
         message_rows = db.exec(
@@ -573,7 +562,7 @@ def list_team_conversations(
         ).all()
         for row in message_rows:
             messages_by_session.setdefault(row.session_id, []).append(row)
-    # member_task 会话由 task.session_id 反向关联任务
+    # Look up the task linked to each member's execution session.
     task_by_session = {
         str(task.session_id): task
         for task in db.exec(
@@ -634,7 +623,7 @@ def list_team_conversation_messages(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> list[TeamConversationMessageRead]:
-    """团队会话消息:会话必须属于本团队(物理隔离),跨团队 sessionId 一律 404。"""
+    """Return messages from this team. Requests for other teams' conversations return 404."""
     ensure_tenant(db, tenant_id)
     _ensure_request_tenant(tenant_id, current_user)
     team = get_team(db, tenant_id, team_id)
@@ -760,7 +749,7 @@ def create_team_task_endpoint(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamTaskRead:
-    """人直接建任务:指定 assignee 直派(同 TL 直派链路);省略则投入任务池竞标。"""
+    """Create a task with a named assignee, or open it for bids if no assignee is specified."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -821,7 +810,7 @@ def export_team_conversation_log(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """下载团队完整审计日志，包含任务调度与全部关联成员会话的原始执行记录。"""
+    """Export the team's audit log, including task transitions and related conversations."""
     ensure_tenant(db, tenant_id)
     _ensure_request_tenant(tenant_id, current_user)
     team = get_team(db, tenant_id, team_id)
@@ -843,7 +832,7 @@ def export_team_conversation_log(
         .order_by(TeamBlackboardEntry.created_at)
     ).all()
 
-    # 兼容旧数据：早期成员执行会话没有 team_id，只通过 TeamTask.session_id 关联。
+    # Include older member sessions linked only through TeamTask.session_id.
     session_rows = db.exec(
         select(ChatSession)
         .where(ChatSession.tenant_id == tenant_id, ChatSession.team_id == team.id)
@@ -873,8 +862,7 @@ def export_team_conversation_log(
         ],
         "wake_events": [row.model_dump(mode="json") for row in wake_rows],
         "blackboard_entries": [row.model_dump(mode="json") for row in blackboard_rows],
-        # 与普通对话日志完全复用同一构建链路：消息、反馈、公开 Trace、原始 AgentEvent、
-        # 模型输入/输出/reasoning 以及工具参数/结果均由 session detail 统一导出。
+        # Reuse the conversation export to include feedback, traces, model calls and tool results.
         "sessions": _session_details_payload(db, tenant_id, ordered_sessions),
     }
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -890,7 +878,7 @@ def list_team_events(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> list[TeamEventRead]:
-    """团队级审计流水:全团队 task_events 按 created_at 倒序聚合,含任务标题。"""
+    """List task events for this team, newest first, with their task titles."""
     ensure_tenant(db, tenant_id)
     _ensure_request_tenant(tenant_id, current_user)
     team = get_team(db, tenant_id, team_id)
@@ -962,7 +950,7 @@ def override_task_award(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamTaskRead:
-    """人推翻竞标判罚(HITL):竞标中或执行开始前可改写中标者并重新派发。"""
+    """Override the winning bid and reassign the task before execution starts."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -1014,7 +1002,7 @@ def override_task_review(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamTaskRead:
-    """人改判 TL 的验收结论(HITL):approve->done / rework->退回重做 / escalate->升级。"""
+    """Override a review decision, approving the task or returning it for rework."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -1038,7 +1026,7 @@ def override_task_review(
             payload=payload,
         )
     else:
-        # 人已升级(escalated)的任务改判不走状态机,直接落库并写审计
+        # Record an explicit override when an escalated task has no normal transition.
         previous = task.status
         task.status = target
         task.version += 1
@@ -1086,7 +1074,7 @@ def resume_team_task(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamTaskRead:
-    """把用户补充信息送回原成员任务,沿用同一个 TeamTask 继续执行。"""
+    """Resume the member's assignment with the additional information supplied by the user."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -1194,7 +1182,7 @@ def create_blackboard_entry(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TeamBlackboardWriteResponse:
-    """人直写黑板:与 TL 裁决写入走同一条轻量流水线。"""
+    """Add a human contribution to the team's shared notes."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -1288,10 +1276,7 @@ def promote_blackboard_entry(
     current_user: User = Depends(get_current_user),
     http_request: Request = None,
 ) -> TeamBlackboardPromoteResponse:
-    """黑板条目沉淀到知识库:拼成 markdown 作为原始资料建 ingest job,异步执行。
-
-    幂等:已沉淀的条目直接返回 citation 里的既有引用,不重复建 job。
-    """
+    """Publish a shared note as Markdown. Return the original job if the note was already submitted."""
     ensure_tenant(db, request.tenant_id)
     _ensure_request_tenant(request.tenant_id, current_user)
     team = get_team(db, request.tenant_id, team_id)
@@ -1310,19 +1295,19 @@ def promote_blackboard_entry(
     if entry.source_task_id:
         source_task = db.get(TeamTask, entry.source_task_id)
         source_task_title = source_task.title if source_task else ""
-    # 内容 + tags 拼成一段 markdown,标注来源团队/任务
-    lines = [f"# 团队黑板沉淀 · {team.name}", ""]
-    lines.append(f"> 来源团队:{team.name}(team_id={team.id})")
+    # Keep the source team, task and tags with the published content.
+    lines = [f"# Shared team notes: {team.name}", ""]
+    lines.append(f"> Source team: {team.name} (team_id={team.id})")
     if entry.source_task_id:
-        lines.append(f"> 来源任务:{source_task_title or entry.source_task_id}(task_id={entry.source_task_id})")
+        lines.append(f"> Source task: {source_task_title or entry.source_task_id} (task_id={entry.source_task_id})")
     if entry.tags_json:
-        lines.append(f"> 标签:{', '.join(str(tag) for tag in entry.tags_json)}")
+        lines.append(f"> Tags: {', '.join(str(tag) for tag in entry.tags_json)}")
     lines.extend(["", entry.content, ""])
     markdown = "\n".join(lines)
     filename = f"team-blackboard-{entry.id}.md"
     from staffdeck_harness.runtime.knowledge_write import KnowledgePublicationContext, publish_document
     if citation.get("publication_state") in {"pending", "outcome_unknown"}:
-        raise HTTPException(409, "本条知识发布尚未确认结果，请先核验原回执，不能重复上传")
+        raise HTTPException(409, "Publication is unconfirmed. Check the original response before uploading again.")
     from sqlalchemy import update
     reserved = {**citation, "publication_state": "pending"}
     claimed = db.exec(update(TeamBlackboardEntry).where(
@@ -1330,7 +1315,7 @@ def promote_blackboard_entry(
     ).values(citation_json=reserved, updated_at=utc_now()))
     db.commit()
     if claimed.rowcount != 1:
-        raise HTTPException(409, "该条目已被其他请求更新，请刷新后查看发布结果")
+        raise HTTPException(409, "Another request updated this entry. Refresh to view the publication result.")
     try:
         receipt = publish_document(KnowledgePublicationContext(db, current_user,
             http_request.headers.get("authorization", "") if http_request else "",
@@ -1339,7 +1324,7 @@ def promote_blackboard_entry(
                 "knowledge_base_id": request.knowledge_base_id or (team.config_json or {}).get("knowledge_base_id"),
                 "filename": filename,
                 "content_base64": base64.b64encode(markdown.encode("utf-8")).decode("ascii"),
-                "title": f"团队黑板:{entry.content[:30]}",
+                "title": f"Shared team note: {entry.content[:30]}",
                 "metadata": {"source": "team_blackboard", "team_id": team.id, "blackboard_entry_id": entry.id},
             })
     except Exception as exc:
@@ -1369,7 +1354,7 @@ def promote_blackboard_entry(
     )
 
 
-# 跨团队统一线程列表:独立前缀 /api/enterprise/team-threads,与 /teams/{team_id} 无冲突
+# Keep the cross-team thread endpoint separate from /teams/{team_id}.
 threads_router = APIRouter(prefix="/api/enterprise/team-threads", tags=["enterprise:teams"])
 
 
@@ -1379,7 +1364,7 @@ def list_team_threads(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> list[TeamThreadRead]:
-    """TL 对话会话 + 任务执行会话,按 updated_at 倒序取 50 条。"""
+    """List up to 50 recently updated team leader and task conversations."""
     ensure_tenant(db, tenant_id)
     _ensure_request_tenant(tenant_id, current_user)
     teams = list(db.exec(select(Team).where(Team.tenant_id == tenant_id)).all())
@@ -1392,7 +1377,7 @@ def list_team_threads(
                     ChatSession.tenant_id == tenant_id,
                     ChatSession.team_id == team.id,
                     ChatSession.agent_id == leader.agent_id,
-                    ChatSession.title.like("%TL 对话%"),
+                    ChatSession.team_conversation_kind == "tl_chat",
                 )
             ).all()
             for session in tl_sessions:
@@ -1402,7 +1387,7 @@ def list_team_threads(
                         team_name=team.name,
                         kind="tl_chat",
                         session_id=session.id,
-                        title=session.title or f"团队 {team.name} · TL 对话",
+                        title=session.title or f"Team {team.name} · TL Chat",
                         updated_at=session.updated_at,
                     )
                 )

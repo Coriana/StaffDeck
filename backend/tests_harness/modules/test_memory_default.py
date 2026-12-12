@@ -1,8 +1,8 @@
-"""Per-module tests for ``memory.default`` (记忆, kind T, slot runtime.memory) and the seam that
+"""Per-module tests for ``memory.default`` (Memory, kind T, slot runtime.memory) and the seam that
 makes memory pluggable on the Harness v3 path.
 
 What "pluggable" must mean here, and what each test pins:
-1. The module is registered, guarded, switchable, placed under 能力 → 记忆 in the admin tree.
+1. The module is registered, guarded, switchable, placed under Capability → Memory in the admin tree.
 2. The built-in provider's ``recall`` returns exactly what ``MemoryService.context_memories``
    returned, in ``memory_read`` shape (behaviour unchanged by default).
 3. ``ProviderMemoryFacade`` speaks the surface the v2 engine reads (``context_memories`` →
@@ -64,15 +64,15 @@ def test_manifest_memory_default(registry, module):
 # --------------------------------------------------------------------------- 2. builtin recall == MemoryService
 
 def _mem(db, **kw):
-    row = MemoryRecord(tenant_id="t1", user_id="u1", username="alice", session_id="s0", kind=kw.pop("kind", "preference"), content=kw.pop("content", "喜欢简短回答"), importance=0.7, metadata_json={"agent_id": kw.pop("agent_id", "a1"), "key": "style"}, created_at=utc_now(), updated_at=utc_now())
+    row = MemoryRecord(tenant_id="t1", user_id="u1", username="alice", session_id="s0", kind=kw.pop("kind", "preference"), content=kw.pop("content", "You prefer short answers."), importance=0.7, metadata_json={"agent_id": kw.pop("agent_id", "a1"), "key": "style"}, created_at=utc_now(), updated_at=utc_now())
     db.add(row)
     db.commit()
     return row
 
 
 def test_builtin_recall_matches_memory_service(db):
-    a = _mem(db, content="喜欢简短回答")
-    _mem(db, content="别的员工的记忆", agent_id="a9")
+    a = _mem(db, content="You prefer short answers.")
+    _mem(db, content="Memories belonging to other employees", agent_id="a9")
     out = [memory_read(r) for r in ProviderMemoryFacade(db, MemoryDefaultModule()).context_memories("t1", "u1", agent_id="a1")]
     from app.memory.service import MemoryService
 
@@ -84,12 +84,12 @@ def test_builtin_recall_matches_memory_service(db):
 # --------------------------------------------------------------------------- 3. facade speaks the v2 surface
 
 def test_facade_rows_round_trip_through_memory_read(db):
-    _mem(db, content="喜欢简短回答")
+    _mem(db, content="You prefer short answers.")
     facade = ProviderMemoryFacade(db, MemoryDefaultModule())
     rows = facade.context_memories("t1", "u1", agent_id="a1")
-    assert rows and memory_read(rows[0])["content"] == "喜欢简短回答"
+    assert rows and memory_read(rows[0])["content"] == "You prefer short answers."
     assert memory_read(rows[0])["kind"] == "preference" and memory_read(rows[0])["metadata"]["key"] == "style"
-    assert facade.recall("t1", "u1", query="ignored", agent_id="a1")[0].content == "喜欢简短回答"
+    assert facade.recall("t1", "u1", query="ignored", agent_id="a1")[0].content == "You prefer short answers."
     assert facade.context_memories("t1", "", agent_id="a1") == [], "no user → no recall"
 
 
@@ -114,7 +114,7 @@ def _registry_with(provider, *, enabled=True, settings=None):
 
     reg = discover_and_install(ModuleRegistry(), settings or FakeSettings())
     reg.set_enabled(MODULE_ID, False)
-    reg.install(ModuleManifest(module_id="memory.vector", name="向量记忆", version="0.1.0", kind=ModuleKind.CODE, contract_version="v1", attaches_to=(SlotName.RUNTIME_MEMORY,), provides_operations=("memory.read/v1",), policy_actions=("memory.read/v1",)), provider, slot=SlotName.RUNTIME_MEMORY, enabled=enabled)
+    reg.install(ModuleManifest(module_id="memory.vector", name="Vector Memory", version="0.1.0", kind=ModuleKind.CODE, contract_version="v1", attaches_to=(SlotName.RUNTIME_MEMORY,), provides_operations=("memory.read/v1",), policy_actions=("memory.read/v1",)), provider, slot=SlotName.RUNTIME_MEMORY, enabled=enabled)
     for slot in SlotName:
         reg.mark_guarded(slot)
     reg.seal()
@@ -122,7 +122,7 @@ def _registry_with(provider, *, enabled=True, settings=None):
 
 
 def test_swapped_provider_is_what_the_turn_recalls(db, monkeypatch):
-    _mem(db, content="DB 里的记忆")  # would be recalled by the builtin; must NOT appear
+    _mem(db, content="Memory stored in the database")  # would be recalled by the builtin; must NOT appear
     reg = _registry_with(_VectorMemory())
     monkeypatch.setattr(registry_mod, "_active", reg)
     provider = resolve_memory_provider()
@@ -136,7 +136,7 @@ def test_swapped_provider_is_what_the_turn_recalls(db, monkeypatch):
 # --------------------------------------------------------------------------- 5. disabled → no memory, not an error
 
 def test_disabled_memory_recalls_nothing(db, monkeypatch):
-    _mem(db, content="DB 里的记忆")
+    _mem(db, content="Memory stored in the database")
     from tests_harness.modules.conftest import FakeSettings
 
     reg = discover_and_install(ModuleRegistry(), FakeSettings())

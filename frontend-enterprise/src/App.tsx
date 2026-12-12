@@ -37,6 +37,7 @@ import {
   employeeDisplayName,
   employeeDisplayNameWithCreator,
   employeeProfile,
+  employeeRoleName,
   isMyEmployeeAgent,
   preferredEmployeeAgent,
 } from "./employee";
@@ -110,7 +111,6 @@ import {
   DIALOG_PRIMARY_BUTTON_CLASS,
 } from "@/lib/enterprise-ui";
 import type { AgentProfileRead, ModelConfigRead, TeamRead } from "./types";
-import { useI18n } from "./i18n";
 
 const ENTERPRISE_SIDEBAR_STORAGE_KEY = "ultrarag_enterprise_sidebar_expanded";
 const MODEL_CONFIGS_UPDATED_EVENT = "ultrarag-enterprise-model-configs-updated";
@@ -143,7 +143,6 @@ function Shell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useI18n();
   const [agents, setAgents] = useState<AgentProfileRead[]>([]);
   const [agentsLoaded, setAgentsLoaded] = useState(false);
   const [scopeTeams, setScopeTeams] = useState<TeamRead[]>([]);
@@ -163,7 +162,7 @@ function Shell({
   const [modelConfigsLoaded, setModelConfigsLoaded] = useState(false);
   const isMobile = useIsMobile();
   const isAdmin = isEnterpriseAdmin(auth.user);
-  const accountRoleLabel = isAdmin ? "管理员" : "";
+  const accountRoleLabel = isAdmin ? "Administrator" : "";
   const isDistillRoute = location.pathname === "/enterprise/skills/distill";
   const [distillVisited, setDistillVisited] = useState(isDistillRoute);
   const selected =
@@ -361,13 +360,13 @@ function Shell({
         `/api/enterprise/teams/${teamId}/tl/session`,
         { tenant_id: TENANT_ID },
       );
-      if (!result.session_id) throw new Error("发起群聊失败");
+      if (!result.session_id) throw new Error("Failed to start group chat");
       setSelectedAgentId(scope);
       persistSharedAgentScope(scope, auth.user.id);
       emitAgentScopeChange(scope);
       navigate(`/workspace/chat/${result.session_id}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : "发起群聊失败");
+      notify.error(error instanceof Error ? error.message : "Failed to start group chat");
     }
   }
 
@@ -383,8 +382,8 @@ function Shell({
   const hasUsableModelConfig = modelConfigs.some((item) => item.enabled);
   const showModelSetupNotice = guidesCompleted && modelConfigsLoaded && !hasUsableModelConfig;
   const modelSetupNoticeText = isAdmin
-    ? t("还没有可用模型配置，数字员工暂不能调用模型。请先完成模型配置。")
-    : t("系统管理员尚未配置可用模型，数字员工暂不能调用模型。请联系管理员完成模型配置。");
+    ? "Set up or enable a model before starting a chat."
+    : "No model is available. Ask an administrator to configure one.";
   const selectedAgent = scopeAgents.find((item) => item.id === selectedAgentId);
   const sidebarAgent = selectedAgent;
   // Routes that operate on a specific employee; show the empty guide when none exist.
@@ -418,10 +417,10 @@ function Shell({
   ) ?? ownPersonalTwins.find((item) => item.status === "active") ?? ownPersonalTwins[0];
   const selectedAgentName = selectedAgent
     ? employeeDisplayName(selectedAgent)
-    : "未选择";
+    : "Not selected";
   const selectedAgentCaption = selectedAgent
     ? selectedAgent.is_overall
-      ? "开放广场"
+      ? "Marketplace"
       : employeeProfile(selectedAgent).roleName
     : "-";
   function openCreateAgentModal() {
@@ -448,7 +447,7 @@ function Shell({
     const isPersonalTwin = !!twin;
     const name = (twin?.name ?? agentForm.name).trim();
     if (!name) {
-      notify.error(t(isPersonalTwin ? "请填写分身名称" : "请填写数字员工姓名"));
+      notify.error(isPersonalTwin ? "Enter a name for your twin" : "Enter a name for the digital employee");
       return;
     }
     const isBlankOnboarding = agentForm.sourceMode !== "copy";
@@ -459,7 +458,7 @@ function Shell({
       try {
         sourceAgent = await api.get<AgentProfileRead>(`/api/enterprise/agents/${encodeURIComponent(sourceAgent.id)}?tenant_id=${TENANT_ID}`);
       } catch (error) {
-        notify.error(error instanceof Error ? error.message : '员工详情加载失败');
+        notify.error(error instanceof Error ? error.message : 'Failed to load employee details.');
         return;
       }
     }
@@ -467,12 +466,11 @@ function Shell({
       !isBlankOnboarding && sourceAgent?.metadata ? sourceAgent.metadata : {};
     const sourceRoleName =
       sourceAgent && !sourceAgent.is_overall
-        ? employeeProfile(sourceAgent).roleName
+        ? employeeRoleName(sourceAgent)
         : "";
-    const roleName = isPersonalTwin ? "个人分身" : (
+    const roleName = isPersonalTwin ? "Personal Twin" : (
       agentForm.roleName.trim() ||
-      (!isBlankOnboarding ? sourceRoleName : "") ||
-      "待补充职位"
+      (!isBlankOnboarding ? sourceRoleName : "")
     );
     const description =
       (twin?.draft.profile.focus ?? agentForm.description).trim() ||
@@ -523,14 +521,14 @@ function Shell({
       }
       setAgentCreateOpen(false);
       window.dispatchEvent(new Event("ultrarag-enterprise-agent-scope-refresh"));
-      notify.success(t(isPersonalTwin ? "个人分身已创建" : "数字员工创建成功"));
+      notify.success(isPersonalTwin ? "Personal twin created" : "Digital employee created");
     } catch (error) {
       if (twin && error instanceof ApiError && error.code === "PERSONAL_TWIN_ALREADY_EXISTS") {
         await loadAgents();
       }
-      notify.error(t(isPersonalTwin
-        ? twinLearningError(error, "创建个人分身失败")
-        : error instanceof Error ? error.message : "创建数字员工失败"));
+      notify.error(isPersonalTwin
+        ? twinLearningError(error, "Could not create the personal twin")
+        : error instanceof Error ? error.message : "Failed to create digital employee");
     } finally {
       setSavingAgent(false);
     }
@@ -589,7 +587,7 @@ function Shell({
                   onClick={() => navigate(EnterpriseRoute.Models)}
                   className="h-[32px] shrink-0 rounded-[8px] bg-[#1a71ff] px-[12px] text-[12px] text-white hover:bg-[#0f5ed7]"
                 >
-                  {t("去配置")}
+                  Configure
                 </UIButton>
               )}
             </div>
@@ -888,18 +886,18 @@ function Shell({
           creatingPersonalTwin ? "personal-twin-creation sm:max-w-[712px]" : "sm:max-w-[520px]",
         )}>
           <DialogTitle className="shrink-0 px-[24px] py-[16px] text-[16px] font-semibold text-foreground">
-            {t(creatingPersonalTwin
-              ? existingPersonalTwin ? "个人分身" : "创建个人分身"
-              : "新建数字员工")}
+            {creatingPersonalTwin
+              ? existingPersonalTwin ? "Personal Twin" : "Create a personal twin"
+              : "New Digital Employee"}
           </DialogTitle>
           <div className="agent-editor-form min-h-0 flex-1 overflow-y-auto px-[24px] pb-[16px]">
             <div className="grid gap-[6px] text-[13px] font-medium">
-              <span id="employee-create-mode-label">创建方式</span>
+              <span id="employee-create-mode-label">Creation Method</span>
               <div role="group" aria-labelledby="employee-create-mode-label" className="inline-flex w-fit gap-[4px] rounded-[10px] border border-border p-[2px]">
                 {[
-                  { label: "从广场复制", value: "copy" as const },
-                  { label: "从空白开始", value: "blank" as const },
-                  { label: "个人分身", value: "personal" as const },
+                  { label: "Copy from Marketplace", value: "copy" as const },
+                  { label: "Start from Scratch", value: "blank" as const },
+                  { label: "Personal Twin", value: "personal" as const },
                 ].map((option) => (
                   <button
                     key={option.value}
@@ -931,7 +929,7 @@ function Shell({
                 onCancel={() => setAgentCreateOpen(false)}
               />
             ) : creatingPersonalTwin && !agentsLoaded ? (
-              <p role="status" className="m-0 py-6 text-sm text-muted-foreground">{t("正在检查个人分身…")}</p>
+              <p role="status" className="m-0 py-6 text-sm text-muted-foreground">Checking for your personal twin…</p>
             ) : creatingPersonalTwin ? (
               <PersonalTwinLearning
                 saving={savingAgent}
@@ -942,7 +940,7 @@ function Shell({
             ) : (
               <>
                 <label>
-                  职位
+                  Position
                   <Input
                     value={agentForm.roleName}
                     onChange={(event) =>
@@ -951,13 +949,13 @@ function Shell({
                         roleName: event.target.value,
                       }))
                     }
-                    placeholder="例如 研发工程师、财务助理"
+                    placeholder="For example: R&D Engineer or Finance Assistant"
                   />
                 </label>
                 <div className="grid content-start gap-[6px]">
                 {agentForm.sourceMode === "copy" && (
                   <label>
-                    复制来源
+                    Copy Source
                     <UISelect
                       value={agentForm.copyFromAgentId || undefined}
                       onValueChange={(value) =>
@@ -971,21 +969,21 @@ function Shell({
                             roleName:
                               prev.roleName ||
                               (nextSource && !nextSource.is_overall
-                                ? employeeProfile(nextSource).roleName
+                                ? employeeRoleName(nextSource)
                                 : ""),
                           };
                         })
                       }
                     >
                       <SelectTrigger className={cn(SELECT_TRIGGER_CLASS, "w-full")}>
-                        <SelectValue placeholder="选择复制来源" />
+                        <SelectValue placeholder="Select Copy Source" />
                       </SelectTrigger>
                       <SelectContent>
                         {sourceAgents.map((agent) => (
                           <SelectItem key={agent.id} value={agent.id}>
                             {agent.is_overall
-                              ? "开放广场"
-                              : `${employeeDisplayNameWithCreator(agent)} · ${employeeProfile(agent).roleName}${isGalleryEmployee(agent) ? " · 广场" : ""}`}
+                              ? "Marketplace"
+                              : `${employeeDisplayNameWithCreator(agent)} · ${employeeProfile(agent).roleName}${isGalleryEmployee(agent) ? " · Marketplace" : ""}`}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -994,12 +992,12 @@ function Shell({
                 )}
                 {agentForm.sourceMode === "blank" && (
                   <div className="agent-definition-note">
-                    从空白开始创建，不继承任何已有配置。
+                    Start from scratch without inheriting any existing configuration.
                   </div>
                 )}
                 </div>
                 <label>
-                  数字员工姓名
+                  Digital Employee Name
                   <Input
                     value={agentForm.name}
                     onChange={(event) =>
@@ -1011,7 +1009,7 @@ function Shell({
                   />
                 </label>
                 <label>
-                  岗位描述
+                  Role Description
                   <Textarea
                     rows={3}
                     value={agentForm.description}
@@ -1021,7 +1019,7 @@ function Shell({
                         description: event.target.value,
                       }))
                     }
-                    placeholder="概括这个数字员工的岗位边界、服务风格和执行重点"
+                    placeholder="Summarize this employee’s role boundaries, service style, and execution priorities."
                   />
                 </label>
               </>
@@ -1035,14 +1033,14 @@ function Shell({
                 disabled={savingAgent}
                 onClick={() => setAgentCreateOpen(false)}
               >
-                取消
+                Cancel
               </UIButton>
               <UIButton
                 className={DIALOG_PRIMARY_BUTTON_CLASS}
                 disabled={savingAgent}
                 onClick={() => void saveAgentCreateModal()}
               >
-                创建
+                Create
               </UIButton>
             </div>
           )}
@@ -1113,9 +1111,6 @@ function AuthedApp({
 }
 
 export default function App() {
-  // Subscribe the application tree to locale changes so locale-sensitive dates
-  // and computed labels update without remounting or losing form state.
-  useI18n();
   const [auth, setAuth] = useState<EnterpriseAuthSession | null>(() =>
     getEnterpriseAuthSession(),
   );

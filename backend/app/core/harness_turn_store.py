@@ -143,7 +143,7 @@ class HarnessTurnStore:
         self,
         record: HarnessTurnRecord | None,
         *,
-        message: str = "用户取消了当前 Harness 执行。",
+        message: str = "The user canceled this run.",
     ) -> bool:
         """Atomically make cancellation the terminal owner for a receipt."""
 
@@ -206,7 +206,7 @@ class HarnessTurnStore:
     ) -> HarnessTurnClaim:
         if existing.request_digest != request_digest:
             raise HarnessTurnConflict(
-                "同一个 client_turn_id 不能用于不同的 Harness 请求。"
+                "The same client_turn_id cannot be reused for a different request."
             )
         if existing.status == "completed" and existing.response_json:
             return HarnessTurnClaim(
@@ -215,15 +215,15 @@ class HarnessTurnStore:
             )
         if existing.status in {"started", "finalizing"}:
             state = (
-                "仍在执行"
+                "is still running"
                 if existing.lease_expires_at > utc_now()
-                else "执行结果未知，需先核对执行记录"
+                else "has an unknown outcome. Check the execution record first"
             )
             raise HarnessTurnConflict(
-                f"该 client_turn_id 对应的 Harness turn {state}，不会重复执行。"
+                f"The turn for this client_turn_id {state}. Do not resubmit it."
             )
         raise HarnessTurnConflict(
-            "该 client_turn_id 已结束且不能自动重试；请使用新的 client_turn_id。"
+            "This turn has ended and cannot be retried automatically. Use a new client_turn_id."
         )
 
     def _fenced_update(
@@ -239,7 +239,7 @@ class HarnessTurnStore:
             values=values,
         ):
             return
-        raise HarnessTurnConflict("Harness turn receipt 已由其他执行者更新。")
+        raise HarnessTurnConflict("Another worker updated the turn receipt.")
 
     def _try_fenced_update(
         self,

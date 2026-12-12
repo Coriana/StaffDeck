@@ -91,7 +91,7 @@ function DetailSkeleton({ kind }: { kind: PlatformDetailKind }) {
 }
 
 /**
- * Full-list view for a single 开放广场 module (/enterprise/platform/:kind).
+ * Full-list view for a single Public gallery module (/enterprise/platform/:kind).
  * Mirrors the main platform page card system inside the standard enterprise page shell.
  */
 export default function PlatformKindDetailView({
@@ -139,14 +139,14 @@ export default function PlatformKindDetailView({
           />
           <div className="mt-5 mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <UIButton variant="ghost" onClick={onBack} className="gap-2 px-1 text-sm text-[#4b635d] hover:text-[#172e2b]">
-              <IconArrowRight className="size-4 rotate-180" />返回开放广场
+              <IconArrowRight className="size-4 rotate-180" />Back to Marketplace
             </UIButton>
             <div className="flex w-full items-center gap-2 sm:w-auto">
               <label className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[9px] border border-[#dce7e3] bg-white px-3 focus-within:border-[#529789] sm:w-[285px]">
                 <IconSearch className="size-4 shrink-0 text-[#5b756d]" />
-                <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="搜索工具" aria-label="搜索工具" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search tools" aria-label="Search tools" className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none" />
               </label>
-              <UIButton variant="outline" size="icon" onClick={onRefresh} disabled={loading} aria-label="刷新" title="刷新" className="size-[38px] shrink-0 border-[#dce7e3] text-[#4b635d]">
+              <UIButton variant="outline" size="icon" onClick={onRefresh} disabled={loading} aria-label="Refresh" title="Refresh" className="size-[38px] shrink-0 border-[#dce7e3] text-[#4b635d]">
                 <IconRefresh className={cn('size-4', loading && 'animate-spin')} />
               </UIButton>
             </div>
@@ -176,7 +176,7 @@ export default function PlatformKindDetailView({
             </ul>
           ) : (
             <p className="m-0 rounded-xl border border-dashed border-[#dce7e3] bg-white px-4 py-8 text-center text-sm text-[#51645e]">
-              {loading ? '加载中' : items.length === 0 ? '暂无开放内容' : '没有匹配的广场内容'}
+              {loading ? 'Loading' : items.length === 0 ? 'No published content' : 'No matching Marketplace items'}
             </p>
           )}
         </main>
@@ -196,12 +196,12 @@ export default function PlatformKindDetailView({
       <div className="mt-[20px] mb-[16px] flex flex-wrap justify-end gap-[16px]">
         <UIButton variant="outline" onClick={onBack} className={RETURN_BUTTON_CLASS}>
           <IconArrowRight className="size-3.5 rotate-180" />
-          返回开放广场
+          Back to Marketplace
         </UIButton>
         {onCreate && (
           <UIButton onClick={onCreate} className="h-8 gap-1 rounded-[10px] bg-[#18181a] px-5 text-[12px] font-normal text-white hover:bg-[#303030]">
             <IconAdd className="size-3.5" />
-            创建开放 Skill
+            Create public Skill
           </UIButton>
         )}
         <UIButton
@@ -211,12 +211,12 @@ export default function PlatformKindDetailView({
           className={RETURN_BUTTON_CLASS}
         >
           <IconRefresh className={cn('size-[14px]', loading && 'animate-spin')} />
-          刷新
+          Refresh
         </UIButton>
       </div>
 
       <div className="flex flex-col gap-[24px] rounded-[20px] bg-white p-[18px_18px_24px_18px] shadow-[0_-4px_16px_0_rgba(0,0,0,0.05)]">
-        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label={`${title}统计`}>
+        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label={`${title} Statistics`}>
           <StatCard value={items.length} label={countLabel} className="max-w-[220px]" />
         </div>
 
@@ -247,7 +247,7 @@ export default function PlatformKindDetailView({
               data-lpignore="true"
               data-bwignore="true"
               value={searchText}
-              placeholder={`搜索${countLabel}`}
+              placeholder={`Search ${countLabel}`}
               onChange={(event) => setSearchText(event.target.value)}
               className="min-w-0 flex-1 border-0 bg-transparent text-[12px] text-[#18181a] outline-none placeholder:text-[#858b9c]"
             />
@@ -259,7 +259,7 @@ export default function PlatformKindDetailView({
           ) : filteredItems.length === 0 ? (
             <div className="grid min-h-[180px] w-full place-items-center content-center gap-[10px] rounded-[18px] border border-dashed border-[#dfe4ec] bg-[#fbfcfd] px-[20px] py-[40px] text-center font-bold text-[#8b94aa]">
               <IconSearch className="size-[20px] shrink-0" />
-              <span>{items.length === 0 ? '暂无开放内容' : '没有匹配的广场内容'}</span>
+              <span>{items.length === 0 ? 'No published content' : 'No matching Marketplace items'}</span>
             </div>
           ) : kind === 'agents' ? (
             <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">

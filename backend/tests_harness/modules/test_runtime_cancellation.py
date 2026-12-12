@@ -1,4 +1,4 @@
-"""Module tests: ``runtime.cancellation`` (中断与恢复) — CancellationModule over the legacy cancel markers."""
+"""Module tests: ``runtime.cancellation`` (Interrupt and restore) — CancellationModule over the legacy cancel markers."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from staffdeck_harness.modules.taxonomy import FIXED_SLOTS, tree
 from .conftest import FakeSettings
 
 MODULE_ID = "runtime.cancellation"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -58,8 +58,8 @@ def test_manifest_runtime_cancellation(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "T" and d["slot"] == "handoff.assignment" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "中断与恢复"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Cancel and resume"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == [] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     assert d["guarded"] is True
@@ -78,7 +78,7 @@ def test_placement_runtime_cancellation(registry):
 # --------------------------------------------------------------------------- 3. disable
 
 def test_disable_runtime_cancellation(registry):
-    """Not switchable: the admin API refuses to stop it (``是平台核心组成部分，不能停用``)."""
+    """Not switchable: the admin API refuses to stop it (``As a core component of the Platform, It can’t be disabled``)."""
 
     d = _describe(registry)
     assert d["kind"] == "T" and d["switchable"] is False

@@ -71,10 +71,7 @@ class HumanHandoffService:
             chat_session.updated_at = utc_now()
             return existing
 
-        # Assignee 优先级:SOP 节点指定 → 当前渠道默认处理人 → 数字员工负责人 → 租户管理员。
-        # 不再从知识库 Contact 概念推断 assignee(知识内容变化会导致处理人不稳定,
-        # 且缺少权限/审计入口)。
-        # 通知渠道随命中的配置走:None=默认投递;"web"=仅网页端;绑定渠道=按该渠道转接。
+        # Prefer the SOP assignee, channel default, employee owner, then tenant administrator.
         configured = next(
             (
                 (user_id, notify_channel)
@@ -216,4 +213,4 @@ class HumanHandoffService:
             text = re.sub(r"\s+", " ", str(candidate or "")).strip()
             if text:
                 return text[:600]
-        return "当前 SOP 需要人工确认后继续执行。"
+        return "This SOP needs human confirmation to continue."

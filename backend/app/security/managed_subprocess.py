@@ -218,14 +218,14 @@ class ManagedProcess:
                 if not nested_job_conflict:
                     _terminate_process_tree(proc, platform)
                     raise ManagedProcessError(
-                        f"Windows 进程隔离初始化失败，子进程未启动：{exc}"
+                        f"Could not initialize Windows process isolation. The subprocess did not start: {exc}"
                     ) from exc
                 try:
                     _resume_windows_process(proc)
                 except OSError as resume_exc:
                     _terminate_process_tree(proc, platform)
                     raise ManagedProcessError(
-                        f"Windows 进程隔离降级后恢复子进程失败：{resume_exc}"
+                        f"Could not resume the Windows subprocess after falling back from process isolation: {resume_exc}"
                     ) from resume_exc
                 isolation_mode = "windows_process_group_fallback"
                 isolation_details = {
@@ -240,7 +240,7 @@ class ManagedProcess:
                     job.close()
                 _terminate_process_tree(proc, platform)
                 raise ManagedProcessError(
-                    f"Windows 进程隔离初始化失败，子进程未启动：{exc}"
+                    f"Could not initialize Windows process isolation. The subprocess did not start: {exc}"
                 ) from exc
         return cls(
             process=proc,

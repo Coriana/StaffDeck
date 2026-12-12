@@ -41,15 +41,17 @@ def test_delete_agent_purges_sessions_membership_tasks_and_handoffs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """删除员工要清空其会话/工作区,并同步清理团队成员关系、定时任务与待处理转接。"""
+    """Deleting an employee also removes their sessions, workspace, team memberships, scheduled
+    tasks and pending handoffs.
+    """
     monkeypatch.setenv("ULTRARAG_DATA_DIR", str(tmp_path / "data"))
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_gone", tenant_id="tenant_demo", name="已删员工"))
-        db.add(AgentProfile(id="agent_keep", tenant_id="tenant_demo", name="保留员工"))
+        db.add(AgentProfile(id="agent_gone", tenant_id="tenant_demo", name="Deleted employee"))
+        db.add(AgentProfile(id="agent_keep", tenant_id="tenant_demo", name="Retention of staff"))
         team = Team(
             tenant_id="tenant_demo",
-            name="增长团队",
+            name="Growth Team",
             owner_user_id="user_admin",
             status="active",
         )
@@ -67,7 +69,7 @@ def test_delete_agent_purges_sessions_membership_tasks_and_handoffs(
                     tenant_id="tenant_demo",
                     user_id="user_admin",
                     agent_id=agent_id,
-                    title=f"会话-{session_id}",
+                    title=f"Conversation-{session_id}",
                     team_id=team.id if session_id == "session_team_gone" else None,
                 )
             )
@@ -77,7 +79,7 @@ def test_delete_agent_purges_sessions_membership_tasks_and_handoffs(
                     tenant_id="tenant_demo",
                     session_id=session_id,
                     role="user",
-                    content="你好",
+                    content="Hello",
                 )
             )
         db.add(
@@ -85,8 +87,8 @@ def test_delete_agent_purges_sessions_membership_tasks_and_handoffs(
                 tenant_id="tenant_demo",
                 agent_id="agent_gone",
                 created_by_user_id="user_admin",
-                title="已删员工任务",
-                prompt="汇总",
+                title="Conversation to delete",
+                prompt="Summary",
             )
         )
         db.add(
@@ -94,8 +96,8 @@ def test_delete_agent_purges_sessions_membership_tasks_and_handoffs(
                 tenant_id="tenant_demo",
                 agent_id="agent_keep",
                 created_by_user_id="user_admin",
-                title="保留员工任务",
-                prompt="汇总",
+                title="Retain Worker Tasks",
+                prompt="Summary",
             )
         )
         db.add(

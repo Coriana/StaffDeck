@@ -62,7 +62,7 @@ def require_scope(scope):
     with channel_session() as db:
         if not scope_is_current(db, scope):
             from staffdeck_harness.contracts.errors import PermissionDenied
-            raise PermissionDenied("渠道已停用、员工已解除挂载或访客会话范围已失效")
+            raise PermissionDenied("The channel was disabled, the employee was unlinked or guest session access expired.")
 
 
 def prepare_channel_execution(db, binding, event, chat_session, user, inbound):
@@ -80,7 +80,7 @@ def prepare_channel_execution(db, binding, event, chat_session, user, inbound):
         conv_key=inbound.conv_key, from_user_id=inbound.from_user_id, account_scope=account_scope)
     mapping = find_channel_identity(db, binding.tenant_id, binding.channel, external_id, account_scope)
     if mapping is None or mapping.staffdeck_user_id != user.id:
-        raise HTTPException(409, "渠道身份绑定已变化，请重新发送消息")
+        raise HTTPException(409, "The channel identity changed. This message cannot be opened.")
     state = dict(chat_session.context_state_json or {})
     receipt = {"actor_id": user.id, "event_id": event.id, "identity_id": mapping.id, "session_id": chat_session.id}
     state["channel_ingress_receipt"] = receipt

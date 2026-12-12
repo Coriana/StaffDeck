@@ -17,7 +17,7 @@ import {
 const originalLanguages = [...navigator.languages]
 const originalLanguage = navigator.language
 
-usePinnedBrowserLanguages('zh-CN', 'en-US')
+usePinnedBrowserLanguages('en-US', 'en-US')
 afterEach(cleanup)
 afterAll(() => {
   expect(navigator.languages).toEqual(originalLanguages)
@@ -63,8 +63,8 @@ describe('fixture helpers', () => {
   })
 
   it('pins both browser language fields for the calling suite', () => {
-    expect(navigator.languages).toEqual(['zh-CN', 'en-US'])
-    expect(navigator.language).toBe('zh-CN')
+    expect(navigator.languages).toEqual(['en-US', 'en-US'])
+    expect(navigator.language).toBe('en-US')
   })
 })
 

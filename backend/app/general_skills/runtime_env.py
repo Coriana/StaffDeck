@@ -62,11 +62,7 @@ def _backend_dir() -> Path:
 
 
 def _bundled_python() -> Path:
-    # 打包态：附带的 python-build-standalone 位置随平台不同。
-    # - macOS .app：runtime 在 Contents/Resources/runtime（放 Resources 是为了 codesign 密封通过），
-    #   sys.executable 在 Contents/MacOS/staffdeck，需跳到同级的 Resources。
-    # - Linux/Windows onedir：runtime 在可执行文件同级 runtime/。
-    # 不用 resource_dir()==sys._MEIPASS（onedir 下指向 _internal/）。
+    # Frozen macOS apps store Python in Contents/Resources/runtime. On Linux and Windows, runtime sits beside the executable, outside the PyInstaller support directory.
     exe_dir = Path(sys.executable).resolve().parent
     if sys.platform == "darwin" and exe_dir.name == "MacOS" and exe_dir.parent.name == "Contents":
         root = exe_dir.parent / "Resources" / "runtime"
@@ -100,7 +96,7 @@ def _create_runtime_venv(python_path: Path) -> None:
     venv_dir.mkdir(parents=True, exist_ok=True)
     venv.EnvBuilder(with_pip=True, clear=False).create(venv_dir)
     if not python_path.exists():
-        raise GeneralSkillRuntimeError(f"通用技能运行环境创建失败：{python_path}")
+        raise GeneralSkillRuntimeError(f"Could not create the general skill runtime: {python_path}")
 
 
 def _ensure_packages(python_path: Path, packages: list[str]) -> None:
@@ -135,7 +131,7 @@ def _ensure_packages(python_path: Path, packages: list[str]) -> None:
     )
     if result.returncode != 0:
         raise GeneralSkillRuntimeError(
-            "通用技能运行环境依赖安装失败："
+            "Failed to install general skill dependencies:"
             + ", ".join(missing)
             + "\n"
             + (result.stderr or result.stdout or "").strip()
@@ -186,9 +182,9 @@ def _parse_requirement(value: str) -> Requirement:
     try:
         requirement = Requirement(value)
     except InvalidRequirement as exc:
-        raise GeneralSkillRuntimeError(f"通用技能依赖声明无效：{value}") from exc
+        raise GeneralSkillRuntimeError(f"Invalid dependency declaration for the general skill: {value}") from exc
     if requirement.url:
-        raise GeneralSkillRuntimeError("通用技能自动依赖仅支持包索引中的版本约束。")
+        raise GeneralSkillRuntimeError("Automatic skill installation supports only package names and version constraints from the package index.")
     return requirement
 
 

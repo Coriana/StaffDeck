@@ -50,7 +50,8 @@ def _invalid_arguments(name: str, error: Any) -> ModuleResult:
     location = ".".join(str(part) for part in path) or "arguments"
     return ModuleResult(success=False, error={
         "code": "INVALID_ARGUMENTS", "retryable": False, "executed": False,
-        "message": f"{name} 的参数在 {location} 未通过 {error.validator} 校验，本次未执行业务操作。请对照初始工具定义或 capability_describe 的 schema 修正字段、类型和嵌套层级。",
+        "message": (f"{name}: {location} failed {error.validator} validation. Nothing ran. "
+                    "Check the field names, types and nesting against the tool schema or capability_describe."),
         "next_action": "correct_arguments",
         "details": {"path": path, "rule": error.validator, "expected": error.validator_value},
     })
@@ -59,17 +60,17 @@ def _invalid_arguments(name: str, error: Any) -> ModuleResult:
 PROXY_TOOLS: dict[str, dict[str, Any]] = {
     "capability_invoke": {
         "operation": "capability.invoke/v1",
-        "description": "按 capability_describe 返回的版本化操作和资源标识调用扩展能力。",
+        "description": "Invoke an extension with the versioned operation and resource ID from capability_describe.",
         "parameters": {"type": "object", "properties": {"operation": {"type": "string"}, "resource_id": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["operation", "resource_id", "arguments"]},
     },
     "knowledge_search": {
         "operation": "knowledge.search/v1",
-        "description": "在当前员工被授权的知识库中检索。返回带引用编号的证据片段。",
+        "description": "Search authorized knowledge bases and return excerpts with citation numbers.",
         "parameters": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "检索问题"},
-                "knowledge_base_ids": {"type": "array", "items": {"type": "string"}, "description": "限定知识库（可选）"},
+                "query": {"type": "string", "description": "Search query"},
+                "knowledge_base_ids": {"type": "array", "items": {"type": "string"}, "description": "Optional knowledge base filter"},
                 "max_chunks": {"type": "integer", "minimum": 1, "maximum": 12},
             },
             "required": ["query"],
@@ -77,19 +78,19 @@ PROXY_TOOLS: dict[str, dict[str, Any]] = {
     },
     "general_skill_read": {
         "operation": "general_skill.consume/v1",
-        "description": "加载一个通用技能包（SKILL.md 与附件）的说明到当前上下文。",
+        "description": "Load a general skill package (SKILL.md and attachments) into the current context.",
         "parameters": {
             "type": "object",
             "properties": {
                 "skill_id": {"type": "string"},
-                "query": {"type": "string", "description": "你打算用该技能解决的问题"},
+                "query": {"type": "string", "description": "Problem to solve with this skill"},
             },
             "required": ["skill_id", "query"],
         },
     },
     "tool_invoke": {
         "operation": "tool.invoke/v1",
-        "description": "调用一个已授权的业务工具（HTTP/MCP/A2A）。arguments 必须符合该工具的 input_schema。",
+        "description": "Invoke an authorized HTTP, MCP or A2A tool. Match arguments to its input_schema.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -101,11 +102,11 @@ PROXY_TOOLS: dict[str, dict[str, Any]] = {
     },
     "sandbox_execute": {
         "operation": "sandbox.execute/v1",
-        "description": "在受控工作区内执行文件或命令工具。",
+        "description": "Run file or command tools in the controlled workspace.",
         "parameters": {
             "type": "object",
             "properties": {
-                "tool": {"type": "string", "description": "受控工具名（如 read_file/write_file/exec_command）"},
+                "tool": {"type": "string", "description": "Tool name, such as read_file, write_file or exec_command"},
                 "arguments": {"type": "object"},
             },
             "required": ["tool", "arguments"],
@@ -113,7 +114,7 @@ PROXY_TOOLS: dict[str, dict[str, Any]] = {
     },
     "capability_describe": {
         "operation": "capability.describe/v1",
-        "description": "列出当前可用的知识库、技能与工具及其 schema。",
+        "description": "List available knowledge bases, skills, tools and their schemas.",
         "parameters": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["knowledge_base", "general_skill", "tool", "all"]}}},
     },
 }
@@ -265,12 +266,13 @@ class CapabilityHost:
             self.fence.check(self.slot)
         except ActivationFenced as exc:
             return ModuleResult(success=False, error={"code": exc.code,
-                "message": "当前执行上下文已关闭或失效，本次未执行业务操作。停止使用旧上下文，等待重新装配。",
+                "message": "This context has closed or expired. Nothing ran. Wait for a new context.",
                 "retryable": False, "executed": False, "next_action": "replan"}), None
         spec = PROXY_TOOLS.get(proxy_name)
         if spec is None:
             return ModuleResult(success=False, error={"code": "TOOL_NOT_AVAILABLE",
-                "message": f"未知系统工具 {proxy_name}，本次未执行业务操作。请使用初始 prompt 中列出的 mcp__staffdeck__ 系统接口；业务名称不能当作代理函数名。",
+                "message": (f"Unknown system tool {proxy_name}. Nothing ran. Use an mcp__staffdeck__ interface "
+                            "listed in the initial prompt. A business tool name is not a proxy function."),
                 "retryable": False, "executed": False, "next_action": "check_system_tool_guide"}), None
         from jsonschema import ValidationError, validate
 
@@ -284,9 +286,9 @@ class CapabilityHost:
             contract = self.registry.operations.get(operation) if self.registry else None
             if contract is None:
                 return ModuleResult(success=False, error={"code": "UNSUPPORTED_CAPABILITY",
-                    "message": "该扩展操作未注册，本次未执行业务操作。业务工具（SOP 里按名字点名的那些）走 "
-                    "tool_invoke + tool_id，不走 capability_invoke；确属扩展模块才先调 "
-                    "capability_describe 取回版本化 operation 与资源 id，不要猜操作名。",
+                    "message": ("This extension is not registered. Nothing ran. Use tool_invoke with tool_id for "
+                                "business tools named by an SOP. For extensions, use capability_describe to find "
+                                "the operation and resource ID before calling capability_invoke."),
                     "retryable": False, "executed": False, "next_action": "capability_describe"}), None
             from jsonschema import ValidationError, validate
 
@@ -340,13 +342,13 @@ class CapabilityHost:
                 {"read_file", "list_directory", "glob", "grep", "file_info", "extract_document_text"}
                 and not (inv.arguments.get("arguments") or {}).get("output_path"))
             if not readable:
-                return ModuleResult.fail("READ_ONLY_TEST", "本次为只读测试，不能执行命令、写文件或调用业务工具。"), None
+                return ModuleResult.fail("READ_ONLY_TEST", "This test is read-only. Commands, writes and business tool calls are disabled."), None
         # 1. activation fence (local, monotonic)
         try:
             self.fence.check(self.slot)
             if (inv.context.tenant_id != self.slot.snapshot.tenant_id
                     or inv.context.agent_id != self.slot.snapshot.staff_id):
-                raise ActivationFenced("调用身份与当前装配不一致")
+                raise ActivationFenced("The call identity is not consistent with the current assembly")
             self._fence_resource(inv)
         except ActivationFenced as exc:
             return ModuleResult(success=False, error={"code": exc.code, "message": exc.message,
@@ -450,7 +452,7 @@ class CapabilityHost:
             if code not in {"INVALID_ARGUMENTS", "SCHEMA_INVALID", NOT_SENT_CODE}:
                 self._postprocess(inv, result, receipt)
                 return ModuleResult.fail(
-                    NOT_SENT_CODE, "业务请求未发送。请检查工具配置后重试原操作。",
+                    NOT_SENT_CODE, "The business request was not sent. Check the tool settings before retrying the original action.",
                     extensions={"original_code": code},
                 ), receipt
         return self._postprocess(inv, result, receipt)
@@ -514,7 +516,7 @@ class CapabilityHost:
             ev = (result.extensions or {}).get("evidence") if isinstance(result.extensions, Mapping) else None
             if inv.operation == "knowledge.search/v1" and isinstance(ev, Mapping):
                 self.evidence.append(dict(ev))
-                # Same trace vocabulary as Harness v2 so the chat UI renders 读取业务资料 with counts.
+                # Keep the Harness v2 event names so the chat trace shows retrieval counts.
                 self._emit("knowledge_result", {
                     "query": {"query": str(inv.arguments.get("query") or "")},
                     "chunks": list(ev.get("chunks") or [])[:12],
@@ -544,16 +546,19 @@ class CapabilityHost:
         tool_ops = {"tool.invoke/v1", "mcp.invoke/v1", "a2a.invoke/v1"}
         operation_ids = {g.resource_id for g in self.slot.grants() if g.operation == inv.operation or (inv.operation in tool_ops and g.operation in tool_ops)}
         if not operation_ids or (inv.binding_id and inv.binding_id not in operation_ids):
-            raise ActivationFenced("该资源未绑定到当前步骤的此项操作，本次未执行业务操作。先用 capability_describe 核对资源 id 与 operation；仍未列出时需修正 SOP/员工绑定，不要直接重试。",
+            raise ActivationFenced("This step does not bind that resource to the requested operation. Nothing ran. "
+                                   "Check capability_describe for the ID and operation or update the SOP bindings.",
                                    details={"reason": "RESOURCE_NOT_BOUND", "operation": inv.operation, "resource_id": inv.binding_id})
         if rtype == "knowledge_base":
             # knowledge picks from the allowlist inside the facade; only require non-empty
             if not allowed.get("knowledge_base"):
-                raise ActivationFenced("当前步骤没有绑定知识库。请检查 SOP/员工的知识库绑定；capability_describe 不会新增授权。",
+                raise ActivationFenced("This step has no bound knowledge base. Check the SOP bindings. "
+                                       "capability_describe does not grant access.",
                                        details={"reason": "RESOURCE_NOT_BOUND", "resource_type": "knowledge_base"})
             return
         if not inv.binding_id or inv.binding_id not in allowed.get(rtype, set()):
-            raise ActivationFenced("资源 id 为空或不在当前步骤的绑定集合中，本次未执行业务操作。请从 capability_describe 返回的 id 选择资源，不使用展示名称代替 id。",
+            raise ActivationFenced("Missing or unbound resource ID. Nothing ran. Use an ID returned by "
+                                   "capability_describe, not a display name.",
                                    details={"reason": "RESOURCE_NOT_BOUND", "resource_type": rtype, "resource_id": inv.binding_id})
 
     def _source_context(self):
@@ -570,9 +575,9 @@ class CapabilityHost:
 
         installed = self.registry.resolve_operation_provider(grant.operation, grant.provider_module_id) if self.registry else None
         if installed is None:
-            raise ModuleSdkError("绑定的能力模块不可用", code="PROVIDER_UNAVAILABLE")
+            raise ModuleSdkError("The binding capability module is not available", code="PROVIDER_UNAVAILABLE")
         if grant.provider_version and grant.provider_version != installed.manifest.version:
-            raise ModuleSdkError("模块版本与执行快照不一致", code="PROVIDER_VERSION_CHANGED")
+            raise ModuleSdkError("Module version differs from the execution snapshot", code="PROVIDER_VERSION_CHANGED")
         catalog_id = self.registry.resolve_catalog_provider(installed).manifest.module_id
         if catalog_id not in self._catalogs:
             self._catalogs[catalog_id] = resolve_source(self.registry, SlotName.RESOURCE_CATALOG, self.db, module_id=catalog_id)
@@ -581,17 +586,17 @@ class CapabilityHost:
                                               grant.resource_id, grant.operation)
         if not isinstance(d, ResourceDescriptor) or (d.ref.type, d.ref.id, d.ref.tenant_id) != (
                 grant.resource_type, grant.resource_id, self.slot.snapshot.tenant_id):
-            raise ModuleSdkError("目录返回了不匹配的资源身份", code="RESOURCE_CONTRACT_INVALID")
+            raise ModuleSdkError("The directory returns the mismatched resource identity", code="RESOURCE_CONTRACT_INVALID")
         tool_ops = {"tool.invoke/v1", "mcp.invoke/v1", "a2a.invoke/v1"}
         if d.operation != grant.operation and not {d.operation, grant.operation} <= tool_ops:
-            raise ModuleSdkError("资源操作与绑定不一致", code="RESOURCE_CONTRACT_INVALID")
+            raise ModuleSdkError("Resource operation is inconsistent with binding", code="RESOURCE_CONTRACT_INVALID")
         if not d.available:
-            raise ModuleSdkError("资源已停用或不可用", code="RESOURCE_UNAVAILABLE")
+            raise ModuleSdkError("Resources are disabled or not available", code="RESOURCE_UNAVAILABLE")
         if grant.resource_digest and grant.resource_digest != d.digest:
-            raise ModuleSdkError("资源版本与当前执行快照不一致", code="CAPABILITY_SNAPSHOT_CHANGED")
+            raise ModuleSdkError("Resource version differs from the current snapshot", code="CAPABILITY_SNAPSHOT_CHANGED")
         previous = self._descriptors.get((grant.operation, grant.resource_id))
         if previous is not None and previous.digest and previous.digest != d.digest:
-            raise ModuleSdkError("资源在本次执行中发生变化，请重新装配", code="CAPABILITY_SNAPSHOT_CHANGED")
+            raise ModuleSdkError("Resources changed during execution. Rebuild the context.", code="CAPABILITY_SNAPSHOT_CHANGED")
         self._descriptors[(grant.operation, grant.resource_id)] = d
         return d
 
@@ -722,7 +727,7 @@ class CapabilityHost:
         from staffdeck_harness.contracts.http_task import AuthorizedHttpTask
         if not isinstance(result, AuthorizedHttpTask):
             error = result.error if isinstance(result, ModuleResult) else None
-            raise ModuleSdkError((error or {}).get('message') or 'HTTP 定义授权未完成',
+            raise ModuleSdkError((error or {}).get('message') or 'HTTP Definition authorization not completed',
                 code=(error or {}).get('code') or 'ASYNC_PROVIDER_UNAVAILABLE')
         return result
 
@@ -742,23 +747,23 @@ class CapabilityHost:
 
         reg = self.registry
         if reg is None:
-            return ModuleResult.fail("ENGINE_UNAVAILABLE", "运行时正在重启，请稍后重试")
+            return ModuleResult.fail("ENGINE_UNAVAILABLE", "The service is restarting. Try again later.")
         pin = self._provider_pin(inv)
         installed = reg.resolve_operation_provider(inv.operation, pin)
         if installed is None:
             if pin:
-                return ModuleResult.fail("PROVIDER_UNAVAILABLE", f"本步骤绑定的能力提供模块 {pin} 未启用或不提供 {inv.operation}", extensions={"pinned": pin, "operation": inv.operation})
-            return ModuleResult.fail("UNSUPPORTED_CAPABILITY", f"没有模块提供能力操作 {inv.operation}")
+                return ModuleResult.fail("PROVIDER_UNAVAILABLE", f"The provider {pin} assigned to this step is disabled or does not support {inv.operation}.", extensions={"pinned": pin, "operation": inv.operation})
+            return ModuleResult.fail("UNSUPPORTED_CAPABILITY", f"No module supports {inv.operation}.")
         provider = installed.provider
         versions = {g.provider_version for g in self.slot.grants()
                     if g.operation == inv.operation and g.provider_module_id == pin
                     and (not inv.binding_id or g.resource_id == inv.binding_id)
                     and g.provider_version is not None}
         if versions and versions != {installed.manifest.version}:
-            return ModuleResult.fail("PROVIDER_VERSION_CHANGED", "能力模块版本与本轮绑定不一致")
+            return ModuleResult.fail("PROVIDER_VERSION_CHANGED", "The capability module version differs from the one bound to this turn.")
         invoke = getattr(provider, "invoke", None)
         if not callable(invoke):
-            return ModuleResult.fail("PROVIDER_INVALID", f"模块 {installed.manifest.module_id} 未实现 invoke()")
+            return ModuleResult.fail("PROVIDER_INVALID", f"Module {installed.manifest.module_id} does not implement invoke().")
         self._emit("capability_provider_selected", {"operation": inv.operation, "module_id": installed.manifest.module_id, "module_version": installed.manifest.version, "pinned": bool(pin)})
         from types import MappingProxyType
         from staffdeck_harness.capabilities.local_services import invoke_local
@@ -787,7 +792,7 @@ class CapabilityHost:
         definition = definition_port(context, inv) if callable(definition_port) and inv.operation == "tool.invoke/v1" else None
         if definition_only:
             if definition is None:
-                raise ModuleSdkError("该模块未提供 HTTP 任务定义", code="ASYNC_PROVIDER_UNAVAILABLE")
+                raise ModuleSdkError("This module does not provide an HTTP task definition", code="ASYNC_PROVIDER_UNAVAILABLE")
         if definition is not None:
             from staffdeck_harness.contracts.http_task import AuthorizedHttpTask
             descriptor = self._descriptors.get((inv.operation, inv.binding_id))
@@ -817,7 +822,7 @@ class CapabilityHost:
             covered = [g for g in grants if not requested or g.resource_id in requested]
             pins = {g.provider_module_id for g in covered}
             if len(pins) > 1:
-                raise ModuleSdkError("本次检索涉及的知识库绑定了不同的检索模块，请分开检索或统一模块", code="PROVIDER_CONFLICT", details={"pins": sorted(str(p) for p in pins)})
+                raise ModuleSdkError("The selected knowledge bases use different search modules. Search them separately or use a common module.", code="PROVIDER_CONFLICT", details={"pins": sorted(str(p) for p in pins)})
             return next(iter(pins), None)
         for g in grants:
             if g.resource_id and inv.binding_id and g.resource_id != inv.binding_id:

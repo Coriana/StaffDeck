@@ -23,35 +23,35 @@ def test_legacy_team_prompt_is_projected_back_to_the_original_user_message() -> 
         "msg_user",
         "user",
         (
-            "你是团队「增长」的 TL。\n"
-            "团队花名册:\n- agent_worker\n"
-            "人的需求:帮我调研竞品\n"
-            "派发任务的唯一方式是输出 JSON。"
+            "You lead the Growth team.\n"
+            "Team roster:\n- agent_worker\n"
+            "Human needs:Help me with the competition\n"
+            "The only way to send a task is to return JSON."
         ),
         {"interaction_mode": "team_tl"},
     )
 
-    assert visible_message_content(row) == "帮我调研竞品"
+    assert visible_message_content(row) == "Help me with the competition"
 
 
 def test_internal_repair_turn_and_its_assistant_reply_are_hidden() -> None:
-    visible_user = _message("msg_visible", "user", "帮我调研竞品")
+    visible_user = _message("msg_visible", "user", "Help me with the competition")
     internal_user = _message(
         "msg_internal",
         "user",
-        "系统提示:请重试",
+        "System Hints:Please retry",
         {"interaction_mode": "team_tl", "message_visibility": "internal"},
     )
     internal_reply = _message(
         "msg_internal_reply",
         "assistant",
-        "内部格式修复结果",
+        "Internal format fixes",
         {"user_message_id": internal_user.id},
     )
     visible_reply = _message(
         "msg_visible_reply",
         "assistant",
-        "已经开始处理",
+        "It’s already been processed",
         {"user_message_id": visible_user.id},
     )
 
@@ -65,15 +65,15 @@ def test_legacy_repair_prompt_is_hidden_without_new_visibility_metadata() -> Non
         "msg_legacy_internal",
         "user",
         (
-            "你是团队「增长」的 TL。\n人的需求:帮我调研竞品\n"
-            "系统提示:你的上一条回复没有包含规定的 ```json 任务代码块,因此没有创建任何任务。"
+            "You lead the Growth team.\nHuman needs:Help me with the competition\n"
+            "System reminder: The last reply lacked the required ```json task block, so no tasks were created."
         ),
         {"interaction_mode": "team_tl"},
     )
     internal_reply = _message(
         "msg_legacy_reply",
         "assistant",
-        "内部重试回复",
+        "Retry Internal Response",
         {"turn_id": internal_user.id},
     )
 

@@ -31,6 +31,7 @@ from app.computer_use import (
 )
 from app.core import AgentLoop
 from app.core.cancellation import cancel_chat_turn, is_chat_turn_cancelled
+from app.core.conversation_projection import ConversationProjection
 from app.core.handoff_reply_service import (  # noqa: F401 - legacy import compatibility
     resume_human_handoff_async as _resume_human_handoff_async,
     resume_human_handoff_worker as _resume_human_handoff_worker,
@@ -107,8 +108,8 @@ from staffdeck_harness.public_output import assistant_output, event_output
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 logger = logging.getLogger(__name__)
-CANCELLED_ASSISTANT_REPLY = "已停止生成"
-INTERRUPTED_ASSISTANT_REPLY = "本次响应中断，请重试发送。"
+CANCELLED_ASSISTANT_REPLY = "Generation stopped"
+INTERRUPTED_ASSISTANT_REPLY = "The response was interrupted. Send your message again."
 STREAM_REPLY_CHUNK_SIZE = 96
 STREAM_RELAY_POLL_SECONDS = 0.08
 STREAM_RELAY_HEARTBEAT_SECONDS = 5.0
@@ -117,7 +118,7 @@ STREAM_INTERRUPTED_TRACEBACK_CHAR_LIMIT = 6000
 MAX_CHAT_ATTACHMENT_BYTES = 12 * 1024 * 1024
 MAX_CHAT_ATTACHMENTS = 8
 SESSION_TITLE_SUMMARY_EVENT = "session_title_summarized"
-SCHEDULE_WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+SCHEDULE_WEEKDAY_LABELS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 EVENT_PAYLOAD_META_KEYS = {"id", "event", "type", "event_type", "created_at", "data"}
 STREAM_RELAY_EVENT_ALIASES = {
     "router_decision_created": "router_decision",
@@ -152,17 +153,11 @@ KNOWLEDGE_TRACE_PHASES = {
     "no_documents",
     "no_buckets",
 }
-SESSION_TITLE_PROMPT = """你是任务派发台的会话标题编辑器。
-
-根据首轮用户需求和员工回复，生成一个简短、可读、具体的中文标题。
-
-要求：
-- 输出 JSON object，格式为 {"title": "..."}。
-- 直接输出标题 JSON，不输出分析、候选标题或解释。
-- 标题 4 到 18 个中文字符优先，最多 24 个字符。
-- 不要使用“新任务”“任务记录”“用户咨询”等空泛标题。
-- 不要包含标点符号、引号、编号、员工名或用户称呼。
-- 如果无法判断，就返回最能概括用户需求的短语。
+SESSION_TITLE_PROMPT = """Write a concise English title for this conversation.
+Summarize the initial request and the employee's response in three to eight words
+(at most 64 characters). If uncertain, describe the user's request.
+Avoid generic titles, names, greetings, numbering, quotes and punctuation.
+Return only a JSON object of the form {"title": "Travel reimbursement requirements"}.
 """
 _session_title_summary_jobs: set[str] = set()
 _session_title_summary_jobs_lock = threading.Lock()
@@ -221,6 +216,7 @@ def session_read(
         is_scheduled=is_scheduled,
         team_id=row.team_id,
         team_name=team_name,
+        team_conversation_kind=row.team_conversation_kind,
         created_at=row.created_at.isoformat(),
         updated_at=row.updated_at.isoformat(),
     )
@@ -454,11 +450,7 @@ def _session_title_summary_payload(db: Session, tenant_id: str, session_id: str)
 
 
 def _normalize_auto_title(value: str) -> str:
-    title = value.strip().strip("\"'“”‘’`")
-    for token in ("\n", "\r", "\t", "：", ":", "。", "，", ",", "；", ";"):
-        title = title.replace(token, " ")
-    title = " ".join(part for part in title.split() if part)
-    return title[:24]
+    return ConversationProjection.fallback_session_title(value)
 
 
 def _fallback_session_title(messages: list[Message]) -> str:
@@ -537,7 +529,7 @@ def _maybe_handle_scheduled_task_request(
     assistant_time = now + timedelta(microseconds=5)
     state_time = now + timedelta(microseconds=6)
     chat_session.updated_at = assistant_time
-    chat_session.summary = f"最近回复：{reply[:120]}"
+    chat_session.summary = f"Latest reply: {reply[:120]}"
     user_message = Message(
         tenant_id=request.tenant_id,
         session_id=chat_session.id,
@@ -571,7 +563,7 @@ def _maybe_handle_scheduled_task_request(
         chat_session.id,
         user_message.id,
         "scheduled_task_intent",
-        "识别定时任务需求",
+        "Identify scheduling requirements",
         created_at=intent_time,
     )
     _add_stream_status_event(
@@ -580,7 +572,7 @@ def _maybe_handle_scheduled_task_request(
         chat_session.id,
         user_message.id,
         "scheduled_task_parse",
-        "解析执行计划",
+        "Parse the schedule",
         created_at=parse_time,
     )
     _add_stream_status_event(
@@ -589,7 +581,7 @@ def _maybe_handle_scheduled_task_request(
         chat_session.id,
         user_message.id,
         "scheduled_task_draft",
-        "生成定时任务草案",
+        "Draft the scheduled task",
         extra=draft_payload,
         created_at=draft_status_time,
     )
@@ -683,11 +675,11 @@ def _add_stream_status_event(
 
 def _scheduled_task_draft_reply(draft: ScheduledTaskDraftRead) -> str:
     lines = [
-        "我已按你选择的定时项目整理成自动任务草案。",
-        f"任务：{draft.title}",
-        f"计划：{_format_draft_schedule(draft)}",
-        f"执行内容：{draft.prompt}",
-        "确认下方卡片后才会启用；确认前不会创建自动任务。",
+        "Here’s a draft task based on the schedule you selected.",
+        f"Task: {draft.title}",
+        f"Plan: {_format_draft_schedule(draft)}",
+        f"Instructions: {draft.prompt}",
+        "Confirm the card below to create the scheduled task. Nothing runs until you confirm.",
     ]
     return "\n".join(lines)
 
@@ -697,19 +689,22 @@ def _format_draft_schedule(draft: ScheduledTaskDraftRead) -> str:
 
 
 def _format_once_schedule(schedule: dict) -> str:
-    return f"一次性 {schedule.get('run_at') or '待确认时间'}"
+    return f"One-time {schedule.get('run_at') or 'Time to be confirmed'}"
 
 
 def _format_weekly_schedule(schedule: dict) -> str:
-    return f"每周 {_format_weekday_labels(schedule.get('weekdays'))} {schedule.get('time') or DEFAULT_TASK_TIME}"
+    return f"Weekly {_format_weekday_labels(schedule.get('weekdays'))} {schedule.get('time') or DEFAULT_TASK_TIME}"
 
 
 def _format_monthly_schedule(schedule: dict) -> str:
-    return f"每月 {schedule.get('day_of_month') or 1} 号 {schedule.get('time') or DEFAULT_TASK_TIME}"
+    return (
+        f"Monthly on day {schedule.get('day_of_month') or 1} "
+        f"at {schedule.get('time') or DEFAULT_TASK_TIME}"
+    )
 
 
 def _format_daily_schedule(schedule: dict) -> str:
-    return f"每天 {schedule.get('time') or DEFAULT_TASK_TIME}"
+    return f"Daily {schedule.get('time') or DEFAULT_TASK_TIME}"
 
 
 SCHEDULE_TEXT_FORMATTERS: dict[str, Callable[[dict], str]] = {
@@ -738,13 +733,13 @@ def _format_weekday_labels(value: object) -> str:
         day = int(text)
         if 0 <= day < len(SCHEDULE_WEEKDAY_LABELS):
             labels.append(SCHEDULE_WEEKDAY_LABELS[day])
-    return "、".join(labels) or SCHEDULE_WEEKDAY_LABELS[0]
+    return ", ".join(labels) or SCHEDULE_WEEKDAY_LABELS[0]
 
 
 def _scheduled_task_trace_detail(payload: dict) -> str | None:
     title = str(payload.get("title") or "").strip()
     schedule = _format_scheduled_task_schedule(payload.get("schedule_type"), payload.get("schedule"))
-    detail = " · ".join(part for part in (title, schedule, "等待确认后启用") if part)
+    detail = " · ".join(part for part in (title, schedule, "Enable after confirmation") if part)
     return detail or None
 
 
@@ -754,21 +749,21 @@ def _scheduled_task_trace_lines(payload: dict, *, state: str = "completed") -> l
         {
             "id": "scheduled_task_intent",
             "kind": "decision",
-            "text": "识别定时任务需求",
-            "detail": "用户选择了创建定时任务模式",
+            "text": "Identify scheduling requirements",
+            "detail": "The user chose to create a scheduled task.",
             "state": "completed",
         },
         {
             "id": "scheduled_task_parse",
             "kind": "decision",
-            "text": "解析执行计划",
-            "detail": f"计划：{schedule}" if schedule else None,
+            "text": "Parse the schedule",
+            "detail": f"Plan: {schedule}" if schedule else None,
             "state": "completed",
         },
         {
             "id": "scheduled_task_draft",
             "kind": "decision",
-            "text": "生成定时任务草案",
+            "text": "Draft the scheduled task",
             "detail": _scheduled_task_trace_detail(payload),
             "state": state,
         },
@@ -871,14 +866,14 @@ async def upload_chat_attachments(
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded")
     if len(files) > MAX_CHAT_ATTACHMENTS:
-        raise HTTPException(status_code=400, detail=f"最多一次上传 {MAX_CHAT_ATTACHMENTS} 个文件")
+        raise HTTPException(status_code=400, detail=f"Up to one upload {MAX_CHAT_ATTACHMENTS} A file")
     parsed: list[ChatAttachmentRead] = []
     from app.session.attachment_store import stage_chat_attachment
 
     for file in files:
         data = await file.read()
         if len(data) > MAX_CHAT_ATTACHMENT_BYTES:
-            raise HTTPException(status_code=413, detail=f"{file.filename or '文件'} 超过上传大小限制")
+            raise HTTPException(status_code=413, detail=f"{file.filename or 'File'} exceeds the upload limit.")
         attachment = parse_chat_attachment(
             file.filename or "uploaded-file",
             file.content_type,
@@ -991,7 +986,7 @@ def chat_turn(
         raise HTTPException(status_code=400, detail="Message cannot be empty")
     original_message = request.message
     if team_tl_team is not None:
-        # 团队 TL 会话:注入团队上下文(花名册/未闭环任务/黑板/派任务格式)后再走正常引擎
+        # Include the roster, open tasks, shared notes and delegation format for team leader chats.
         request = request.model_copy(
             update={
                 "context_injection": build_tl_chat_context(
@@ -1011,8 +1006,7 @@ def chat_turn(
     from staffdeck_harness.runtime.services import runtime_services
     _schedule_session_title_summary(request.tenant_id, request.user_id, response.session_id, request.agent_id, data_services=runtime_services(db))
     if team_tl_team is not None:
-        # TL 回复后处理:解析派任务块并创建任务(与 tl_chat 端点同语义);
-        # 后处理失败不影响本轮回复
+        # Extract assignments after the reply. A processing error must not discard the reply.
         try:
             process_tl_reply(
                 db,
@@ -1073,7 +1067,7 @@ def chat_stream(
         raise HTTPException(status_code=400, detail="Message cannot be empty")
     original_message = request.message
     if team_tl_team_id is not None:
-        # 团队 TL 会话:注入团队上下文(花名册/未闭环任务/黑板/派任务格式)后再走正常引擎
+        # Include the same team context in streaming and non-streaming turns.
         request = request.model_copy(
             update={
                 "context_injection": build_tl_chat_context(
@@ -1140,14 +1134,14 @@ def chat_stream(
                             request.tenant_id,
                             chat_session.id,
                             "stream_status",
-                            {"phase": "scheduled_task_intent", "text": "识别定时任务需求"},
+                            {"phase": "scheduled_task_intent", "text": "Identify scheduling requirements"},
                         )
                         _persist_relay_only_event(
                             worker_db,
                             request.tenant_id,
                             chat_session.id,
                             "stream_status",
-                            {"phase": "scheduled_task_parse", "text": "解析执行计划"},
+                            {"phase": "scheduled_task_parse", "text": "Parse the schedule"},
                         )
                     scheduled_response = _maybe_handle_scheduled_task_request(worker_db, request, chat_session)
                     if scheduled_response:
@@ -1171,7 +1165,7 @@ def chat_stream(
                             "stream_status",
                             {
                                 "phase": "scheduled_task_draft",
-                                "text": "生成定时任务草案",
+                                "text": "Draft the scheduled task",
                                 **draft.model_dump(mode="json"),
                                 **turn_payload,
                             },
@@ -1254,8 +1248,7 @@ def chat_stream(
                             data_services=data_services,
                         )
                         if team_tl_team_id is not None:
-                            # 团队 TL 会话:complete 后做派任务后处理(与 tl_chat 端点同语义);
-                            # 后处理失败不影响本轮回复
+                            # Extract assignments after completion without disrupting delivery of the final reply.
                             try:
                                 tl_team = worker_db.get(Team, team_tl_team_id)
                                 tl_session = worker_db.get(
@@ -1320,7 +1313,7 @@ def chat_stream(
                             str(exc) or "stream worker failed",
                             error_details={
                                 **(
-                                    {"error_code": "AGENT_UNAVAILABLE", "message": "此数字员工不再可用"}
+                                    {"error_code": "AGENT_UNAVAILABLE", "message": "This employee is no longer available"}
                                     if unavailable else {}
                                 ),
                                 "error_type": exc.__class__.__name__,
@@ -1568,7 +1561,7 @@ def _persist_chat_turn_cancelled(
                 "user_message_id": message_id,
                 "client_turn_id": client_turn_id or None,
                 "phase": "cancelled",
-                "text": "已停止生成",
+                "text": "Generation stopped",
                 "cancelled_by_user_id": cancelled_by_user_id,
             },
             created_at=now,
@@ -1632,7 +1625,7 @@ def _cancel_harness_turn_receipt(
             status="cancelled",
             error_json={
                 "code": "CANCELLED",
-                "message": "用户取消了当前 Harness 执行。",
+                "message": "The user canceled this run.",
             },
             finished_at=now,
             updated_at=now,
@@ -1706,7 +1699,7 @@ def _ensure_cancelled_assistant_message(
             created_at=created_at,
         )
     )
-    chat_session.summary = f"最近回复：{CANCELLED_ASSISTANT_REPLY}"
+    chat_session.summary = f"Latest reply: {CANCELLED_ASSISTANT_REPLY}"
     chat_session.updated_at = created_at
     db.add(chat_session)
     return True
@@ -1735,7 +1728,7 @@ def _persist_chat_turn_interrupted(
         "user_message_id": message_id,
         "client_turn_id": client_turn_id or None,
         "phase": "interrupted",
-        "text": "响应生成中断",
+        "text": "Response interrupted",
         "reason": reason[:2000],
     }
     if error_details:
@@ -1888,7 +1881,7 @@ def _ensure_interrupted_assistant_message(
             created_at=created_at,
         )
     )
-    chat_session.summary = f"最近回复：{INTERRUPTED_ASSISTANT_REPLY}"
+    chat_session.summary = f"Latest reply: {INTERRUPTED_ASSISTANT_REPLY}"
     chat_session.updated_at = created_at
     db.add(chat_session)
     return True
@@ -2014,7 +2007,7 @@ def list_chat_sessions(
                     ),
                     and_(
                         ChatSession.team_id.is_not(None),
-                        ChatSession.title.like("%TL 对话%"),
+                        ChatSession.team_conversation_kind == "tl_chat",
                     ),
                 ),
             )
@@ -2389,7 +2382,7 @@ def create_human_handoff(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> HumanHandoffRead:
-    """用户在会话里主动转人工：复用 SOP 节点转人工的建单逻辑，处理人按数字员工负责人解析。"""
+    """Create a user-requested handoff using the SOP assignment rules."""
     from app.core.human_handoff_service import HumanHandoffService
     from app.observability import EventLog
     from app.session.session_schema import StepAgentResult
@@ -2399,8 +2392,8 @@ def create_human_handoff(
     if chat_session.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Only the session owner can request a handoff")
     service = HumanHandoffService(db, EventLog(db))
-    reason_text = "；".join(item for item in request.reasons if item)
-    question = "；".join(item for item in (reason_text, request.note.strip()) if item)
+    reason_text = "; ".join(item for item in request.reasons if item)
+    question = "; ".join(item for item in (reason_text, request.note.strip()) if item)
     row = service.create(
         request.tenant_id,
         chat_session,
@@ -2690,7 +2683,7 @@ def _is_chat_agent_unavailable(exc: Exception, agent_id: str | None) -> bool:
         return True
     if not isinstance(exc, PermissionDenied):
         return False
-    return exc.message == "target Staff unavailable" or (
+    return (
         exc.details.get("operation") == "staff.use/v1"
         and exc.details.get("resource_type") == "agent"
         and exc.details.get("resource") == agent_id
@@ -2718,23 +2711,23 @@ def _ensure_chat_agent_available(
             SourceContext(tenant_id, agent_id, user_id=current_user.id), get_profile(settings))
     except PermissionDenied as exc:
         if _is_chat_agent_unavailable(exc, agent_id):
-            code = 404 if exc.message == "target Staff unavailable" else 403
+            code = 404 if exc.code == "STAFF_NOT_FOUND" else 403
             raise HTTPException(
                 status_code=code,
-                detail={"code": "AGENT_UNAVAILABLE", "message": "此数字员工不再可用"},
+                detail={"code": "AGENT_UNAVAILABLE", "message": "This employee is no longer available"},
             ) from exc
         raise HTTPException(status_code=403, detail=exc.to_dict()) from exc
     except ModuleSdkError as exc:
         status = 404 if exc.code == "STAFF_NOT_FOUND" else 503
         detail = (
-            {"code": "AGENT_UNAVAILABLE", "message": "此数字员工不再可用"}
+            {"code": "AGENT_UNAVAILABLE", "message": "This employee is no longer available"}
             if status == 404 else exc.to_dict()
         )
         raise HTTPException(status_code=status, detail=detail) from exc
     if ref.attributes.get("is_overall"):
         raise HTTPException(
             status_code=404,
-            detail={"code": "AGENT_UNAVAILABLE", "message": "此数字员工不再可用"},
+            detail={"code": "AGENT_UNAVAILABLE", "message": "This employee is no longer available"},
         )
     return ref
 
@@ -2764,33 +2757,24 @@ def _ensure_chat_session_available(db: Session, tenant_id: str, user_id: str, se
     row = db.get(ChatSession, session_id)
     if not row or row.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail="Session not found")
-    # 团队会话(team_id 非空)对本租户成员开放发言(如 TL 工作台聊天室);
-    # 普通会话仍仅创建者可见
+    # Team conversations are shared within the tenant. Other conversations are private to their creator.
     if row.user_id != user_id and not row.team_id:
         raise HTTPException(status_code=404, detail="Session not found")
     return row
 
 
 def _ensure_team_session_human_writable(chat_session: ChatSession) -> None:
-    """团队内部会话(任务执行/竞标/验收)仅可查看,不允许人工 /turn、/stream 写入。
-
-    判据与 _team_tl_session_team 一致:只有「TL 对话」标题的团队会话才对人类开放发言,
-    其余团队会话由唤醒机制自主驱动,人工写入会污染任务历史并绕过 Agent 权限校验。
-    """
-    if chat_session.team_id and "TL 对话" not in (chat_session.title or ""):
+    """Only team leader chats accept user turns. Task, bid and review sessions are read-only."""
+    if chat_session.team_id and chat_session.team_conversation_kind != "tl_chat":
         raise HTTPException(status_code=403, detail="Team execution sessions are read-only")
 
 
 def _team_tl_session_team(db: Session, chat_session: ChatSession) -> Team | None:
-    """识别团队 TL 会话:session 挂 team_id 且绑定 agent 是该团队现任 TL。
-
-    非 TL 的团队会话(任务执行/竞标等)不对人直接聊,返回 None(不注入、不后处理)。
-    """
+    """Return the team for an interactive conversation with its current leader."""
     if not chat_session.team_id or not chat_session.agent_id:
         return None
-    # 团队会话全量绑定 team_id 后,任务验收/竞标打分等会话同样挂在 TL 名下;
-    # 只有「TL 对话」标题的会话才按人对 TL 聊天处理(与 team-threads 列表同判据)
-    if "TL 对话" not in (chat_session.title or ""):
+    # Reviews and bid scoring also run as the leader. Only TL Chat accepts user messages.
+    if chat_session.team_conversation_kind != "tl_chat":
         return None
     team = db.get(Team, chat_session.team_id)
     if team is None or team.tenant_id != chat_session.tenant_id or team.status != "active":
@@ -3088,15 +3072,15 @@ def _general_skill_trace_failed(phase: str) -> bool:
 def _error_trace_text(payload: dict, *, interrupted: bool = False) -> str:
     code = str(payload.get("code") or "").strip()
     if code == "LLM_ERROR":
-        return "模型调用失败"
+        return "Model Call Failed"
     if interrupted:
-        return "响应生成中断"
+        return "Response interrupted"
     if code:
-        return f"执行失败 {code}"
+        return f"Execution failed {code}"
     error_type = str(payload.get("error_type") or "").strip()
     if error_type:
-        return f"执行失败 {error_type}"
-    return "执行失败"
+        return f"Execution failed {error_type}"
+    return "Execution failed"
 
 
 def _error_trace_detail(payload: dict) -> str | None:
@@ -3114,14 +3098,14 @@ def _general_skill_trace_output(payload: dict, phase: str) -> dict[str, str]:
         return {
             "output": output,
             "outputLanguage": _trace_payload_language(output),
-            "outputTitle": "查看运行输出",
+            "outputTitle": "View Run Output",
         } if output else {}
     if phase == "stderr_chunk":
         output = _trace_payload_text(payload.get("stderr_preview") or payload.get("text"))
         return {
             "output": output,
             "outputLanguage": _trace_payload_language(output),
-            "outputTitle": "查看错误输出",
+            "outputTitle": "View Error Output",
         } if output else {}
     if phase in {"code_finished", "code_timeout"}:
         result: dict[str, object] = {}
@@ -3137,7 +3121,7 @@ def _general_skill_trace_output(payload: dict, phase: str) -> dict[str, str]:
         return {
             "output": output,
             "outputLanguage": _trace_payload_language(output),
-            "outputTitle": "查看超时结果" if phase == "code_timeout" else "查看执行结果",
+            "outputTitle": "View Timeout Result" if phase == "code_timeout" else "View Execution Result",
         } if output else {}
     if phase.startswith("reflection_"):
         result: dict[str, object] = {}
@@ -3153,81 +3137,81 @@ def _general_skill_trace_output(payload: dict, phase: str) -> dict[str, str]:
         return {
             "output": output,
             "outputLanguage": _trace_payload_language(output),
-            "outputTitle": "查看校验详情",
+            "outputTitle": "View Validation Details",
         } if result and output else {}
     return {}
 
 
 _FRAME_STATUS_TEXTS = {
-    "completed": "任务执行完成",
-    "awaiting_user": "等待用户补充信息",
-    "handoff": "已转人工处理",
-    "action_budget": "本轮处理已达上限",
-    "failed": "任务执行失败",
-    "blocked": "暂时无法继续处理",
-    "cancelled": "任务已取消",
+    "completed": "Task completed",
+    "awaiting_user": "Waiting for more information",
+    "handoff": "Handed off for human review",
+    "action_budget": "Action limit reached for this turn",
+    "failed": "Task failed",
+    "blocked": "Cannot continue at this time",
+    "cancelled": "Task canceled",
 }
 
 _SKILL_STATE_LABELS = {
-    "suspended": "挂起SOP",
-    "pending": "等待SOP",
-    "select": "选择SOP",
-    "switch": "切换SOP",
-    "resume": "恢复SOP",
-    "advance": "推进SOP",
+    "suspended": "Paused SOP",
+    "pending": "Queued SOP",
+    "select": "Select SOP",
+    "switch": "Switch SOP",
+    "resume": "Resume SOP",
+    "advance": "Advance SOP",
 }
 
 _SKILL_STATE_LABELS_FRIENDLY = {
-    "suspended": "已暂停",
-    "pending": "排队处理",
-    "select": "进入流程",
-    "switch": "切换流程",
-    "resume": "恢复流程",
-    "advance": "推进流程",
+    "suspended": "Paused",
+    "pending": "Queued",
+    "select": "Starting workflow",
+    "switch": "Switch workflow",
+    "resume": "Resuming workflow",
+    "advance": "Advance workflow",
 }
 
 _SKILL_EVENT_LABELS = {
-    "skill_started": "选择SOP",
-    "skill_resumed": "恢复SOP",
-    "skill_step_changed": "推进SOP",
+    "skill_started": "Select SOP",
+    "skill_resumed": "Resume SOP",
+    "skill_step_changed": "Advance SOP",
 }
 
 _SKILL_EVENT_LABELS_FRIENDLY = {
-    "skill_started": "进入流程",
-    "skill_resumed": "恢复流程",
-    "skill_step_changed": "推进流程",
+    "skill_started": "Starting workflow",
+    "skill_resumed": "Resuming workflow",
+    "skill_step_changed": "Advance workflow",
 }
 
 _STEP_EXACT_LABELS = {
-    "end": "流程结束",
-    "start": "开始处理",
-    "reply_final_result": "反馈最终结果",
+    "end": "End of process",
+    "start": "Start processing",
+    "reply_final_result": "Final feedback",
 }
 
-# 内置能力与文件/命令工具的中文名（不走 tools 表的保留能力）。
+# Built-in capabilities and file commands have no editable tool record.
 _RESERVED_TOOL_LABELS = {
-    "capability_search": "检索可用能力",
-    "capability_describe": "查看能力详情",
-    "knowledge_search": "检索知识库",
-    "exec_command": "执行命令",
-    "read_file": "读取文件",
-    "extract_document_text": "提取文档内容",
-    "write_file": "写入文件",
-    "edit_file": "编辑文件",
-    "list_directory": "查看目录",
-    "glob": "查找文件",
-    "grep": "搜索文件内容",
-    "file_info": "查看文件信息",
-    "publish_artifact": "发布产物",
-    "mkdir": "创建目录",
-    "delete_file": "删除文件",
-    "move_file": "移动文件",
-    "copy_file": "复制文件",
+    "capability_search": "Find capabilities",
+    "capability_describe": "View Capability Details",
+    "knowledge_search": "Retrieve Knowledge Base",
+    "exec_command": "Run command",
+    "read_file": "Read file",
+    "extract_document_text": "Extract Document Contents",
+    "write_file": "Write file",
+    "edit_file": "Edit File",
+    "list_directory": "List directory",
+    "glob": "Find Files",
+    "grep": "Search for file contents",
+    "file_info": "View File Information",
+    "publish_artifact": "Publish artifact",
+    "mkdir": "Create Directory",
+    "delete_file": "Delete File",
+    "move_file": "Move File",
+    "copy_file": "Copy File",
 }
 
 _SKILL_COMPLETED_REASON_LABELS = {
-    "step_completed": "全部步骤已完成",
-    "stale_terminal_state": "会话状态已更新，流程自动结束",
+    "step_completed": "All steps completed",
+    "stale_terminal_state": "Session status changed. The workflow ended automatically.",
 }
 
 
@@ -3257,27 +3241,27 @@ def _fallback_step_label(step_id: str) -> str | None:
         )
 
     if has_word("handoff", "escalate", "manual", "human"):
-        return "转人工处理"
+        return "Hand Off to Human"
     if has_word("final", "last") and has_word("reply", "answer", "result", "feedback"):
-        return "反馈最终结果"
+        return "Final feedback"
     if has_word("collect", "gather"):
-        return "收集需要的信息"
+        return "Collect required information"
     if has_word("confirm", "verify", "validate", "check"):
-        return "核对信息"
+        return "Checking information"
     if has_word("identify", "recognize", "detect", "intent"):
-        return "识别用户需求"
+        return "Recognize user needs"
     if has_word("summarize", "summary", "recap"):
-        return "总结处理情况"
+        return "Summarize the outcome"
     if has_word("schedule", "remind", "appointment", "reservation"):
-        return "安排提醒"
+        return "Schedule an appointment"
     if has_word("apolog", "comfort", "soothe"):
-        return "安抚用户"
+        return "Reassure the user"
     if has_word("reply", "answer", "respond", "feedback", "notify", "inform", "send", "message"):
-        return "反馈处理结果"
+        return "Share the result"
     if has_word("end", "finish", "close", "done", "complete"):
-        return "流程结束"
+        return "End of process"
     if has_word("start", "begin", "init"):
-        return "开始处理"
+        return "Start processing"
     return None
 
 
@@ -3321,27 +3305,27 @@ def _harness_event_trace_line(
         step_id = str(payload.get("step_id") or "").strip()
         if step_names is None:
             detail_parts = [
-                "SOP TaskFrame" if kind == "sop" else "对话 TaskFrame",
-                f"步骤 {step_id}" if step_id else "",
+                "SOP TaskFrame" if kind == "sop" else "Chat TaskFrame",
+                f"Step {step_id}" if step_id else "",
                 (
-                    f"单步上限 {payload.get('step_timeout_seconds')} 秒"
+                    f"Step limit {payload.get('step_timeout_seconds')} seconds"
                     if payload.get("step_timeout_seconds")
                     else ""
                 ),
                 (
-                    f"Harness 最多 {payload.get('harness_max_actions')} 轮"
+                    f"Harness action limit: {payload.get('harness_max_actions')}"
                     if payload.get("harness_max_actions")
                     else ""
                 ),
             ]
         else:
             detail_parts = [
-                f"当前环节 {_resolve_step_label(step_id, step_names, skill_hint)}" if step_id else "",
+                f"Current step: {_resolve_step_label(step_id, step_names, skill_hint)}" if step_id else "",
             ]
         return {
             "id": f"harness_frame_{frame_id}",
             "kind": "skill" if kind == "sop" else "decision",
-            "text": f"开始SOP {skill_name}" if kind == "sop" and skill_name else "开始执行任务",
+            "text": f"Start SOP {skill_name}" if kind == "sop" and skill_name else "Start task execution",
             "detail": " · ".join(part for part in detail_parts if part) or None,
             "state": "running",
         }
@@ -3354,23 +3338,23 @@ def _harness_event_trace_line(
         failed = status in {"failed", "blocked", "cancelled"}
         if step_names is None:
             detail_parts = [
-                f"状态 {status}",
-                f"步骤 {step_id}" if step_id else "",
-                f"执行 {action_count} 个动作" if isinstance(action_count, int) else "",
+                f"Status {status}",
+                f"Step {step_id}" if step_id else "",
+                f"Actions executed: {action_count}" if isinstance(action_count, int) else "",
             ]
             if kind == "sop" and skill_name:
                 if failed:
-                    text = f"SOP执行失败 {skill_name}"
+                    text = f"SOP execution failed: {skill_name}"
                 elif status == "awaiting_user":
-                    text = f"等待用户补充 {skill_name}"
+                    text = f"Waiting for user input: {skill_name}"
                 else:
-                    text = f"SOP任务执行完成 {skill_name}"
+                    text = f"SOP completed: {skill_name}"
             else:
-                text = "任务执行失败" if failed else "任务执行完成"
+                text = "Task failed" if failed else "Task completed"
         else:
-            text = _FRAME_STATUS_TEXTS.get(status, "任务执行失败" if failed else "任务执行完成")
+            text = _FRAME_STATUS_TEXTS.get(status, "Task failed" if failed else "Task completed")
             detail_parts = [
-                f"共执行 {action_count} 个操作" if isinstance(action_count, int) else "",
+                f"Actions executed: {action_count}" if isinstance(action_count, int) else "",
             ]
         return {
             "id": f"harness_frame_{frame_id}",
@@ -3386,16 +3370,16 @@ def _harness_event_trace_line(
             return {
                 "id": f"harness_action_{frame_id}_{payload.get('call_id') or iteration or event.id}",
                 "kind": "tool",
-                "text": f"调用能力 {display_tool_name}" if display_tool_name else "调用能力",
-                "detail": f"第 {iteration} 个动作" if iteration else None,
+                "text": f"Call capability {display_tool_name}" if display_tool_name else "Call capability",
+                "detail": f"Action {iteration}" if iteration else None,
                 "state": "running",
             }
         if action == "finish":
             return {
                 "id": f"harness_finish_{frame_id}_{iteration or event.id}",
                 "kind": "decision",
-                "text": "整理任务结果",
-                "detail": f"第 {iteration} 个动作" if iteration else None,
+                "text": "Compile task results",
+                "detail": f"Action {iteration}" if iteration else None,
                 "state": "completed",
             }
         return None
@@ -3407,8 +3391,8 @@ def _harness_event_trace_line(
         return {
             "id": f"harness_mcp_app_{frame_id}_{event.id}",
             "kind": "tool",
-            "text": f"展示 MCP App {app_tool_name}" if app_tool_name else "展示 MCP App",
-            "detail": "隔离视图；加载失败时保留文本结果",
+            "text": f"Show MCP App {app_tool_name}" if app_tool_name else "Show MCP App",
+            "detail": "The embedded view could not load. The text result is still available.",
             "mcpApp": mcp_app,
             "state": "completed",
         }
@@ -3437,20 +3421,20 @@ def _harness_event_trace_line(
             "id": f"harness_action_{frame_id}_{payload.get('call_id') or iteration or event.id}",
             "kind": "tool",
             "text": (
-                f"能力调用完成 {display_tool_name}"
+                f"Capability call completed {display_tool_name}"
                 if success and display_tool_name
-                else f"能力调用失败 {display_tool_name}"
+                else f"Capability call failed {display_tool_name}"
                 if display_tool_name
-                else "能力调用完成"
+                else "Capability call completed"
                 if success
-                else "能力调用失败"
+                else "Capability call failed"
             ),
             "detail": error_detail or None,
             "output": output or None,
             "code": _trace_payload_text(payload.get('arguments')) or None,
             "language": 'json',
             "outputLanguage": _trace_payload_language(output) if output else None,
-            "outputTitle": "查看能力结果" if output else None,
+            "outputTitle": "View capability result" if output else None,
             "collapsible": bool(output),
             "mcpApp": mcp_app,
             "state": "completed" if success else "failed",
@@ -3461,12 +3445,12 @@ def _harness_event_trace_line(
         return {
             "id": f"harness_timeout_{frame_id}",
             "kind": "skill",
-            "text": "SOP 单步运行超时",
+            "text": "SOP step timed out",
             "detail": " · ".join(
                 part
                 for part in (
-                    f"上限 {timeout_seconds} 秒" if timeout_seconds else "",
-                    f"已执行 {action_count} 个动作" if isinstance(action_count, int) else "",
+                    f"Time limit: {timeout_seconds} seconds" if timeout_seconds else "",
+                    f"Actions executed: {action_count}" if isinstance(action_count, int) else "",
                 )
                 if part
             ) or None,
@@ -3730,15 +3714,15 @@ def _event_trace_line(
             return {
                 "id": "scheduled_task_intent",
                 "kind": "decision",
-                "text": text or "识别定时任务需求",
-                "detail": "用户选择了创建定时任务模式",
+                "text": text or "Identify scheduling requirements",
+                "detail": "The user chose to create a scheduled task.",
                 "state": "running",
             }
         if phase == "scheduled_task_parse":
             return {
                 "id": "scheduled_task_parse",
                 "kind": "decision",
-                "text": text or "解析执行计划",
+                "text": text or "Parse the schedule",
                 "detail": None,
                 "state": "running",
             }
@@ -3746,7 +3730,7 @@ def _event_trace_line(
             return {
                 "id": "scheduled_task_draft",
                 "kind": "decision",
-                "text": text or "生成定时任务草案",
+                "text": text or "Draft the scheduled task",
                 "detail": _scheduled_task_trace_detail(payload),
                 "state": "running",
             }
@@ -3754,7 +3738,7 @@ def _event_trace_line(
             return {
                 "id": "decision_router",
                 "kind": "decision",
-                "text": "判断意图",
+                "text": "Determine Intent",
                 "detail": None,
                 "state": "running",
             }
@@ -3778,7 +3762,7 @@ def _event_trace_line(
             return {
                 "id": f"decision_stepping_{repair_reason}{iteration_suffix}",
                 "kind": "decision",
-                "text": "决定下一步" if repair_reason == "main" else "重新分析",
+                "text": "Choose the next step" if repair_reason == "main" else "Analyze Again",
                 "detail": None,
                 "state": "running",
             }
@@ -3786,31 +3770,31 @@ def _event_trace_line(
             return {
                 "id": "reflection",
                 "kind": "decision",
-                "text": "正在反思",
+                "text": "Review",
                 "detail": None,
                 "state": "running",
             }
         if phase in KNOWLEDGE_TRACE_PHASES:
             query = payload.get("query") if isinstance(payload.get("query"), dict) else {}
             detail_parts = [
-                f"查询：{query['query']}" if query.get("query") else "",
-                f"命中知识图谱 {payload['selected_count']} 个"
+                f"Search: {query['query']}" if query.get("query") else "",
+                f"Knowledge graph matches: {payload['selected_count']}"
                 if isinstance(payload.get("selected_count"), int)
                 else "",
-                f"候选 {payload['candidate_count']} 个"
+                f"Candidates: {payload['candidate_count']}"
                 if isinstance(payload.get("candidate_count"), int)
                 else "",
-                f"读取 {payload['chunk_count']} 个片段"
+                f"Passages read: {payload['chunk_count']}"
                 if isinstance(payload.get("chunk_count"), int)
                 else "",
-                f"整理 {payload['evidence_count']} 条证据"
+                f"Evidence items: {payload['evidence_count']}"
                 if isinstance(payload.get("evidence_count"), int)
                 else "",
             ]
             return {
                 "id": _knowledge_trace_line_id(payload),
                 "kind": "knowledge",
-                "text": text or "检索知识库",
+                "text": text or "Retrieve Knowledge Base",
                 "detail": " · ".join(part for part in detail_parts if part) or None,
                 "state": "completed"
                 if phase == "evidence_pack" or phase.startswith("no_") or phase == "okf_only"
@@ -3822,7 +3806,7 @@ def _event_trace_line(
             return {
                 "id": f"tool_{tool_call_id}",
                 "kind": "tool",
-                "text": f"正在调用 {tool_name}",
+                "text": f"Calling {tool_name}",
                 "detail": None,
                 "state": "running",
             }
@@ -3839,7 +3823,7 @@ def _event_trace_line(
         return {
             "id": "generation_stopped",
             "kind": "decision",
-            "text": "用户已停止生成",
+            "text": "Stopped by user",
             "detail": None,
             "state": "completed",
         }
@@ -3857,7 +3841,7 @@ def _event_trace_line(
         return {
             "id": f"general_skill_selected_{event.id}",
             "kind": "skill",
-            "text": f"选择通用技能 {skill_name}" if skill_name else "选择通用技能",
+            "text": f"Select a general skill {skill_name}" if skill_name else "Select a general skill",
             "detail": reason or None,
             "state": "completed",
         }
@@ -3867,7 +3851,7 @@ def _event_trace_line(
         return {
             "id": f"general_skill_intent_{event.id}",
             "kind": "decision",
-            "text": "判断意图" if not skill_name else f"判断意图 {skill_name}",
+            "text": "Determine Intent" if not skill_name else f"Determine Intent {skill_name}",
             "detail": reason or None,
             "state": "completed",
         }
@@ -3893,7 +3877,7 @@ def _event_trace_line(
         return {
             "id": f"general_skill_trace_{event.id}",
             "kind": "code" if code or phase in code_phases else "decision",
-            "text": message or phase or "执行通用技能",
+            "text": message or phase or "Execute General Skill",
             "detail": detail or None,
             "code": code or None,
             "language": "bash" if code and runtime == "bash" else "python" if code else None,
@@ -3904,11 +3888,11 @@ def _event_trace_line(
     if event.event_type == "general_skill_run_finished":
         success = bool(payload.get("success"))
         operation = str(payload.get("operation") or "execute")
-        action = "阅读" if operation == "read" else "运行"
+        action = "read" if operation == "read" else "run"
         return {
             "id": f"general_skill_finished_{event.id}",
             "kind": "skill",
-            "text": f"通用技能{action}{'完成' if success else '失败'}",
+            "text": f"General skill {action} {'completed' if success else 'failed'}",
             "detail": str(payload.get("skill_slug") or "") or None,
             "state": "completed" if success else "failed",
         }
@@ -3961,7 +3945,7 @@ def _event_trace_line(
                     "id": f"skill_state_{skill_id}_{state}_{state_key}",
                     "kind": "skill",
                     "text": f"{label} {name}",
-                    "detail": f"当前步骤 {step_label}" if step_id else None,
+                    "detail": f"Current step: {step_label}" if step_id else None,
                     "state": "completed" if state == "suspended" else "running",
                 }
             )
@@ -3974,7 +3958,7 @@ def _event_trace_line(
         return {
             "id": "decision_router",
             "kind": "decision",
-            "text": f"判断意图 {intent}" if intent else "完成SOP判断",
+            "text": f"Determine Intent {intent}" if intent else "SOP decision complete",
             "detail": reason or None,
             "state": "completed",
         }
@@ -3984,9 +3968,9 @@ def _event_trace_line(
         next_step_id = str(payload.get("next_step_id") or "").strip()
         if next_step_id:
             if step_names is None:
-                next_step_part = f"下一节点 {next_step_id}"
+                next_step_part = f"Next step: {next_step_id}"
             else:
-                next_step_part = f"下一步 {_resolve_step_label(next_step_id, step_names, skill_hint)}"
+                next_step_part = f"Next {_resolve_step_label(next_step_id, step_names, skill_hint)}"
         else:
             next_step_part = ""
         reply = str(payload.get("reply") or "").strip()
@@ -3998,7 +3982,7 @@ def _event_trace_line(
             part
             for part in (
                 next_step_part,
-                f"查询：{knowledge_query_text}" if knowledge_query_text else "",
+                f"Search: {knowledge_query_text}" if knowledge_query_text else "",
                 reply[:80] if not tool_name and not knowledge_query_text and reply else "",
             )
             if part
@@ -4007,7 +3991,7 @@ def _event_trace_line(
             return {
                 "id": f"decision_step_tool_{tool_name}",
                 "kind": "decision",
-                "text": f"决定调用工具 {tool_name}",
+                "text": f"Selected tool: {tool_name}",
                 "detail": detail or None,
                 "state": "running",
             }
@@ -4015,14 +3999,14 @@ def _event_trace_line(
             return {
                 "id": "decision_step_knowledge",
                 "kind": "decision",
-                "text": "决定查询知识库",
+                "text": "Search the knowledge base",
                 "detail": detail or None,
                 "state": "running",
             }
         return {
             "id": "decision_step_result",
             "kind": "decision",
-            "text": "决定下一步" if next_step_id else "完成步骤判断",
+            "text": "Choose the next step" if next_step_id else "Step decision complete",
             "detail": detail or None,
             "state": "completed",
         }
@@ -4049,7 +4033,7 @@ def _event_trace_line(
         if from_skill_id and from_skill_id != to_skill_id:
             from_name = skill_names.get(from_skill_id, from_skill_id)
             detail_parts.append(
-                f"原流程 {from_name}" if step_names is not None else f"from {from_name}"
+                f"Previous workflow: {from_name}" if step_names is not None else f"from {from_name}"
             )
         if payload.get("to_step_id"):
             to_step_id = str(payload["to_step_id"])
@@ -4057,7 +4041,7 @@ def _event_trace_line(
                 detail_parts.append(f"step {to_step_id}")
             else:
                 detail_parts.append(
-                    f"当前步骤 {_resolve_step_label(to_step_id, step_names, skill_id)}"
+                    f"Current step: {_resolve_step_label(to_step_id, step_names, skill_id)}"
                 )
         step_id = str(payload.get("to_step_id") or payload.get("from_step_id") or "").strip()
         state_key = step_id or "0"
@@ -4070,7 +4054,7 @@ def _event_trace_line(
         }
     if event.event_type == "skill_completed":
         skill_id = str(payload.get("skill_id") or "")
-        prefix = "完成流程" if step_names is not None else "完成SOP"
+        prefix = "Completed workflow" if step_names is not None else "Complete SOP"
         reason = str(payload.get("reason") or "").strip()
         if step_names is not None:
             reason = _SKILL_COMPLETED_REASON_LABELS.get(reason, reason)
@@ -4089,7 +4073,7 @@ def _event_trace_line(
         return {
             "id": f"tool_{tool_call_id}",
             "kind": "tool",
-            "text": f"调用工具 {name}",
+            "text": f"Call Tool {name}",
             "detail": None,
             "state": "running",
         }
@@ -4100,7 +4084,7 @@ def _event_trace_line(
             "id": _knowledge_trace_line_id(payload),
             "kind": "knowledge",
             "phase": "query",
-            "text": "查询业务资料",
+            "text": "Searching the knowledge base",
             "detail": text or None,
             "state": "running",
         }
@@ -4110,16 +4094,16 @@ def _event_trace_line(
         concepts = payload.get("selected_concepts") if isinstance(payload.get("selected_concepts"), list) else []
         evidence = payload.get("evidence_pack") if isinstance(payload.get("evidence_pack"), list) else []
         parts = [
-            f"命中 Wiki {len(concepts)} 个" if concepts else "",
-            f"展开 {len(buckets)} 个知识桶" if buckets else "",
-            f"读取 {len(chunks)} 个片段" if chunks else "",
-            f"生成 {len(evidence)} 条引用候选" if evidence else "",
+            f"Wiki matches: {len(concepts)}" if concepts else "",
+            f"Topics expanded: {len(buckets)}" if buckets else "",
+            f"Passages read: {len(chunks)}" if chunks else "",
+            f"Evidence items: {len(evidence)}" if evidence else "",
         ]
         return {
             "id": _knowledge_trace_line_id(payload),
             "kind": "knowledge",
             "phase": "result",
-            "text": "读取业务资料",
+            "text": "Knowledge search complete",
             "detail": " · ".join(part for part in parts if part),
             "state": "completed",
         }
@@ -4140,11 +4124,11 @@ def _event_trace_line(
         return {
             "id": f"tool_{tool_call_id}",
             "kind": "tool",
-            "text": f"{'工具调用失败' if is_error else '调用工具'} {display_name}",
+            "text": f"{'Tool Call Failed' if is_error else 'Call Tool'} {display_name}",
             "detail": _tool_trace_detail(detail_payload),
             "output": output or None,
             "outputLanguage": _trace_payload_language(output) if output else None,
-            "outputTitle": "查看工具结果" if output else None,
+            "outputTitle": "View tool result" if output else None,
             "collapsible": bool(output),
             "state": "failed" if is_error else "completed",
         }
@@ -4155,7 +4139,7 @@ def _event_trace_line(
         return {
             "id": f"tool_{tool_call_id}",
             "kind": "tool",
-            "text": f"{'调用工具' if success else '工具调用失败'} {name}",
+            "text": f"{'Call Tool' if success else 'Tool Call Failed'} {name}",
             "detail": _tool_trace_detail(payload),
             "state": "completed" if success else "failed",
         }
@@ -4165,8 +4149,8 @@ def _event_trace_line(
         return {
             "id": f"decision_stepping_tool_continuation_{iteration}",
             "kind": "decision",
-            "text": "重新分析执行动作",
-            "detail": f"决定继续调用工具 {target_tool}" if target_tool else "决定继续调用工具",
+            "text": "Review actions",
+            "detail": f"Retry tool: {target_tool}" if target_tool else "Call the tool again",
             "state": "completed",
         }
     if event.event_type == "agent_loop_completed":
@@ -4174,8 +4158,8 @@ def _event_trace_line(
         return {
             "id": f"decision_stepping_tool_continuation_{iteration}",
             "kind": "decision",
-            "text": "重新分析执行动作",
-            "detail": "判断无需继续调用工具",
+            "text": "Review actions",
+            "detail": "No further tool calls needed",
             "state": "completed",
         }
     if event.event_type in {"reflection_decision_created", "reflection_decision"}:
@@ -4183,7 +4167,7 @@ def _event_trace_line(
         return {
             "id": "reflection",
             "kind": "decision",
-            "text": "反思后继续尝试" if needs_retry else "反思通过",
+            "text": "Retry after review" if needs_retry else "Review Passed",
             "detail": _reflection_trace_detail(
                 payload,
                 step_names=step_names,
@@ -4195,7 +4179,7 @@ def _event_trace_line(
         return {
             "id": "reflection",
             "kind": "decision",
-            "text": "反思已关闭",
+            "text": "Reflection Disabled",
             "detail": str(payload.get("reason") or "") or None,
             "state": "completed",
         }
@@ -4204,11 +4188,11 @@ def _event_trace_line(
         target_tool = str(payload.get("target_tool_name") or "").strip()
         target_skill = str(payload.get("target_skill_id") or "").strip()
         target = target_tool or skill_names.get(target_skill, target_skill)
-        target_kind = "工具" if mode == "tool" else ("流程" if step_names is not None else "SOP")
+        target_kind = "Tool" if mode == "tool" else ("Workflow" if step_names is not None else "SOP")
         return {
             "id": "reflection",
             "kind": "decision",
-            "text": f"重试{target_kind} {target}".strip(),
+            "text": f"Retry {target_kind} {target}".strip(),
             "detail": str(payload.get("reason") or "") or None,
             "state": "completed",
         }
@@ -4228,9 +4212,9 @@ def _tool_trace_detail(payload: dict) -> str | None:
     data = payload.get("data")
     data_dict = data if isinstance(data, dict) else {}
     parts = [
-        "已复用此前成功结果" if payload.get("idempotent_replay") or data_dict.get("idempotent_replay") else "",
+        "Reused previous successful results" if payload.get("idempotent_replay") or data_dict.get("idempotent_replay") else "",
         str(data_dict.get("source") or "").strip(),
-        "未命中" if data_dict.get("found") is False else "已命中" if data_dict.get("found") is True else "",
+        "No Match" if data_dict.get("found") is False else "Match" if data_dict.get("found") is True else "",
         str(data_dict.get("miss_reason") or "").strip(),
         str(data_dict.get("recommendation") or "").strip(),
     ]
@@ -4247,13 +4231,13 @@ def _reflection_trace_detail(
     if not target_step_id:
         step_part = ""
     elif step_names is None:
-        step_part = f"步骤 {target_step_id}"
+        step_part = f"Step {target_step_id}"
     else:
-        step_part = f"步骤 {_resolve_step_label(target_step_id, step_names, skill_hint)}"
+        step_part = f"Step {_resolve_step_label(target_step_id, step_names, skill_hint)}"
     parts = [
         str(payload.get("reason") or "").strip(),
-        f"工具 {payload['target_tool_name']}" if payload.get("target_tool_name") else "",
-        f"技能 {payload['target_skill_id']}" if payload.get("target_skill_id") else "",
+        f"Tool {payload['target_tool_name']}" if payload.get("target_tool_name") else "",
+        f"Skill {payload['target_skill_id']}" if payload.get("target_skill_id") else "",
         step_part,
     ]
     text = " · ".join(part for part in parts if part)
@@ -4282,7 +4266,7 @@ def _complete_trace_lines(lines: list[dict]) -> None:
             line["state"] = "completed"
     thinking = next((line for line in lines if line.get("id") == "thinking"), None)
     if thinking:
-        thinking["text"] = "已完成思考"
+        thinking["text"] = "Reasoning complete"
         thinking["state"] = "completed"
 
 

@@ -1,7 +1,7 @@
 import importlib
 from pathlib import Path
 
-# 渠道(微信/企微)打包必需依赖:PyInstaller hiddenimports 防回归删漏
+# PyInstaller must include the dependencies used by the WeChat and WeCom channels.
 REQUIRED_MODULES = ("aibot", "websockets", "aiohttp", "pyee", "dotenv", "cryptography")
 
 
@@ -14,7 +14,7 @@ def test_pyinstaller_spec_keeps_channel_hiddenimports() -> None:
     spec_path = Path(__file__).resolve().parents[2] / "packaging" / "ultrarag.spec"
     content = spec_path.read_text(encoding="utf-8")
     for module in REQUIRED_MODULES:
-        assert f'"{module}"' in content, f"packaging/ultrarag.spec 缺少 hiddenimport: {module}"
+        assert f'"{module}"' in content, f"packaging/ultrarag.spec is missing a hidden import: {module}"
 
 
 def test_macos_bundle_keeps_webkit_packaging_support() -> None:
@@ -44,7 +44,7 @@ def test_release_builds_run_packaged_lark_sdk_smoke() -> None:
     packaging_dir = Path(__file__).resolve().parents[2] / "packaging"
     for script_name in ("build_macos.sh", "build_linux.sh", "build_windows.ps1"):
         content = (packaging_dir / script_name).read_text(encoding="utf-8")
-        assert "--packaging-smoke" in content, f"{script_name} 未校验冻结产物中的 Lark SDK"
+        assert "--packaging-smoke" in content, f"{script_name} does not check the bundled Lark SDK"
 
 
 def test_windows_release_supports_external_signer_and_fails_closed() -> None:

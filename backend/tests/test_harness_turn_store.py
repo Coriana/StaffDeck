@@ -73,14 +73,14 @@ def test_harness_turn_receipt_blocks_in_progress_and_mismatched_reuse() -> None:
         try:
             store.claim(session, _request())
         except HarnessTurnConflict as exc:
-            assert "不会重复执行" in str(exc)
+            assert "is still running" in str(exc)
         else:  # pragma: no cover - defensive assertion
             raise AssertionError("duplicate in-progress turn was not blocked")
 
         try:
             store.claim(session, _request("different"))
         except HarnessTurnConflict as exc:
-            assert "不能用于不同" in str(exc)
+            assert "cannot be reused for a different request" in str(exc)
         else:  # pragma: no cover - defensive assertion
             raise AssertionError("mismatched client_turn_id reuse was not blocked")
 

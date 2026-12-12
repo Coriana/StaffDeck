@@ -54,13 +54,18 @@ def test_skill_state_hides_unavailable_active_and_pending_skills() -> None:
 
 
 def test_reply_citation_and_title_projection_preserves_legacy_rules() -> None:
-    assert ConversationProjection.fallback_session_title("  请问 A？ ") == "请问 A"
-    assert (
-        ConversationProjection.normalize_reply_citation_labels("有效[1] 无效[9]", [{}, {}])
-        == "有效[1] 无效[2]"
+    title = ConversationProjection.fallback_session_title
+    assert title("  Can I return product A? ") == "Can I return product A"
+    assert title("Can I claim $38.50 for the airport shuttle?") == "Can I claim $38.50 for the airport shuttle"
+    assert title("Review all outstanding travel expense reimbursement requests for December.") == (
+        "Review all outstanding travel expense reimbursement requests for"
     )
     assert (
-        ConversationProjection.strip_trailing_citation_summary("正文\n参考资料：[1] [2]") == "正文"
+        ConversationProjection.normalize_reply_citation_labels("It works[1] Invalid[9]", [{}, {}])
+        == "It works[1] Invalid[2]"
+    )
+    assert (
+        ConversationProjection.strip_trailing_citation_summary("Body\nReference materials: [1] [2]") == "Body"
     )
 
 
@@ -89,16 +94,16 @@ def test_assistant_metadata_uses_latest_knowledge_result_window() -> None:
         StepAgentResult(
             knowledge_results=[
                 {
-                    "query": {"query": "旧问题"},
-                    "chunks": [{"id": "old", "content": "旧答案", "source_ref": "old.md"}],
+                    "query": {"query": "Old issues"},
+                    "chunks": [{"id": "old", "content": "Old answer", "source_ref": "old.md"}],
                 },
                 {
-                    "query": {"query": "新问题"},
-                    "chunks": [{"id": "new", "content": "新答案", "source_ref": "new.md"}],
+                    "query": {"query": "Emerging issues"},
+                    "chunks": [{"id": "new", "content": "New answer", "source_ref": "new.md"}],
                 },
             ]
         )
     )
 
-    assert metadata["knowledge_query"] == {"query": "新问题"}
+    assert metadata["knowledge_query"] == {"query": "Emerging issues"}
     assert metadata["knowledge_citations"][0]["source_path"] == "new.md"

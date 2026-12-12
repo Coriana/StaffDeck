@@ -18,7 +18,7 @@ def test_enterprise_sessions_are_limited_to_current_user_even_for_admin() -> Non
 
         assert [row["id"] for row in rows] == ["session_admin"]
 
-        # admin 现在可查看任意会话详情（admin/agent 创建者放开规则，详见 test_enterprise_session_visibility.py）
+        # See test_enterprise_session_visibility.py for administrator and employee creator access.
         detail = get_session_detail("session_other", "tenant_demo", current_user=admin, db=db)
         assert detail["session"]["id"] == "session_other"
 
@@ -64,7 +64,7 @@ def test_enterprise_feedback_lists_own_sessions_without_scope_but_admin_can_open
         enterprise_detail = get_session_detail(
             "session_other", "tenant_demo", current_user=admin, db=db
         )
-        assert enterprise_detail["session"]["session_display_name"] == "其他用户昵称"
+        assert enterprise_detail["session"]["session_display_name"] == "Other user nicknames"
         assert enterprise_detail["feedback"][0]["id"] == "feedback_other"
         assert enterprise_detail["messages"][-1]["feedback_rating"] == "down"
         assert enterprise_detail["traces"]
@@ -82,7 +82,7 @@ def _seed_session_privacy_rows(db: Session) -> tuple[User, User]:
         id="other_user",
         tenant_id="tenant_demo",
         username="other",
-        display_name="其他用户昵称",
+        display_name="Other user nicknames",
         password_hash="x",
     )
     db.add(admin)
@@ -93,7 +93,7 @@ def _seed_session_privacy_rows(db: Session) -> tuple[User, User]:
             tenant_id="tenant_demo",
             user_id=admin.id,
             agent_id="agent_shared",
-            title="管理员自己的会话",
+            title="Administrator’s own session",
         )
     )
     db.add(
@@ -102,7 +102,7 @@ def _seed_session_privacy_rows(db: Session) -> tuple[User, User]:
             tenant_id="tenant_demo",
             user_id=other.id,
             agent_id="agent_shared",
-            title="其他用户的会话",
+            title="Sessions for other users",
         )
     )
     db.add(

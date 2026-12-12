@@ -39,7 +39,7 @@ def ensure_dws() -> Path:
     if settings.dingtalk_cli_binary_path:
         binary = Path(settings.dingtalk_cli_binary_path).expanduser().resolve()
         if not binary.is_file():
-            raise NativeCliArchiveError("钉钉命令行工具路径无效。")
+            raise NativeCliArchiveError("Invalid DingTalk CLI path.")
         return binary
     system = "windows" if sys.platform == "win32" else sys.platform
     binary_name = "dws.exe" if system == "windows" else "dws"
@@ -48,14 +48,14 @@ def ensure_dws() -> Path:
     if binary.is_file():
         return binary
     if not settings.dingtalk_cli_auto_install:
-        raise NativeCliArchiveError("请配置可执行的钉钉命令行工具。")
+        raise NativeCliArchiveError("Configure an executable DingTalk CLI binary.")
     machine = platform.machine().lower()
     arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(machine, machine)
     extension = "zip" if system == "windows" else "tar.gz"
     variant = f"{system}-{arch}.{extension}"
     expected = _SHA256.get(variant)
     if not expected:
-        raise NativeCliArchiveError("当前系统没有适用的钉钉命令行工具。")
+        raise NativeCliArchiveError("The DingTalk CLI is not available on this platform.")
     root.mkdir(parents=True, exist_ok=True)
     with _LOCK, provision_file_lock(root / "install.lock"):
         if binary.is_file():
@@ -70,5 +70,5 @@ def ensure_dws() -> Path:
                 executable.chmod(0o755)
                 executable.replace(binary)
         except (OSError, TarError, BadZipFile, requests.exceptions.RequestException) as exc:
-            raise NativeCliArchiveError("无法下载钉钉命令行工具，请检查部署网络。") from exc
+            raise NativeCliArchiveError("Could not download the DingTalk CLI. Check network access on the deployment host.") from exc
     return binary

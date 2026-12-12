@@ -53,7 +53,7 @@ export function buildConversationUserOptions(
     });
   });
   return Array.from(options.values()).sort((left, right) => (
-    left.label.localeCompare(right.label, 'zh-CN')
+    left.label.localeCompare(right.label, 'en-US')
   ));
 }
 
@@ -63,5 +63,5 @@ function conversationUserLabel(session: EnterpriseChatSessionRead): string {
   if (displayName && username && displayName !== username) {
     return `${displayName} · ${username.startsWith('@') ? username : `@${username}`}`;
   }
-  return displayName || username || '未知用户';
+  return displayName || username || 'Unknown user';
 }

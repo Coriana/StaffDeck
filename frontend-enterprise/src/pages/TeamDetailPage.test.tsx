@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import type { AgentProfileRead, TeamBlackboardEntryRead, TeamEventRead, TeamRead, TeamTaskBidRead, TeamTaskRead } from '@/types';
 
 import TeamDetailPage from './TeamDetailPage';
@@ -13,8 +12,8 @@ import TeamDetailPage from './TeamDetailPage';
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
-  description: '负责增长实验',
+  name: 'Growth Team',
+  description: 'Owns growth experiments',
   owner_user_id: 'user-1',
   config: {},
   status: 'active',
@@ -24,7 +23,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-1',
       role: 'leader',
-      agent_name: '小艾',
+      agent_name: 'Xiaoai',
       created_at: '2026-08-01T00:00:00Z',
     },
     {
@@ -32,7 +31,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-2',
       role: 'member',
-      agent_name: '小北',
+      agent_name: 'Xiaobei',
       created_at: '2026-08-01T00:00:00Z',
     },
   ],
@@ -49,7 +48,7 @@ const crowdedTeam: TeamRead = {
       team_id: 'team-1',
       agent_id: `agent-crowded-${index + 1}`,
       role: 'member' as const,
-      agent_name: index === 0 ? '产品经理' : `成员${index + 2}`,
+      agent_name: index === 0 ? 'Product Manager' : `Member${index + 2}`,
       created_at: '2026-08-01T00:00:00Z',
     })),
   ],
@@ -61,15 +60,15 @@ function makeTask(overrides: Partial<TeamTaskRead>): TeamTaskRead {
     team_id: 'team-1',
     tenant_id: 'tenant_demo',
     parent_task_id: null,
-    title: '写周报',
-    description: '汇总本周数据',
+    title: 'Write weekly report',
+    description: 'Summarize this week\'s data',
     priority: 'high',
     status: 'review',
     created_by_user_id: null,
     created_by_tl: true,
     assignee_agent_id: 'agent-2',
     session_id: null,
-    report: { summary: '周报已完成' },
+    report: { summary: 'Weekly report done' },
     review: {},
     created_at: '2026-08-01T00:00:00Z',
     updated_at: '2026-08-01T00:00:00Z',
@@ -78,11 +77,11 @@ function makeTask(overrides: Partial<TeamTaskRead>): TeamTaskRead {
 }
 
 const tasks: TeamTaskRead[] = [
-  makeTask({ id: 'task-1', title: '写周报', status: 'review' }),
-  makeTask({ id: 'task-2', title: '整理线索', status: 'pending', priority: 'low', assignee_agent_id: null }),
-  makeTask({ id: 'task-3', title: '投放分析', status: 'in_progress', priority: 'medium' }),
-  makeTask({ id: 'task-4', title: '竞标方案', status: 'bidding', assignee_agent_id: null }),
-  makeTask({ id: 'task-5', title: '竞标已裁决', status: 'pending', assignee_agent_id: 'agent-1' }),
+  makeTask({ id: 'task-1', title: 'Write weekly report', status: 'review' }),
+  makeTask({ id: 'task-2', title: 'Organize leads', status: 'pending', priority: 'low', assignee_agent_id: null }),
+  makeTask({ id: 'task-3', title: 'Campaign analysis', status: 'in_progress', priority: 'medium' }),
+  makeTask({ id: 'task-4', title: 'Bidding Proposal', status: 'bidding', assignee_agent_id: null }),
+  makeTask({ id: 'task-5', title: 'Bid Awarded', status: 'pending', assignee_agent_id: 'agent-1' }),
 ];
 
 function makeBid(overrides: Partial<TeamTaskBidRead>): TeamTaskBidRead {
@@ -90,10 +89,10 @@ function makeBid(overrides: Partial<TeamTaskBidRead>): TeamTaskBidRead {
     id: 'bid-1',
     task_id: 'task-4',
     agent_id: 'agent-1',
-    agent_name: '小艾',
+    agent_name: 'Xiaoai',
     round: 1,
     kind: 'statement',
-    content: '我擅长数据分析',
+    content: 'I am good at data analysis',
     score: null,
     score_rationale: null,
     created_at: '2026-08-02T00:00:00Z',
@@ -102,16 +101,16 @@ function makeBid(overrides: Partial<TeamTaskBidRead>): TeamTaskBidRead {
 }
 
 const awardedBids: TeamTaskBidRead[] = [
-  makeBid({ id: 'bid-1', round: 1, kind: 'statement', content: '我擅长数据分析', score: 8, score_rationale: '方案具体' }),
-  makeBid({ id: 'bid-2', agent_id: 'agent-2', agent_name: '小北', round: 1, kind: 'statement', content: '我可以快速交付', score: 6, score_rationale: null }),
-  makeBid({ id: 'bid-3', round: 2, kind: 'rebuttal', content: '对方缺少落地案例', score: 7, score_rationale: null }),
+  makeBid({ id: 'bid-1', round: 1, kind: 'statement', content: 'I am good at data analysis', score: 8, score_rationale: 'Concrete proposal' }),
+  makeBid({ id: 'bid-2', agent_id: 'agent-2', agent_name: 'Xiaobei', round: 1, kind: 'statement', content: 'I can deliver quickly', score: 6, score_rationale: null }),
+  makeBid({ id: 'bid-3', round: 2, kind: 'rebuttal', content: 'The opponent lacks practical cases', score: 7, score_rationale: null }),
 ];
 
 const agents: AgentProfileRead[] = [
   {
     id: 'agent-3',
     tenant_id: 'tenant_demo',
-    name: '小丙',
+    name: 'Xiaobing',
     is_overall: false,
     status: 'active',
     metadata: {},
@@ -124,7 +123,7 @@ const agents: AgentProfileRead[] = [
 const teamLog = {
   schema_version: 'staffdeck.team-log.v1',
   exported_at: '2026-08-03T00:00:00Z',
-  team: { id: 'team-1', name: '增长团队' },
+  team: { id: 'team-1', name: 'Growth Team' },
   summary: {
     task_count: 3,
     wake_event_count: 2,
@@ -136,10 +135,10 @@ const teamLog = {
   blackboard_entries: [],
   sessions: [
     {
-      session: { id: 'session-log-1', title: '成员调研', agent_id: 'agent-2', status: 'completed' },
+      session: { id: 'session-log-1', title: 'Member research', agent_id: 'agent-2', status: 'completed' },
       messages: [
-        { id: 'message-log-1', role: 'user', content: '调研用户反馈' },
-        { id: 'message-log-2', role: 'assistant', content: '已完成用户反馈调研' },
+        { id: 'message-log-1', role: 'user', content: 'Research user feedback' },
+        { id: 'message-log-2', role: 'assistant', content: 'Completed feedback research' },
       ],
       traces: [],
       events: [{ id: 'event-log-1', event_type: 'model_exchange_completed' }],
@@ -190,7 +189,7 @@ function stubDetailFetch(overrides?: {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/knowledge-targets')) return jsonResponse(overrides?.publicationTargets ?? {
-      targets: [{ id: 'kb-1', name: '测试知识库' }], can_use_default: true,
+      targets: [{ id: 'kb-1', name: 'Test Knowledge Base' }], can_use_default: true,
     });
     if (url.includes('/blackboard')) {
       const method = (init?.method || 'GET').toUpperCase();
@@ -289,7 +288,7 @@ function LocationEcho() {
 
 function renderDetail(initialEntry = '/enterprise/teams/team-1') {
   return render(
-    <I18nProvider>
+    <>
       <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/enterprise/teams/:teamId" element={<TeamDetailPage />} />
@@ -297,7 +296,7 @@ function renderDetail(initialEntry = '/enterprise/teams/team-1') {
           <Route path="/workspace/chat/:sessionId" element={<LocationEcho />} />
         </Routes>
       </MemoryRouter>
-    </I18nProvider>,
+    </>,
   );
 }
 
@@ -308,7 +307,6 @@ afterEach(() => {
 });
 
 beforeAll(() => {
-  // Radix Select 在 jsdom 中需要 pointer capture API
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
   window.HTMLElement.prototype.hasPointerCapture = vi.fn();
   window.HTMLElement.prototype.releasePointerCapture = vi.fn();
@@ -325,15 +323,15 @@ describe('TeamDetailPage', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
     renderDetail();
 
-    await user.click(await screen.findByRole('button', { name: '查看完整日志' }));
+    await user.click(await screen.findByRole('button', { name: 'View Complete Log' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('团队完整日志')).toBeTruthy();
-    expect(within(dialog).getByText('成员调研')).toBeTruthy();
-    expect(within(dialog).getByText('任务数')).toBeTruthy();
-    await user.click(within(dialog).getByText('成员调研'));
-    expect(await within(dialog).findByText('已完成用户反馈调研')).toBeTruthy();
-    await user.click(within(dialog).getByRole('button', { name: '下载 JSON' }));
+    expect(within(dialog).getByText('Complete Team Log')).toBeTruthy();
+    expect(within(dialog).getByText('Member research')).toBeTruthy();
+    expect(within(dialog).getByText('Tasks')).toBeTruthy();
+    await user.click(within(dialog).getByText('Member research'));
+    expect(await within(dialog).findByText('Completed feedback research')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Download JSON' }));
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([input]) =>
@@ -349,22 +347,22 @@ describe('TeamDetailPage', () => {
     stubDetailFetch();
     renderDetail();
 
-    expect(await screen.findByText('增长团队')).toBeTruthy();
+    expect(await screen.findByText('Growth Team')).toBeTruthy();
 
-    const members = screen.getByLabelText('成员管理');
-    expect(within(members).getByText('小艾')).toBeTruthy();
-    expect(within(members).getByText('项目领导')).toBeTruthy();
-    expect(within(members).getByText('小北')).toBeTruthy();
+    const members = screen.getByLabelText('Members');
+    expect(within(members).getByText('Xiaoai')).toBeTruthy();
+    expect(within(members).getByText('Project Lead')).toBeTruthy();
+    expect(within(members).getByText('Xiaobei')).toBeTruthy();
 
-    const board = screen.getByLabelText('任务看板');
-    expect(await within(board).findByText('写周报')).toBeTruthy();
-    const reviewColumn = within(board).getByText('待验收').closest('div')?.parentElement as HTMLElement;
-    expect(within(reviewColumn).getByText('写周报')).toBeTruthy();
-    const pendingColumn = within(board).getByText('待认领').closest('div')?.parentElement as HTMLElement;
-    expect(within(pendingColumn).getByText('整理线索')).toBeTruthy();
-    expect(within(pendingColumn).getByText('未分配')).toBeTruthy();
-    const progressColumn = within(board).getByText('进行中').closest('div')?.parentElement as HTMLElement;
-    expect(within(progressColumn).getByText('投放分析')).toBeTruthy();
+    const board = screen.getByLabelText('Task Board');
+    expect(await within(board).findByText('Write weekly report')).toBeTruthy();
+    const reviewColumn = within(board).getByText('In Review').closest('div')?.parentElement as HTMLElement;
+    expect(within(reviewColumn).getByText('Write weekly report')).toBeTruthy();
+    const pendingColumn = within(board).getByText('To Claim').closest('div')?.parentElement as HTMLElement;
+    expect(within(pendingColumn).getByText('Organize leads')).toBeTruthy();
+    expect(within(pendingColumn).getByText('Unassigned')).toBeTruthy();
+    const progressColumn = within(board).getByText('In Progress').closest('div')?.parentElement as HTMLElement;
+    expect(within(progressColumn).getByText('Campaign analysis')).toBeTruthy();
   });
 
   it('starts an overflowed member list from the left and shows a horizontal scroll hint', async () => {
@@ -373,17 +371,17 @@ describe('TeamDetailPage', () => {
     stubDetailFetch({ teamOverride: crowdedTeam });
     renderDetail();
 
-    const memberList = await screen.findByRole('region', { name: '团队成员列表' });
-    const memberSection = screen.getByRole('region', { name: '成员管理' });
+    const memberList = await screen.findByRole('region', { name: 'Team Member List' });
+    const memberSection = screen.getByRole('region', { name: 'Members' });
     await waitFor(() => {
-      expect(within(memberSection).getByText('横向滑动查看更多成员')).toBeTruthy();
+      expect(within(memberSection).getByText('Scroll horizontally to view more members')).toBeTruthy();
     });
     expect(memberList.scrollLeft).toBe(0);
     expect(memberList.firstElementChild?.className).toContain('w-max');
     expect(memberList.firstElementChild?.className).toContain('min-w-full');
     expect(memberSection.querySelector('[data-scroll-edge="right"]')).toBeTruthy();
-    expect(within(memberSection).getByText('产品经理')).toBeTruthy();
-    expect(within(memberSection).getAllByText('成员', { exact: true })).toHaveLength(9);
+    expect(within(memberSection).getByText('Product Manager')).toBeTruthy();
+    expect(within(memberSection).getAllByText('Member', { exact: true })).toHaveLength(9);
 
     memberList.scrollLeft = 500;
     fireEvent.scroll(memberList);
@@ -398,14 +396,14 @@ describe('TeamDetailPage', () => {
     const fetchMock = stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('写周报'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Write weekly report'));
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('周报已完成')).toBeTruthy();
+    expect(await within(dialog).findByText('Weekly report done')).toBeTruthy();
     expect(within(dialog).getByText('submitted')).toBeTruthy();
 
-    await user.click(within(dialog).getByRole('button', { name: '通过' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => {
       const overrideCall = fetchMock.mock.calls.find(([input]) =>
@@ -421,8 +419,8 @@ describe('TeamDetailPage', () => {
     stubDetailFetch();
     renderDetail();
 
-    expect(await screen.findByText('增长团队')).toBeTruthy();
-    expect(screen.queryByLabelText('团队群聊')).toBeNull();
+    expect(await screen.findByText('Growth Team')).toBeTruthy();
+    expect(screen.queryByLabelText('Team group chat')).toBeNull();
   });
 
   it('starts the persistent team conversation from team details', async () => {
@@ -430,7 +428,7 @@ describe('TeamDetailPage', () => {
     const fetchMock = stubDetailFetch({ onTlSession: () => ({ session_id: 'team-session-2' }) });
     renderDetail();
 
-    await user.click(await screen.findByRole('button', { name: '开始对话' }));
+    await user.click(await screen.findByRole('button', { name: 'Start Chatting' }));
 
     expect((await screen.findByTestId('location')).textContent).toBe('/workspace/chat/team-session-2');
     expect(fetchMock).toHaveBeenCalledWith(
@@ -448,30 +446,30 @@ describe('TeamDetailPage', () => {
           tags: ['okr'],
           source_type: 'member',
           source_agent_id: 'agent-2',
-          citation: { task_title: '写周报' },
+          citation: { task_title: 'Write weekly report' },
         }),
         makeEntry({ id: 'entry-2', content: 'pinned note', pinned: true, source_type: 'leader' }),
       ],
     });
     renderDetail();
 
-    const board = screen.getByLabelText('团队黑板');
+    const board = screen.getByLabelText('Team Blackboard');
     const pinned = await within(board).findByText('pinned note');
     const plain = within(board).getByText('member note');
     expect(pinned.compareDocumentPosition(plain) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(board).getByText('okr')).toBeTruthy();
-    expect(within(board).getByText((content) => content.startsWith('项目领导'))).toBeTruthy();
-    expect(within(board).getByText((content) => content.startsWith('小北'))).toBeTruthy();
-    expect(within(board).getByText(/关联任务：写周报/)).toBeTruthy();
-    expect(within(board).getAllByText('置顶').length).toBeGreaterThan(0);
+    expect(within(board).getByText((content) => content.startsWith('Project Lead'))).toBeTruthy();
+    expect(within(board).getByText((content) => content.startsWith('Xiaobei'))).toBeTruthy();
+    expect(within(board).getByText(/Linked task: Write weekly report/)).toBeTruthy();
+    expect(within(board).getAllByText('Pin').length).toBeGreaterThan(0);
   });
 
   it('shows an empty placeholder when the blackboard has no entries', async () => {
     stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('团队黑板');
-    expect(await within(board).findByText('暂无黑板条目')).toBeTruthy();
+    const board = screen.getByLabelText('Team Blackboard');
+    expect(await within(board).findByText('No blackboard entries yet')).toBeTruthy();
   });
 
   it('submits a human-written blackboard entry with tags', async () => {
@@ -479,10 +477,10 @@ describe('TeamDetailPage', () => {
     const fetchMock = stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('团队黑板');
-    await user.type(within(board).getByLabelText('输入黑板内容'), 'release risk');
-    await user.type(within(board).getByLabelText('标签（逗号分隔，可选）'), 'risk, launch');
-    await user.click(within(board).getByRole('button', { name: '添加' }));
+    const board = screen.getByLabelText('Team Blackboard');
+    await user.type(within(board).getByLabelText('Enter blackboard content'), 'release risk');
+    await user.type(within(board).getByLabelText('Tags (comma-separated, optional)'), 'risk assessment, launch plan');
+    await user.click(within(board).getByRole('button', { name: 'Add' }));
 
     expect(await within(board).findByText('release risk')).toBeTruthy();
     const postCall = fetchMock.mock.calls.find(
@@ -492,7 +490,7 @@ describe('TeamDetailPage', () => {
     expect(postCall).toBeTruthy();
     const body = JSON.parse(String(postCall?.[1]?.body)) as Record<string, unknown>;
     expect(body.content).toBe('release risk');
-    expect(body.tags).toEqual(['risk', 'launch']);
+    expect(body.tags).toEqual(['risk assessment', 'launch plan']);
   });
 
   it('archives a blackboard entry after confirmation', async () => {
@@ -503,9 +501,9 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const board = screen.getByLabelText('团队黑板');
+    const board = screen.getByLabelText('Team Blackboard');
     await within(board).findByText('stale note');
-    await user.click(within(board).getByRole('button', { name: '归档' }));
+    await user.click(within(board).getByRole('button', { name: 'Archive' }));
 
     await waitFor(() => {
       const archiveCall = fetchMock.mock.calls.find(([input]) =>
@@ -516,16 +514,16 @@ describe('TeamDetailPage', () => {
     await waitFor(() => {
       expect(within(board).queryByText('stale note')).toBeNull();
     });
-    expect(within(board).getByText('暂无黑板条目')).toBeTruthy();
+    expect(within(board).getByText('No blackboard entries yet')).toBeTruthy();
   });
 
   it('renders the bidding column with bidding tasks', async () => {
     stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    const biddingColumn = within(board).getByText('竞标中').closest('div')?.parentElement as HTMLElement;
-    expect(await within(biddingColumn).findByText('竞标方案')).toBeTruthy();
+    const board = screen.getByLabelText('Task Board');
+    const biddingColumn = within(board).getByText('Bidding').closest('div')?.parentElement as HTMLElement;
+    expect(await within(biddingColumn).findByText('Bidding Proposal')).toBeTruthy();
   });
 
   it('renders the bidding arena with HP bars and the winner crown', async () => {
@@ -534,7 +532,7 @@ describe('TeamDetailPage', () => {
       taskDetails: {
         'task-5': makeTask({
           id: 'task-5',
-          title: '竞标已裁决',
+          title: 'Bid Awarded',
           status: 'pending',
           assignee_agent_id: 'agent-1',
           bids: awardedBids,
@@ -543,26 +541,24 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('竞标已裁决'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Bid Awarded'));
 
     const dialog = await screen.findByRole('dialog');
-    const arena = await within(dialog).findByLabelText('竞标竞技场');
-    // 小艾：第 1 轮 8 分扣 6，第 2 轮 7 分扣 9 → HP 85；小北：6 分扣 12 → HP 88
+    const arena = await within(dialog).findByLabelText('Bidding Arena');
     expect(within(arena).getByText('HP 85')).toBeTruthy();
     expect(within(arena).getByText('HP 88')).toBeTruthy();
     expect(within(arena).getByTestId('arena-hp-agent-1').style.width).toBe('85%');
     expect(within(arena).getByTestId('arena-hp-agent-2').style.width).toBe('88%');
-    expect(within(arena).getByText('胜者为王')).toBeTruthy();
-    // 每个候选人卡片各有一份轮次标签：两人都有第 1 轮，只有小艾有第 2 轮
-    expect(within(arena).getAllByText('第 1 轮').length).toBe(2);
-    expect(within(arena).getAllByText('第 2 轮').length).toBe(1);
-    expect(within(arena).getAllByText('陈述').length).toBe(2);
-    expect(within(arena).getByText('反驳')).toBeTruthy();
-    expect(within(arena).getByText('我擅长数据分析')).toBeTruthy();
-    expect(within(arena).getByText('对方缺少落地案例')).toBeTruthy();
-    expect(within(arena).getByText('得分：8')).toBeTruthy();
-    expect(within(arena).getByText('方案具体')).toBeTruthy();
+    expect(within(arena).getByText('Winner Takes All')).toBeTruthy();
+    expect(within(arena).getAllByText('Round 1').length).toBe(2);
+    expect(within(arena).getAllByText('Round 2').length).toBe(1);
+    expect(within(arena).getAllByText('Statement').length).toBe(2);
+    expect(within(arena).getByText('Rebuttal')).toBeTruthy();
+    expect(within(arena).getByText('I am good at data analysis')).toBeTruthy();
+    expect(within(arena).getByText('The opponent lacks practical cases')).toBeTruthy();
+    expect(within(arena).getByText('Score: 8')).toBeTruthy();
+    expect(within(arena).getByText('Concrete proposal')).toBeTruthy();
   });
 
   it('marks eliminated candidates and shows full HP for legacy bids without scores', async () => {
@@ -571,30 +567,29 @@ describe('TeamDetailPage', () => {
       taskDetails: {
         'task-4': makeTask({
           id: 'task-4',
-          title: '竞标方案',
+          title: 'Bidding Proposal',
           status: 'bidding',
           assignee_agent_id: null,
           bids: [
             ...[1, 2, 3, 4].map((round) =>
-              makeBid({ id: `bid-w${round}`, agent_id: 'agent-1', agent_name: '小艾', round, score: 0 }),
+              makeBid({ id: `bid-w${round}`, agent_id: 'agent-1', agent_name: 'Xiaoai', round, score: 0 }),
             ),
-            makeBid({ id: 'bid-legacy', agent_id: 'agent-2', agent_name: '小北', round: 1, score: null }),
+            makeBid({ id: 'bid-legacy', agent_id: 'agent-2', agent_name: 'Xiaobei', round: 1, score: null }),
           ],
         }),
       },
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('竞标方案'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Bidding Proposal'));
 
     const dialog = await screen.findByRole('dialog');
-    const arena = await within(dialog).findByLabelText('竞标竞技场');
-    // 4 轮 0 分扣尽 HP → 淘汰；无得分的历史数据保持满血
+    const arena = await within(dialog).findByLabelText('Bidding Arena');
     expect(within(arena).getByText('HP 0')).toBeTruthy();
-    expect(within(arena).getByText('淘汰')).toBeTruthy();
+    expect(within(arena).getByText('Eliminated')).toBeTruthy();
     expect(within(arena).getByText('HP 100')).toBeTruthy();
-    expect(within(arena).queryByText('胜者为王')).toBeNull();
+    expect(within(arena).queryByText('Winner Takes All')).toBeNull();
   });
 
   it('creates a task into the bidding pool without an assignee', async () => {
@@ -602,12 +597,12 @@ describe('TeamDetailPage', () => {
     const fetchMock = stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(within(board).getByRole('button', { name: '新建任务' }));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(within(board).getByRole('button', { name: 'New Task' }));
 
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('任务标题'), '池化任务');
-    await user.click(within(dialog).getByRole('button', { name: '创建' }));
+    await user.type(within(dialog).getByLabelText('Task title'), 'Pooled Task');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
@@ -616,7 +611,7 @@ describe('TeamDetailPage', () => {
       );
       expect(postCall).toBeTruthy();
       const body = JSON.parse(String(postCall?.[1]?.body)) as Record<string, unknown>;
-      expect(body.title).toBe('池化任务');
+      expect(body.title).toBe('Pooled Task');
       expect('assignee_agent_id' in body).toBe(false);
     });
   });
@@ -626,14 +621,14 @@ describe('TeamDetailPage', () => {
     const fetchMock = stubDetailFetch();
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(within(board).getByRole('button', { name: '新建任务' }));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(within(board).getByRole('button', { name: 'New Task' }));
 
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('任务标题'), '直派任务');
-    await user.click(within(dialog).getByRole('combobox', { name: '执行者' }));
-    await user.click(await screen.findByRole('option', { name: '小北' }));
-    await user.click(within(dialog).getByRole('button', { name: '创建' }));
+    await user.type(within(dialog).getByLabelText('Task title'), 'Directly Assigned Task');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Assignee' }));
+    await user.click(await screen.findByRole('option', { name: 'Xiaobei' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
@@ -642,7 +637,7 @@ describe('TeamDetailPage', () => {
       );
       expect(postCall).toBeTruthy();
       const body = JSON.parse(String(postCall?.[1]?.body)) as Record<string, unknown>;
-      expect(body.title).toBe('直派任务');
+      expect(body.title).toBe('Directly Assigned Task');
       expect(body.assignee_agent_id).toBe('agent-2');
     });
   });
@@ -653,7 +648,7 @@ describe('TeamDetailPage', () => {
       taskDetails: {
         'task-4': makeTask({
           id: 'task-4',
-          title: '竞标方案',
+          title: 'Bidding Proposal',
           status: 'bidding',
           assignee_agent_id: null,
           bids: awardedBids,
@@ -662,15 +657,15 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('竞标方案'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Bidding Proposal'));
 
     const dialog = await screen.findByRole('dialog');
-    const awardSection = await within(dialog).findByLabelText('改判执行者');
-    await user.click(within(awardSection).getByRole('combobox', { name: '选择执行者' }));
-    await user.click(await screen.findByRole('option', { name: '小艾' }));
-    await user.type(within(awardSection).getByLabelText('改判说明（可选）'), '更信任小艾');
-    await user.click(within(awardSection).getByRole('button', { name: '确认改判' }));
+    const awardSection = await within(dialog).findByLabelText('Override Assignee');
+    await user.click(within(awardSection).getByRole('combobox', { name: 'Select an assignee' }));
+    await user.click(await screen.findByRole('option', { name: 'Xiaoai' }));
+    await user.type(within(awardSection).getByLabelText('Override note (optional)'), 'I trust Xiaoai more');
+    await user.click(within(awardSection).getByRole('button', { name: 'Confirm Override' }));
 
     await waitFor(() => {
       const overrideCall = fetchMock.mock.calls.find(([input]) =>
@@ -679,7 +674,7 @@ describe('TeamDetailPage', () => {
       expect(overrideCall).toBeTruthy();
       const body = JSON.parse(String(overrideCall?.[1]?.body)) as Record<string, unknown>;
       expect(body.agent_id).toBe('agent-1');
-      expect(body.comment).toBe('更信任小艾');
+      expect(body.comment).toBe('I trust Xiaoai more');
     });
   });
 
@@ -688,7 +683,7 @@ describe('TeamDetailPage', () => {
     renderDetail('/enterprise/teams/team-1?task=task-1');
 
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('周报已完成')).toBeTruthy();
+    expect(await within(dialog).findByText('Weekly report done')).toBeTruthy();
     expect(within(dialog).getByText('submitted')).toBeTruthy();
   });
 
@@ -699,15 +694,15 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const settings = await screen.findByLabelText('团队设置');
-    expect((within(settings).getByLabelText('成员并发上限') as HTMLInputElement).value).toBe('2');
-    const timeoutInput = within(settings).getByLabelText('任务超时分钟') as HTMLInputElement;
+    const settings = await screen.findByLabelText('Team Settings');
+    expect((within(settings).getByLabelText('Member Concurrency Limit') as HTMLInputElement).value).toBe('2');
+    const timeoutInput = within(settings).getByLabelText('Task Timeout (minutes)') as HTMLInputElement;
     expect(timeoutInput.value).toBe('30');
-    expect((within(settings).getByLabelText('竞标反驳轮数') as HTMLInputElement).value).toBe('1');
+    expect((within(settings).getByLabelText('Bid Rebuttal Rounds') as HTMLInputElement).value).toBe('1');
 
     await user.clear(timeoutInput);
     await user.type(timeoutInput, '45');
-    await user.click(within(settings).getByRole('button', { name: '保存设置' }));
+    await user.click(within(settings).getByRole('button', { name: 'Save Settings' }));
 
     await waitFor(() => {
       const putCall = fetchMock.mock.calls.find(
@@ -734,15 +729,15 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const board = screen.getByLabelText('团队黑板');
+    const board = screen.getByLabelText('Team Blackboard');
     await within(board).findByText('fresh note');
-    const promotedButton = within(board).getByRole('button', { name: '已沉淀' }) as HTMLButtonElement;
+    const promotedButton = within(board).getByRole('button', { name: 'Promoted' }) as HTMLButtonElement;
     expect(promotedButton.disabled).toBe(true);
 
-    await user.click(within(board).getByRole('button', { name: '沉淀到知识库' }));
-    const publicationDialog = await screen.findByRole('dialog', { name: '沉淀到知识库' });
-    await waitFor(() => expect((within(publicationDialog).getByRole('button', { name: '确认提交' }) as HTMLButtonElement).disabled).toBe(false));
-    await user.click(within(publicationDialog).getByRole('button', { name: '确认提交' }));
+    await user.click(within(board).getByRole('button', { name: 'Promote to Knowledge Base' }));
+    const publicationDialog = await screen.findByRole('dialog', { name: 'Promote to Knowledge Base' });
+    await waitFor(() => expect((within(publicationDialog).getByRole('button', { name: 'Confirm submission' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(publicationDialog).getByRole('button', { name: 'Confirm submission' }));
 
     await waitFor(() => {
       const promoteCall = fetchMock.mock.calls.find(([input]) =>
@@ -753,24 +748,24 @@ describe('TeamDetailPage', () => {
       expect(body.tenant_id).toBeTruthy();
     });
     await waitFor(() => {
-      expect(within(board).getAllByRole('button', { name: '已沉淀' }).length).toBe(2);
+      expect(within(board).getAllByRole('button', { name: 'Promoted' }).length).toBe(2);
     });
   });
 
   it('requires a module-provided publication target when there is no default', async () => {
     const user = userEvent.setup();
     const fetchMock = stubDetailFetch({ entries: [makeEntry({ id: 'entry-1', content: 'publish me' })],
-      publicationTargets: { targets: [{ id: '_default', name: '企业资料库' }], can_use_default: false } });
+      publicationTargets: { targets: [{ id: '_default', name: 'Company library' }], can_use_default: false } });
     renderDetail();
-    const board = screen.getByLabelText('团队黑板');
+    const board = screen.getByLabelText('Team Blackboard');
     await within(board).findByText('publish me');
-    await user.click(within(board).getByRole('button', { name: '沉淀到知识库' }));
-    const dialog = await screen.findByRole('dialog', { name: '沉淀到知识库' });
-    expect((within(dialog).getByRole('button', { name: '确认提交' }) as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect((within(dialog).getByRole('combobox', { name: '目标知识库' }) as HTMLButtonElement).disabled).toBe(false));
-    await user.click(within(dialog).getByRole('combobox', { name: '目标知识库' }));
-    await user.click(await screen.findByRole('option', { name: '企业资料库' }));
-    await user.click(within(dialog).getByRole('button', { name: '确认提交' }));
+    await user.click(within(board).getByRole('button', { name: 'Promote to Knowledge Base' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Promote to Knowledge Base' });
+    expect((within(dialog).getByRole('button', { name: 'Confirm submission' }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect((within(dialog).getByRole('combobox', { name: 'Target knowledge base' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Target knowledge base' }));
+    await user.click(await screen.findByRole('option', { name: 'Company library' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm submission' }));
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(([input]) => String(input).includes('/blackboard/entry-1/promote'));
       expect(JSON.parse(String(call?.[1]?.body)).knowledge_base_id).toBe('_default');
@@ -785,7 +780,7 @@ describe('TeamDetailPage', () => {
         {
           id: 'event-1',
           task_id: 'task-1',
-          task_title: '写周报',
+          task_title: 'Write weekly report',
           actor_type: 'agent',
           actor_id: 'agent-2',
           event_type: 'task_reported',
@@ -795,7 +790,7 @@ describe('TeamDetailPage', () => {
         {
           id: 'event-3',
           task_id: 'task-1',
-          task_title: '写周报',
+          task_title: 'Write weekly report',
           actor_type: 'tl',
           actor_id: 'agent-1',
           event_type: 'tl_review_rework',
@@ -805,7 +800,7 @@ describe('TeamDetailPage', () => {
         {
           id: 'event-4',
           task_id: 'task-3',
-          task_title: '投放分析',
+          task_title: 'Campaign analysis',
           actor_type: 'agent',
           actor_id: 'agent-2',
           event_type: 'task_started',
@@ -826,23 +821,20 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const activity = await screen.findByLabelText('团队动态');
-    // 同任务事件聚合到一张分组卡片下
-    expect(await within(activity).findByText('提交报告')).toBeTruthy();
-    expect(within(activity).getByText('项目领导退回重做')).toBeTruthy();
-    expect(within(activity).getByText('项目领导免验收')).toBeTruthy();
-    expect(within(activity).getByText('其他')).toBeTruthy();
-    // 组间按最新事件倒序：投放分析 > 其他 > 写周报
-    const headerNewest = within(activity).getByRole('button', { name: '投放分析' });
-    const headerOldest = within(activity).getByRole('button', { name: '写周报' });
+    const activity = await screen.findByLabelText('Team Activity');
+    expect(await within(activity).findByText('Report submitted')).toBeTruthy();
+    expect(within(activity).getByText('Project lead requested rework')).toBeTruthy();
+    expect(within(activity).getByText('Project lead skipped review')).toBeTruthy();
+    expect(within(activity).getByText('Other')).toBeTruthy();
+    const headerNewest = within(activity).getByRole('button', { name: 'Campaign analysis' });
+    const headerOldest = within(activity).getByRole('button', { name: 'Write weekly report' });
     expect(
       headerNewest.compareDocumentPosition(headerOldest) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    // 组头点击打开任务详情
     await user.click(headerOldest);
     const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('周报已完成')).toBeTruthy();
+    expect(await within(dialog).findByText('Weekly report done')).toBeTruthy();
   });
 
   it('renders the review verdict as a prominent banner with the comment quote', async () => {
@@ -850,20 +842,20 @@ describe('TeamDetailPage', () => {
     stubDetailFetch({
       taskDetails: {
         'task-1': makeTask({
-          review: { verdict: 'rework', comment: '数据不完整，请补充来源' },
+          review: { verdict: 'rework', comment: 'Data is incomplete; please add sources' },
           events: [],
         }),
       },
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('写周报'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Write weekly report'));
 
     const dialog = await screen.findByRole('dialog');
-    const verdict = await within(dialog).findByLabelText('验收结论');
-    expect(within(verdict).getByText('退回重做')).toBeTruthy();
-    const quote = within(verdict).getByText('数据不完整，请补充来源');
+    const verdict = await within(dialog).findByLabelText('Review Verdict');
+    expect(within(verdict).getByText('Send Back for Rework')).toBeTruthy();
+    const quote = within(verdict).getByText('Data is incomplete; please add sources');
     expect(quote.tagName).toBe('BLOCKQUOTE');
   });
 
@@ -872,22 +864,22 @@ describe('TeamDetailPage', () => {
     stubDetailFetch({
       taskDetails: {
         'task-1': makeTask({ review: { verdict: 'approve' }, events: [] }),
-        'task-3': makeTask({ id: 'task-3', title: '投放分析', status: 'in_progress', review: {}, events: [] }),
+        'task-3': makeTask({ id: 'task-3', title: 'Campaign analysis', status: 'in_progress', review: {}, events: [] }),
       },
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('写周报'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Write weekly report'));
     let dialog = await screen.findByRole('dialog');
-    const verdict = await within(dialog).findByLabelText('验收结论');
-    expect(within(verdict).getByText('验收通过')).toBeTruthy();
+    const verdict = await within(dialog).findByLabelText('Review Verdict');
+    expect(within(verdict).getByText('Review Approved')).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(within(board).getByText('投放分析'));
+    await user.click(within(board).getByText('Campaign analysis'));
     dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByLabelText('验收结论')).toBeNull();
+    expect(within(dialog).queryByLabelText('Review Verdict')).toBeNull();
   });
 
   it('keeps internal execution records inside the task detail', async () => {
@@ -899,28 +891,28 @@ describe('TeamDetailPage', () => {
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    await user.click(await within(board).findByText('写周报'));
+    const board = screen.getByLabelText('Task Board');
+    await user.click(await within(board).findByText('Write weekly report'));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('内部执行记录已归档')).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: '查看执行会话' })).toBeNull();
+    expect(within(dialog).getByText('Internal execution records archived')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'View Execution Session' })).toBeNull();
   });
 
   it('shows creation timestamps on kanban cards sorted newest first', async () => {
     stubDetailFetch({
       taskList: [
-        makeTask({ id: 'task-old', title: '旧任务', status: 'in_progress', created_at: '2026-08-01T09:00:00' }),
-        makeTask({ id: 'task-new', title: '新任务', status: 'in_progress', created_at: '2026-08-02T09:00:00' }),
+        makeTask({ id: 'task-old', title: 'Old task', status: 'in_progress', created_at: '2026-08-01T09:00:00' }),
+        makeTask({ id: 'task-new', title: 'New task', status: 'in_progress', created_at: '2026-08-02T09:00:00' }),
       ],
     });
     renderDetail();
 
-    const board = screen.getByLabelText('任务看板');
-    const progressColumn = within(board).getByText('进行中').closest('div')?.parentElement as HTMLElement;
-    expect(await within(progressColumn).findByText('新任务')).toBeTruthy();
-    expect(within(progressColumn).getAllByText(/创建于/).length).toBe(2);
-    const newer = within(progressColumn).getByText('新任务');
-    const older = within(progressColumn).getByText('旧任务');
+    const board = screen.getByLabelText('Task Board');
+    const progressColumn = within(board).getByText('In Progress').closest('div')?.parentElement as HTMLElement;
+    expect(await within(progressColumn).findByText('New task')).toBeTruthy();
+    expect(within(progressColumn).getAllByText(/Created/).length).toBe(2);
+    const newer = within(progressColumn).getByText('New task');
+    const older = within(progressColumn).getByText('Old task');
     expect(newer.compareDocumentPosition(older) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -928,13 +920,13 @@ describe('TeamDetailPage', () => {
     stubDetailFetch();
     renderDetail();
 
-    const members = screen.getByLabelText('成员管理');
-    await within(members).findByText('小艾');
-    expect(within(members).getAllByLabelText(/员工头像/).length).toBe(2);
-    expect(within(members).getByText('项目领导')).toBeTruthy();
-    expect(within(members).getByText('成员')).toBeTruthy();
-    const promoteButton = within(members).getByRole('button', { name: '设为项目领导' });
-    const removeButton = within(members).getByRole('button', { name: '移除成员 小北' });
+    const members = screen.getByLabelText('Members');
+    await within(members).findByText('Xiaoai');
+    expect(within(members).getAllByLabelText(/employee avatar/).length).toBe(2);
+    expect(within(members).getByText('Project Lead')).toBeTruthy();
+    expect(within(members).getByText('Member')).toBeTruthy();
+    const promoteButton = within(members).getByRole('button', { name: 'Make project lead' });
+    const removeButton = within(members).getByRole('button', { name: 'Remove member Xiaobei' });
     expect(promoteButton.className).toContain('whitespace-nowrap');
     expect(removeButton.className).toContain('whitespace-nowrap');
   });

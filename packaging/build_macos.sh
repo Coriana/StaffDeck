@@ -22,12 +22,12 @@ ARCH="$(normalize_arch "$TARGET_ARCH")"
 case "$ARCH" in
   arm64|x86_64) ;;
   *)
-    echo "不支持的 macOS 架构: $ARCH（仅支持 arm64 和 x86_64）" >&2
+    echo "Unsupported macOS architecture: $ARCH. Use arm64 or x86_64." >&2
     exit 1
     ;;
 esac
 if [ "$ARCH" != "$HOST_ARCH" ]; then
-  echo "目标架构 $ARCH 与 runner 架构 $HOST_ARCH 不一致；请在原生 runner 上构建" >&2
+  echo "Target $ARCH does not match host $HOST_ARCH. Build on a native $ARCH runner." >&2
   exit 1
 fi
 
@@ -44,17 +44,17 @@ verify_bundle_arch() {
     case " $item_arches " in
       *" $ARCH "*) ;;
       *)
-        echo "架构校验失败: $item 仅包含 [$item_arches]，期望 $ARCH" >&2
+        echo "Architecture mismatch: $item supports [$item_arches], expected $ARCH." >&2
         return 1
         ;;
     esac
     checked=$((checked + 1))
   done < <(python3 packaging/macho_candidates.py "$app")
   if [ "$checked" -eq 0 ]; then
-    echo "架构校验失败: $app 中未找到 Mach-O 文件" >&2
+    echo "Architecture check failed: no Mach-O files found in $app." >&2
     return 1
   fi
-  echo "✓ 架构校验通过: $checked 个 Mach-O 文件均支持 $ARCH"
+  echo "✓ All $checked Mach-O files support $ARCH"
 }
 
 sign_code() {
@@ -75,7 +75,7 @@ sign_app_bundle() {
   fi
   xattr -cr "$app" 2>/dev/null || true
   if [ -n "$MAC_SIGN_ID" ]; then
-    echo "使用 Developer ID 签名"
+    echo "Signing with Developer ID"
     while IFS= read -r -d '' item; do
       if ! file -b "$item" | grep -q "Mach-O"; then
         continue
@@ -99,7 +99,7 @@ sign_app_bundle() {
     # Bundle signing also signs the main executable.
     sign_code "$app" --entitlements "$REPO/packaging/macos-app.entitlements"
   else
-    echo "未配置 MAC_SIGN_ID，使用 ad-hoc 签名"
+    echo "MAC_SIGN_ID is unset. Using an ad hoc signature."
     find "$app/Contents/Frameworks" -type f -name "*.dylib" 2>/dev/null \
       -exec codesign --force --timestamp=none --sign - {} \; 2>/dev/null || true
     codesign --force --timestamp=none --sign - "$app/Contents/MacOS/staffdeck" 2>/dev/null || true
@@ -107,14 +107,14 @@ sign_app_bundle() {
   fi
 }
 
-echo "==> [1/5] 构建前端"
+echo "==> [1/5] Build Frontend"
 if [ "${SKIP_FRONTEND:-0}" = "1" ]; then
-  test -f frontend-enterprise/dist/index.html || { echo "缺少预构建前端" >&2; exit 1; }
+  test -f frontend-enterprise/dist/index.html || { echo "Missing prebuilt frontend" >&2; exit 1; }
 else
   npm --prefix frontend-enterprise run build
 fi
 
-echo "==> [2/5] 后端 venv + 运行依赖 + 打包工具"
+echo "==> [2/5] Prepare the backend environment, dependencies and packaging tools"
 cd backend
 if [ ! -x ".venv/bin/python" ]; then
   python3 -m venv .venv
@@ -122,25 +122,24 @@ if [ ! -x ".venv/bin/python" ]; then
 fi
 PYTHON_ARCH="$(normalize_arch "$(.venv/bin/python -c 'import platform; print(platform.machine())')")"
 if [ "$PYTHON_ARCH" != "$ARCH" ]; then
-  echo "backend/.venv 架构为 $PYTHON_ARCH，但本次目标为 $ARCH；请删除该 venv 后重试" >&2
+  echo "backend/.venv uses $PYTHON_ARCH. Recreate it for $ARCH and try again." >&2
   exit 1
 fi
-# 每次打包都重新对齐 pyproject 约束。仅在 pyinstaller 缺失时安装会让旧
-# .venv 绕过 cryptography/OpenSSL 兼容修复，产出不可重现的发布包。
+# Reapply the pyproject constraints so reused environments get cryptography/OpenSSL fixes.
 DEPS="$(.venv/bin/python -c "import tomllib,pathlib; print(' '.join(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['dependencies']))")"
 if .venv/bin/python -m pip --version >/dev/null 2>&1; then
   .venv/bin/python -m pip install -U pip
-  # DEPS 由 pyproject 的依赖数组生成，需要按 shell 参数拆分。
+  # Expand the generated dependency list as separate arguments.
   # shellcheck disable=SC2086
   .venv/bin/python -m pip install $DEPS "pyinstaller>=6.6.0" "certifi>=2024.2.2"
 elif command -v uv >/dev/null 2>&1; then
   # shellcheck disable=SC2086
   VIRTUAL_ENV="$(pwd)/.venv" uv pip install $DEPS "pyinstaller>=6.6.0" "certifi>=2024.2.2"
 else
-  echo "无法安装打包依赖：venv 既无 pip 也无 uv" >&2
+  echo "Cannot install packaging dependencies: neither pip nor uv is available." >&2
   exit 1
 fi
-# macOS Dock 壳和内嵌 UI 依赖 pyobjc（幂等，已装则跳过）
+# The Dock application and embedded UI require PyObjC.
 if ! .venv/bin/python -c "import AppKit, WebKit" >/dev/null 2>&1; then
   if .venv/bin/python -m pip --version >/dev/null 2>&1; then
     .venv/bin/python -m pip install \
@@ -153,44 +152,42 @@ if ! .venv/bin/python -c "import AppKit, WebKit" >/dev/null 2>&1; then
   fi
 fi
 
-echo "==> [3/5] PyInstaller 打包（spec 在 macOS 下同时产出 StaffDeck.app）"
+echo "==> [3/5] Build StaffDeck.app with PyInstaller"
 .venv/bin/python ../packaging/distribution/install_dependencies.py
 .venv/bin/pyinstaller ../packaging/ultrarag.spec --noconfirm \
   --distpath ../packaging/out --workpath ../packaging/build
 cd "$REPO"
 APP="packaging/out/StaffDeck.app"
-test -d "$APP" || { echo "PyInstaller 未产出 $APP"; exit 1; }
+test -d "$APP" || { echo "PyInstaller did not produce $APP"; exit 1; }
 python3 packaging/bundle_engine.py "$APP/Contents/Resources/harness-engine"
 "$APP/Contents/MacOS/staffdeck" --packaging-smoke
 "$APP/Contents/MacOS/staffdeck-cli" --version
 "$APP/Contents/MacOS/staffdeck-cli" guide >/dev/null
 
-echo "==> [4/5] 附带 python 运行时（放 .app/Contents/Resources/runtime）"
-# 注意：runtime 必须放 Resources 而非 MacOS。放 MacOS 时 codesign 会把 runtime 里
-# 每个文件都当作需签名的代码，附带 python 有大量脚本/符号链接/畸形目录（如 itcl4.2.2），
-# 导致顶层签名失败、密封无效（"a sealed resource is missing or invalid"）→ 无法双击打开。
-# 放 Resources 后按数据资源密封，顶层签名可通过，app 能正常启动。
+echo "==> [4/5] Bundle the Python runtime in Contents/Resources/runtime"
+# In Contents/MacOS, codesign treats runtime scripts, links and directories as code.
+# Under Resources they are sealed as data, so the signed bundle can launch normally.
 python3 packaging/fetch_runtime_python.py packaging/runtime_dl --expect-arch "$ARCH"
 rm -rf "$APP/Contents/Resources/runtime" "$APP/Contents/MacOS/runtime"
 cp -R packaging/runtime_dl/python "$APP/Contents/Resources/runtime"
 
-echo "==> [4b/5] 附带 SRT + Node 运行时"
+echo "==> [4b/5] Bundle SRT and Node"
 rm -rf packaging/sandbox_runtime "$APP/Contents/Resources/sandbox"
 python3 packaging/fetch_sandbox_runtime.py packaging/sandbox_runtime
 cp -R packaging/sandbox_runtime "$APP/Contents/Resources/sandbox"
 python3 packaging/smoke_sandbox_bundle.py "$APP/Contents/Resources/sandbox"
 
-echo "==> [4c/5] 附带 Computer Use 运行时"
+echo "==> [4c/5] Bundle the Computer Use runtime"
 backend/.venv/bin/python packaging/stage_computer_use.py "$APP/Contents/Resources/computer-use" --arch "$ARCH"
 
-echo "==> [5/5] 签名 + 打 dmg"
+echo "==> [5/5] Sign the application and create the DMG"
 verify_bundle_arch "$APP"
 sign_app_bundle "$APP"
 
 if codesign --verify --deep --strict "$APP" 2>/dev/null; then
-  echo "✓ 签名密封验证通过"
+  echo "✓ Signature and resource seal verified"
 else
-  echo "警告：密封校验未过，双击可能无法打开"
+  echo "Warning: resource seal verification failed. Finder may not open the application."
 fi
 # A simple Node startup can pass before V8 allocates compiled-code pages.
 for node_runtime in sandbox/bin/node computer-use/node; do
@@ -203,8 +200,7 @@ for node_runtime in sandbox/bin/node computer-use/node; do
 done
 backend/.venv/bin/python packaging/smoke_sandbox_runtime.py "$APP/Contents/Resources/sandbox"
 
-# 在当前 runner 的原生架构上真正启动 PyInstaller App。Intel CI 会在这里
-# 捕获 cryptography/OpenSSL ABI 错配，而不是到用户机器上才发现。
+# Launch the native app on this runner to catch cryptography/OpenSSL ABI mismatches.
 bash packaging/smoke_macos_app.sh "$APP"
 
 DMG="packaging/out/StaffDeck-macos-${ARCH}.dmg"
@@ -244,7 +240,7 @@ fi
 
 if [ -n "$NOTARY_PROFILE" ]; then
   if [ -z "$MAC_SIGN_ID" ]; then
-    echo "配置 NOTARY_PROFILE 时也必须配置 MAC_SIGN_ID" >&2
+    echo "NOTARY_PROFILE requires MAC_SIGN_ID." >&2
     exit 1
   fi
   NOTARY_ARGS=(--keychain-profile "$NOTARY_PROFILE")

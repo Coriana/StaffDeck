@@ -20,12 +20,7 @@ def apply_handoff_reply(
     source: str = "web",
     resume=None,
 ) -> None:
-    """把一条 pending handoff 置为 answered 并触发 SOP 恢复。
-
-    供网页 API(reply_human_handoff)与飞书 intake 回复分支复用。
-    调用前需已完成权限校验与状态校验;本函数负责落库 + 事件 + 异步恢复。
-    source: "web" 或 "feishu",由调用方显式指定(不再靠 user_id 前缀推断)。
-    """
+    """Record an authorized reply to a pending handoff and resume the interrupted SOP."""
     from staffdeck_harness.handoff.core import authorize_reply
 
     reply = authorize_reply(db, row, reply, answered_by_user_id=answered_by_user_id, source=source)
@@ -38,7 +33,7 @@ def apply_handoff_reply(
         ).values(id=HumanHandoffRequest.id).execution_options(synchronize_session=False))
         if claimed.rowcount != 1:
             db.rollback()
-            raise HTTPException(status_code=409, detail="此接管请求已处理")
+            raise HTTPException(status_code=409, detail="This takeover request has been processed")
     now = utc_now()
     row.status = "answered"
     row.human_reply = reply
@@ -60,7 +55,7 @@ def apply_handoff_reply(
             "handoff_requested": False,
             "handoff_completed": True,
         }
-        chat_session.summary = f"最近回复：{reply[:120]}"
+        chat_session.summary = f"Latest reply: {reply[:120]}"
         chat_session.updated_at = now
         db.add(chat_session)
     db.add(
@@ -169,9 +164,7 @@ def resume_human_handoff_worker(handoff_id: str) -> None:
             )
             db.commit()
 
-            # 会话属主是恢复请求的权威 user:渠道身份重绑(懒建账号→web 账号)会迁移
-            # session.user_id,而 handoff.requester_user_id 是创建时的快照,可能已过期;
-            # 优先旧快照会触发 harness 的 session-user 围栏校验失败。
+            # Use the current session owner. A channel relink can invalidate the requester snapshot.
             request = ChatTurnRequest(
                 tenant_id=handoff.tenant_id,
                 session_id=handoff.session_id,
@@ -184,9 +177,7 @@ def resume_human_handoff_worker(handoff_id: str) -> None:
             from app.core.agent_loop import AgentLoop
 
             AgentLoop(db).handle_turn(request)
-            # resume turn 完成后不再写 resume_finished_at 标记:
-            # _inject_handoff_context 已改为用 request.channel == "human_handoff_resume"
-            # 判定 resume turn,时序可靠,无需事后标记。
+            # The request channel identifies resumed turns without a separate completion marker.
     except Exception as exc:
         with Session(engine) as db:
             handoff = db.get(HumanHandoffRequest, handoff_id)

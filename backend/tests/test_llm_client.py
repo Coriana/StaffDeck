@@ -254,7 +254,7 @@ def test_generate_text_preserves_plain_user_content_without_json_encoding():
     client.temperature = 0.2
     client.max_output_tokens = 256
 
-    content = "技能标题：新SOP\n原始流程：\n收集报销事由并提交审批。"
+    content = "SOP title: New SOP\nOriginal workflow:\nCollect expense claims and submit them for approval."
 
     assert client.generate_text("system prompt", content) == "ok"
     assert client.client.chat.completions.calls[0]["messages"] == [
@@ -319,7 +319,7 @@ def test_generate_text_preserves_reasoning_tool_arguments_and_raw_provider_outpu
     client.temperature = 0.2
     client.max_output_tokens = 256
     events: list[tuple[str, dict]] = []
-    raw_arguments = '{"I_ENAME":"张三","I_BS":"1"}'
+    raw_arguments = '{"I_ENAME":"Sam Lee","I_BS":"1"}'
     completion = SimpleNamespace(
         id="resp_audit",
         model="demo-model",
@@ -330,8 +330,8 @@ def test_generate_text_preserves_reasoning_tool_arguments_and_raw_provider_outpu
                 finish_reason="tool_calls",
                 message=SimpleNamespace(
                     role="assistant",
-                    content="已准备查询参数",
-                    reasoning_content="先提取姓名，再映射入职状态。",
+                    content="Query parameters prepared",
+                    reasoning_content="Look up the name, then check whether the account is active.",
                     tool_calls=[
                         SimpleNamespace(
                             id="call_audit",
@@ -354,7 +354,7 @@ def test_generate_text_preserves_reasoning_tool_arguments_and_raw_provider_outpu
     client.client.chat.completions.create = lambda **_kwargs: completion
 
     with bind_span_sink(lambda event_type, payload: events.append((event_type, payload))):
-        assert client.generate_text("system prompt", {"question": "查询张三"}) == "已准备查询参数"
+        assert client.generate_text("system prompt", {"question": "Query Zhang San"}) == "Query parameters prepared"
 
     started = next(payload for event_type, payload in events if event_type == "llm_call_started")
     finished = next(payload for event_type, payload in events if event_type == "llm_call_finished")
@@ -362,12 +362,12 @@ def test_generate_text_preserves_reasoning_tool_arguments_and_raw_provider_outpu
         "model": "demo-model",
         "messages": [
             {"role": "system", "content": "system prompt"},
-            {"role": "user", "content": '{"question": "查询张三"}'},
+            {"role": "user", "content": '{"question": "Query Zhang San"}'},
         ],
         "temperature": 0.2,
         "max_tokens": 256,
     }
-    assert finished["response_message"]["reasoning_content"] == "先提取姓名，再映射入职状态。"
+    assert finished["response_message"]["reasoning_content"] == "Look up the name, then check whether the account is active."
     assert finished["response_message"]["tool_calls"][0]["function"] == {
         "name": "ZRFC_HR_GET_PERNR_INFO",
         "arguments": raw_arguments,
@@ -392,7 +392,7 @@ def test_generate_text_observability_omits_embedded_image_data() -> None:
             "messages": [
                 {
                     "role": "user",
-                    "content": "看图",
+                    "content": "Look at this",
                     "images": [
                         {
                             "type": "image_url",
@@ -484,7 +484,7 @@ def test_knowledge_router_uses_lexical_fallback_after_first_empty_response():
 
     with llm_operation("knowledge.bucket_route"):
         with pytest.raises(LLMError) as error:
-            client.generate_text("system prompt", {"query": "制度"})
+            client.generate_text("system prompt", {"query": "System"})
 
     assert len(client.client.chat.completions.calls) == 1
     assert "after 1 attempts" in str(error.value)
@@ -605,7 +605,7 @@ def test_generate_text_stream_records_ttft_and_output_volume():
     client.max_output_tokens = 256
     events: list[tuple[str, dict]] = []
 
-    raw_arguments = '{"I_ENAME":"张三"}'
+    raw_arguments = '{"I_ENAME":"Sam Lee"}'
 
     def chunk(content, finish_reason=None, *, reasoning=None, tool_calls=None):  # noqa: ANN001
         delta = type(
@@ -622,9 +622,9 @@ def test_generate_text_stream_records_ttft_and_output_volume():
 
     client.client.chat.completions.create = lambda **_kwargs: iter(
         [
-            chunk(None, reasoning="先判断是否需要工具。"),
+            chunk(None, reasoning="Let’s see if we need a tool."),
             chunk(
-                "你",
+                "Hel",
                 tool_calls=[
                     SimpleNamespace(
                         index=0,
@@ -633,13 +633,13 @@ def test_generate_text_stream_records_ttft_and_output_volume():
                     )
                 ],
             ),
-            chunk("好", "stop"),
+            chunk("lo", "stop"),
         ]
     )
 
     with bind_span_sink(lambda event_type, payload: events.append((event_type, payload))):
         with llm_operation("response.generate_stream"):
-            assert "".join(client.generate_text_stream("system", {"hello": "world"})) == "你好"
+            assert "".join(client.generate_text_stream("system", {"hello": "world"})) == "Hello"
 
     finished = next(
         payload for event_type, payload in events if event_type == "llm_call_finished"
@@ -647,18 +647,18 @@ def test_generate_text_stream_records_ttft_and_output_volume():
     assert finished["operation"] == "response.generate_stream"
     assert finished["stream"] is True
     assert finished["ttft_ms"] is not None
-    assert finished["output_chars"] == 2
+    assert finished["output_chars"] == len("Hello")
     assert finished["stream_chunks"] == 3
     assert finished["finish_reasons"] == ["stop"]
     assert finished["request_messages"] == [
         {"role": "system", "content": "system"},
         {"role": "user", "content": '{"hello": "world"}'},
     ]
-    assert finished["response_text"] == "你好"
+    assert finished["response_text"] == "Hello"
     assert finished["response_message"] == {
         "role": "assistant",
-        "content": "你好",
-        "reasoning_content": "先判断是否需要工具。",
+        "content": "Hello",
+        "reasoning_content": "Let’s see if we need a tool.",
         "tool_call_deltas": [
             [
                 {
@@ -671,7 +671,7 @@ def test_generate_text_stream_records_ttft_and_output_volume():
     }
     assert finished["response_chunks"][0]["choices"][0]["delta"][
         "reasoning_content"
-    ] == "先判断是否需要工具。"
+    ] == "Let’s see if we need a tool."
     assert finished["response_chunks"][1]["choices"][0]["delta"]["tool_calls"][0][
         "function"
     ]["arguments"] == raw_arguments
@@ -687,7 +687,7 @@ def test_generate_text_projects_conversation_context_messages():
     output = client.generate_text(
         "system prompt",
         {
-            "user_message": "买两个",
+            "user_message": "Buy two",
             "execution_state": {
                 "active_skill_id": "purchase",
                 "active_step_id": None,
@@ -696,9 +696,9 @@ def test_generate_text_projects_conversation_context_messages():
             },
             "conversation_context": {
                 "messages": [
-                    {"role": "user", "content": "我是 hx，我要买 A2"},
-                    {"role": "assistant", "content": "请问买几个？"},
-                    {"role": "user", "content": "买两个"},
+                    {"role": "user", "content": "I’m hx. I’d like to order A2."},
+                    {"role": "assistant", "content": "How many do you want?"},
+                    {"role": "user", "content": "Buy two"},
                 ],
                 "metadata": {"total_messages": 3},
             },
@@ -710,13 +710,13 @@ def test_generate_text_projects_conversation_context_messages():
     assert call["messages"][0] == {"role": "system", "content": "system prompt"}
     assert sum(message["role"] == "system" for message in call["messages"]) == 1
     assert call["messages"][1:4] == [
-        {"role": "user", "content": "我是 hx，我要买 A2"},
-        {"role": "assistant", "content": "请问买几个？"},
-        {"role": "user", "content": "买两个"},
+        {"role": "user", "content": "I’m hx. I’d like to order A2."},
+        {"role": "assistant", "content": "How many do you want?"},
+        {"role": "user", "content": "Buy two"},
     ]
     current_input = call["messages"][-1]
     assert current_input["role"] == "user"
-    assert current_input["content"].startswith("本轮输入（仅用于当前调用，不写入对话历史）：")
+    assert current_input["content"].startswith("Input for this call only. Do not add it to the conversation history:")
     assert '"execution_state": {"active_skill_id": "purchase"}' in current_input["content"]
     assert '"user_message"' not in current_input["content"]
     assert '"conversation_context"' not in current_input["content"]
@@ -733,19 +733,19 @@ def test_stage_input_uses_stable_history_and_puts_memory_time_and_question_first
     client.max_output_tokens = 256
     payload = stage_payload(
         phase="Router",
-        user_message="我想申请报销",
+        user_message="I want to apply for reimbursement",
         conversation_context={
             "messages": [
-                {"role": "user", "content": "历史的信息可以被总结为：\n用户是研发人员"},
-                {"role": "user", "content": "近期的历史信息总结为：\n正在咨询差旅"},
-                {"role": "assistant", "content": "请说明本次需求"},
-                {"role": "user", "content": "我想申请报销"},
+                {"role": "user", "content": "Earlier context:\nThe user is a researcher"},
+                {"role": "user", "content": "Recent context:\nThe user travels for consultations"},
+                {"role": "assistant", "content": "What do you need help with?"},
+                {"role": "user", "content": "I want to apply for reimbursement"},
             ],
             "metadata": {"current_turn_time": "2026-07-13T20:30:00+08:00"},
         },
-        memory_context=[{"content": "用户偏好简洁回复", "id": "memory_internal"}],
-        instructions="只根据技能摘要路由。",
-        stage_data={"available_skills": [{"skill_id": "travel", "name": "差旅报销"}]},
+        memory_context=[{"content": "User preference for a simple response", "id": "memory_internal"}],
+        instructions="Route the request using only the supplied skill summaries.",
+        stage_data={"available_skills": [{"skill_id": "travel", "name": "Travel reimbursement"}]},
         output_contract={"decision": "start_new_task | answer_only"},
     )
 
@@ -754,20 +754,20 @@ def test_stage_input_uses_stable_history_and_puts_memory_time_and_question_first
     messages = client.client.chat.completions.calls[0]["messages"]
     assert messages[0] == {"role": "system", "content": "stable unified system"}
     assert messages[1:4] == [
-        {"role": "user", "content": "历史的信息可以被总结为：\n用户是研发人员"},
-        {"role": "user", "content": "近期的历史信息总结为：\n正在咨询差旅"},
-        {"role": "assistant", "content": "请说明本次需求"},
+        {"role": "user", "content": "Earlier context:\nThe user is a researcher"},
+        {"role": "user", "content": "Recent context:\nThe user travels for consultations"},
+        {"role": "assistant", "content": "What do you need help with?"},
     ]
     current = messages[-1]["content"]
-    assert current.startswith("用户记忆：\n- 用户偏好简洁回复\n\n本轮时间：")
-    assert "本轮时间：\n2026-07-13T20:30:00+08:00" in current
-    assert "本轮用户输入：\n我想申请报销" in current
-    assert "当前阶段：\nRouter" in current
-    assert "思考要求：" in current
-    assert "保留完成当前阶段所需的简短思考" in current
+    assert current.startswith("User memory:\n- User preference for a simple response\n\nTurn time:")
+    assert "Turn time:\n2026-07-13T20:30:00+08:00" in current
+    assert "Current user input:\nI want to apply for reimbursement" in current
+    assert "Current stage:\nRouter" in current
+    assert "Reasoning guidance:" in current
+    assert "Focus only on the current stage" in current
     assert "available_skills" in current
     assert "memory_internal" not in current
-    assert sum("我想申请报销" in str(message["content"]) for message in messages) == 1
+    assert sum("I want to apply for reimbursement" in str(message["content"]) for message in messages) == 1
 
 
 def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> None:
@@ -779,7 +779,7 @@ def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> No
     outputs = iter(
         [
             '{"decision":"answer_only","confidence":0.9}',
-            '{"reply":"已处理","is_step_completed":true}',
+            '{"reply":"Processed","is_step_completed":true}',
         ]
     )
 
@@ -789,9 +789,9 @@ def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> No
 
     client.client.chat.completions.create = fake_create
     stable_messages = [
-        {"role": "user", "content": "你好"},
-        {"role": "assistant", "content": "请说明需求"},
-        {"role": "user", "content": "查询报销规则"},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Please indicate the needs"},
+        {"role": "user", "content": "Requisition for reimbursement rules"},
     ]
     context = {
         "messages": stable_messages.copy(),
@@ -800,25 +800,25 @@ def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> No
 
     router_payload = stage_payload(
         phase="Router",
-        user_message="查询报销规则",
+        user_message="Requisition for reimbursement rules",
         conversation_context=context,
         memory_context=[],
-        instructions="选择处理路径。",
+        instructions="Select the processing path.",
         stage_data={"available_skills": []},
         output_contract={"decision": "answer_only"},
     )
     step_payload = stage_payload(
         phase="Step Agent",
-        user_message="查询报销规则",
+        user_message="Requisition for reimbursement rules",
         conversation_context=context,
         memory_context=[],
-        instructions="执行当前步骤。",
+        instructions="Implementation of current steps.",
         stage_data={"current_step": {"node_id": "start"}},
         output_contract={"reply": "string"},
     )
 
     assert client.generate_json("stable unified system", router_payload)["decision"] == "answer_only"
-    assert client.generate_json("stable unified system", step_payload)["reply"] == "已处理"
+    assert client.generate_json("stable unified system", step_payload)["reply"] == "Processed"
 
     first_request = client.client.chat.completions.calls[0]["messages"]
     second_request = client.client.chat.completions.calls[1]["messages"]
@@ -833,10 +833,10 @@ def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> No
         "content": '{"decision":"answer_only","confidence":0.9}',
     }
     assert second_request[5]["role"] == "user"
-    assert "当前阶段：\nStep Agent" in second_request[5]["content"]
-    assert "本轮用户输入：" not in second_request[5]["content"]
+    assert "Current stage:\nStep Agent" in second_request[5]["content"]
+    assert "Current user input:" not in second_request[5]["content"]
     assert sum(
-        "本轮用户输入：" in str(message["content"])
+        "Current user input:" in str(message["content"])
         for message in second_request
     ) == 1
     assert context["messages"] == stable_messages
@@ -846,7 +846,7 @@ def test_stage_requests_append_each_input_and_output_to_one_turn_context() -> No
         second_request[-1],
         {
             "role": "assistant",
-            "content": '{"reply":"已处理","is_step_completed":true}',
+            "content": '{"reply":"Processed","is_step_completed":true}',
         },
     ]
 
@@ -865,15 +865,15 @@ def test_stage_json_repair_continues_in_the_same_turn_context() -> None:
 
     client.client.chat.completions.create = fake_create
     context = {
-        "messages": [{"role": "user", "content": "你好"}],
+        "messages": [{"role": "user", "content": "Hello"}],
         "metadata": {"current_turn_time": "2026-07-13T21:20:00+08:00"},
     }
     payload = stage_payload(
         phase="Router",
-        user_message="你好",
+        user_message="Hello",
         conversation_context=context,
         memory_context=[],
-        instructions="输出路由 JSON。",
+        instructions="Output route JSON.",
         stage_data={"available_skills": []},
         output_contract={"decision": "answer_only"},
     )
@@ -888,7 +888,7 @@ def test_stage_json_repair_continues_in_the_same_turn_context() -> None:
     assert repair_request[2] == {"role": "assistant", "content": "not json"}
     assert repair_request[-1]["role"] == "user"
     assert '"_json_repair"' in repair_request[-1]["content"]
-    assert "本轮用户输入：" not in repair_request[-1]["content"]
+    assert "Current user input:" not in repair_request[-1]["content"]
     assert context[TURN_STAGE_MESSAGES_KEY] == [
         first_request[-1],
         {"role": "assistant", "content": "not json"},
@@ -904,16 +904,16 @@ def test_generate_text_keeps_append_only_history_prefix_for_kv_cache() -> None:
     client.temperature = 0.2
     client.max_output_tokens = 256
     stable_history = [
-        {"role": "user", "content": "你好"},
-        {"role": "assistant", "content": "您好"},
-        {"role": "user", "content": "查询退款规则"},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hello"},
+        {"role": "user", "content": "Query of refund rules"},
     ]
 
     client.generate_text(
         "stable system",
         {
             "conversation_context": {"messages": stable_history},
-            "retrieved_knowledge": [{"label": "检索到的知识 1", "content": "七天内"}],
+            "retrieved_knowledge": [{"label": "Retrieved knowledge 1", "content": "In seven days"}],
         },
     )
     client.generate_text(
@@ -922,11 +922,11 @@ def test_generate_text_keeps_append_only_history_prefix_for_kv_cache() -> None:
             "conversation_context": {
                 "messages": [
                     *stable_history,
-                    {"role": "assistant", "content": "七天内可申请退款。"},
-                    {"role": "user", "content": "需要什么材料？"},
+                    {"role": "assistant", "content": "You can apply for refund within seven days."},
+                    {"role": "user", "content": "What kind of material do you need?"},
                 ]
             },
-            "slots": {"topic": "退款材料"},
+            "slots": {"topic": "Refund material"},
         },
     )
 
@@ -934,8 +934,8 @@ def test_generate_text_keeps_append_only_history_prefix_for_kv_cache() -> None:
     second_messages = client.client.chat.completions.calls[1]["messages"]
     assert first_messages[:4] == second_messages[:4]
     assert first_messages[0] == {"role": "system", "content": "stable system"}
-    assert "检索到的知识 1" in first_messages[-1]["content"]
-    assert "检索到的知识 1" not in str(second_messages)
+    assert "Retrieved knowledge 1" in first_messages[-1]["content"]
+    assert "Retrieved knowledge 1" not in str(second_messages)
 
 
 def test_generate_text_projects_conversation_context_images_for_vision_model():
@@ -948,12 +948,12 @@ def test_generate_text_projects_conversation_context_images_for_vision_model():
     output = client.generate_text(
         "system prompt",
         {
-            "user_message": "看这张图",
+            "user_message": "Look at this",
             "conversation_context": {
                 "messages": [
                     {
                         "role": "user",
-                        "content": "看这张图",
+                        "content": "Look at this",
                         "images": [
                             {
                                 "type": "image_url",
@@ -974,7 +974,7 @@ def test_generate_text_projects_conversation_context_images_for_vision_model():
     assert call["messages"][1] == {
         "role": "user",
         "content": [
-            {"type": "text", "text": "看这张图"},
+            {"type": "text", "text": "Look at this"},
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA", "detail": "auto"}},
         ],
     }
@@ -993,8 +993,8 @@ def test_generate_text_keeps_memory_capture_history_as_role_messages() -> None:
         {
             "conversation_context": {
                 "messages": [
-                    {"role": "user", "content": "我32岁"},
-                    {"role": "assistant", "content": "已记录"},
+                    {"role": "user", "content": "I am 32 years old"},
+                    {"role": "assistant", "content": "Recorded"},
                 ]
             },
             "existing_memories": "- profile/age: 32",
@@ -1006,8 +1006,8 @@ def test_generate_text_keeps_memory_capture_history_as_role_messages() -> None:
     assert sum(message["role"] == "system" for message in messages) == 1
     assert messages[0] == {"role": "system", "content": "memory prompt"}
     assert messages[1:3] == [
-        {"role": "user", "content": "我32岁"},
-        {"role": "assistant", "content": "已记录"},
+        {"role": "user", "content": "I am 32 years old"},
+        {"role": "assistant", "content": "Recorded"},
     ]
     assert messages[-1]["role"] == "user"
     assert '"existing_memories": "- profile/age: 32"' in messages[-1]["content"]
@@ -1028,7 +1028,7 @@ def test_generate_text_does_not_guess_image_support_from_model_name():
                 "messages": [
                     {
                         "role": "user",
-                        "content": "看图",
+                        "content": "Look at this",
                         "images": [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}],
                     }
                 ],
@@ -1073,7 +1073,7 @@ def test_generate_text_retries_without_images_only_after_provider_rejects_them()
                 "messages": [
                     {
                         "role": "user",
-                        "content": "看图，并参考 /workspace/attachments/screen.png",
+                        "content": "Look at the diagrams and reference /workspace/attachments/screen.png",
                         "images": [
                             {
                                 "type": "image_url",
@@ -1277,9 +1277,9 @@ def test_generate_json_retry_keeps_original_payload(monkeypatch):
 
     monkeypatch.setattr(client, "generate_text", fake_generate_text)
 
-    assert client.generate_json("prompt", {"query": "廊坊天气", "skill": {"slug": "weather-zh"}}) == {"ok": True}
-    assert payloads[1]["query"] == "廊坊天气"
-    assert payloads[1]["skill"]["slug"] == "weather-zh"
+    assert client.generate_json("prompt", {"query": "Channel weather", "skill": {"slug": "weather-lookup"}}) == {"ok": True}
+    assert payloads[1]["query"] == "Channel weather"
+    assert payloads[1]["skill"]["slug"] == "weather-lookup"
     assert payloads[1]["_json_repair"]["previous_output"] == "not json"
 
 
@@ -1291,18 +1291,18 @@ def test_generate_json_repairs_unescaped_string_quotes_without_retry(monkeypatch
         payloads.append(payload)
         return (
             '{"decision": "start_new_task", "target_skill_id": "purchase", '
-            '"reason": "user_name 在 memory 中已明确为"hm"，不需要追问", '
+            '"reason": "The user_name "hm" is already in memory. No need to ask.", '
             '"slot_hints": {"user_name": "hm"}}'
         )
 
     monkeypatch.setattr(client, "generate_text", fake_generate_text)
 
-    result = client.generate_json("prompt", {"query": "我想买东西"})
+    result = client.generate_json("prompt", {"query": "I want to buy something"})
 
     assert result == {
         "decision": "start_new_task",
         "target_skill_id": "purchase",
-        "reason": 'user_name 在 memory 中已明确为"hm"，不需要追问',
+        "reason": 'The user_name "hm" is already in memory. No need to ask.',
         "slot_hints": {"user_name": "hm"},
     }
     assert len(payloads) == 1
@@ -1313,17 +1313,17 @@ def test_generate_json_repairs_trailing_commas_and_string_newlines(monkeypatch):
     client = object.__new__(LLMClient)
 
     def fake_generate_text(_system_prompt, _payload, response_format=None):  # noqa: ANN001, ARG001
-        return '{"ok": true, "reason": "第一行\n第二行",}'
+        return '{"ok": true, "reason": "First line\nSecond line",}'
 
     monkeypatch.setattr(client, "generate_text", fake_generate_text)
 
-    assert client.generate_json("prompt", {}) == {"ok": True, "reason": "第一行\n第二行"}
+    assert client.generate_json("prompt", {}) == {"ok": True, "reason": "First line\nSecond line"}
 
 
 def test_generate_json_allows_multiple_repair_attempts(monkeypatch):
     client = object.__new__(LLMClient)
     payloads = []
-    calls = iter(["not json", '{"reason": "用户称呼为"', '{"ok": true}'])
+    calls = iter(["not json", '{"reason": "Username"', '{"ok": true}'])
 
     def fake_generate_text(_system_prompt, payload):
         payloads.append(payload)
@@ -1331,7 +1331,7 @@ def test_generate_json_allows_multiple_repair_attempts(monkeypatch):
 
     monkeypatch.setattr(client, "generate_text", fake_generate_text)
 
-    assert client.generate_json("prompt", {"query": "你好"}) == {"ok": True}
+    assert client.generate_json("prompt", {"query": "Hello"}) == {"ok": True}
     assert payloads[1]["_json_repair"]["attempt"] == 1
     assert payloads[2]["_json_repair"]["attempt"] == 2
     assert "parser_error" in payloads[2]["_json_repair"]

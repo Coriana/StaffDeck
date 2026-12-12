@@ -138,7 +138,7 @@ def tool_read(row: Tool, metadata: dict[str, Any] | None = None) -> ToolRead:
         name=row.name,
         display_name=row.display_name,
         description=row.description,
-        bucket=row.bucket or "未分桶",
+        bucket=row.bucket or "Uncategorized",
         tool_type=row.tool_type or "http",
         method=row.method,
         url=row.url,
@@ -185,7 +185,7 @@ def list_tool_buckets(
     rows = _visible_tool_rows(db, tenant_id, None, agent_id)
     grouped: dict[str, ToolBucketRead] = {}
     for row in rows:
-        bucket = row.bucket or "未分桶"
+        bucket = row.bucket or "Uncategorized"
         item = grouped.setdefault(
             bucket, ToolBucketRead(bucket=bucket, total=0, enabled_count=0, disabled_count=0)
         )
@@ -345,7 +345,7 @@ def probe_tool(
     except httpx.TimeoutException:
         return ToolProbeResponse(
             success=False,
-            error=ToolError(code="TIMEOUT", message="工具探测超时。"),
+            error=ToolError(code="TIMEOUT", message="Tool detection timeout."),
         )
     except Exception as exc:
         return ToolProbeResponse(
@@ -363,7 +363,7 @@ def probe_tool(
         error=None
         if success
         else ToolError(
-            code="HTTP_ERROR", message=f"工具探测返回异常状态码：{response.status_code}"
+            code="HTTP_ERROR", message=f"Tool detection return abnormality code: {response.status_code}"
         ),
     )
 
@@ -401,7 +401,7 @@ def list_a2a_task_runs(
     row = _get_tool(db, tenant_id, tool_id)
     _ensure_tool_visible(db, tenant_id, row, agent_id)
     if row.tool_type != "a2a":
-        raise HTTPException(status_code=400, detail="仅 A2A 工具包含持久化任务记录")
+        raise HTTPException(status_code=400, detail="Only A2A Tool contains a durable task record")
     runs = list(
         db.exec(
             select(A2ATaskRun)
@@ -449,7 +449,7 @@ def cancel_a2a_task_run(
     _ensure_tool_visible(db, tenant_id, row, agent_id)
     run = db.get(A2ATaskRun, run_id)
     if run is None or run.tenant_id != tenant_id or run.tool_id != tool_id:
-        raise HTTPException(status_code=404, detail="A2A 任务不存在")
+        raise HTTPException(status_code=404, detail="A2A Task does not exist")
     if run.status not in {"completed", "failed", "canceled", "cancelled", "rejected"}:
         run.cancel_requested = True
         run.updated_at = utc_now()
@@ -609,7 +609,7 @@ def test_tool(
         return ToolResult(tool_name=name, success=True, data=result.data)
     error = result.error or {}
     return ToolResult(tool_name=name, success=False,
-        error=ToolError(code=str(error.get("code") or "TOOL_TEST_FAILED"), message=str(error.get("message") or "工具测试失败")))
+        error=ToolError(code=str(error.get("code") or "TOOL_TEST_FAILED"), message=str(error.get("message") or "Tool Test Failed")))
 
 
 def _get_tool(db: Session, tenant_id: str, tool_id: str) -> Tool:
@@ -747,7 +747,7 @@ def _unique_tool_name(
 
 def _normalize_bucket(value: str | None) -> str:
     normalized = (value or "").strip()
-    return normalized or "未分桶"
+    return normalized or "Uncategorized"
 
 
 def _normalize_probe_url(url: str) -> str:
@@ -816,7 +816,7 @@ def _infer_json_schema(value: Any) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
-# MCP Servers（工具集）
+# MCP Servers (Tool Set)
 # --------------------------------------------------------------------------- #
 
 
@@ -833,7 +833,7 @@ def _server_connection(row: MCPServer) -> MCPServerConnection:
 
 
 def _connection_to_client_config(connection: MCPServerConnection) -> dict[str, Any]:
-    """把结构化连接配置转成 mcp_client 认识的扁平 config。"""
+    """Flatten the server connection settings for the MCP client."""
     config: dict[str, Any] = {"transport": connection.transport}
     if connection.transport in {"streamable_http", "sse"}:
         config["url"] = connection.url or ""
@@ -865,7 +865,7 @@ def mcp_server_read(row: MCPServer, db: Session) -> MCPServerRead:
         name=row.name,
         display_name=row.display_name,
         description=row.description,
-        bucket=row.bucket or "MCP 工具",
+        bucket=row.bucket or "MCP Tool",
         connection=_server_connection(row),
         apps_mode=row.apps_mode or "disabled",
         apps_negotiated=_apps_negotiated(row.negotiated_capabilities_json or {}),
@@ -927,7 +927,7 @@ def create_mcp_server(
         name=request.name,
         display_name=request.display_name,
         description=request.description,
-        bucket=_normalize_bucket(request.bucket) if request.bucket else "MCP 工具",
+        bucket=_normalize_bucket(request.bucket) if request.bucket else "MCP Tool",
         transport=conn.transport,
         url=conn.url,
         headers_json=conn.headers,
@@ -1072,7 +1072,7 @@ def update_mcp_server(
     row.name = request.name
     row.display_name = request.display_name
     row.description = request.description
-    row.bucket = _normalize_bucket(request.bucket) if request.bucket else "MCP 工具"
+    row.bucket = _normalize_bucket(request.bucket) if request.bucket else "MCP Tool"
     row.transport = conn.transport
     row.url = conn.url
     row.headers_json = conn.headers
@@ -1105,7 +1105,7 @@ def delete_mcp_server(
 ) -> dict[str, str]:
     agent = ensure_agent_scope_manager(db, tenant_id, agent_id, current_user)
     if agent and not agent.is_overall:
-        # 工具集是租户级资源:员工范围内只解绑该员工可见的同步工具,不动 server 本身
+        # In employee scope, unlink only the assigned tools. The server belongs to the tenant.
         return _remove_mcp_server_from_agent(db, tenant_id, agent, server_id)
     require_overall_agent(db, tenant_id, agent_id)
     ensure_open_gallery_admin(tenant_id, current_user)
@@ -1130,13 +1130,13 @@ def discover_mcp_tools_adhoc(
     db: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> MCPDiscoverResponse:
-    """未保存 Server 时，用连接配置直接探测 tools/list。"""
+    """Discover tools with tools/list before saving the connection."""
     ensure_current_user_tenant(request.tenant_id, current_user)
     ensure_tenant(db, request.tenant_id)
     if request.connection is None:
         return MCPDiscoverResponse(
             success=False,
-            error=ToolError(code="MISSING_CONNECTION", message="缺少 MCP 连接配置。"),
+            error=ToolError(code="MISSING_CONNECTION", message="Missing MCP Connect Configure."),
         )
     return _discover_response(request.connection, apps_mode=request.apps_mode)
 
@@ -1149,7 +1149,7 @@ def discover_mcp_tools(
     current_user: User = Depends(get_current_user),
     agent_id: str | None = None,
 ) -> MCPDiscoverResponse:
-    """已保存 Server：拉取 tools/list，并按当前员工范围标注已导入工具。"""
+    """Discover tools on a saved server and mark the ones already available to this employee."""
     row = _get_mcp_server(db, request.tenant_id, server_id)
     ensure_open_gallery_admin(request.tenant_id, current_user)
     if agent_id and get_agent(db, request.tenant_id, agent_id) is None:
@@ -1186,8 +1186,7 @@ def discover_mcp_tools(
                 tool.enabled = match.enabled
                 tool.capability_scope = normalize_capability_scope(match.capability_scope)
             else:
-                # 同一 MCP 子工具可能已导入广场或其他员工，但尚未绑定到当前员工。
-                # 对当前范围仍应显示为“未导入”，这样同步操作会复用现有 Tool 行并补齐绑定。
+                # A tool imported elsewhere can be reused, but it is not yet assigned to this employee.
                 tool.imported = False
                 tool.tool_id = None
                 tool.capability_scope = normalize_capability_scope(row.capability_scope)
@@ -1202,7 +1201,7 @@ def sync_mcp_tools(
     agent_id: str | None = None,
     current_user: User = Depends(get_current_user),
 ) -> MCPSyncResponse:
-    """把发现到的工具落成 Tool 行（新建/更新 schema），可选择导入的子集。"""
+    """Import the selected tools and update the schemas of any existing tools."""
     row = _get_mcp_server(db, request.tenant_id, server_id)
     ensure_open_gallery_admin(request.tenant_id, current_user)
     connection = _server_connection(row)
@@ -1238,7 +1237,7 @@ def sync_mcp_tools(
                 name=_scoped_tool_name(row.name, tool.name),
                 display_name=tool.name,
                 description=tool.description,
-                bucket=row.bucket or "MCP 工具",
+                bucket=row.bucket or "MCP Tool",
                 tool_type="mcp",
                 method="POST",
                 url=f"mcp://{row.name}/{tool.name}",
@@ -1279,11 +1278,7 @@ def sync_mcp_tools(
             touched_tool_ids.append(current.id)
             updated.append(tool.name)
 
-    # 与 create_tool 一致：按当前 agent 范围绑定——员工范围内只对该员工私有可见，
-    # 否则落到工具广场（open gallery），所有人可见。已存在的工具也一并补绑定，
-    # 避免「先在广场导入，再切到员工同步」时员工侧仍然看不到。
-    # revive=True：同步是显式的「把这个工具集装到当前范围」，应覆盖此前移除留下的墓碑，
-    # 否则移除后无法通过任何界面把工具加回来。
+    # Bind new and reused tools in the requested scope. Employee-private tools must stay out of the public gallery. Explicit sync restores a previously removed binding.
     agent = get_agent(db, row.tenant_id, agent_id)
     creator_metadata = user_creator_metadata(current_user)
     for tool_id in touched_tool_ids:
@@ -1394,23 +1389,23 @@ def _app_tool_by_name(db: Session, server: MCPServer, name: str) -> Tool | None:
 def _extract_app_resource(result: dict[str, Any], uri: str) -> tuple[str, dict[str, Any]]:
     contents = result.get("contents")
     if not isinstance(contents, list):
-        raise MCPClientError("MCP resources/read 未返回 contents。")
+        raise MCPClientError("MCP resources/read did not return contents.")
     for item in contents:
         if not isinstance(item, dict) or str(item.get("uri") or "") != uri:
             continue
         mime_type = str(item.get("mimeType") or item.get("mime_type") or "").lower()
         if mime_type != MCP_APP_MIME_TYPE:
             raise MCPClientError(
-                f"MCP App 资源 MIME 不受支持：{mime_type or '<empty>'}"
+                f"Unsupported MCP app resource MIME type: {mime_type or '<empty>'}"
             )
         text_value = item.get("text")
         if not isinstance(text_value, str):
-            raise MCPClientError("MCP App 资源必须以 UTF-8 text 返回。")
+            raise MCPClientError("MCP app resources must be returned as UTF-8 text.")
         if len(text_value.encode("utf-8")) > MCP_APP_RESOURCE_MAX_BYTES:
-            raise MCPClientError("MCP App 资源超过 10 MiB 安全限制。")
+            raise MCPClientError("The MCP app resource exceeds the 10 MiB limit.")
         meta = item.get("_meta") if isinstance(item.get("_meta"), dict) else {}
         return text_value, _safe_app_resource_meta(meta)
-    raise MCPClientError("MCP resources/read 未返回所请求的 App 资源。")
+    raise MCPClientError("MCP resources/read did not return the requested app resource.")
 
 
 def _safe_app_resource_meta(meta: dict[str, Any]) -> dict[str, Any]:

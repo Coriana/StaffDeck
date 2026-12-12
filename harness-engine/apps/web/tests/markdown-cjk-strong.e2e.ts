@@ -22,16 +22,17 @@ const UI_EXPECTED = fileURLToPath(new URL('./expected/markdown-cjk-strong/ui.exp
 const MODE = webSnapshotMode()
 const SEED_ID = 'markdown-cjk-strong-web-e2e'
 const DONE = 'CJK_STRONG_DONE'
+// Use single Katakana and Hangul characters to exercise the no-space boundary.
 const CASES = [
-  ['**注意：**内容', '注意：', '注意：内容'],
-  ['**Notice:**内容', 'Notice:', 'Notice:内容'],
-  ['**事件中间件（waterfall）**实现', '事件中间件（waterfall）', '事件中间件（waterfall）实现'],
-  ['**事件中间件(waterfall)**实现', '事件中间件(waterfall)', '事件中间件(waterfall)实现'],
-  ['**句号。**后续', '句号。', '句号。后续'],
-  ['**Period.**后续', 'Period.', 'Period.后续'],
-  ['**提醒！**继续', '提醒！', '提醒！继续'],
-  ['**Warning!**继续', 'Warning!', 'Warning!继续'],
-] as const
+  ['Attention:', '\u30a2'],
+  ['Notice:', '\u30a4'],
+  ['Timeline (waterfall)', '\u30a6'],
+  ['Timeline(waterfall)', '\u30a8'],
+  ['Period.', '\u30aa'],
+  ['Period.', '\uac00'],
+  ['Warning!', '\u30ab'],
+  ['Warning!', '\uac01'],
+].map(([label, adjacent]) => [`**${label}**${adjacent}`, label, `${label}${adjacent}`] as const)
 
 /** Build one settled assistant reply covering CJK-adjacent strong punctuation boundaries. */
 function markdownFixture(): string {

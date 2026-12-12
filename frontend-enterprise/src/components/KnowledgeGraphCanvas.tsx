@@ -38,14 +38,14 @@ type ViewTransform = {
 };
 
 const TYPE_STYLES: Record<string, { color: string; label: string }> = {
-  'Source Document': { color: '#1a71ff', label: '原始资料' },
-  'Source Section': { color: '#0ea5e9', label: '资料页' },
-  Topic: { color: '#22c55e', label: '主题' },
-  Playbook: { color: '#a855f7', label: '流程知识' },
-  'Business Rule': { color: '#f59e0b', label: '业务规则' },
-  'Query Analysis': { color: '#d946ef', label: '查询分析' },
+  'Source Document': { color: '#1a71ff', label: 'Source Material' },
+  'Source Section': { color: '#0ea5e9', label: 'Knowledge Page' },
+  Topic: { color: '#22c55e', label: 'Topic' },
+  Playbook: { color: '#a855f7', label: 'Flow Knowledge' },
+  'Business Rule': { color: '#f59e0b', label: 'Business Rules' },
+  'Query Analysis': { color: '#d946ef', label: 'Query Analysis' },
 };
-const FALLBACK_TYPE_STYLE = { color: '#94a3b8', label: '概念' };
+const FALLBACK_TYPE_STYLE = { color: '#94a3b8', label: 'Concept' };
 const TYPE_ORDER = Object.keys(TYPE_STYLES);
 
 function clamp(value: number, min: number, max: number) {
@@ -71,7 +71,7 @@ function truncateLabel(value: string, max = 12) {
 function measureLabel(text: string, fontSize: number) {
   let width = 0;
   for (const char of text) {
-    width += /[⺀-鿿＀-･￠-￥]/.test(char) ? fontSize : fontSize * 0.56;
+    width += /[\p{Ideographic}\p{Extended_Pictographic}]/u.test(char) ? fontSize : fontSize * 0.56;
   }
   return width;
 }
@@ -146,7 +146,7 @@ function compareNodeIndices(nodes: GraphNode[]) {
     const leftOrder = leftRank === -1 ? TYPE_ORDER.length : leftRank;
     const rightOrder = rightRank === -1 ? TYPE_ORDER.length : rightRank;
     if (leftOrder !== rightOrder) return leftOrder - rightOrder;
-    return nodes[left].label.localeCompare(nodes[right].label, 'zh-CN');
+    return nodes[left].label.localeCompare(nodes[right].label, 'en-US');
   };
 }
 
@@ -442,7 +442,7 @@ export default function KnowledgeGraphCanvas({
   }, [graph]);
 
   if (graph.nodes.length === 0) {
-    return <div className="knowledge-graph-empty">暂无知识图谱数据</div>;
+    return <div className="knowledge-graph-empty">No knowledge graph data</div>;
   }
 
   return (
@@ -453,7 +453,7 @@ export default function KnowledgeGraphCanvas({
         style={{ height }}
         className={isPanning ? 'is-panning' : undefined}
         role="img"
-        aria-label="知识图谱画布"
+        aria-label="Knowledge Graph Canvas"
         onPointerDown={handleBackgroundPointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -587,14 +587,14 @@ export default function KnowledgeGraphCanvas({
         ))}
       </div>
       <div className="knowledge-graph-zoom-controls">
-        <button type="button" className="knowledge-graph-zoom-btn" aria-label="放大" onClick={() => zoomBy(1.25)}>
+        <button type="button" className="knowledge-graph-zoom-btn" aria-label="Zoom In" onClick={() => zoomBy(1.25)}>
           +
         </button>
-        <button type="button" className="knowledge-graph-zoom-btn" aria-label="缩小" onClick={() => zoomBy(1 / 1.25)}>
+        <button type="button" className="knowledge-graph-zoom-btn" aria-label="Zoom Out" onClick={() => zoomBy(1 / 1.25)}>
           −
         </button>
         <button type="button" className="knowledge-graph-zoom-btn is-wide" onClick={resetView}>
-          复位
+          Reset View
         </button>
       </div>
     </div>

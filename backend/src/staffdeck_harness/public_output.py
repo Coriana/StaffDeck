@@ -7,12 +7,12 @@ from typing import Any
 
 EXECUTION_START_FAILED = "EXECUTION_START_FAILED"
 EXECUTION_FAILED = "EXECUTION_FAILED"
-START_FAILURE = "StaffDeck 执行服务启动失败。请重启 StaffDeck 后重试，若仍失败请更新安装包。"
-EXECUTION_FAILURE = "StaffDeck 执行遇到问题。请稍后重试，或联系管理员查看执行记录。"
+START_FAILURE = "The StaffDeck execution service could not start. Restart StaffDeck. If this persists, update the app."
+EXECUTION_FAILURE = "StaffDeck could not complete the task. Try again later or ask an administrator to check the execution log."
 
 _RUNTIME_NAME = re.compile(
     r"deepseek[\s_-]*harness(?:[\s_-]+runtime(?:[\s_-]+bin)?)?"
-    r"|@deepseek-ai/dsh[\w-]*|\bHarness\s+v[23](?:\s+engine|\s+引擎)?",
+    r"|@deepseek-ai/dsh[\w-]*|\bHarness\s+v[23](?:\s+engine)?",
     re.IGNORECASE,
 )
 _COMPUTER_TOOL_NAME = re.compile(r"\bDSH\s+Computer\s+Use\b", re.IGNORECASE)
@@ -36,7 +36,7 @@ _MAX_BRAND_PREFIX = max(map(len, _BRAND_PREFIXES))
 
 def staffdeck_output_text(text: str) -> str:
     text = _COMPUTER_TOOL_NAME.sub(
-        "StaffDeck Computer Use", _RUNTIME_NAME.sub("StaffDeck 执行服务", text),
+        "StaffDeck Computer Use", _RUNTIME_NAME.sub("StaffDeck execution service", text),
     )
     return _LEGACY_ERROR_CODE_IN_TEXT.sub(EXECUTION_FAILED, text)
 
@@ -67,14 +67,14 @@ def execution_failure(code: object, detail: object) -> tuple[str, str] | None:
 def assistant_output(content: str, code: object = None) -> str:
     failure = execution_failure(code, content)
     if failure:
-        partial, separator, _ = content.partition("\n\n本次执行未完成")
+        partial, separator, _ = content.partition("\n\nExecution did not finish")
         if separator and partial.strip():
-            return f"{staffdeck_output_text(partial)}\n\n本次执行未完成。{failure[1]}"
+            return f"{staffdeck_output_text(partial)}\n\nExecution did not finish. {failure[1]}"
         return failure[1]
-    reply = content.removeprefix("最近回复：")
-    if reply.startswith(("Harness v3 执行出错", "Harness v3 engine initialize failed")):
+    reply = content.removeprefix("Latest reply: ")
+    if reply.startswith(("Harness v3 execution error", "Harness v3 engine initialize failed")):
         message = START_FAILURE if _STARTUP_DETAIL.search(reply) else EXECUTION_FAILURE
-        return ("最近回复：" if reply != content else "") + message
+        return ("Latest reply: " if reply != content else "") + message
     return staffdeck_output_text(content)
 
 

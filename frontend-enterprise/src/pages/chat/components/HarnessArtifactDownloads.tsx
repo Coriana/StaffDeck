@@ -51,19 +51,19 @@ export default function HarnessArtifactDownloads({
       link.click();
       link.remove();
       window.URL.revokeObjectURL(objectUrl);
-      notify.success(`已下载文件：${filename}`);
+      notify.success(`Downloaded file: ${filename}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '文件下载失败');
+      notify.error(error instanceof Error ? error.message : 'File download failed');
     } finally {
       setDownloading('');
     }
   }
 
   return (
-    <div className={CHAT_ARTIFACTS_CLASS} aria-label="生成文件">
+    <div className={CHAT_ARTIFACTS_CLASS} aria-label="Generated files">
       <div className={CHAT_ARTIFACT_HEADING_CLASS}>
         <StaffdeckIcon name="folder" size={14} />
-        <span>生成文件</span>
+        <span>Generated files</span>
       </div>
       <div className={CHAT_ARTIFACT_LIST_CLASS}>
         {artifacts.map((artifact) => {
@@ -90,7 +90,7 @@ export default function HarnessArtifactDownloads({
               className={CHAT_ARTIFACT_BUTTON_CLASS}
               key={identity}
               disabled={isDownloading || !sessionId || !tenantId}
-              aria-label={`下载文件 ${filename}`}
+              aria-label={`Download file ${filename}`}
               aria-busy={isDownloading}
               onClick={() => void downloadArtifact(artifact)}
             >
@@ -98,11 +98,11 @@ export default function HarnessArtifactDownloads({
                 <StaffdeckIcon name="file" size={17} />
               </span>
               <span className={CHAT_ARTIFACT_COPY_CLASS}>
-                <span className={CHAT_ARTIFACT_NAME_CLASS} data-i18n-ignore>
+                <span className={CHAT_ARTIFACT_NAME_CLASS}>
                   {filename}
                 </span>
                 <span className={CHAT_ARTIFACT_META_CLASS}>
-                  {isDownloading ? '下载中' : artifactMeta(artifact)}
+                  {isDownloading ? 'Downloading' : artifactMeta(artifact)}
                 </span>
               </span>
               <StaffdeckIcon name="download" size={16} />
@@ -167,7 +167,7 @@ function ArtifactImagePreview({
           href={previewUrl}
           target="_blank"
           rel="noreferrer"
-          aria-label={`查看图片 ${filename}`}
+          aria-label={`View image ${filename}`}
         >
           <img
             className={CHAT_ARTIFACT_IMAGE_CLASS}
@@ -179,19 +179,19 @@ function ArtifactImagePreview({
         </a>
       ) : (
         <div className={CHAT_ARTIFACT_IMAGE_PLACEHOLDER_CLASS} aria-live="polite">
-          {previewFailed ? '图片预览不可用，可下载查看' : '正在加载图片…'}
+          {previewFailed ? 'Image preview is unavailable. Download it to view.' : 'Loading image…'}
         </div>
       )}
       <figcaption className={CHAT_ARTIFACT_IMAGE_FOOTER_CLASS}>
         <span className={CHAT_ARTIFACT_COPY_CLASS}>
-          <span className={CHAT_ARTIFACT_NAME_CLASS} data-i18n-ignore>{filename}</span>
+          <span className={CHAT_ARTIFACT_NAME_CLASS}>{filename}</span>
           <span className={CHAT_ARTIFACT_META_CLASS}>{artifactMeta(artifact)}</span>
         </span>
         <button
           type="button"
           className={CHAT_ARTIFACT_IMAGE_DOWNLOAD_CLASS}
           disabled={isDownloading || !sessionId || !tenantId}
-          aria-label={`下载图片 ${filename}`}
+          aria-label={`Download image ${filename}`}
           aria-busy={isDownloading}
           onClick={onDownload}
         >
@@ -233,7 +233,7 @@ function artifactMeta(artifact: HarnessWorkspaceArtifact): string {
   const description = artifact.description?.trim();
   if (description && size) return `${description} · ${size}`;
   if (description) return description;
-  return size ? `生成文件 · ${size}` : '生成文件';
+  return size ? `Generated file · ${size}` : 'Generated files';
 }
 
 function formatArtifactSize(size: number | null | undefined): string {

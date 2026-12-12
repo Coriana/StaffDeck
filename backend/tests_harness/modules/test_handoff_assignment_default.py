@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.assignment.default`` (处理人指派（默认）) — DefaultAssignment strategy."""
+"""Test the default handoff assignment strategy."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.taxonomy import tree
 from .conftest import FakeSettings
 
 MODULE_ID = "handoff.assignment.default"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -70,8 +70,8 @@ def test_manifest_handoff_assignment_default(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.assignment" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "处理人指派（默认）"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Default handoff assignment"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.assign/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     assert d["guarded"] is True

@@ -2,7 +2,7 @@ export default function CapabilityScopeLoading() {
   return (
     <div
       role="status"
-      aria-label="正在加载员工能力"
+      aria-label="Loading employee capabilities"
       className="min-h-full box-border animate-pulse px-[48px] pt-[32px] pb-[43px] max-[900px]:px-[16px]"
     >
       <div className="h-[20px] w-[112px] rounded-[7px] bg-[#eef1f6]" />
@@ -15,7 +15,7 @@ export default function CapabilityScopeLoading() {
       <div className="mt-[20px] h-[360px] rounded-[20px] bg-white shadow-[0_0_6px_rgba(0,0,0,0.05)]">
         <div className="h-[52px] rounded-t-[20px] bg-[#f5f6f9]" />
       </div>
-      <span className="sr-only">正在加载当前员工的能力配置…</span>
+      <span className="sr-only">Loading the current employee's capabilities…</span>
     </div>
   );
 }

@@ -1,9 +1,7 @@
-// 把 engine 的 tsconfig.host.json / tsconfig.client.json 改写成 solution 风格：
-// 丢掉 include/exclude（其中的 website/**/*.ts 目录未入库，会导致 TS2307），
-// 只保留 references，让 tsc -b 单纯地按依赖顺序编译各子工程并产出 lib/。
-// 根工程本身是 noEmit，不参与产物生成，去掉 include 不影响任何构建输出。
-//
-// 第三个参数起是要从 references 里剔除的路径子串，用于排除源码不完整的可选包。
+// Convert the host or client tsconfig into a solution that builds its project
+// references in dependency order. The noEmit root includes upstream-only files
+// such as website/**/*.ts. Drop those globs and exclude optional packages whose
+// paths match any extra command-line arguments.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const [, , input, output, ...dropPatterns] = process.argv
@@ -12,7 +10,7 @@ if (!input || !output) {
   process.exit(2)
 }
 
-// tsconfig 允许注释和尾逗号，JSON.parse 不认，先粗暴清洗。
+// Strip full-line comments and trailing commas before parsing the engine configs.
 const raw = readFileSync(input, 'utf8')
   .replace(/^\s*\/\/.*$/gm, '')
   .replace(/,(\s*[}\]])/g, '$1')

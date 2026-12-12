@@ -25,13 +25,13 @@ logger = logging.getLogger(__name__)
 
 _USERNAME_UNSAFE = re.compile(r"[^a-zA-Z0-9_.@-]")
 
-# 渠道显示名前缀(用户回复与懒建账号 display_name 共用)
+# Use the same channel name in replies and generated profile names.
 _CHANNEL_LABELS = {
-    "wechat": "微信",
-    "wechat_kf": "微信客服",
-    "wecom": "企业微信",
-    "feishu": "飞书",
-    "dingtalk": "钉钉",
+    "wechat": "WeChat",
+    "wechat_kf": "WeChat Customer Service",
+    "wecom": "WeCom",
+    "feishu": "Feishu",
+    "dingtalk": "DingTalk",
 }
 
 
@@ -44,7 +44,7 @@ def channel_label(channel: str) -> str:
 
 
 def scope_from_config(config: dict, binding: ChannelBinding) -> str:
-    """按配置计算生效 scope:wecom 取 corp_id/bot_id,兜底 binding.id;其他渠道置空。"""
+    """Derive the identity scope from the provider configuration and binding."""
     if binding.channel == "wechat_kf":
         corp_id = str(config.get("corp_id") or "").strip()
         open_kfid = str(config.get("open_kfid") or "").strip()
@@ -59,20 +59,20 @@ def scope_from_config(config: dict, binding: ChannelBinding) -> str:
 
 
 def external_account_scope(db: Session, binding: ChannelBinding) -> str:
-    """渠道账号作用域:以绑定当前配置为准(corp_id > bot_id > binding.id)。"""
+    """Resolve the current account scope for an active binding."""
     if binding.identity_scope_key is not None:
         return binding.identity_scope_key
     return scope_from_config(dict(binding.config_json or {}), binding)
 
 
 def external_account_key(channel: str, config: dict) -> str | None:
-    """provider Bot 的全部署稳定连接键。"""
+    """Return a stable account key for the provider bot."""
     if channel == "wecom":
         corp_id = str(config.get("corp_id") or "").strip()
         bot_id = str(config.get("bot_id") or "").strip()
         if corp_id and bot_id:
             return f"wecom:corp:{len(corp_id)}:{corp_id}:bot:{len(bot_id)}:{bot_id}"
-        # 仅兼容尚未补企业 ID 的存量 PR 数据；新激活必须提供 corp_id。
+        # Only legacy WeCom bindings can lack a corp_id.
         return f"wecom:bot:{bot_id}" if bot_id else None
     if channel == "wechat":
         bot_id = str(config.get("ilink_bot_id") or "").strip()
@@ -109,7 +109,7 @@ def p2p_external_conv_id(channel: str, account_scope: str, from_user_id: str) ->
 
 
 def _id_suffix(external_id: str, length: int) -> str:
-    """取外部 ID 的辨识尾段：先去掉 @ 域名部分再截断。"""
+    """Take the last characters of an external ID, excluding its domain."""
     body = external_id.split("@", 1)[0]
     return body[-length:] if len(body) > length else body
 
@@ -122,12 +122,12 @@ def external_identity_for_message(
     from_user_id: str,
     account_scope: str = "",
 ) -> tuple[str, str]:
-    """返回 (external_user_id, display_name)：群聊映射群账号，私聊映射个人账号。"""
+    """Return the group or direct identity and a display name for newly created accounts."""
     label = channel_label(channel)
     if is_group:
-        # scope 已是身份唯一键的独立字段,subject id 只保留 provider 原始群 ID
-        return f"group:{conv_key}", f"{label}群聊 {_id_suffix(conv_key, 4)}"
-    return from_user_id, f"{label}用户 {_id_suffix(from_user_id, 8)}"
+        # Account scope is part of the unique key. Keep the provider group ID independent.
+        return f"group:{conv_key}", f"{label} group chat {_id_suffix(conv_key, 4)}"
+    return from_user_id, f"{label} user {_id_suffix(from_user_id, 8)}"
 
 
 def channel_username(
@@ -136,8 +136,7 @@ def channel_username(
     external_id: str,
     account_scope: str = "",
 ) -> str:
-    """懒建账号 username:可读段 + 完整身份键 (tenant, channel, scope, external_id) 的
-    稳定 hash 后缀(清洗后同名/跨租户同 id/超长 id 均不撞),总长 ≤64。"""
+    """Build a readable username with a stable hash of the full identity, up to 64 characters."""
     cleaned = _USERNAME_UNSAFE.sub("_", external_id)
     if account_scope:
         scope = _USERNAME_UNSAFE.sub("_", account_scope)[:24]
@@ -170,9 +169,9 @@ def find_channel_identity(
 
 
 def _is_placeholder_display_name(display_name: str, channel: str) -> bool:
-    """判断 display_name 是否为自动生成的占位名(如 \"飞书用户 5b09042b\")。"""
+    """Recognize the placeholder display name of an automatically provisioned account."""
     label = channel_label(channel)
-    return display_name.startswith(f"{label}用户 ") or display_name.startswith(f"{label}群聊 ")
+    return display_name.startswith(f"{label} user ") or display_name.startswith(f"{label} group chat ")
 
 
 def resolve_or_provision_user(
@@ -185,13 +184,10 @@ def resolve_or_provision_user(
     *,
     name_resolver: Callable[[str], str | None] | None = None,
 ) -> User:
-    """按 (tenant, channel, scope, external_id) 解析 StaffDeck 用户，不存在则开通懒建账号。
-
-    name_resolver 可选:传入 open_id 返回真实姓名;用于将占位 display_name 替换为渠道真实名。
-    """
+    """Resolve an identity within the tenant, channel and account scope, provisioning it if absent."""
     identity = find_channel_identity(db, tenant_id, channel, external_id, account_scope)
     if not identity and external_id.startswith("group:"):
-        # 兼容 PR 早期数据:group_{scope}_{chatid} → group:{chatid}
+        # Accept legacy group IDs that included the account scope.
         conv_key = external_id.removeprefix("group:")
         legacy_id = f"group_{account_scope}_{conv_key}" if account_scope else f"group_{conv_key}"
         legacy = find_channel_identity(db, tenant_id, channel, legacy_id, account_scope)
@@ -204,7 +200,7 @@ def resolve_or_provision_user(
     if identity:
         user = db.get(User, identity.staffdeck_user_id)
         if user and user.tenant_id == tenant_id:
-            # 尝试用真实姓名替换占位名
+            # Replace the generated placeholder when the provider supplies a real name.
             if (
                 name_resolver
                 and not external_id.startswith("group:")
@@ -218,11 +214,10 @@ def resolve_or_provision_user(
                     db.add(identity)
                     db.flush()
             return user
-        # 损坏或跨租户 identity 不能继续占据正常 scope 唯一键。
+        # Invalid or cross-tenant mappings must not retain the unique identity key.
         db.delete(identity)
         db.flush()
 
-    # 尝试获取真实姓名
     resolved_name = None
     if name_resolver and not external_id.startswith("group:"):
         resolved_name = name_resolver(external_id)
@@ -251,7 +246,7 @@ def resolve_or_provision_user(
     try:
         db.flush()
     except IntegrityError:
-        # 并发下另一线程已建号/已映射：回滚后按既有记录兜底
+        # A concurrent registration won the race. Reload the committed mapping.
         db.rollback()
         identity = find_channel_identity(db, tenant_id, channel, external_id, account_scope)
         if identity:
@@ -287,11 +282,7 @@ def unbind_external_identity(
     external_id: str,
     account_scope: str = "",
 ) -> User | None:
-    """解绑外部身份:指针移回懒建账号(缺则按原规则创建),迁回该私聊身份的渠道会话与对应记忆。
-
-    返回原绑定的 web 账号;未绑定(无映射或映射不是 web 账号)返回 None。
-    群身份(group: 开头)不属于个人,不应调用本函数。
-    """
+    """Restore the generated account for a direct identity and return the previously linked user."""
     identity = find_channel_identity(db, tenant_id, channel, external_id, account_scope)
     current = db.get(User, identity.staffdeck_user_id) if identity else None
     if not identity or not current or not is_internal_actor(current):
@@ -319,7 +310,7 @@ def unbind_external_identity(
         db.add(lazy)
         db.flush()
     identity.staffdeck_user_id = lazy.id
-    # 显示名同步回懒建账号,避免残留原绑定账号名
+    # Clear the former account name from the channel profile.
     identity.display_name = lazy.display_name or lazy.username
     identity.updated_at = utc_now()
     db.add(identity)
@@ -357,16 +348,7 @@ def migrate_scope_for_binding(
     old_scope: str,
     new_scope: str,
 ) -> dict[str, int]:
-    """绑定生效 scope 变化时的连续性迁移(同一事务内调用,范围限定当前 binding)。
-
-    仅允许"首次补充企业信息"形态:旧 scope 是本 binding 派生值(binding.id 或
-    config_json.bot_id)且新 scope 是 corp_id;corpA→corpB 等跨企业变更不迁移
-    (端点应已拦截 400,此处防御性零操作)。
-    - channel_identities:迁移旧 Bot scope 下全部身份,包括尚无会话的 /绑定 身份;
-      目标 scope 已存在且指向不同 User 时整体中止,不自动合并账号与记忆。
-    - sessions / channel_conv_states:仅当前 binding 的 wecom conv 旧前缀替换。
-    返回各项迁移数量统计。
-    """
+    """Backfill WeCom corp_id for one binding. Reject conflicting identity mappings rather than merging users or memories."""
     stats = {"identities": 0, "identities_conflicted": 0, "sessions": 0, "conv_states": 0}
     if old_scope == new_scope or binding.channel != "wecom":
         return stats
@@ -375,7 +357,7 @@ def migrate_scope_for_binding(
     corp_id = str(config.get("corp_id") or "").strip()
     if not (old_scope in derived_scopes and corp_id and new_scope == corp_id):
         logger.warning(
-            "拒绝跨企业 scope 迁移(仅允许 派生bot→corp_id 的首次补充):old=%s new=%s binding=%s",
+            "Rejected cross-organization scope migration; only initial bot to corp_id migration is allowed: old=%s new=%s binding=%s",
             old_scope,
             new_scope,
             binding.id,
@@ -400,7 +382,7 @@ def migrate_scope_for_binding(
         )
         if conflict and conflict.id != row.id and conflict.staffdeck_user_id != row.staffdeck_user_id:
             raise IdentityScopeConflict(
-                "目标企业中该渠道身份已关联其他 StaffDeck 用户: "
+                "This channel identity is already linked to another StaffDeck user in the target organization: "
                 f"external_user_id={new_external_id}"
             )
         migration_rows.append((row, new_external_id, conflict))

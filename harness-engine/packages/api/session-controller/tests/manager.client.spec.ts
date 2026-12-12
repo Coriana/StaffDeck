@@ -256,8 +256,8 @@ describe('Host Remote event routing', () => {
     expect(session.getSnapshot().running).toBe(true)
     expect(manager.getListSnapshot().items[0]?.running).toBe(true)
 
-    manager.handleSessionError(S1, '炸了')
-    expect(session.getSnapshot().lastAgentError).toBe('炸了')
+    manager.handleSessionError(S1, 'It’s blown up')
+    expect(session.getSnapshot().lastAgentError).toBe('It’s blown up')
 
     manager.handleSessionRemoved(S1)
     expect(manager.getListSnapshot().items).toHaveLength(0)
@@ -713,7 +713,7 @@ describe('remaining branches', () => {
     const api = new FakeApiClient()
     const manager = new SessionManager(fakeRemote(api))
     manager.handleSessionStatus(S2, true)
-    manager.handleSessionError(S2, '无实例')
+    manager.handleSessionError(S2, 'No Examples')
   })
 
   it('keeps list-entry identity for unchanged rows across an unrelated list change', async () => {

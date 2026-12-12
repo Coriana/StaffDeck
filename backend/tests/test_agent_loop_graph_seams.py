@@ -59,7 +59,7 @@ def test_intermediate_reply_node_does_not_complete_sop_when_graph_has_outgoing_e
         tenant_id="tenant_test",
         skill_id="after_sales_refund",
         version="1.0.0",
-        name="售后退款流程",
+        name="Returns and refunds",
         content_json={
             "required_info": ["order_id", "refund_reason"],
             "nodes": [
@@ -97,7 +97,7 @@ def test_intermediate_reply_node_does_not_complete_sop_when_graph_has_outgoing_e
         tenant_id="tenant_test",
         active_skill_id=skill.skill_id,
         active_step_id="check_refund_eligibility",
-        slots_json={"order_id": "ORDER-1", "refund_reason": "不想要了"},
+        slots_json={"order_id": "ORDER-1", "refund_reason": "I don’t want it anymore"},
     )
 
     should_complete = loop.should_complete_skill(

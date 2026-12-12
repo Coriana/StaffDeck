@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlmodel import Session
 
 from app import paths
+from app.config import LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX
 from app.db import get_session
 from app.db.models import UIConfig, User, utc_now
 from app.harness.sandbox import diagnostics, windows_install_command
@@ -78,12 +79,12 @@ class UIConfigUpdateRequest(BaseModel):
         max_length=2,
     )
     context_long_summary_prefix: str = Field(
-        default="历史的信息可以被总结为：",
+        default=LONG_SUMMARY_PREFIX,
         min_length=1,
         max_length=200,
     )
     context_medium_summary_prefix: str = Field(
-        default="近期的历史信息总结为：",
+        default=MEDIUM_SUMMARY_PREFIX,
         min_length=1,
         max_length=200,
     )
@@ -99,12 +100,12 @@ class UIConfigUpdateRequest(BaseModel):
             + self.context_medium_summary_token_budget
         )
         if summary_budget > self.context_token_budget:
-            raise ValueError("长期与近期摘要预算之和不能超过上下文预算")
+            raise ValueError("The combined summary budgets cannot exceed the context budget")
         self.context_allowed_roles = list(dict.fromkeys(self.context_allowed_roles))
         self.context_long_summary_prefix = self.context_long_summary_prefix.strip()
         self.context_medium_summary_prefix = self.context_medium_summary_prefix.strip()
         if not self.context_long_summary_prefix or not self.context_medium_summary_prefix:
-            raise ValueError("摘要前缀不能为空")
+            raise ValueError("Summary prefixes cannot be empty")
         return self
 
 
@@ -136,11 +137,11 @@ def ui_config_read(row: UIConfig, *, restart_scheduled: bool = False) -> UIConfi
         or ["user", "assistant"],
         context_long_summary_prefix=(
             str(row.context_long_summary_prefix or "").strip()
-            or "历史的信息可以被总结为："
+            or LONG_SUMMARY_PREFIX
         ),
         context_medium_summary_prefix=(
             str(row.context_medium_summary_prefix or "").strip()
-            or "近期的历史信息总结为："
+            or MEDIUM_SUMMARY_PREFIX
         ),
         sandbox_enabled=bool(row.sandbox_enabled),
         harness_storage_path=str(row.harness_storage_path or ""),
@@ -159,13 +160,13 @@ def ui_config_read(row: UIConfig, *, restart_scheduled: bool = False) -> UIConfi
         sandbox_backend=report.backend if report is not None else "disabled",
         sandbox_setup_required=windows_setup_required,
         sandbox_setup_instructions=(
-            "StaffDeck 服务运行在 Windows 主机上，首次启用安全执行环境需要一次管理员确认。\n"
-            "请在这台 Windows 电脑上打开 PowerShell 或 CMD（右键并选择‘以管理员身份运行’），执行：\n"
+            "StaffDeck is running on Windows. An administrator must initialize the sandbox before its first use.\n"
+            "Open PowerShell or Command Prompt as an administrator on this computer and run:\n"
             f"{windows_install_command()}\n"
-            "确认 UAC 后等待初始化完成，然后重启 StaffDeck 服务。"
+            "Approve the Windows prompt, wait for initialization to finish and restart StaffDeck."
             if windows_setup_required
             else (
-                f"沙盒状态：{report.message}\n{report.remediation}"
+                f"Sandbox Status: {report.message}\n{report.remediation}"
                 if report is not None and report.status != "ready"
                 else None
             )
@@ -173,7 +174,7 @@ def ui_config_read(row: UIConfig, *, restart_scheduled: bool = False) -> UIConfi
         sandbox_status=report.status if report is not None else "disabled",
         sandbox_status_code=report.code if report is not None else None,
         sandbox_status_message=(
-            report.message if report is not None else "沙盒已由管理员关闭。"
+            report.message if report is not None else "An administrator disabled the sandbox."
         ),
         sandbox_status_remediation=report.remediation if report is not None else None,
         updated_at=row.updated_at.isoformat(),
@@ -251,16 +252,16 @@ def _validate_storage_path(value: str) -> str | None:
         return None
     candidate = Path(normalized).expanduser()
     if not candidate.is_absolute():
-        raise HTTPException(status_code=422, detail="文件存储目录必须是绝对路径")
+        raise HTTPException(status_code=422, detail="Use an absolute path for file storage.")
     resolved = candidate.resolve(strict=False)
     if resolved == Path(resolved.anchor):
-        raise HTTPException(status_code=422, detail="文件存储目录不能是文件系统根目录")
+        raise HTTPException(status_code=422, detail="The file storage directory cannot be the filesystem root.")
     try:
         resolved.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise HTTPException(status_code=422, detail=f"无法创建文件存储目录：{exc}") from exc
+        raise HTTPException(status_code=422, detail=f"Cannot create file storage directory: {exc}") from exc
     if not resolved.is_dir() or not os.access(resolved, os.W_OK | os.X_OK):
-        raise HTTPException(status_code=422, detail="文件存储目录不可写")
+        raise HTTPException(status_code=422, detail="The file storage directory is not writable.")
     return str(resolved)
 
 

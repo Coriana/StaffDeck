@@ -13,10 +13,10 @@ describe('model provider diagnostics', () => {
       provider_message: 'model does not exist',
       upstream_body: '{"error":{"code":"invalid_model"}}',
       request_id: 'req_123',
-    }, '测试失败')).toBe(
-      'MODEL_UPSTREAM_ERROR；HTTP 422；上游错误码：invalid_model；'
-      + '上游消息：model does not exist；上游响应：{"error":{"code":"invalid_model"}}；'
-      + 'Request ID：req_123',
+    }, 'Test Failed')).toBe(
+      'MODEL_UPSTREAM_ERROR; HTTP 422; Upstream error code: invalid_model; '
+      + 'Upstream message: model does not exist; Upstream response: {"error":{"code":"invalid_model"}}; '
+      + 'Request ID: req_123',
     );
   });
 
@@ -31,10 +31,10 @@ describe('model provider diagnostics', () => {
       },
     }), 'Bad Gateway');
 
-    expect(modelActionError(error, '保存失败')).toContain(
-      'MODEL_UPSTREAM_ERROR；HTTP 400；上游错误码：invalid_request',
+    expect(modelActionError(error, 'Failed to Save')).toContain(
+      'MODEL_UPSTREAM_ERROR; HTTP 400; Upstream error code: invalid_request',
     );
-    expect(modelActionError(error, '保存失败')).toContain('上游响应：{"error":"bad request"}');
+    expect(modelActionError(error, 'Failed to Save')).toContain('Upstream response: {"error":"bad request"}');
   });
 
   it('localizes a stable model configuration error code', () => {
@@ -42,14 +42,14 @@ describe('model provider diagnostics', () => {
       detail: 'MODEL_PROTOCOL_OPTIONS_INVALID',
     }), 'Unprocessable Entity');
 
-    expect(modelActionError(error, '保存失败')).toBe(
-      '模型协议选项无效，请检查 API 协议与协议参数',
+    expect(modelActionError(error, 'Failed to Save')).toBe(
+      'Invalid model protocol options. Check the API protocol and its options.',
     );
   });
 
   it('wraps an unknown stable error code instead of exposing a bare token', () => {
     const error = new ApiError(422, JSON.stringify({ detail: 'MODEL_NEW_FAILURE' }), '');
 
-    expect(modelActionError(error, '保存失败')).toBe('操作失败（错误码：MODEL_NEW_FAILURE）');
+    expect(modelActionError(error, 'Failed to Save')).toBe('Operation failed (error code: MODEL_NEW_FAILURE)');
   });
 });

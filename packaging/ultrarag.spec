@@ -1,12 +1,12 @@
 # packaging/ultrarag.spec
-# 运行：cd backend && pyinstaller ../packaging/ultrarag.spec --noconfirm
+# Run: cd backend && pyinstaller ../packaging/ultrarag.spec --noconfirm
 import os
 import re
 import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
-BACKEND = Path.cwd()                      # 约定在 backend/ 下执行
+BACKEND = Path.cwd()  # Run PyInstaller from backend/.
 REPO = BACKEND.parent
 # collect_submodules/data_files run before Analysis applies pathex. Resolve the
 # CLI and framework from THIS checkout even when another editable tree exists.
@@ -15,7 +15,7 @@ DIST = REPO / "frontend-enterprise" / "dist"
 ASSETS = REPO / "packaging" / "assets"
 ICNS = ASSETS / "staffdeck.icns"
 ICO = ASSETS / "staffdeck.ico"
-assert DIST.exists(), "先构建前端：npm --prefix frontend-enterprise run build"
+assert DIST.exists(), "Build front-end first: npm --prefix frontend-enterprise run build"
 
 RAW_VERSION = os.environ.get("VERSION", "0.1.0").strip() or "0.1.0"
 if not re.fullmatch(
@@ -29,7 +29,7 @@ VERSION_FILE = REPO / "packaging" / "build" / "staffdeck-version.txt"
 VERSION_FILE.parent.mkdir(parents=True, exist_ok=True)
 VERSION_FILE.write_text(BUNDLE_VERSION + "\n", encoding="utf-8")
 
-# 平台图标：macOS 用 .icns，Windows 用 .ico，Linux(EXE) 不用
+# Windows uses an .ico file. The macOS bundle sets its .icns icon below.
 _exe_icon = None
 if sys.platform == "win32" and ICO.exists():
     _exe_icon = str(ICO)
@@ -47,7 +47,7 @@ datas = [
 datas += collect_data_files("staffdeck")
 
 if (REPO / "distribution" / "manifest.json").is_file():
-    assert (REPO / "harness-engine" / "apps" / "cli" / "lib" / "bin.js").is_file(), "先运行发行 prepare.py 构建 Harness v3"
+    assert (REPO / "harness-engine" / "apps" / "cli" / "lib" / "bin.js").is_file(), "Run prepare.py to build Harness v3 before packaging."
     datas += [(str(REPO / "distribution"), "distribution")]
     # Node packages are staged after freezing: preserve pnpm links and avoid
     # treating optional provider executables as Python framework binaries.
@@ -65,21 +65,21 @@ hiddenimports = (
     + collect_submodules("staffdeck")
     + collect_submodules("mcp", filter=lambda name: not name.startswith(("mcp.cli", "mcp.__main__")))
     + [
-        # 顶层单文件模块：uvicorn 用字符串 "single_port_app:app" 运行时动态 import
+        # Uvicorn loads single_port_app:app by name at runtime.
         "single_port_app",
         "feishu_connector_worker",
         "app.channels.feishu_runtime",
         "cryptography", "certifi", "python_multipart", "docx", "pypdf", "bs4", "openai",
         "anthropic",
-        # 动态导入补充：pydantic/starlette/anyio 等
+        # Dependencies imported dynamically by the web framework.
         "pydantic", "pydantic_settings", "pydantic.deprecated.decorator",
         "starlette", "anyio", "email_validator", "sqlalchemy",
-        # 企微渠道适配器在函数内懒导入（PyInstaller 静态分析检测不到）
+        # The channel adapter imports these dependencies on first use.
         "aibot", "websockets", "aiohttp", "pyee", "dotenv",
     ]
 )
 
-# macOS：Dock/菜单栏壳需要 pyobjc（AppKit + PyObjCTools）
+# The macOS Dock and menu bar integration uses PyObjC.
 if (REPO / "distribution" / "manifest.json").is_file():
     import json
     profile = json.loads((REPO / "distribution" / "manifest.json").read_text(encoding="utf-8"))
@@ -107,8 +107,7 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-# console=False：作为 GUI app 常驻 Dock（console=True 会加 LSBackgroundOnly 变纯后台不进 Dock）。
-# 日志由 launcher 重定向到用户数据目录，启动问题可查文件。
+# Desktop builds use a GUI launcher that redirects logs to the user data directory.
 exe = EXE(pyz, a.scripts, [('X utf8', None, 'OPTION')], exclude_binaries=True, name="staffdeck",
           # Linux users need to run `staffdeck setup` from a headless terminal;
           # macOS/Windows retain their desktop-shell behavior.
@@ -130,8 +129,8 @@ cli_exe = EXE(PYZ(cli_analysis.pure), cli_analysis.scripts, [('X utf8', None, 'O
 coll = COLLECT(exe, cli_exe, a.binaries, a.datas, cli_analysis.binaries, cli_analysis.datas,
                strip=False, upx=False, name="staffdeck")
 
-# macOS：额外产出标准 .app bundle（PyInstaller 正确处理 Contents/Frameworks 布局）。
-# 附带 Python 与 SRT runtime 由 build 脚本在打包后拷进 .app/Contents/Resources。
+# PyInstaller lays out the macOS frameworks. The build script then copies the
+# Python and sandbox runtimes to Contents/Resources.
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
@@ -141,7 +140,7 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "StaffDeck",
             "CFBundleDisplayName": "StaffDeck",
-            # 可执行名保持 staffdeck（COLLECT/EXE 名 + build 脚本按此路径拷 runtime）
+            # Keep this name in sync with EXE, COLLECT and the packaging scripts.
             "CFBundleExecutable": "staffdeck",
             "CFBundleShortVersionString": BUNDLE_VERSION,
             "CFBundleVersion": BUNDLE_VERSION,
@@ -153,7 +152,7 @@ if sys.platform == "darwin":
             ],
             "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-            # 显式声明为常规 GUI app：进 Dock、可激活（非后台/非 agent）
+            # Allow Dock activation as a regular foreground app.
             "LSBackgroundOnly": False,
             "LSUIElement": False,
         },

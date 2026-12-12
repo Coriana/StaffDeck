@@ -35,13 +35,13 @@ export type ResourceImportDialogProps = {
   sourcePlaceholder: string;
   sources: ImportSourceOption[];
   sourceId: string;
-  /** Caption above the checkbox list, e.g. "选择 SOP" / "选择技能". */
+  /** Caption above the checkbox list, e.g. "Select SOP" / "Select skills". */
   itemsLabel: string;
   items: ImportChoiceItem[];
   selectedIds: string[];
   /** Shown when a source is selected but has no importable items. */
   emptyText: string;
-  /** Shown before any source is selected. Defaults to "请先选择复制来源". */
+  /** Shown before any source is selected. Defaults to "Select a Copy Source First". */
   emptySourceText?: string;
   /** Explanatory footer note. */
   note: ReactNode;
@@ -54,7 +54,7 @@ export type ResourceImportDialogProps = {
 };
 
 /**
- * Generic "copy resources from another scope" dialog shared by the SOP and 技能
+ * Generic "copy resources from another scope" dialog shared by the SOP and Skills
  * pages: a copy-source select plus a checkbox list of importable resources.
  */
 export function ResourceImportDialog({
@@ -63,7 +63,7 @@ export function ResourceImportDialog({
   icon,
   title,
   targetPlaceholder,
-  targetLabel = '复制到',
+  targetLabel = 'Copy to',
   targets,
   targetId,
   sourcePlaceholder,
@@ -73,9 +73,9 @@ export function ResourceImportDialog({
   items,
   selectedIds,
   emptyText,
-  emptySourceText = '请先选择复制来源',
+  emptySourceText = 'Select a Copy Source First',
   note,
-  submitText = '复制',
+  submitText = 'Copy',
   onTargetChange,
   onSourceChange,
   onSelectedChange,
@@ -126,7 +126,7 @@ export function ResourceImportDialog({
           )}
 
           <div className="flex flex-col gap-[6px]">
-            <span className="text-[11px] font-semibold text-[#858b9c]">复制来源</span>
+            <span className="text-[11px] font-semibold text-[#858b9c]">Copy Source</span>
             <div className="relative">
               <select
                 value={effectiveSourceId}
@@ -185,7 +185,7 @@ export function ResourceImportDialog({
             onClick={onClose}
             className="h-[32px] w-[80px] rounded-[10px] border-[#e3e7f1] bg-white px-[12px] text-[14px] font-normal text-[#464c5e] hover:border-[#e3e7f1] hover:bg-[#f6f6f6] hover:text-[#18181a]"
           >
-            取消
+            Cancel
           </Button>
           <Button
             disabled={loading}

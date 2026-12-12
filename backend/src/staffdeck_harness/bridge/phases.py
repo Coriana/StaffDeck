@@ -60,8 +60,11 @@ class PhaseHost:
         return all_tool_schemas()
 
     def invoke_proxy(self, proxy_name: str, arguments: Any, ctx: Any) -> tuple[ModuleResult, None]:
-        hint = "请直接输出符合 output_contract 的 JSON object，不要调用工具。" if self.phase in {"plan", "sop_result_repair"} else "请直接输出回复正文，不要调用工具。"
-        return ModuleResult.fail("ACTIVATION_FENCED", f"{self.phase} 阶段不能调用能力。{hint}"), None
+        hint = (
+            "Return only a JSON object matching output_contract."
+            if self.phase in {"plan", "sop_result_repair"} else "Return only the response text."
+        )
+        return ModuleResult.fail("ACTIVATION_FENCED", f"Tools are disabled during {self.phase}. {hint}"), None
 
 
 class EnginePhaseRunner:

@@ -13,7 +13,7 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# 进程级 ingress 管理器单例(懒创建,测试可替换)
+# Lazily create one ingress manager per process. Tests can replace it.
 _wechat_poll_manager = None
 _wecom_stream_manager = None
 _feishu_process_manager = None
@@ -32,7 +32,7 @@ def _acquire_connector_process_lock() -> bool:
     if _connector_lock_file is not None and _connector_lock_pid == current_pid:
         return True
     if _connector_lock_file is not None:
-        # preload 后 fork 的子进程不能把继承句柄当作自己已持有锁。
+        # A forked worker cannot reuse its parent's locks or connection handles.
         _connector_lock_file.close()
         _connector_lock_file = None
         _connector_lock_pid = None
@@ -40,7 +40,7 @@ def _acquire_connector_process_lock() -> bool:
 
     database_path = engine.url.database
     if engine.url.get_backend_name() != "sqlite" or not database_path or database_path == ":memory:":
-        logger.error("渠道服务要求文件 SQLite 进程锁；当前数据库不支持可靠的单实例 Outbox")
+        logger.error("Channel delivery requires a file-backed SQLite database to enforce a single outbox worker.")
         return False
     lock_path = Path(database_path).resolve().with_name(f"{Path(database_path).name}.connector.lock")
     handle = lock_path.open("a+b")
@@ -129,7 +129,7 @@ def get_dingtalk_stream_manager():
 
 
 def channel_services_enabled() -> bool:
-    # staffdeck_role 预留角色拆分：all=单体全量，connector=仅渠道连接器
+    # Only the combined server and the connector process run ingress.
     return get_settings().staffdeck_role in {"all", "connector"}
 
 
@@ -138,7 +138,7 @@ def channel_services_running() -> bool:
 
 
 def _ensure_adapters_registered() -> None:
-    # 各适配器模块导入即自注册(模块级 register_channel_adapter)
+    # Importing each adapter registers its channel.
     import app.channels.adapters.dingtalk  # noqa: F401
     import app.channels.adapters.feishu  # noqa: F401
     import app.channels.adapters.wechat  # noqa: F401
@@ -147,7 +147,7 @@ def _ensure_adapters_registered() -> None:
 
 
 def start_binding_ingress(channel: str, binding_id: str) -> None:
-    """按注册表经适配器协议拉起指定绑定的 ingress。"""
+    """Start ingress for one binding through the registered adapter."""
     _ensure_adapters_registered()
     from app.channels.adapters.base import get_channel_adapter
 
@@ -180,7 +180,7 @@ def _binding_adapter(channel: str):
 
 @contextmanager
 def binding_lifecycle_lock(binding_id: str):
-    """串行化同一 binding 的重配/删除,避免两个 HTTP 请求交错切换代际。"""
+    """Serialize configuration changes and deletion for a binding so ingress generations cannot overlap."""
     from staffdeck_harness.modules.registry import peek_registry
 
     with _binding_lifecycle_locks_guard:
@@ -198,7 +198,7 @@ def binding_lifecycle_lock(binding_id: str):
 
 
 def pause_binding_ingress(channel: str, binding_id: str) -> None:
-    """暂停 reconcile 并停止当前 producer/consumer。"""
+    """Pause reconcile and stop the current producer/consumer."""
     _pause_binding(_binding_adapter(channel), binding_id)
 
 
@@ -213,7 +213,7 @@ def _pause_binding(adapter, binding_id: str) -> None:
 
 
 def resume_binding_ingress(channel: str, binding_id: str, *, start: bool = True) -> None:
-    """解除 reconcile 暂停;start=False 时由后续 reconcile 按数据库旧配置恢复。"""
+    """Resume reconciliation. With start=False, let the next reconciliation restore the previous configuration."""
     _resume_binding(_binding_adapter(channel), binding_id, start=start)
 
 
@@ -229,7 +229,7 @@ def _resume_binding(adapter, binding_id: str, *, start: bool) -> None:
 
 
 def wait_binding_ingress_stopped(channel: str, binding_id: str, timeout_seconds: float = 5.0) -> bool:
-    """有界等待指定绑定的 ingress 线程退出(重配凭证前调用)。"""
+    """Wait for the old ingress thread to exit before updating credentials."""
     return _wait_binding_stopped(_binding_adapter(channel), binding_id, timeout_seconds)
 
 
@@ -241,7 +241,7 @@ def _wait_binding_stopped(adapter, binding_id: str, timeout_seconds: float) -> b
 
 
 def restart_binding_ingress(channel: str, binding_id: str, *, wait_seconds: float = 5.0) -> bool:
-    """兼容入口:只有旧代际完全退出才启动新代际。"""
+    """Restart ingress only after the previous generation has fully stopped."""
     adapter = _binding_adapter(channel)
     _pause_binding(adapter, binding_id)
     stopped = _wait_binding_stopped(adapter, binding_id, wait_seconds)
@@ -252,10 +252,10 @@ def restart_binding_ingress(channel: str, binding_id: str, *, wait_seconds: floa
 def start_channel_services() -> None:
     global _intake_sweep_thread
     if not channel_services_enabled():
-        logger.info("staffdeck_role=%s,渠道服务不启动", get_settings().staffdeck_role)
+        logger.info("Channel service disabled for staffdeck_role=%s", get_settings().staffdeck_role)
         return
     if not _acquire_connector_process_lock():
-        raise RuntimeError("检测到另一 connector 进程正在运行；每个数据库仅允许一个 connector")
+        raise RuntimeError("Another connector is running. Only one connector is allowed per database.")
     try:
         _ensure_adapters_registered()
         from app.channels.service_intake import (
@@ -270,7 +270,7 @@ def start_channel_services() -> None:
         get_dingtalk_stream_manager().start()
         start_delivery_daemon()
         start_staged_inbound_daemon()
-        # 启动恢复:一次性清扫崩溃残留的 processing 入站事件(独立线程,不阻塞启动)
+        # Recover abandoned inbound events once at startup on a separate thread.
         _intake_sweep_thread = threading.Thread(
             target=sweep_stale_inbound_events,
             name="staffdeck-channel-intake-sweep",
@@ -326,5 +326,5 @@ def stop_channel_services(timeout_seconds: float = 5.0) -> bool:
     if stopped:
         _release_connector_process_lock()
     else:
-        logger.error("渠道线程未在期限内退出，保留 connector 锁直到进程结束")
+        logger.error("A channel thread missed the shutdown deadline. Keeping the connector lock until process exit.")
     return stopped

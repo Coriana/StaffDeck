@@ -29,13 +29,13 @@ PATCH  /agents/{agent_id}/sessions/{session_id}  If-Match required
 Stateful body:
 
 ```json
-{"input":"查询差旅费标准","session_id":"session_xxx","session_mode":"stateful","metadata":{}}
+{"input":"Queries on travel rates","session_id":"session_xxx","session_mode":"stateful","metadata":{}}
 ```
 
 Stateless body:
 
 ```json
-{"input":"总结这段内容","session_mode":"stateless","metadata":{}}
+{"input":"Summarizing this paragraph","session_mode":"stateless","metadata":{}}
 ```
 
 Routes:

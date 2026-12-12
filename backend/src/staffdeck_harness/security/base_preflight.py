@@ -1,6 +1,6 @@
 """Side-effect-free connection test for the enterprise permission centre (Base).
 
-Used by the admin "测试连接" button and by the restart preflight, so an operator
+Used by the admin "Test connection" button and by the restart preflight, so an operator
 never restarts into BUSINESS_BASE with a URL or token that cannot work. Every
 call here is a read on Base:
 
@@ -63,9 +63,9 @@ def _timed(fn):
     try:
         return fn(), round((perf_counter() - started) * 1000, 1), None
     except httpx.TimeoutException as exc:
-        return None, round((perf_counter() - started) * 1000, 1), f"连接超时（{exc.__class__.__name__}）"
+        return None, round((perf_counter() - started) * 1000, 1), f"Connection timed out ({exc.__class__.__name__})"
     except httpx.HTTPError as exc:
-        return None, round((perf_counter() - started) * 1000, 1), f"无法连接（{exc.__class__.__name__}: {exc}）"
+        return None, round((perf_counter() - started) * 1000, 1), f"Cannot connect ({exc.__class__.__name__}: {exc})"
 
 
 def preflight_base(conn: BaseConnection, *, tenant_id: str | None = None, principal_id: str | None = None, client: httpx.Client | None = None) -> PreflightReport:
@@ -76,35 +76,36 @@ def preflight_base(conn: BaseConnection, *, tenant_id: str | None = None, princi
     revision: str | None = None
 
     if not url or not url.startswith(("http://", "https://")):
-        checks.append(PreflightCheck("权限中心地址", False, "权限中心地址未填写或不是 http(s) 地址"))
+        checks.append(PreflightCheck("Authorization service URL", False, "Enter an HTTP or HTTPS URL for the authorization service."))
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
-    checks.append(PreflightCheck("权限中心地址", True, url))
+    checks.append(PreflightCheck("Authorization service URL", True, url))
     if not conn.decision_token:
-        checks.append(PreflightCheck("决策令牌", False, "决策令牌未填写"))
+        checks.append(PreflightCheck("Decision token", False, "Enter a decision token."))
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
 
     # 1. liveness
     resp, ms, err = _timed(lambda: http.get(f"{url}/health"))
     if err or resp is None:
-        checks.append(PreflightCheck("权限中心健康检查", False, f"权限中心 {url} {err}", latency_ms=ms))
+        checks.append(PreflightCheck("Authorization service health", False, f"Authorization service at {url}: {err}", latency_ms=ms))
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
     body = _json(resp)
     if resp.status_code == 200 and (not isinstance(body, dict) or body.get("status") in (None, "ok")):
-        checks.append(PreflightCheck("权限中心健康检查", True, f"服务正常（{body.get('service') if isinstance(body, dict) and body.get('service') else 'health ok'}）", status=200, latency_ms=ms))
+        name = body.get("service") if isinstance(body, dict) else None
+        checks.append(PreflightCheck("Authorization service health", True, f"{name or 'Authorization service'} is healthy.", status=200, latency_ms=ms))
     else:
-        checks.append(PreflightCheck("权限中心健康检查", False, f"健康检查返回 {resp.status_code}", status=resp.status_code, latency_ms=ms))
+        checks.append(PreflightCheck("Authorization service health", False, f"Health check returned {resp.status_code}", status=resp.status_code, latency_ms=ms))
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
 
     # 2. readiness (non-fatal — some gateways do not expose it)
     resp, ms, err = _timed(lambda: http.get(f"{url}/ready"))
     if err or resp is None:
-        checks.append(PreflightCheck("权限中心就绪检查", None, f"未能检查（{err}）", latency_ms=ms, fatal=False))
+        checks.append(PreflightCheck("Authorization service readiness", None, f"Unable to check ({err})", latency_ms=ms, fatal=False))
     elif resp.status_code == 200:
-        checks.append(PreflightCheck("权限中心就绪检查", True, "已就绪", status=200, latency_ms=ms, fatal=False))
+        checks.append(PreflightCheck("Authorization service readiness", True, "Ready", status=200, latency_ms=ms, fatal=False))
     elif resp.status_code == 404:
-        checks.append(PreflightCheck("权限中心就绪检查", None, "该部署未提供 /ready，跳过", status=404, latency_ms=ms, fatal=False))
+        checks.append(PreflightCheck("Authorization service readiness", None, "This deployment does not expose /ready. Check skipped.", status=404, latency_ms=ms, fatal=False))
     else:
-        checks.append(PreflightCheck("权限中心就绪检查", False, f"尚未就绪（{resp.status_code}）", status=resp.status_code, latency_ms=ms, fatal=False))
+        checks.append(PreflightCheck("Authorization service readiness", False, f"Not ready ({resp.status_code})", status=resp.status_code, latency_ms=ms, fatal=False))
 
     # 3. decision token — a read-only decision-scope endpoint
     probe_tenant = canonical_id(tenant_id or "preflight")
@@ -114,20 +115,20 @@ def preflight_base(conn: BaseConnection, *, tenant_id: str | None = None, princi
         headers={"X-Base-Service-Token": conn.decision_token, "X-Request-ID": uuid.uuid4().hex},
     ))
     if err or resp is None:
-        checks.append(PreflightCheck("决策令牌", False, f"权限中心 {err}", latency_ms=ms))
+        checks.append(PreflightCheck("Decision token", False, f"Authorization service: {err}", latency_ms=ms))
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
     body = _json(resp)
     if resp.status_code == 200:
         revision = str(body.get("revision")) if isinstance(body, dict) and body.get("revision") is not None else None
-        checks.append(PreflightCheck("决策令牌", True, f"令牌有效（策略版本 {revision or '未知'}）", status=200, latency_ms=ms, detail={"revision": revision}))
+        checks.append(PreflightCheck("Decision token", True, f"The token is valid (policy version: {revision or 'unknown'}).", status=200, latency_ms=ms, detail={"revision": revision}))
     elif resp.status_code == 401:
-        checks.append(PreflightCheck("决策令牌", False, "决策令牌被权限中心拒绝（401），请核对令牌", status=401, latency_ms=ms))
+        checks.append(PreflightCheck("Decision token", False, "The authorization service rejected this decision token (401).", status=401, latency_ms=ms))
     elif resp.status_code == 403:
-        checks.append(PreflightCheck("决策令牌", False, "填写的是控制令牌而不是决策令牌（403）", status=403, latency_ms=ms))
+        checks.append(PreflightCheck("Decision token", False, "A control token was supplied instead of a decision token (403).", status=403, latency_ms=ms))
     elif resp.status_code in (502, 503, 504):
-        checks.append(PreflightCheck("决策令牌", False, f"权限中心暂时不可用（{resp.status_code}）", status=resp.status_code, latency_ms=ms))
+        checks.append(PreflightCheck("Decision token", False, f"Authorization service temporarily unavailable ({resp.status_code})", status=resp.status_code, latency_ms=ms))
     else:
-        checks.append(PreflightCheck("决策令牌", False, f"权限中心返回了意外状态 {resp.status_code}", status=resp.status_code, latency_ms=ms))
+        checks.append(PreflightCheck("Decision token", False, f"The authorization service returned an unexpected HTTP status: {resp.status_code}.", status=resp.status_code, latency_ms=ms))
     if checks[-1].ok is False:
         return PreflightReport(ok=False, checks=checks, tested_at=_now())
 
@@ -140,15 +141,15 @@ def preflight_base(conn: BaseConnection, *, tenant_id: str | None = None, princi
             headers={"X-Request-ID": uuid.uuid4().hex},
         ))
         if err or resp is None:
-            checks.append(PreflightCheck("身份中心（工作负载凭证）", False, f"身份中心 {err}", latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Runtime client credentials", False, f"Identity service: {err}", latency_ms=ms, fatal=False))
         elif resp.status_code == 200 and isinstance(_json(resp), dict) and _json(resp).get("access_token"):
-            checks.append(PreflightCheck("身份中心（工作负载凭证）", True, "运行时客户端凭证有效", status=200, latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Runtime client credentials", True, "Runtime client credentials accepted", status=200, latency_ms=ms, fatal=False))
         elif resp.status_code == 401:
-            checks.append(PreflightCheck("身份中心（工作负载凭证）", False, "运行时客户端 ID / 密钥无效（401）", status=401, latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Runtime client credentials", False, "Invalid runtime client ID or secret (401)", status=401, latency_ms=ms, fatal=False))
         else:
-            checks.append(PreflightCheck("身份中心（工作负载凭证）", False, f"身份中心返回 {resp.status_code}", status=resp.status_code, latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Runtime client credentials", False, f"Identity service returned HTTP {resp.status_code}", status=resp.status_code, latency_ms=ms, fatal=False))
     else:
-        checks.append(PreflightCheck("身份中心（工作负载凭证）", None, "未配置（可选：只做权限判定时不需要）", fatal=False))
+        checks.append(PreflightCheck("Runtime client credentials", None, "Not configured. Runtime client credentials are optional for authorization.", fatal=False))
 
     # 5. is this admin known to Base at all (informational)
     if tenant_id and principal_id:
@@ -164,15 +165,15 @@ def preflight_base(conn: BaseConnection, *, tenant_id: str | None = None, princi
         ))
         body = _json(resp) if resp is not None else None
         if err or resp is None:
-            checks.append(PreflightCheck("本租户同步状态", None, f"未能检查（{err}）", latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Tenant synchronization", None, f"Unable to check ({err})", latency_ms=ms, fatal=False))
         elif resp.status_code == 200 and isinstance(body, dict) and body.get("allowed") is True:
-            checks.append(PreflightCheck("本租户同步状态", True, "当前管理员已同步到权限中心", status=200, latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Tenant synchronization", True, "This administrator is synchronized with the authorization service.", status=200, latency_ms=ms, fatal=False))
         elif resp.status_code == 200 and isinstance(body, dict):
             reason = str(body.get("reason") or "denied")
-            hint = {"unknown_principal": "权限中心尚未同步本租户或当前用户", "inactive_principal": "当前用户在权限中心处于停用状态", "unknown_resource": "权限中心尚未同步本租户", "authorization_pending": "权限中心正在同步，稍后再试"}.get(reason, f"权限中心拒绝（{reason}）")
-            checks.append(PreflightCheck("本租户同步状态", False, f"{hint}。切换后本租户的员工与资源在同步前会被全部拒绝", status=200, latency_ms=ms, fatal=False, detail={"reason": reason}))
+            hint = {"unknown_principal": "The tenant or user has not synchronized yet", "inactive_principal": "The authorization service has disabled this user", "unknown_resource": "The tenant has not synchronized yet", "authorization_pending": "Synchronization in progress. Try again later"}.get(reason, f"Access denied ({reason})")
+            checks.append(PreflightCheck("Tenant synchronization", False, f"{hint}. Access to tenant employees and resources will be denied until synchronization finishes.", status=200, latency_ms=ms, fatal=False, detail={"reason": reason}))
         else:
-            checks.append(PreflightCheck("本租户同步状态", None, f"权限中心返回 {resp.status_code}", status=resp.status_code, latency_ms=ms, fatal=False))
+            checks.append(PreflightCheck("Tenant synchronization", None, f"Authorization service returned {resp.status_code}", status=resp.status_code, latency_ms=ms, fatal=False))
 
     ok = all(c.ok is not False for c in checks if c.fatal)
     return PreflightReport(ok=ok, checks=checks, authz_revision=revision, tested_at=_now())

@@ -40,31 +40,31 @@ class ExecutionSlice:
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def as_prompt(self) -> str:
-        lines = [f"# 当前 SOP：{self.skill_name}（v{self.version}）"]
+        lines = [f"# Current SOP: {self.skill_name} (v{self.version})"]
         if self.node_id:
-            lines.append(f"## 当前步骤：{self.node.get('name') or self.node_id}")
+            lines.append(f"## Current step: {self.node.get('name') or self.node_id}")
         instruction = str(self.node.get("instruction") or "").strip()
         if instruction:
             lines.append(instruction)
         if self.expected_user_info:
-            lines.append("需要收集的信息：" + "、".join(self.expected_user_info))
+            lines.append("Information to collect: " + ", ".join(self.expected_user_info))
         if self.slots:
             filled = [f"{k}={v}" for k, v in self.slots.items() if v not in (None, "", [], {})]
             if filled:
-                lines.append("已知信息：" + "；".join(filled))
+                lines.append("Known information: " + "; ".join(filled))
         if self.resolved_slots:
-            lines.append("本步骤可用能力：")
+            lines.append("Available capabilities for this step:")
             for s in self.resolved_slots:
-                lines.append(f"- {s['slot']} → {s['resource_type']}:{s['resource_id']}（{s['operation']}）")
+                lines.append(f"- {s['slot']} → {s['resource_type']}:{s['resource_id']} ({s['operation']})")
         if self.transitions:
-            lines.append("可选的下一步：")
+            lines.append("Allowed next steps:")
             for t in self.transitions:
-                cond = f"，条件：{t['condition']}" if t.get("condition") else ""
+                cond = f" if {t['condition']}" if t.get("condition") else ""
                 lines.append(f"- → {t.get('next_node_id')}{cond}")
         if self.declares_handoff:
-            lines.append("本步骤允许转交人工处理；当需要人工介入时，明确说明并停止。")
+            lines.append("If this step requires human intervention, include [HANDOFF], explain why and stop.")
         if self.is_terminal:
-            lines.append("这是终止步骤；完成后给出最终答复。")
+            lines.append("This is the final step. Give the user the result when it is complete.")
         return "\n".join(lines)
 
 
@@ -115,5 +115,5 @@ def build_slice(snapshot: CompositionSnapshot, skill_id: str, node_id: str | Non
         is_terminal=bool(nid and nid in terminal_ids),
         declares_handoff=declares_handoff,
         sub_sop_id=str(node.get("sub_sop_id") or "") or None,
-        goal=f"完成 {plan.name} 的{node.get('name') or '当前步骤'}。",
+        goal=f"Complete the following step in {plan.name}: {node.get('name') or nid or 'current step'}.",
     )

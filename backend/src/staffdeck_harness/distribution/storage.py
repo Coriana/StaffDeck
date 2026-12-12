@@ -42,14 +42,14 @@ def _check_key(path: Path, secret: str) -> None:
                     try:
                         Fernet(key).decrypt(value.encode())
                     except (InvalidToken, ValueError) as exc:
-                        raise RuntimeError('原数据库的 APP_SECRET 不匹配；请恢复原配置，升级不会重置模型密钥。') from exc
+                        raise RuntimeError('APP_SECRET does not match the existing database. Restore the original key to preserve model credentials.') from exc
 
 
 def _backup(path: Path, data: Path, version: str) -> None:
     name = hashlib.sha256((str(path) + ':' + version).encode()).hexdigest()[:16]
     target = data / 'backups' / f'pre-upgrade-{name}.db'
     if target.is_symlink():
-        raise RuntimeError('数据库备份位置不能是符号链接。')
+        raise RuntimeError('The database backup directory cannot be a symbolic link.')
     if target.exists():
         return
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -63,7 +63,7 @@ def _backup(path: Path, data: Path, version: str) -> None:
               closing(sqlite3.connect(temporary)) as backup):
             source.backup(backup)
             if backup.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-                raise RuntimeError('数据库备份校验失败，已停止升级。')
+                raise RuntimeError('Database backup verification failed. Upgrade stopped.')
         temporary.replace(target)
     finally:
         temporary.unlink(missing_ok=True)
@@ -71,7 +71,7 @@ def _backup(path: Path, data: Path, version: str) -> None:
 
 def _installation_material(data: Path, *, create: bool = False) -> str | None:
     path=data/'.installation-seed'
-    if path.is_symlink():raise RuntimeError('安装签名材料不能是符号链接。')
+    if path.is_symlink():raise RuntimeError('The installation seed cannot be a symbolic link.')
     if not path.exists() and create:
         try:
             fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
@@ -81,7 +81,7 @@ def _installation_material(data: Path, *, create: bool = False) -> str | None:
             with os.fdopen(fd,'wb') as output:output.write(os.urandom(32))
     if not path.exists():return None
     material=path.read_bytes()
-    if len(material)!=32:raise RuntimeError('安装签名材料损坏；请恢复原数据目录。')
+    if len(material)!=32:raise RuntimeError('The installation seed is corrupt. Restore the original data directory.')
     return hashlib.sha256(material).hexdigest()
 
 
@@ -94,7 +94,7 @@ def resolve_storage(root: Path, data: Path, manifest: dict, *, frozen: bool = Fa
     values = dotenv_values(dotenv) if dotenv.is_file() else {}
     stored_file = data / 'installation-secrets.json'
     if stored_file.is_symlink():
-        raise RuntimeError('安装密钥文件不能是符号链接。')
+        raise RuntimeError('The installation key file cannot be a symbolic link.')
     stored = json.loads(stored_file.read_text(encoding='utf-8')) if stored_file.is_file() else {}
     base = data if frozen else root / 'backend'
     url = os.environ.get('DATABASE_URL') or values.get('DATABASE_URL')
@@ -104,9 +104,9 @@ def resolve_storage(root: Path, data: Path, manifest: dict, *, frozen: bool = Fa
             candidates.append(root / 'backend/skill_agent_loop.db')
         existing = list(dict.fromkeys(p.resolve() for p in candidates if p.is_file()))
         if len(existing) > 1:
-            raise RuntimeError('检测到多个旧数据库；请用 DATABASE_URL 指定要升级的数据库。')
+            raise RuntimeError('Multiple old databases found. Set DATABASE_URL to the database to upgrade.')
         if not existing and any(data.glob('*.db')):
-            raise RuntimeError('数据目录已有数据库；请用 DATABASE_URL 指定原数据库，避免创建空库。')
+            raise RuntimeError('An existing database was found. Set DATABASE_URL to its path to avoid creating an empty database.')
         url = 'sqlite:///' + str(existing[0] if existing else data / 'skill_agent_loop.db')
     path = sqlite_path(url, base)
     if path:

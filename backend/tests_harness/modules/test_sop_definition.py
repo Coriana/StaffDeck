@@ -1,4 +1,4 @@
-"""Module tests for ``sop.definition`` (流程定义, kind C, slot sop.slot.control).
+"""Module tests for ``sop.definition`` (Process definition, kind C, slot sop.slot.control).
 
 Provider: ``staffdeck_harness.modules.kernel.SopDefinitionModule`` — parses the
 logical capability slots declared by a SOP content document.
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "sop.definition"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -55,8 +55,8 @@ def test_manifest_sop_definition(registry, module):
     assert item.provider.module_id == MODULE_ID
 
     d = _described(registry)
-    assert d["name"] == "流程定义"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Workflow definition"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True
@@ -104,8 +104,8 @@ def test_provider_sop_definition_slots_explicit_and_implicit(module):
         "nodes": [
             {
                 "node_id": "n1",
-                "name": "查政策",
-                "metadata": {"slots": [{"name": "policy_docs", "operation": "knowledge.search/v1", "required": True, "hint": "政策库"}]},
+                "name": "Check the policy",
+                "metadata": {"slots": [{"name": "policy_docs", "operation": "knowledge.search/v1", "required": True, "hint": "Policy library"}]},
                 "capability_refs": {"tool_ids": ["tool_1"], "required_tool_ids": ["tool_1"], "knowledge_base_ids": ["kb_9"]},
             },
             {"node_id": "n2", "type": "human_handoff"},
@@ -120,7 +120,7 @@ def test_provider_sop_definition_slots_explicit_and_implicit(module):
 
     explicit = by_name["policy_docs"]
     assert explicit.operation == "knowledge.search/v1" and explicit.required is True and explicit.implicit is False
-    assert explicit.node_id == "n1" and explicit.hint == "政策库"
+    assert explicit.node_id == "n1" and explicit.hint == "Policy library"
     assert explicit.slot is SlotName.SOP_SLOT_KNOWLEDGE and explicit.resource_type == "knowledge_base"
 
     assert by_name["tool:tool_1"].required is True and by_name["tool:tool_1"].implicit is True

@@ -1,4 +1,4 @@
-"""Module tests for ``interaction.default`` (对话介入规则（默认）, kind A, slot staff.interaction).
+"""Module tests for ``interaction.default`` (Rule of engagement for dialogue (Default), kind A, slot staff.interaction).
 
 Provider: ``staffdeck_harness.modules.builtin.DefaultInteractions`` — contributes
 the nine default hook handlers the InteractionPipelineHost runs around a step.
@@ -29,7 +29,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "interaction.default"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 EXPECTED_HOOKS = [
     "pre_step:persona",
@@ -68,25 +68,25 @@ SOP_CONTENT = {
     "terminal_node_ids": ["n2"],
     "nodes": [
         {
-            "node_id": "n1", "name": "收集信息", "instruction": "先问清楚订单号。",
+            "node_id": "n1", "name": "Collect Information", "instruction": "Ask for the order number first.",
             "expected_user_info": ["order_no"], "allowed_actions": ["handoff"],
             "metadata": {"slots": [{"name": "policy_docs", "operation": "knowledge.search/v1", "required": True}]},
         },
-        {"node_id": "n2", "name": "结束"},
+        {"node_id": "n2", "name": "End"},
     ],
-    "edges": [{"source_node_id": "n1", "next_node_id": "n2", "condition": "order_no 已知"}],
+    "edges": [{"source_node_id": "n1", "next_node_id": "n2", "condition": "The order number is known"}],
 }
 
 
 @pytest.fixture
 def snapshot():
     caps = (
-        CapabilityBindingView(resource_type="tool", resource_id="tool_1", binding_id="b_tool", ref=_ref("tool", "tool_1"), name="订单查询"),
-        CapabilityBindingView(resource_type="knowledge_base", resource_id="kb_1", binding_id="b_kb", ref=_ref("knowledge_base", "kb_1"), name="政策库", capability_scope="sop_specific"),
+        CapabilityBindingView(resource_type="tool", resource_id="tool_1", binding_id="b_tool", ref=_ref("tool", "tool_1"), name="Order Lookup"),
+        CapabilityBindingView(resource_type="knowledge_base", resource_id="kb_1", binding_id="b_kb", ref=_ref("knowledge_base", "kb_1"), name="Policy library", capability_scope="sop_specific"),
     )
-    sop = SopView(skill_id="sop_1", row_id="row_1", version="1.0.0", name="退款流程", content=SOP_CONTENT, binding_id="sb_1", slot_bindings={"policy_docs": "kb_1"}, declared_slots=tuple(sop_slots(SOP_CONTENT)), ref=_ref("sop", "sop_1"))
+    sop = SopView(skill_id="sop_1", row_id="row_1", version="1.0.0", name="Refund workflow", content=SOP_CONTENT, binding_id="sb_1", slot_bindings={"policy_docs": "kb_1"}, declared_slots=tuple(sop_slots(SOP_CONTENT)), ref=_ref("sop", "sop_1"))
     staff = StaffComposition(
-        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="你是退款专员。",
+        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="You handle refund requests.",
         model_route={"default": "m1"}, session_policy=SessionPolicy(), capabilities=caps, sops=(sop,),
         channels=(), team=None, interactions=(MODULE_ID,), ref=_ref("agent", "a1", owner_user_id="u1"),
     )
@@ -114,8 +114,8 @@ def test_manifest_interaction_default(registry, module):
     assert item.provider.module_id == MODULE_ID
 
     d = _described(registry)
-    assert d["name"] == "对话介入规则（默认组合）"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Default conversation rules"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True
@@ -182,15 +182,15 @@ def test_provider_interaction_default_handlers_mapping(registry, module):
 
 def test_provider_interaction_default_pre_step_handlers(module, snapshot):
     h = module(MODULE_ID).provider.handlers
-    st = PipelineState(snapshot=snapshot, memory_context=[{"kind": "fact", "content": "喜欢简洁回复"}, {"content": ""}])
+    st = PipelineState(snapshot=snapshot, memory_context=[{"kind": "fact", "content": "Prefers concise replies"}, {"content": ""}])
 
     d = h["persona"](_ctx("pre_step", snapshot), st)
-    assert d.kind == "modify" and d.contexts == ({"type": "text", "text": "你是退款专员。", "source": "persona"},)
+    assert d.kind == "modify" and d.contexts == ({"type": "text", "text": "You handle refund requests.", "source": "persona"},)
     assert h["persona"](_ctx("pre_step", snapshot, step=2), st).kind == "pass"
 
     d = h["memory.recall"](_ctx("pre_step", snapshot), st)
     assert d.kind == "modify" and d.contexts[0]["source"] == "memory"
-    assert "- [fact] 喜欢简洁回复" in d.contexts[0]["text"]
+    assert "- [fact] Prefers concise replies" in d.contexts[0]["text"]
     assert h["memory.recall"](_ctx("pre_step", snapshot), PipelineState(snapshot=snapshot)).kind == "pass"
 
     assert h["sop.execution_slice"](_ctx("pre_step", snapshot), st).kind == "pass"  # no active SOP
@@ -201,7 +201,7 @@ def test_provider_interaction_default_pre_step_handlers(module, snapshot):
     assert d.kind == "modify" and d.metadata == {"skill_id": "sop_1", "node_id": "n1"}
     text = d.contexts[0]["text"]
     assert d.contexts[0]["source"] == "sop"
-    assert "退款流程" in text and "先问清楚订单号。" in text and "policy_docs → knowledge_base:kb_1" in text
+    assert "Refund workflow" in text and "Ask for the order number first." in text and "policy_docs → knowledge_base:kb_1" in text
     assert st.extras["execution_slice"].expected_user_info == ("order_no",)
 
 
@@ -238,7 +238,7 @@ def test_provider_interaction_default_turn_stopping_handlers(module, snapshot):
     st = PipelineState(snapshot=snapshot, active_sop_id="sop_1", active_node_id="n1")
     # without a slice both handlers pass through
     assert h["sop.output_supervisor"](_ctx("turn_stopping", snapshot, {"final_text": ""}), st).kind == "pass"
-    assert h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "请转人工"}), st).kind == "pass"
+    assert h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "[HANDOFF] Please review."}), st).kind == "pass"
 
     h["sop.execution_slice"](_ctx("pre_step", snapshot), st)
     # empty output while a required slot is missing -> steer once, then the budget is spent
@@ -248,15 +248,15 @@ def test_provider_interaction_default_turn_stopping_handlers(module, snapshot):
     assert h["sop.output_supervisor"](_ctx("turn_stopping", snapshot, {"final_text": ""}), st).kind == "pass"
     # asking the user IS the right output: never steer when text is present
     st.steer_budget = 1
-    assert h["sop.output_supervisor"](_ctx("turn_stopping", snapshot, {"final_text": "请提供订单号"}), st).kind == "pass"
+    assert h["sop.output_supervisor"](_ctx("turn_stopping", snapshot, {"final_text": "Please provide the order number."}), st).kind == "pass"
     st.session_slots["order_no"] = "A1"
     assert h["sop.output_supervisor"](_ctx("turn_stopping", snapshot, {"final_text": ""}), st).kind == "pass"
 
-    d = h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "这个需要转人工处理。"}), st)
+    d = h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "This needs to be handled manually."}), st)
     assert d.kind == "modify" and d.handoff == st.handoff_requested
     assert st.handoff_requested["reason"] == "sop_step_declares_handoff" and st.handoff_requested["node_id"] == "n1"
     st.handoff_requested = None
-    assert h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "已完成"}), st).kind == "pass"
+    assert h["handoff.detect"](_ctx("turn_stopping", snapshot, {"final_text": "Completed"}), st).kind == "pass"
     assert st.handoff_requested is None
 
 

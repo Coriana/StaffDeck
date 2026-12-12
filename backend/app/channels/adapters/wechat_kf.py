@@ -18,7 +18,7 @@ from app.channels.adapters.base import (
     register_channel_adapter,
 )
 from app.channels.crypto import decrypt_channel_secret
-from app.channels.media import MAX_CHANNEL_MEDIA_BYTES
+from app.channels.media import MAX_CHANNEL_MEDIA_BYTES, ChannelMediaTooLargeError
 from app.db.models import ChannelBinding
 
 WECOM_API_BASE = "https://qyapi.weixin.qq.com/cgi-bin"
@@ -38,13 +38,13 @@ class WeChatKfTransientError(RuntimeError):
 
 def wechat_kf_credentials(binding: ChannelBinding) -> dict[str, str]:
     if not binding.credentials_enc:
-        raise WeChatKfPermanentError("微信客服凭证未配置")
+        raise WeChatKfPermanentError("WeChat Customer Service credentials are missing.")
     try:
         credentials = json.loads(decrypt_channel_secret(binding.credentials_enc))
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
-        raise WeChatKfPermanentError("微信客服凭证无效") from exc
+        raise WeChatKfPermanentError("Invalid WeChat Customer Service credentials") from exc
     if not isinstance(credentials, dict):
-        raise WeChatKfPermanentError("微信客服凭证无效")
+        raise WeChatKfPermanentError("Invalid WeChat Customer Service credentials")
     return {str(key): str(value) for key, value in credentials.items()}
 
 
@@ -70,7 +70,7 @@ class WeChatKfTokenProvider:
         corp_id = str(config.get("corp_id") or "").strip()
         secret = credentials.get("secret", "").strip()
         if not corp_id or not secret:
-            raise WeChatKfPermanentError("微信客服企业 ID 或 Secret 缺失")
+            raise WeChatKfPermanentError("Missing WeChat Customer Service ID or secret")
         try:
             with self._client_factory(timeout=15.0) as client:
                 response = client.get(
@@ -80,14 +80,14 @@ class WeChatKfTokenProvider:
                 response.raise_for_status()
                 data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise WeChatKfTransientError("获取微信客服 access_token 失败") from exc
+            raise WeChatKfTransientError("Could not obtain a WeChat access token.") from exc
         if int(data.get("errcode") or 0) != 0:
             raise WeChatKfPermanentError(
-                f"获取微信客服 access_token 失败: {data.get('errmsg') or data.get('errcode')}"
+                f"WeChat rejected the token request: {data.get('errmsg') or data.get('errcode')}"
             )
         token = str(data.get("access_token") or "").strip()
         if not token:
-            raise WeChatKfTransientError("微信客服 access_token 响应为空")
+            raise WeChatKfTransientError("WeChat Customer Service returned an empty access token.")
         expires_in = max(0, int(data.get("expires_in") or 7200) - TOKEN_REFRESH_SKEW_SECONDS)
         with self._lock:
             self._cache[key] = (token, now + expires_in)
@@ -252,14 +252,14 @@ class WeChatKfAdapter:
                 response.raise_for_status()
                 data = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise WeChatKfTransientError("微信客服接口请求失败") from exc
+            raise WeChatKfTransientError("WeChat Customer Service request failed.") from exc
         errcode = int(data.get("errcode") or 0)
         if errcode in {40014, 42001}:
             self._tokens.invalidate(binding)
-            raise WeChatKfTransientError("微信客服 access_token 已失效")
+            raise WeChatKfTransientError("The WeChat Customer Service access token expired.")
         if errcode != 0:
             error = WeChatKfPermanentError(
-                f"微信客服接口失败: {data.get('errmsg') or errcode}"
+                f"WeChat Customer Service API error: {data.get('errmsg') or errcode}"
             )
             if errcode in {45009, 45011}:
                 error.retryable = True
@@ -278,7 +278,7 @@ class WeChatKfAdapter:
             attachment.download_params.get("media_id") or attachment.media_id
         ).strip()
         if not media_id:
-            raise WeChatKfPermanentError("微信客服附件缺少 media_id")
+            raise WeChatKfPermanentError("Missing media_id for WeChat attachment")
         provider_limit = int(
             attachment.download_params.get("provider_max_bytes") or MAX_CHANNEL_MEDIA_BYTES
         )
@@ -305,33 +305,33 @@ class WeChatKfAdapter:
                     )
                 content_length = int(response.headers.get("content-length") or 0)
                 if content_length > limit:
-                    raise ValueError(f"微信客服附件超过大小上限: size>{limit}")
+                    raise ChannelMediaTooLargeError(f"WeChat attachment exceeds {limit} bytes.")
                 chunks: list[bytes] = []
                 total = 0
                 for chunk in response.iter_bytes(64 * 1024):
                     total += len(chunk)
                     if total > limit:
-                        raise ValueError(f"微信客服附件超过大小上限: size>{limit}")
+                        raise ChannelMediaTooLargeError(f"WeChat attachment exceeds {limit} bytes.")
                     chunks.append(chunk)
                 data = b"".join(chunks)
+        except ChannelMediaTooLargeError:
+            raise
         except (httpx.HTTPError, ValueError) as exc:
-            if isinstance(exc, ValueError) and "超过大小上限" in str(exc):
-                raise
-            raise WeChatKfTransientError("下载微信客服附件失败") from exc
+            raise WeChatKfTransientError("Could not download the WeChat Customer Service attachment.") from exc
         if "application/json" in content_type.lower():
             try:
                 payload = json.loads(data)
             except json.JSONDecodeError as exc:
-                raise WeChatKfTransientError("微信客服附件下载响应无效") from exc
+                raise WeChatKfTransientError("Invalid WeChat Customer Service attachment response") from exc
             errcode = int(payload.get("errcode") or 0)
             if errcode in {40014, 42001}:
                 self._tokens.invalidate(binding)
-                raise WeChatKfTransientError("微信客服 access_token 已失效")
+                raise WeChatKfTransientError("The WeChat Customer Service access token expired.")
             raise WeChatKfPermanentError(
-                f"下载微信客服附件失败: {payload.get('errmsg') or errcode}"
+                f"Could not download the WeChat Customer Service attachment: {payload.get('errmsg') or errcode}"
             )
         if not data:
-            raise WeChatKfTransientError("微信客服附件下载内容为空")
+            raise WeChatKfTransientError("The downloaded WeChat attachment is empty.")
         return data
 
     def sync_messages(
@@ -364,7 +364,7 @@ class WeChatKfAdapter:
             for account in accounts
             if isinstance(account, dict)
         ):
-            raise WeChatKfPermanentError("应用无权管理该微信客服账号")
+            raise WeChatKfPermanentError("This app cannot manage the selected customer service account.")
 
     def list_accounts(self, binding: ChannelBinding) -> list[dict[str, Any]]:
         accounts: list[dict[str, Any]] = []
@@ -377,28 +377,30 @@ class WeChatKfAdapter:
             if len(page) < limit:
                 return accounts
             offset += limit
-        raise WeChatKfTransientError("微信客服账号列表分页超过安全上限")
+        raise WeChatKfTransientError("The WeChat customer service account list exceeds 50 pages.")
 
     def create_account(self, binding: ChannelBinding, name: str) -> str:
-        raise WeChatKfPermanentError("创建微信客服账号需要头像 media_id")
+        raise WeChatKfPermanentError("A new customer service account requires an avatar media_id.")
 
     def create_account_with_avatar(
         self, binding: ChannelBinding, name: str, media_id: str
     ) -> str:
         name = name.strip()
         media_id = media_id.strip()
-        if not name or len(name) > 16 or not media_id:
-            raise WeChatKfPermanentError("微信客服账号名称不能为空且不能超过 16 个字符")
+        if not name or len(name) > 16:
+            raise WeChatKfPermanentError("Enter a customer service account name of 1 to 16 characters.")
+        if not media_id:
+            raise WeChatKfPermanentError("A new customer service account requires an avatar media_id.")
         data = self._post(binding, "/kf/account/add", {"name": name, "media_id": media_id})
         open_kfid = str(data.get("open_kfid") or "").strip()
         if not open_kfid:
-            raise WeChatKfTransientError("微信客服创建账号响应缺少 open_kfid")
+            raise WeChatKfTransientError("WeChat did not return an open_kfid for the new account.")
         return open_kfid
 
     def delete_account(self, binding: ChannelBinding, open_kfid: str) -> None:
         open_kfid = open_kfid.strip()
         if not open_kfid:
-            raise WeChatKfPermanentError("客服账号 ID 不能为空")
+            raise WeChatKfPermanentError("Enter a customer service account ID.")
         self._post(binding, "/kf/account/del", {"open_kfid": open_kfid})
 
     def update_account(
@@ -411,7 +413,7 @@ class WeChatKfAdapter:
         open_kfid = open_kfid.strip()
         name = name.strip()
         if not open_kfid or not name or len(name) > 16:
-            raise WeChatKfPermanentError("客服账号 ID 和名称不能为空，名称不能超过 16 个字符")
+            raise WeChatKfPermanentError("Enter an account ID and a name of 1 to 16 characters.")
         body: dict[str, str] = {"open_kfid": open_kfid, "name": name}
         if media_id:
             body["media_id"] = media_id.strip()
@@ -435,14 +437,14 @@ class WeChatKfAdapter:
                 response.raise_for_status()
                 payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:
-            raise WeChatKfTransientError("上传微信客服头像失败") from exc
+            raise WeChatKfTransientError("Could not upload the customer service avatar.") from exc
         if int(payload.get("errcode") or 0) != 0:
             raise WeChatKfPermanentError(
-                f"上传微信客服头像失败: {payload.get('errmsg') or payload.get('errcode')}"
+                f"Could not upload the customer service avatar: {payload.get('errmsg') or payload.get('errcode')}"
             )
         media_id = str(payload.get("media_id") or "").strip()
         if not media_id:
-            raise WeChatKfTransientError("微信客服头像上传响应缺少 media_id")
+            raise WeChatKfTransientError("Missing media_id for the uploaded avatar")
         return media_id
 
     def contact_way(self, binding: ChannelBinding, *, open_kfid: str, scene: str = "staffdeck") -> str:
@@ -454,7 +456,7 @@ class WeChatKfAdapter:
         )
         url = str(data.get("url") or "").strip()
         if not url:
-            raise WeChatKfTransientError("微信客服咨询链接响应为空")
+            raise WeChatKfTransientError("WeChat did not return a customer service link.")
         return url
 
     def send(
@@ -468,7 +470,7 @@ class WeChatKfAdapter:
         to_user = str(target.get("to_user_id") or "").strip()
         open_kfid = str(target.get("open_kfid") or "").strip()
         if not to_user or not open_kfid:
-            raise WeChatKfPermanentError("微信客服投递目标无效")
+            raise WeChatKfPermanentError("Invalid WeChat delivery target")
         key = hashlib.sha256(str(idempotency_key or "").encode()).hexdigest()[:32]
         for index, chunk in enumerate(_split_utf8_text(text)):
             msg_id = key

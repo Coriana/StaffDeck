@@ -64,12 +64,11 @@ class UserRead(BaseModel):
     role: Literal["admin", "member"]
     source: str = "web"
     disabled: bool = False
-    # 仅 /me 与 /login 带出:头像资源指针(存在性标识),不内联二进制——
-    # 完整 data_url 可达 2.67MB,内联会把登录/会话刷新响应与前端 localStorage 撑爆
+    # Return an avatar URL on login and refresh. Inlining a 2 MB image adds about 2.67 MB to the response and local storage.
     avatar_url: Optional[str] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
-    # 渠道身份信息(仅 include_channel=True 时返回)
+    # Include linked channel identities only when requested.
     channel_identities: Optional[list[UserChannelIdentity]] = None
 
 
@@ -118,14 +117,14 @@ class AccountAPICredentialCreated(AccountAPICredentialRead):
     api_key: str
 
 
-ACCOUNT_API_CLIENT_PREFIX = "StaffDeck 账号全量 API"
+ACCOUNT_API_CLIENT_PREFIX = "StaffDeck full-access account API key"
 
 
 def _require_local_account_management():
     from staffdeck_harness.runtime.control_auth import provider
     if provider() is not None:
         raise HTTPException(409, {'code': 'EXTERNAL_IDENTITY_MANAGED',
-                                 'message': '企业账号由统一权限中心管理，请在权限中心修改'})
+                                 'message': 'Enterprise accounts are managed centrally. Update this account in the access management console.'})
 
 
 @router.post("/login", response_model=LoginResponse | PasswordChangeChallenge)
@@ -214,7 +213,7 @@ def confirm_temporary_password(body: PasswordChangeConfirmRequest, request: Requ
     _control_origin(request)
     confirm = getattr(provider(), 'confirm_temporary_password', None)
     if not callable(confirm):
-        raise HTTPException(501, {'code': 'FEATURE_UNAVAILABLE', 'message': '当前身份服务不支持首次改密'})
+        raise HTTPException(501, {'code': 'FEATURE_UNAVAILABLE', 'message': 'The current identity provider does not support first-login password changes.'})
     confirm(body.token, body.new_password)
     return {'confirmed': True}
 
@@ -232,11 +231,11 @@ def logout_control_session(request: Request, response: Response):
 
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
-# multipart 边界与头部开销的上限估计:Content-Length 预检放行正常图片,拦截明显超限请求
+# Allow room for multipart headers and the boundary when checking Content-Length.
 _AVATAR_MULTIPART_OVERHEAD = 64 * 1024
-# 头像资源路径:login/me 返回的 avatar_url 即此指针,前端凭它用认证请求拉取字节
+# Clients fetch avatar bytes separately using the authenticated endpoint.
 AVATAR_RESOURCE_PATH = "/api/auth/me/avatar"
-# 头像类型嗅探:以实际字节头为准(防伪装 content-type),仅 png/jpeg/webp/gif
+# Accept PNG, JPEG, WebP and GIF based on the file signature, not the declared content type.
 _AVATAR_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
     (b"\xff\xd8\xff", "image/jpeg"),
@@ -246,7 +245,7 @@ _AVATAR_MAGIC: tuple[tuple[bytes, str], ...] = (
 
 
 def _sniff_avatar_content_type(data: bytes) -> Optional[str]:
-    """按字节头识别图片类型,返回规范 content-type;非支持图片返回 None。"""
+    """Detect the MIME type from the image bytes. Return None for unsupported formats."""
     for magic, content_type in _AVATAR_MAGIC:
         if data.startswith(magic):
             return content_type
@@ -260,13 +259,13 @@ def get_my_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> Response:
-    """头像资源端点:返回图片字节(不内联进 login/me,避免大字段进会话存储)。"""
+    """Return avatar bytes separately to keep login and session data small."""
     avatar = db.get(UserAvatar, current_user.id)
     if not avatar:
         raise HTTPException(status_code=404, detail="Avatar not found")
     parsed = _parse_avatar_data_url(avatar.data_url)
     if not parsed:
-        logger.warning("用户 %s 的头像数据损坏,按不存在处理", current_user.id)
+        logger.warning("User %s avatar data is corrupt", current_user.id)
         raise HTTPException(status_code=404, detail="Avatar not found")
     data, content_type = parsed
     return Response(
@@ -283,19 +282,19 @@ async def update_my_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> AvatarRead:
-    """上传/覆盖当前用户头像:multipart 单文件,图片 ≤2MB,以 data_url 存库(upsert)。"""
-    # 先按 Content-Length 快速拒绝明显超限的请求,避免把超大请求体完整读入内存
+    """Store or replace the current user's avatar as a data URL. Limit the upload to 2 MB."""
+    # Reject obviously oversized requests before reading the body.
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit():
         if int(content_length) > MAX_AVATAR_BYTES + _AVATAR_MULTIPART_OVERHEAD:
-            raise HTTPException(status_code=413, detail="头像文件超过 2MB 大小限制")
-    # 限量读取(最多 MAX+1 字节)做硬性兜底,覆盖 Content-Length 缺失或虚报的情况
+            raise HTTPException(status_code=413, detail="Avatar images must be 2 MB or smaller.")
+    # Read one extra byte to detect oversized uploads even if Content-Length is absent or incorrect.
     data = await file.read(MAX_AVATAR_BYTES + 1)
     if len(data) > MAX_AVATAR_BYTES:
-        raise HTTPException(status_code=413, detail="头像文件超过 2MB 大小限制")
+        raise HTTPException(status_code=413, detail="Avatar images must be 2 MB or smaller.")
     content_type = _sniff_avatar_content_type(data)
     if not content_type:
-        raise HTTPException(status_code=400, detail="仅支持 png/jpeg/webp/gif 格式的图片")
+        raise HTTPException(status_code=400, detail="Use a PNG, JPEG, WebP or GIF image.")
     data_url = f"data:{content_type};base64,{base64.b64encode(data).decode('ascii')}"
     avatar = db.get(UserAvatar, current_user.id)
     if avatar:
@@ -305,7 +304,7 @@ async def update_my_avatar(
         avatar = UserAvatar(user_id=current_user.id, data_url=data_url)
     db.add(avatar)
     db.commit()
-    # 响应同样不内联二进制:返回资源指针,前端经 GET /me/avatar 拉取字节
+    # Return a URL so the client can fetch the image separately.
     return AvatarRead(avatar_url=AVATAR_RESOURCE_PATH)
 
 
@@ -314,7 +313,7 @@ def delete_my_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> Response:
-    """删除当前用户头像(无头像时幂等 204)。"""
+    """Remove the current avatar. Return 204 even if there was no avatar."""
     avatar = db.get(UserAvatar, current_user.id)
     if avatar:
         db.delete(avatar)
@@ -329,7 +328,7 @@ def create_user(
     db: Session = Depends(get_session),
 ) -> UserRead:
     if not is_admin_user(current_user):
-        raise HTTPException(status_code=403, detail="Only administrator can create accounts")
+        raise HTTPException(status_code=403, detail="Only administrators can create accounts.")
     if request.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=403, detail="Cannot create accounts for another tenant")
     _require_local_account_management()
@@ -368,7 +367,7 @@ def list_users(
     if control is not None:
         reader = getattr(control, 'list_users', None)
         if not callable(reader):
-            raise HTTPException(503, '当前身份来源未提供用户目录')
+            raise HTTPException(503, 'The current identity provider does not offer a user directory.')
         if not is_admin_user(current_user):
             return [_user_read(current_user)]
         authorization = request.headers.get('authorization', '') if request else ''
@@ -382,7 +381,7 @@ def list_users(
             statement = statement.where(User.source == "web")
         rows = [_user_read(row) for row in db.exec(statement.order_by(User.created_at.desc())).all()]
     if include_channel:
-        # 附带内部成员已绑定的渠道身份，供处理人选择器判断当前 binding 是否可达。
+        # Include linked identities so the reviewer picker can check notification options.
         from app.db.models import ChannelIdentity
 
         all_identities: dict[str, list[ChannelIdentity]] = {}
@@ -567,7 +566,7 @@ def delete_user(
         raise HTTPException(status_code=404, detail="Account not found")
     if user.id == current_user.id or is_admin_user(user):
         raise HTTPException(status_code=400, detail="Administrator account cannot be deleted")
-    # 头像为独立小表、无外键级联:显式随用户删除,避免残留孤儿记录
+    # Avatar rows have no cascading foreign key. Remove them with the user.
     avatar = db.get(UserAvatar, user_id)
     if avatar:
         db.delete(avatar)
@@ -596,13 +595,13 @@ def _user_read(
 
 
 def _avatar_pointer_for(db: Session, user_id: str) -> Optional[str]:
-    """头像存在性指针:有头像返回资源路径,无返回 None(绝不内联二进制)。"""
+    """Return the avatar URL if an image exists, otherwise None."""
     avatar = db.get(UserAvatar, user_id)
     return AVATAR_RESOURCE_PATH if avatar else None
 
 
 def _parse_avatar_data_url(data_url: str) -> Optional[tuple[bytes, str]]:
-    """拆解 data:image/*;base64,... 为(字节, content-type);非法返回 None。"""
+    """Decode an image data URL into bytes and content type, or return None for invalid input."""
     try:
         meta, payload = data_url.split(",", 1)
         content_type = meta.removeprefix("data:").removesuffix(";base64")
@@ -670,7 +669,7 @@ def _ensure_account_api_client(db: Session, tenant_id: str, user: User) -> APICl
     row = APIClient(
         tenant_id=tenant_id,
         name=realm_client_name(db, _account_api_client_name(user.id)),
-        description=f"账号 {user.username} 的全量 API 密钥，权限随账号可见员工动态变化。",
+        description=f"Account API key for {user.username}. Permissions follow the account.",
         scopes_json=required_scopes,
         status="active",
         created_by_user_id=user.id,

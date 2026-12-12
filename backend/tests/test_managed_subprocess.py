@@ -80,7 +80,7 @@ def test_windows_job_failure_terminates_suspended_process(monkeypatch) -> None:
         lambda target, platform: terminated.append((target, platform)),
     )
 
-    with pytest.raises(ManagedProcessError, match="子进程未启动"):
+    with pytest.raises(ManagedProcessError, match="The subprocess did not start"):
         ManagedProcess.start(["node", "index.js"], platform_name="nt")
 
     assert terminated == [(proc, "nt")]
@@ -153,7 +153,7 @@ def test_windows_assignment_failure_without_existing_job_still_fails_closed(monk
         lambda target, platform: terminated.append((target, platform)),
     )
 
-    with pytest.raises(ManagedProcessError, match="子进程未启动"):
+    with pytest.raises(ManagedProcessError, match="The subprocess did not start"):
         ManagedProcess.start(["wecom-cli"], platform_name="nt")
 
     assert terminated == [(proc, "nt")]

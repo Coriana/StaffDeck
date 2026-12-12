@@ -13,7 +13,6 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { employeeDisplayName } from '@/employee';
 import { cn } from '@/lib/utils';
-import { useI18n } from '@/i18n';
 import type { ChatSlashCommand } from '@/types';
 
 import {
@@ -65,7 +64,6 @@ import ComputerUseApprovalCard from './ComputerUseApprovalCard';
 import SlashCommandChip from './SlashCommandChip';
 
 export default function Composer({ chat }: { chat: UseChatSession }) {
-  const { t } = useI18n();
   const {
     input,
     setInput,
@@ -210,7 +208,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                 onClick={() => setModelSetupOpen(true)}
                 className="h-[30px] shrink-0 rounded-[8px] bg-[#18181a] px-[12px] text-[12px] text-white transition-colors hover:bg-[#303030]"
               >
-                {t('配置模型')}
+                Configure Model
               </button>
             )}
           </div>
@@ -220,7 +218,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
             <HoverCardTrigger asChild>
               <button
                 type="button"
-                aria-label="员工信息"
+                aria-label="Employee Information"
                 className={cn(CHAT_COMPOSER_AVATAR_CLASS, 'block cursor-pointer outline-none')}
               >
                 <EmployeeAvatar profile={displayedProfile} size={44} className="size-full" />
@@ -317,7 +315,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
             multiple
             onChange={handleComposerFileChange}
           />
-          {composerDragActive && <div className={CHAT_COMPOSER_DROP_HINT_CLASS}>松开上传文件</div>}
+          {composerDragActive && <div className={CHAT_COMPOSER_DROP_HINT_CLASS}>Drop to Upload File</div>}
 
           {composerAttachments.length > 0 && (
             <div className={CHAT_COMPOSER_ATTACHMENTS_CLASS}>
@@ -337,16 +335,16 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                   <span className={CHAT_COMPOSER_ATTACHMENT_COPY_CLASS}>
                     <span className={CHAT_COMPOSER_ATTACHMENT_NAME_CLASS}>{attachment.filename}</span>
                     <span className={CHAT_COMPOSER_ATTACHMENT_STATUS_CLASS}>
-                      {attachment.uploadStatus === 'uploading' && '解析中'}
+                      {attachment.uploadStatus === 'uploading' && 'Parse'}
                       {attachment.uploadStatus === 'ready' && attachmentTypeLabel(attachment)}
-                      {attachment.uploadStatus === 'error' && (attachment.error || '上传失败')}
+                      {attachment.uploadStatus === 'error' && (attachment.error || 'Upload Failed')}
                     </span>
                   </span>
                   <button
                     type="button"
                     className={CHAT_COMPOSER_ATTACHMENT_REMOVE_CLASS}
                     onClick={() => removeComposerAttachment(attachment.uploadKey)}
-                    aria-label="移除附件"
+                    aria-label="Remove Attachment"
                   >
                     ×
                   </button>
@@ -360,7 +358,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
               ref={slashMenuRef}
               className="absolute bottom-[calc(100%+8px)] left-0 z-30 grid max-h-[320px] w-full overflow-y-auto rounded-[14px] border border-[#e3e7f1] bg-white p-[6px] shadow-[0_18px_42px_rgba(24,24,26,0.16)]"
               role="listbox"
-              aria-label={t('可用斜杠指令')}
+              aria-label="Available slash commands"
             >
               {slashMatches.map((command, index) => (
                 <button
@@ -405,7 +403,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
               <SlashCommandChip
                 command={activeSlashCommand}
                 onRemove={removeActiveSlashCommand}
-                removeLabel={`${t('移除命令')} ${activeSlashCommand.label}`}
+                removeLabel={`${'Remove command'} ${activeSlashCommand.label}`}
               />
             )}
             <textarea
@@ -416,7 +414,7 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
               )}
               value={composerText}
               rows={activeSlashCommand ? 1 : 2}
-              placeholder={t('输入消息，按 Enter 发送...')}
+              placeholder="Type a message and press Enter to send..."
               onChange={(event) => {
                 setInput(activeSlashCommand
                   ? slashCommandInput(activeSlashCommand, event.target.value)
@@ -480,8 +478,8 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                   <button
                     type="button"
                     className={CHAT_COMPOSER_PLUS_BTN_CLASS}
-                    aria-label="添加"
-                    title="添加"
+                    aria-label="Add"
+                    title="Add"
                   >
                     <StaffdeckIcon name="plus" size={16} />
                   </button>
@@ -489,16 +487,16 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                 <DropdownMenuContent align="start" side="top" className={cn(CHAT_MENU_CONTENT_CLASS, 'min-w-[160px]')}>
                   <DropdownMenuItem className={CHAT_MENU_ITEM_CLASS} onSelect={() => handleComposerPlusAction('upload')}>
                     <StaffdeckIcon name="upload" size={16} />
-                    <span>上传文件</span>
+                    <span>Upload File</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem className={CHAT_MENU_ITEM_CLASS} onSelect={() => handleComposerPlusAction('scheduled_task')}>
                     <StaffdeckIcon name="clock" size={16} />
-                    <span>定时任务</span>
+                    <span>Scheduled Tasks</span>
                   </DropdownMenuItem>
                   {showComputerUseEntry && (
                     <DropdownMenuItem className={CHAT_MENU_ITEM_CLASS} onSelect={selectComputerUse}>
                       <Monitor size={16} className="text-[#385d88]" aria-hidden="true" />
-                      <span>{t('操作电脑')}</span>
+                      <span>Computer Use</span>
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
@@ -508,11 +506,11 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                   type="button"
                   className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-[#ead2af] bg-[#fff3e1] px-2.5 text-xs font-medium text-[#64421f] transition-colors hover:bg-[#f9e7cc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#80532d]"
                   onClick={() => setComputerUse(false)}
-                  aria-label={t('取消操作电脑')}
-                  title={t('取消操作电脑')}
+                  aria-label="Remove Computer Use"
+                  title="Remove Computer Use"
                 >
                   <Monitor size={14} aria-hidden="true" />
-                  {t('操作电脑')}
+                  Computer Use
                   <X size={12} className="ml-0.5 opacity-70" aria-hidden="true" />
                 </button>
               )}
@@ -525,8 +523,8 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                   onFocus={() => setScheduleIntentHovered(true)}
                   onBlur={() => setScheduleIntentHovered(false)}
                   onClick={() => setComposerIntent(null)}
-                  aria-label="取消定时任务"
-                  title="取消定时任务"
+                  aria-label="Cancel Scheduled Task"
+                  title="Cancel Scheduled Task"
                 >
                   <span className={cn(
                     'relative inline-grid size-[16px] shrink-0 place-items-center rounded-full transition-colors',
@@ -545,10 +543,10 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                       style={{ width: 9, height: 9 }}
                     />
                   </span>
-                  <span>定时任务</span>
+                  <span>Scheduled Tasks</span>
                 </button>
               )}
-              <div className={CHAT_COMPOSER_HINT_CLASS}>Enter 发送 / Shift+Enter 换行</div>
+              <div className={CHAT_COMPOSER_HINT_CLASS}>Enter to send / Shift+Enter for a new line</div>
             </div>
             <div className={CHAT_COMPOSER_ACTIONS_ROW_CLASS}>
               <DropdownMenu>
@@ -558,13 +556,13 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                     className={CHAT_COMPOSER_MODEL_BTN_CLASS}
                     disabled={!enabledModelConfigs.length}
                   >
-                    <span>{selectedModelConfig ? modelDisplayName(selectedModelConfig) : '默认模型'}</span>
+                    <span>{selectedModelConfig ? modelDisplayName(selectedModelConfig) : 'Default Model'}</span>
                     <StaffdeckIcon name="arrow" size={14} style={{ transform: 'rotate(90deg)' }} />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" side="top" className={cn(CHAT_MENU_CONTENT_CLASS, 'max-h-[360px] min-w-[240px] overflow-y-auto')}>
                   {enabledModelConfigs.length === 0 ? (
-                    <DropdownMenuItem className={CHAT_MENU_ITEM_CLASS} disabled>暂无可用模型</DropdownMenuItem>
+                    <DropdownMenuItem className={CHAT_MENU_ITEM_CLASS} disabled>No available model</DropdownMenuItem>
                   ) : (
                     enabledModelConfigs.map((model) => (
                       <DropdownMenuItem
@@ -587,8 +585,8 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                   type="button"
                   className={cn(CHAT_COMPOSER_SEND_BTN_CLASS, CHAT_COMPOSER_STOP_BTN_CLASS)}
                   onClick={abortStream}
-                  aria-label="停止生成"
-                  title="停止生成"
+                  aria-label="Stop generating"
+                  title="Stop generating"
                 >
                   <StaffdeckIcon name="stop" size={18} />
                 </button>
@@ -597,8 +595,8 @@ export default function Composer({ chat }: { chat: UseChatSession }) {
                 type="submit"
                 className={CHAT_COMPOSER_SEND_BTN_CLASS}
                 disabled={sendDisabled}
-                aria-label={currentSessionRunning ? '加入发送队列' : '发送'}
-                title={currentSessionRunning ? '加入发送队列' : '发送'}
+                aria-label={currentSessionRunning ? 'Add to Send Queue' : 'Send'}
+                title={currentSessionRunning ? 'Add to Send Queue' : 'Send'}
               >
                 <StaffdeckIcon name="send" size={18} />
               </button>

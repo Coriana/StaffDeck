@@ -85,10 +85,10 @@ class ModuleManagementMiddleware:
             claimed = [prefix for item in registry.installed() if item.enabled
                        for prefix in item.manifest.metadata.get("managed_route_prefixes", ())] if registry else []
             if any(path == prefix or path.startswith(prefix + "/") for prefix in claimed):
-                return await JSONResponse({"detail": "该来源对应的资源管理模块未启用"}, 503)(scope, receive, send)
+                return await JSONResponse({"detail": "The resource management module for this source is disabled."}, 503)(scope, receive, send)
             return await self.app(scope, receive, send)
         if len(candidates) != 1:
-            return await JSONResponse({"detail": "资源管理模块装配冲突"}, 503)(scope, receive, send)
+            return await JSONResponse({"detail": "Conflict of resource management module assembly"}, 503)(scope, receive, send)
         request = Request(scope, receive)
         from fastapi import HTTPException
         try:
@@ -140,7 +140,7 @@ class ModuleManagementMiddleware:
                     logging.getLogger(__name__).error("resource management upstream failed module=%s path=%s status=%s",
                                                       module_id, path, reply.status)
                     response = JSONResponse({"detail": {"code": "RESOURCE_SERVICE_UNAVAILABLE",
-                        "message": "资源管理服务暂不可用", "module_id": module_id, "upstream_status": reply.status}}, 503)
+                        "message": "Resource management services not available for the time being", "module_id": module_id, "upstream_status": reply.status}}, 503)
                 else:
                     response = Response(reply.body, status_code=reply.status, headers=dict(reply.headers))
         except HTTPException as exc:
@@ -152,5 +152,5 @@ class ModuleManagementMiddleware:
             else:
                 import logging
                 logging.getLogger(__name__).exception("resource management module failed")
-                response = JSONResponse({"detail": "资源管理服务暂不可用"}, 503)
+                response = JSONResponse({"detail": "Resource management services not available for the time being"}, 503)
         return await response(scope, receive, send)

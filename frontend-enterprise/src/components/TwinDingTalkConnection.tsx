@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/api/client';
 import { Button } from '@/components/ui';
-import { useI18n } from '@/i18n';
 import type { TwinFeishuStatus } from './TwinFeishuConnection';
 
 type AuthorizationState = 'idle' | 'starting' | 'pending' | 'processing' | 'connected' | 'expired' | 'failed';
@@ -56,7 +55,6 @@ export default function TwinDingTalkConnection({
   reading: boolean;
   documentAuthorization: string;
 }) {
-  const { t } = useI18n();
   const [action, setAction] = useState<'connect' | 'confirm' | null>(null);
   const [error, setError] = useState('');
   const [checkedManually, setCheckedManually] = useState(false);
@@ -87,7 +85,7 @@ export default function TwinDingTalkConnection({
       if (wasWaiting && result.connected && (!result.authorization_id || result.authorization_id === wasWaiting)) {
         learn.current();
       } else if (wasWaiting && result.authorization_state === 'idle' && !result.message) {
-        setError('这次钉钉授权状态已中断，请重新连接。');
+        setError('The DingTalk authorization session was interrupted. Connect again.');
       }
     }
   }, [onStatus]);
@@ -103,7 +101,7 @@ export default function TwinDingTalkConnection({
           API_PATH + '?' + params, { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
-        setError((current) => current === '暂时无法检查钉钉连接。' || result.connected || result.message
+        setError((current) => current === 'Could not check the DingTalk connection.' || result.connected || result.message
           ? '' : current);
         applyStatus(result);
         if (authorizationInProgress(result.authorization_state)) {
@@ -111,7 +109,7 @@ export default function TwinDingTalkConnection({
         }
       } catch {
         if (controller.signal.aborted) return;
-        setError('暂时无法检查钉钉连接。');
+        setError('Could not check the DingTalk connection.');
         if (waiting.current) timer = setTimeout(() => { void check(); }, 4000);
       }
     }
@@ -147,7 +145,7 @@ export default function TwinDingTalkConnection({
       setCheckedManually(next === 'confirm' && result.authorization_state === 'pending');
     } catch (cause) {
       if (!controller.signal.aborted) {
-        setError(cause instanceof Error ? cause.message : '钉钉授权失败，请重试。');
+        setError(cause instanceof Error ? cause.message : 'DingTalk authorization failed. Try again.');
       }
     } finally {
       actionRequest.current = null;
@@ -157,22 +155,22 @@ export default function TwinDingTalkConnection({
 
   const seconds = expiry === null ? 0 : Math.max(0, Math.ceil((expiry - clock) / 1000));
   const remaining = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-  const statusLabel = action === 'confirm' ? '正在检查授权…'
-    : state === 'processing' ? '正在检查组织权限…'
-      : state === 'starting' || action === 'connect' ? '正在生成授权链接…'
-        : state === 'pending' || documentAuthorization ? '等待授权'
-          : state === 'expired' ? '链接已过期'
-            : state === 'failed' ? '连接未完成'
-              : status?.connected ? '已授权' : status ? '等待连接' : '检查连接中…';
+  const statusLabel = action === 'confirm' ? 'Checking authorization…'
+    : state === 'processing' ? 'Checking organization permissions…'
+      : state === 'starting' || action === 'connect' ? 'Preparing the authorization link…'
+        : state === 'pending' || documentAuthorization ? 'Waiting for authorization'
+          : state === 'expired' ? 'Link expired'
+            : state === 'failed' ? 'Connection incomplete'
+              : status?.connected ? 'Authorized' : status ? 'Awaiting connection' : 'Checking connection…';
 
   return (
     <div className="personal-twin-account grid gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Link2 size={16} className="shrink-0 text-[#246055]" aria-hidden="true" />
-          <span className="font-medium">{t('个人钉钉资料')}</span>
+          <span className="font-medium">My DingTalk documents</span>
           <span className="min-w-0 truncate text-xs text-muted-foreground" role="status">
-            {[t(statusLabel), status?.connected && status.name].filter(Boolean).join(' · ')}
+            {[statusLabel, status?.connected && status.name].filter(Boolean).join(' · ')}
           </span>
         </div>
         {verifying || documentAuthorization ? (
@@ -180,7 +178,7 @@ export default function TwinDingTalkConnection({
             {(verificationUrl || documentAuthorization) && (
               <Button size="sm" variant="outline" asChild>
                 <a href={verificationUrl || documentAuthorization} target="_blank" rel="noreferrer">
-                  {t(verificationUrl ? '在钉钉授权' : '在钉钉允许读取文档')}
+                  {verificationUrl ? 'Authorize in DingTalk' : 'Allow document access in DingTalk'}
                 </a>
               </Button>
             )}
@@ -190,7 +188,7 @@ export default function TwinDingTalkConnection({
                 {action === 'confirm' && (
                   <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 )}
-                {t(action === 'confirm' ? '正在检查…' : verifying ? '我已授权' : '继续读取')}
+                {action === 'confirm' ? 'Checking…' : verifying ? 'I have authorized' : 'Continue reading'}
               </Button>
             )}
           </div>
@@ -200,38 +198,38 @@ export default function TwinDingTalkConnection({
             {action || reading ? (
               <LoaderCircle size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             ) : <Sparkles size={15} aria-hidden="true" />}
-            {t(reading ? '正在学习钉钉资料…' : action ? '正在连接…'
-              : state === 'failed' || state === 'expired' ? '重新连接钉钉'
-                : !status.connected ? '连接钉钉并学习'
-                  : status.cloud?.needs_connection ? '重新读取钉钉资料' : '自动学习')}
+            {reading ? 'Learning from DingTalk documents…' : action ? 'Connecting…'
+              : state === 'failed' || state === 'expired' ? 'Reconnect DingTalk'
+                : !status.connected ? 'Connect DingTalk and learn'
+                  : status.cloud?.needs_connection ? 'Read DingTalk documents again' : 'Learn automatically'}
           </Button>
         ) : status && (
           <Button size="sm" variant="outline" onClick={() => setRetry((value) => value + 1)} disabled={disabled}>
-            {t('重新检查')}
+            Check again
           </Button>
         )}
       </div>
       {state === 'pending' ? (
         <p className="m-0 text-xs leading-5 text-muted-foreground" aria-live="polite">
-          {t(checkedManually
-            ? '还没收到授权结果。请回到钉钉确认，StaffDeck 会继续检查。'
-            : '请在钉钉选择组织并完成授权。')}
+          {checkedManually
+            ? 'Approval has not arrived yet. Confirm it in DingTalk and StaffDeck will keep checking.'
+            : 'Select an organization in DingTalk and approve the connection.'}
         </p>
       ) : !status?.message && (
         <p className="m-0 text-xs leading-5 text-muted-foreground">
-          {t('用当前默认模型整理你近 30 天编辑过的自建钉钉文字文档。')}
+          Use the current default model to learn from DingTalk text documents you created and edited in the last 30 days.
         </p>
       )}
       {expiry !== null && seconds > 0 && (
         <p className="m-0 text-xs tabular-nums text-muted-foreground" role="timer">
-          {t('授权链接剩余时间')} {remaining}
+          Time remaining on this link {remaining}
         </p>
       )}
       {status?.cloud?.needs_connection && !verifying && !documentAuthorization && (
-        <p className="m-0 text-xs text-muted-foreground">{t('自动同步需要重新确认钉钉连接。')}</p>
+        <p className="m-0 text-xs text-muted-foreground">Confirm your DingTalk connection again to continue automatic sync.</p>
       )}
       {(error || status?.message) && (
-        <p className="m-0 text-xs text-destructive" role="alert">{t(error || status?.message || '')}</p>
+        <p className="m-0 text-xs text-destructive" role="alert">{error || status?.message || ''}</p>
       )}
     </div>
   );

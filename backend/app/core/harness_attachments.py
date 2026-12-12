@@ -103,14 +103,14 @@ def materialize_task_attachments(
                         "sandbox_path": sandbox_path,
                         "sha256": hashlib.sha256(staged_data).hexdigest(),
                         "materialized": True,
-                        "note": "原始附件已写入当前 TaskFrame 沙箱。",
+                        "note": "Saved the original attachment to the task workspace.",
                     }
                 )
             except OSError as exc:
                 descriptor.update(
                     {
                         "materialized": False,
-                        "error": f"附件写入失败：{type(exc).__name__}",
+                        "error": f"Attachment writing failed: {type(exc).__name__}",
                     }
                 )
             if attachment.kind == "pdf" and attachment.text:
@@ -153,9 +153,9 @@ def materialize_task_attachments(
                         "sha256": data.get("sha256"),
                         "materialized": True,
                         "note": (
-                            "未找到原始上传暂存；PDF 附件保存的是服务端提取文本。"
+                            "The original upload is unavailable. For PDFs, the service stores extracted text."
                             if attachment.kind == "pdf"
-                            else "附件文本已保存到当前 TaskFrame workspace。"
+                            else "Attachment text saved to the current TaskFrame workspace."
                         ),
                     }
                 )
@@ -166,7 +166,7 @@ def materialize_task_attachments(
                         "error": (
                             result.error.message
                             if result.error is not None
-                            else "附件写入失败。"
+                            else "Attachment writing failed."
                         ),
                     }
                 )
@@ -175,11 +175,11 @@ def materialize_task_attachments(
                 {
                     "materialized": False,
                     "note": (
-                        "图片通过当前 TaskFrame 的隔离视觉输入提供。"
+                        "The image is available as isolated visual input for this task frame."
                         if descriptor.get("vision_available")
                         else (
-                            "没有找到该附件上传时暂存的原始文件（暂存缺失或与上传记录不一致），"
-                            "无法写入沙箱，只能使用这里的元数据和预览；请让用户重新上传。"
+                            "The saved file is missing or does not match the upload record. "
+                            "The file could not be copied to the sandbox. Use only the metadata and preview, or ask the user to upload it again."
                         )
                     ),
                 }
@@ -262,12 +262,12 @@ def isolated_attachment_context(
         )
         if attachment is None:
             descriptor["vision_available"] = False
-            descriptor["image_error"] = "图片附件描述无效。"
+            descriptor["image_error"] = "Invalid image attachment description."
             continue
         validated_data_url, _error = _validated_image_data_url(attachment)
         if not validated_data_url:
             descriptor["vision_available"] = False
-            descriptor["image_error"] = "图片附件未通过发送前校验。"
+            descriptor["image_error"] = "The image failed validation before sending."
             continue
         image_parts = image_payloads_from_attachments(
             [
@@ -288,14 +288,14 @@ def isolated_attachment_context(
     for key, descriptor in descriptor_index.items():
         if descriptor.get("vision_available") and key not in delivered_keys:
             descriptor["vision_available"] = False
-            descriptor["image_error"] = "本轮图片数据不可用。"
+            descriptor["image_error"] = "Image data for this round is not available."
     if not images:
         return descriptors, None
     return descriptors, {
         "messages": [
             {
                 "role": "user",
-                "content": "当前 TaskRequirement 本轮上传的图片附件。",
+                "content": "Images attached to this task in the current turn.",
                 "images": images,
             }
         ]

@@ -34,7 +34,7 @@ export type EmployeeCardProps = {
   canManage: boolean;
   selected?: boolean;
   busy?: boolean;
-  /** Show the top-right "更多" actions menu. Hidden on the 对话端 gallery. */
+  /** Hide the More menu in the workspace gallery. */
   showMenu?: boolean;
   onOpen: () => void;
   onStatus: (status: 'active' | 'archived') => void;
@@ -68,15 +68,13 @@ export default function EmployeeCard({
   const galleryPublished = isGalleryEmployee(employee);
   const online = employee.status === 'active';
 
-  // Show raw API values on the card (bypass the SD1 term relabeling in staffdeckDisplayText).
-  const rawRoleName = (employee.metadata?.role_name as string | undefined) || profile.roleName;
-  const displayName = employee.is_overall ? '开放广场' : employeeDisplayNameWithCreator(employee);
-  const displayDescription = employee.description || '暂无描述';
+  const displayName = employee.is_overall ? 'Marketplace' : employeeDisplayNameWithCreator(employee);
+  const displayDescription = employee.description || 'No description';
 
   const stats: Array<{ value: number; label: string }> = [
-    { value: kbCount, label: '资料' },
-    { value: skillCount, label: '技能' },
-    { value: sopCount, label: 'SOP' },
+    { value: kbCount, label: 'Knowledge' },
+    { value: skillCount, label: 'Skills' },
+    { value: sopCount, label: 'SOPs' },
   ];
 
   return (
@@ -115,22 +113,22 @@ export default function EmployeeCard({
               className="overflow-visible! rounded-none! border-0! bg-transparent! bg-none! shadow-none! after:hidden!"
             />
           </div>
-          
+
 
         </div>
 
         {/* Name / role / status */}
         <div className="flex-1 flex flex-col gap-[2px]">
           <strong className="truncate text-[12px] font-bold text-[#18181A]">
-            {employee.is_overall ? displayName : <span data-i18n-ignore>{displayName}</span>}
+            {employee.is_overall ? displayName : <span>{displayName}</span>}
           </strong>
           <span className="truncate text-[10px] text-[#757F9C]">
-            {rawRoleName === '待补充岗位' ? rawRoleName : <span data-i18n-ignore>{rawRoleName}</span>}
+            {profile.roleName}
           </span>
           <div className="leading-none">
             <span className="inline-flex items-center gap-[2px] py-[2px] px-[4px] text-[8px] font-semibold text-[#757F9C] rounded-[90px] bg-white">
               <i className={cn('size-[6px] shrink-0 rounded-full', online ? 'bg-[#22c55e]' : 'bg-[#9ca3af]')} aria-hidden="true" />
-              {online ? '在线' : '下线'}
+              {online ? 'Online' : 'Offline'}
             </span>
           </div>
         </div>
@@ -138,7 +136,7 @@ export default function EmployeeCard({
         {/* Chat button */}
         <button
           type="button"
-          aria-label="发起对话"
+          aria-label="Start Conversation"
           disabled={!online || busy}
           onClick={(event) => {
             event.stopPropagation();
@@ -156,7 +154,7 @@ export default function EmployeeCard({
       <div className="absolute right-[12px] top-[12px] z-20">
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="员工操作"
+            aria-label="Employee Actions"
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             className="grid size-7 place-items-center rounded-[10px] text-[#757F9C] transition-colors outline-none hover:bg-black/5 focus-visible:bg-black/5"
@@ -175,7 +173,7 @@ export default function EmployeeCard({
               onSelect={() => onChat()}
             >
               <IconChat className="size-[16px]" />
-              发起对话
+              Start Conversation
             </DropdownMenuItem>
             {online ? (
               <DropdownMenuItem
@@ -185,7 +183,7 @@ export default function EmployeeCard({
                 onSelect={() => onStatus('archived')}
               >
                 <IconPause className="size-[16px]" />
-                下线
+                Take offline
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem
@@ -195,7 +193,7 @@ export default function EmployeeCard({
                 onSelect={() => onStatus('active')}
               >
                 <IconPlay className="size-[16px]" />
-                上线
+                Bring online
               </DropdownMenuItem>
             )}
             {employee.metadata?.personal_twin !== true && (
@@ -206,7 +204,7 @@ export default function EmployeeCard({
                 onSelect={() => onGallery(!galleryPublished)}
               >
                 <IconPlatform className="size-[16px]" />
-                {galleryPublished ? '从广场下架' : '发布到广场'}
+                {galleryPublished ? 'Unpublish from Marketplace' : 'Publish to Marketplace'}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -216,7 +214,7 @@ export default function EmployeeCard({
               onSelect={() => onEdit()}
             >
               <IconEdit className="size-[16px]" />
-              编辑资料
+              Edit profile
             </DropdownMenuItem>
             <DropdownMenuItem
               className={MENU_ITEM_CLASS}
@@ -225,7 +223,7 @@ export default function EmployeeCard({
               onSelect={() => onAvatar()}
             >
               <IconImage className="size-[16px]" />
-              设置头像
+              Set Avatar
             </DropdownMenuItem>
             {onApiKeys && (
               <DropdownMenuItem
@@ -235,7 +233,7 @@ export default function EmployeeCard({
                 onSelect={() => onApiKeys()}
               >
                 <KeyRound className="size-[16px]" />
-                API 密钥
+                API Keys
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator className="my-[2px] bg-[#eef0f4]" />
@@ -247,7 +245,7 @@ export default function EmployeeCard({
               onSelect={() => onDelete()}
             >
               <IconTrash className="size-[16px]" />
-              删除
+              Delete
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -256,7 +254,7 @@ export default function EmployeeCard({
 
       {/* Description */}
       <p className="line-clamp-2 mt-[8px] h-[36px] shrink-0 text-[12px] leading-[18px] text-[#757F9C]">
-        {employee.description ? <span data-i18n-ignore>{displayDescription}</span> : displayDescription}
+        {employee.description ? <span>{displayDescription}</span> : displayDescription}
       </p>
 
       {/* Work style tags */}
@@ -266,7 +264,7 @@ export default function EmployeeCard({
             key={item}
             className="rounded-[20px] px-[8px] py-px text-[10px] leading-[13px] text-[#757f9c] border border-[#E3E7F1]"
           >
-            <span data-i18n-ignore>{item}</span>
+            <span>{item}</span>
           </span>
         ))}
       </div>

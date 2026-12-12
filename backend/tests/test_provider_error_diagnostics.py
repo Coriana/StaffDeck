@@ -1,4 +1,6 @@
-"""provider_error_message 必须展开 ProtocolCallError 的上游细节，否则 4xx 无法归因。"""
+"""Preserve upstream ProtocolCallError details in provider_error_message for diagnosing 4xx
+responses.
+"""
 from app.llm.connection_diagnostics import provider_error_message
 from app.llm.protocol_drivers import ProtocolCallError
 

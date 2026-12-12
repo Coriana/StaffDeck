@@ -64,7 +64,7 @@ class CapabilityManifestBuilder:
         step_id: str | None,
     ) -> CapabilityManifest:
         if agent_id and get_agent(self.db, tenant_id, agent_id) is None:
-            raise CapabilityAuthorizationError("当前员工不存在、已归档或不属于该租户。")
+            raise CapabilityAuthorizationError("Employee not found, archived or outside this tenant.")
         refs = current_step_capability_refs(skill, step_id)
         authorization_skill_ids = current_step_authorization_skill_ids(skill, step_id)
         available: list[CapabilityDescriptor] = []
@@ -120,7 +120,7 @@ class CapabilityManifestBuilder:
                         f"general_skill.{row.slug}",
                         "general_skill",
                         "general",
-                        "能力范围配置无效，已按 fail-closed 禁用。",
+                        "Invalid capability scope. Access denied.",
                     )
                 )
                 continue
@@ -141,14 +141,14 @@ class CapabilityManifestBuilder:
                         "properties": {
                             "query": {
                                 "type": "string",
-                                "description": "当前 TaskFrame 中要交给该技能处理的具体需求。",
+                                "description": "The task this skill should help with.",
                             },
                             "operation": {
                                 "type": "string",
                                 "enum": ["read"],
                                 "description": (
-                                    "使用 read 将经过快照校验的 SKILL.md 和包内文件说明加载到 "
-                                    "当前 AgentLoop；技能只提供执行指导，不会生成或运行临时代码。"
+                                    "Use read to load SKILL.md and package instructions into the current agent loop. "
+                                    "Skills provide guidance only. Do not generate or run temporary code."
                                 ),
                             },
                         },
@@ -186,7 +186,7 @@ class CapabilityManifestBuilder:
                         row.name,
                         "tool",
                         "general",
-                        "能力范围配置无效，已按 fail-closed 禁用。",
+                        "Invalid capability scope. Access denied.",
                     )
                 )
                 continue
@@ -203,7 +203,7 @@ class CapabilityManifestBuilder:
                             row.name,
                             "tool",
                             scope,
-                            "当前工具的 allowed_skills 未授权该 SOP。",
+                            "The tool does not authorize this SOP in allowed_skills.",
                         )
                     )
                 continue
@@ -249,7 +249,7 @@ class CapabilityManifestBuilder:
                             kb_id,
                             "knowledge",
                             "general",
-                            "能力范围配置无效，已按 fail-closed 禁用。",
+                            "Invalid capability scope. Access denied.",
                         )
                     )
                 continue
@@ -272,7 +272,7 @@ class CapabilityManifestBuilder:
                         if all(scope == "sop_specific" for scope in knowledge_scopes)
                         else "general"
                     ),
-                    description="检索当前 TaskFrame 已授权的企业知识库。",
+                    description="Search the enterprise knowledge bases authorized for this task.",
                     input_schema={
                         "type": "object",
                         "properties": {
@@ -362,17 +362,15 @@ class CapabilityManifestBuilder:
 def _lark_cli_descriptor(
     db: Session, tenant_id: str, agent_id: str | None
 ) -> CapabilityDescriptor | None:
-    """settings 未开启时返回 None（清单完全不出现，保持既有行为）。
-
-    开启即视为可用：应用凭据除 settings / 渠道绑定外，还可在对话内通过
-    ``config init`` 现场建立（含 ``--new`` 创建新应用），无法在编译清单时
-    预判缺失，缺凭据的具体指引由 service 层以可恢复错误给出。
+    """Advertise the CLI only when enabled. Credentials may come from settings,
+    a channel binding or an interactive ``config init`` during the conversation.
+    The service checks them at invocation time and explains how to finish setup.
     """
 
     from app.config import get_settings
     from app.lark_cli.service import LARK_CLI_DESCRIPTION, LARK_CLI_INPUT_SCHEMA
 
-    del db, tenant_id, agent_id  # 凭据可对话内建立后不再需要预检数据库。
+    del db, tenant_id, agent_id
     settings = get_settings()
     if not settings.lark_cli_enabled:
         return None
@@ -631,8 +629,8 @@ def _unavailable(
 
 def _explicit_reason(row: object | None, tenant_id: str) -> str:
     if row is None or str(getattr(row, "tenant_id", "")) != tenant_id:
-        return "SOP 引用的能力不存在。"
-    return "SOP 引用的能力未发布、未启用或未绑定到当前员工。"
+        return "The SOP references a missing capability."
+    return "The SOP references an unpublished, disabled or unbound capability."
 
 
 def _snapshot_revision(

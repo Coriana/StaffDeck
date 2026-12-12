@@ -19,7 +19,7 @@ type SlashCommandChipProps = {
 export default function SlashCommandChip({
   command,
   onRemove,
-  removeLabel = `移除命令 ${command.label}`,
+  removeLabel = `Remove command ${command.label}`,
 }: SlashCommandChipProps) {
   return (
     <span

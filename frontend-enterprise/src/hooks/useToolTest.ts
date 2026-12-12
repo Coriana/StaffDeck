@@ -37,7 +37,7 @@ export function useToolTest(toolId: string) {
         const query = new URLSearchParams({ tenant_id: TENANT_ID, tool_id: toolId });
         const task = await api.get<Task>(`/api/enterprise/external-business-tasks/${encodeURIComponent(taskId!)}?${query}`);
         if (!active()) return;
-        if (task.id !== taskId) throw new Error('任务状态与查询回执不一致');
+        if (task.id !== taskId) throw new Error('Task status does not match the submitted receipt');
         setResult(task);
         setStatus(task.status);
         setQueryError('');
@@ -49,7 +49,7 @@ export function useToolTest(toolId: string) {
         }
       } catch (error) {
         if (!active()) return;
-        setQueryError(error instanceof Error ? error.message : '任务状态查询失败');
+        setQueryError(error instanceof Error ? error.message : 'Failed to query task status');
       }
       if (active()) timer = setTimeout(() => void poll(), 2000);
     }

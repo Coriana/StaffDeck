@@ -11,7 +11,7 @@ CITATION_EXCERPT_CHAR_LIMIT = 6000
 CITATION_SUMMARY_CHAR_LIMIT = 800
 CONCEPT_EXCERPT_CHAR_LIMIT = 2400
 EMAIL_PATTERN = re.compile(
-    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+(?![\w.-])",
+    r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+(?![\w-]|\.[\w.-])",
     re.IGNORECASE,
 )
 TRUNCATED_EMAIL_PATTERN = re.compile(
@@ -20,11 +20,11 @@ TRUNCATED_EMAIL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 SOURCE_FOOTER_PATTERN = re.compile(
-    r"(?:\n|\s){0,3}(?:参考来源|参考资料|引用来源|资料来源)\s*[:：]\s*"
+    r"(?:\n|\s){0,3}(?:References|Reference materials|Citation sources|Sources)\s*:\s*"
     r"(?:\[\d+\]\s*)+$"
 )
 CITATION_REFERENCE_PATTERN = re.compile(
-    r"\[(\d+)\](?:\s*(?:-|–|—|至)\s*\[(\d+)\])?"
+    r"\[(\d+)\](?:\s*(?:-|–|—|to)\s*\[(\d+)\])?"
 )
 
 
@@ -304,7 +304,7 @@ def _normalize_source_items(
             or section_path
             or source_path
             or source_id
-            or "知识来源"
+            or "Knowledge Sources"
         )
         group_id = str(
             item.get("related_group_id") or metadata.get("related_group_id") or ""

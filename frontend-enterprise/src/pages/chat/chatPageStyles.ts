@@ -22,9 +22,9 @@ export const CHAT_ICON_BUTTON_CLASS =
 // ---------------------------------------------------------------------------
 export const CHAT_MAIN_CLASS = 'flex min-h-0 min-w-0 flex-col bg-[#fcfcfc]';
 export const CHAT_HEADER_CLASS =
-  'flex h-[88px] shrink-0 items-center justify-between gap-[12px] border-b border-[#f4f4f4] pt-[32px] pl-[18px] pr-[24px]';
+  'flex h-[88px] shrink-0 items-center justify-between gap-[8px] border-b border-[#f4f4f4] px-[12px] pt-[32px] sm:gap-[12px] sm:pl-[18px] sm:pr-[24px]';
 export const CHAT_HEADER_TITLE_STACK_CLASS = 'flex min-w-0 items-end gap-[8px]';
-export const CHAT_HEADER_TITLE_NAME_CLASS = 'truncate text-[14px] capitalize text-[#18181a]';
+export const CHAT_HEADER_TITLE_NAME_CLASS = 'max-w-full truncate text-[14px] text-[#18181a]';
 export const CHAT_HEADER_TITLE_META_CLASS = 'shrink-0 truncate text-[10px] text-[#757f9c]';
 export const CHAT_HEADER_ACTIONS_CLASS = 'flex shrink-0 items-center gap-[6px]';
 
@@ -32,7 +32,7 @@ export const CHAT_HEADER_ACTIONS_CLASS = 'flex shrink-0 items-center gap-[6px]';
 // Message scroller
 // ---------------------------------------------------------------------------
 export const CHAT_MESSAGES_CLASS =
-  'min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[24px] pt-[22px] pb-[62px]';
+  'min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[12px] pt-[22px] pb-[62px] sm:px-[24px]';
 export const CHAT_MESSAGE_STACK_CLASS = 'mx-auto flex min-w-0 w-full max-w-[820px] flex-col gap-[20px]';
 
 export const CHAT_MESSAGE_ITEM_CLASS = 'flex min-w-0 w-full flex-col';
@@ -117,7 +117,7 @@ export const CHAT_MD_TABLE_CLASS =
   'w-full border-collapse text-[13px] [&_th]:border [&_th]:border-[#e3e7f1] [&_th]:bg-[#f7f8fa] [&_th]:px-[10px] [&_th]:py-[6px] [&_th]:font-semibold [&_td]:border [&_td]:border-[#e3e7f1] [&_td]:px-[10px] [&_td]:py-[6px]';
 
 // ---------------------------------------------------------------------------
-// Execution record (执行记录 trace panel)
+// Execution record (Execution trace panel)
 // ---------------------------------------------------------------------------
 export const CHAT_TRACE_WRAP_CLASS = 'mb-[10px] min-w-0';
 export const CHAT_TRACE_SUMMARY_CLASS =
@@ -212,20 +212,20 @@ export const CHAT_EMPTY_CLASS =
   'mx-auto flex w-full max-w-[640px] flex-col gap-[16px] pt-[8vh]';
 export const CHAT_EMPTY_GREETING_CARD_CLASS =
   'flex w-full items-end justify-between rounded-[20px] bg-[#f6f6f6] pl-[8px] pr-[16px]';
-export const CHAT_EMPTY_TITLE_CLASS = 'text-[36px] font-semibold leading-none text-[#18181a]';
-export const CHAT_EMPTY_SUBTITLE_CLASS = 'text-[18px] font-medium text-[#464c5e]';
+export const CHAT_EMPTY_TITLE_CLASS = 'text-[36px] font-semibold leading-tight text-[#18181a] max-sm:text-[20px]! sm:leading-none';
+export const CHAT_EMPTY_SUBTITLE_CLASS = 'text-[14px] font-medium text-[#464c5e] sm:text-[18px]';
 export const CHAT_EMPTY_CARD_CLASS =
-  'flex w-full items-stretch gap-[8px] rounded-[20px] bg-[#f6f6f6] p-[16px]';
-export const CHAT_EMPTY_ROLE_CLASS = 'line-clamp-2 text-[12px] capitalize leading-[1.5] text-[#757f9c]';
+  'flex w-full flex-col items-stretch gap-[8px] rounded-[20px] bg-[#f6f6f6] p-[12px] sm:p-[16px] md:flex-row';
+export const CHAT_EMPTY_ROLE_CLASS = 'line-clamp-2 text-[12px] leading-[1.5] text-[#757f9c]';
 export const CHAT_EMPTY_TAGS_CLASS =
-  'flex flex-wrap items-center gap-[10px] [&>span]:rounded-[10px] [&>span]:border-[0.5px] [&>span]:border-[#e3e7f1] [&>span]:px-[10px] [&>span]:py-[4px] [&>span]:text-[10px] [&>span]:capitalize [&>span]:text-[#757f9c]';
+  'flex flex-wrap items-center gap-[10px] wrap-anywhere [&>span]:rounded-[10px] [&>span]:border-[0.5px] [&>span]:border-[#e3e7f1] [&>span]:px-[10px] [&>span]:py-[4px] [&>span]:text-[10px] [&>span]:text-[#757f9c]';
 export const CHAT_EMPTY_STAT_CELL_CLASS =
-  'flex flex-1 flex-col justify-center gap-[4px] border-[0.5px] border-[#e3e7f1] px-[20px] py-[8px] capitalize text-[#464c5e] first:rounded-l-[14px] last:rounded-r-[14px] [&:not(:first-child)]:ml-[-0.5px]';
+  'flex flex-1 flex-col justify-center gap-[4px] border-[0.5px] border-[#e3e7f1] px-[10px] py-[8px] text-[#464c5e] first:rounded-l-[14px] last:rounded-r-[14px] sm:px-[20px] [&:not(:first-child)]:ml-[-0.5px]';
 
 // ---------------------------------------------------------------------------
 // Composer
 // ---------------------------------------------------------------------------
-export const CHAT_INPUT_SHELL_CLASS = 'shrink-0 px-[24px] pb-[20px] pt-[6px]';
+export const CHAT_INPUT_SHELL_CLASS = 'shrink-0 px-[12px] pb-[20px] pt-[6px] sm:px-[24px]';
 export const CHAT_COMPOSER_STAGE_CLASS = 'relative mx-auto w-full max-w-[820px]';
 export const CHAT_COMPOSER_AVATAR_CLASS =
   'absolute bottom-full left-[16px] z-10 mb-[2px] size-[44px] shrink-0 overflow-hidden';

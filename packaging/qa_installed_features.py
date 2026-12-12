@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TENANT = "tenant_demo"
 MARKER = "STAFFDECK-PACKAGE-TEST-915"
-PERSONA = "先写风险，再写行动"
+PERSONA = "Write the risk, then the action"
 
 
 class ModelFixture(BaseHTTPRequestHandler):
@@ -38,25 +38,25 @@ class ModelFixture(BaseHTTPRequestHandler):
         if "TurnPlanner" in prompt and "output_contract" in prompt:
             reply["content"] = json.dumps({
                 "decision": "answer_only", "confidence": 0.99,
-                "user_intent": "查询资料里的交接暗号",
-                "reason": "普通资料问答",
+                "user_intent": "Find the handover code in the uploaded document",
+                "reason": "The user needs a factual answer from the knowledge base.",
                 "task_frames": [{
                     "kind": "conversation", "decision": "answer_only",
-                    "user_intent": "查询交接暗号", "requirements": ["引用资料来源"],
+                    "user_intent": "Find the handover code", "requirements": ["Cite the source"],
                 }],
                 "task_updates": [],
             }, ensure_ascii=False)
-        elif body.get("response_format") or "只返回 JSON object" in prompt:
+        elif body.get("response_format") or "Return only a JSON object." in prompt:
             reply["content"] = '{"ok":true}'
-        elif search in tools and "交接暗号" in prompt:
+        elif search in tools and "handover code" in prompt.casefold():
             if not evidence:
                 finish = "tool_calls"
                 reply = {"role": "assistant", "tool_calls": [{
                     "index": 0, "id": "qa-knowledge", "type": "function",
-                    "function": {"name": search, "arguments": '{"query":"交接暗号"}'},
+                    "function": {"name": search, "arguments": '{"query":"Handover code"}'},
                 }]}
             elif MARKER in json.dumps(evidence, ensure_ascii=False) and PERSONA in prompt:
-                reply["content"] = f"风险：请核对权限。行动：交接暗号是 {MARKER} [1]。"
+                reply["content"] = f"Risk: Verify access first. Action: Use handover code {MARKER} [1]."
             else:
                 reply["content"] = "QA evidence or persona was missing."
         usage = {"prompt_tokens": 30, "completion_tokens": 10, "total_tokens": 40}
@@ -139,9 +139,9 @@ def exercise_features(base):
             api(twin_path, token=owner)
             for other in (peer, admin["token"]):
                 api(twin_path, token=other, allowed=(403, 404))
-            material = f"# 交接规则\n\n交接暗号为 {MARKER}。".encode()
+            material = f"# Handover instructions\n\nThe handover code is {MARKER}.".encode()
             job = api(f"/api/enterprise/knowledge/documents?agent_id={twin}", token=owner, body={
-                "tenant_id": TENANT, "filename": "package-fixture.md", "title": "交接规则",
+                "tenant_id": TENANT, "filename": "package-fixture.md", "title": "Handover instructions",
                 "content_base64": base64.b64encode(material).decode(), "capability_scope": "general",
             })
             deadline = time.monotonic() + 120
@@ -159,7 +159,7 @@ def exercise_features(base):
                 raise RuntimeError("Markdown ingest did not finish")
             response = api("/api/chat/turn", token=owner, body={
                 "tenant_id": TENANT, "agent_id": twin, "channel": "web",
-                "client_turn_id": "package-qa-knowledge", "message": "请从资料查找交接暗号。",
+                "client_turn_id": "package-qa-knowledge", "message": "Find the handover code in the uploaded document.",
             })
             assert response.get("runtime_error_code") is None, response.get("runtime_error_code")
             assert MARKER in response["reply"] and "[1]" in response["reply"], response["reply"]

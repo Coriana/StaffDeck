@@ -38,9 +38,9 @@ def _public_row(row):
 def save_preset(settings, *, name, description, assembly, source, by):
     name = name.strip()
     if not name or len(name) > 80 or len(description) > 500:
-        raise ValueError("预设名称不能为空且不超过 80 字，说明不超过 500 字")
+        raise ValueError("Enter a preset name of up to 80 characters and a description of up to 500 characters.")
     if any(item["name"].casefold() == name.casefold() for item in load_presets(settings)):
-        raise FileExistsError("同名预设已存在，请使用其他名称")
+        raise FileExistsError("A preset with this name already exists. Choose a different name")
     # Snapshot only public choices. Never copy Base credentials, paths, package specs,
     # user data or deployment connection settings into a reusable preset.
     patch = {key: value for key, value in assembly.items() if key in ASSEMBLY_FIELDS}
@@ -56,7 +56,7 @@ def save_preset(settings, *, name, description, assembly, source, by):
             ))
         return _public_row(connection.execute("SELECT * FROM assembly_presets WHERE id = ?", (identifier,)).fetchone())
     except sqlite3.IntegrityError:
-        raise FileExistsError("同名预设已存在，请使用其他名称") from None
+        raise FileExistsError("A preset with this name already exists. Choose a different name") from None
     finally:
         connection.close()
 

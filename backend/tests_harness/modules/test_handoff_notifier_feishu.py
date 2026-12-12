@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.notifier.feishu`` (飞书通知) — ChannelNotifier("feishu")."""
+"""Test Feishu handoff notifications."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .conftest import FakeSettings
 
 MODULE_ID = "handoff.notifier.feishu"
 CHANNEL = "feishu"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -38,7 +38,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned")
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -70,8 +70,8 @@ def test_manifest_handoff_notifier_feishu(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.notifier" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "飞书通知"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Feishu Notification"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.request/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     assert d["guarded"] is True
@@ -126,7 +126,7 @@ def test_provider_handoff_notifier_feishu_ignores_inactive_foreign_and_team_bind
 def test_provider_handoff_notifier_feishu_enqueues_private_notice(module, db, handoff):
     notifier = module(MODULE_ID).provider
     binding = _bind(db)
-    mid = notifier.notify(db, handoff, pending_question="需要人工确认", context_summary="用户申请退款")
+    mid = notifier.notify(db, handoff, pending_question="Need manual confirmation", context_summary="The user requested a refund.")
     # the message id is written back by the outbox worker after delivery, so nothing yet
     assert mid is None
     rows = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")).all()
@@ -134,11 +134,11 @@ def test_provider_handoff_notifier_feishu_enqueues_private_notice(module, db, ha
     d = rows[0]
     assert d.tenant_id == "t1" and d.binding_id == binding.id and d.session_id == "handoff:h1" and d.status == "pending"
     assert d.target_json == {"receive_id_type": "open_id", "receive_id": "ou_admin", "handoff_id": "h1"}
-    assert "【人工介入转接】" in d.text and "需要人工确认" in d.text and "用户申请退款" in d.text
+    assert "[Handoff]" in d.text and "Need manual confirmation" in d.text and "The user requested a refund." in d.text
     # feishu replies correlate through the quoted message, so the notice explains that
-    assert "引用" in d.text
+    assert "Reply directly to this message" in d.text
     # duplicate notify while the first notice is still pending is suppressed
-    assert notifier.notify(db, handoff, pending_question="需要人工确认", context_summary="用户申请退款") is None
+    assert notifier.notify(db, handoff, pending_question="Need manual confirmation", context_summary="The user requested a refund.") is None
     assert len(db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")).all()) == 1
 
 

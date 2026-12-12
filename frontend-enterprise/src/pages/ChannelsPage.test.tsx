@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import type { EnterpriseAuthUser } from '@/auth';
 import type {
   AgentProfileRead,
@@ -26,7 +25,7 @@ const adminUser: EnterpriseAuthUser = {
 const agent: AgentProfileRead = {
   id: 'agent-1',
   tenant_id: 'tenant_demo',
-  name: '小艾',
+  name: 'Xiaoai',
   is_overall: false,
   status: 'active',
   metadata: {},
@@ -38,8 +37,8 @@ const agent: AgentProfileRead = {
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
-  description: '负责增长实验',
+  name: 'Growth Team',
+  description: 'Owns growth experiments',
   owner_user_id: 'user-1',
   config: {},
   status: 'active',
@@ -49,7 +48,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-1',
       role: 'leader',
-      agent_name: '小艾',
+      agent_name: 'Xiaoai',
       created_at: '2026-08-01T00:00:00Z',
     },
     {
@@ -57,7 +56,7 @@ const team: TeamRead = {
       team_id: 'team-1',
       agent_id: 'agent-2',
       role: 'member',
-      agent_name: '小北',
+      agent_name: 'Xiaobei',
       created_at: '2026-08-01T00:00:00Z',
     },
   ],
@@ -66,7 +65,7 @@ const team: TeamRead = {
 };
 
 const channelMetas: ChannelMetaRead[] = [
-  { channel: 'wechat', name: '微信', setup: 'qrcode', capabilities: [] },
+  { channel: 'wechat', name: 'WeChat', setup: 'qrcode', capabilities: [] },
 ];
 
 const teamBinding: ChannelBindingRead = {
@@ -78,7 +77,7 @@ const teamBinding: ChannelBindingRead = {
   connected: true,
   agents: [],
   team_id: 'team-1',
-  team_name: '增长团队',
+  team_name: 'Growth Team',
   created_at: '2026-08-01T00:00:00Z',
   updated_at: '2026-08-01T00:00:00Z',
 };
@@ -125,21 +124,20 @@ function makeFetchMock(overrides: { bindings?: unknown; teams?: unknown; agents?
 
 function renderPage() {
   return render(
-    <I18nProvider>
+    <>
       <MemoryRouter>
         <ChannelsPage currentUser={adminUser} />
       </MemoryRouter>
-    </I18nProvider>,
+    </>,
   );
 }
 
 async function openCreateDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getAllByRole('button', { name: /接入渠道/ })[0]);
-  await user.click(await screen.findByRole('button', { name: /微信/ }));
-  // 命名步骤:默认名已预填,直接进入下一步
-  await screen.findByText('命名接入');
-  await user.click(screen.getByRole('button', { name: '下一步' }));
-  await screen.findByText('选择绑定对象');
+  await user.click(screen.getAllByRole('button', { name: /Connect Channel/ })[0]);
+  await user.click(await screen.findByRole('button', { name: /WeChat/ }));
+  await screen.findByText('Name the Connection');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  await screen.findByText('Select Binding Target');
 }
 
 function createPostBody(fetchMock: ReturnType<typeof makeFetchMock>): Record<string, unknown> {
@@ -162,23 +160,22 @@ describe('ChannelsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
-    await user.click(screen.getAllByRole('button', { name: /接入渠道/ })[0]);
-    await user.click(await screen.findByRole('button', { name: /微信/ }));
-    // 命名步骤预填默认名:渠道名 + YYYYMMDDHHMM
-    const nameInput = (await screen.findByLabelText('接入名称')) as HTMLInputElement;
-    expect(nameInput.value).toMatch(/^微信\d{12}$/);
-    await user.click(screen.getByRole('button', { name: '下一步' }));
-    await screen.findByText('选择绑定对象');
+    await user.click(screen.getAllByRole('button', { name: /Connect Channel/ })[0]);
+    await user.click(await screen.findByRole('button', { name: /WeChat/ }));
+    const nameInput = (await screen.findByLabelText('Connection Name')) as HTMLInputElement;
+    expect(nameInput.value).toMatch(/^WeChat\d{12}$/);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Select Binding Target');
 
-    await screen.findByText('小艾');
+    await screen.findByText('Xiaoai');
     await user.click(screen.getAllByRole('radio')[0]);
-    await user.click(screen.getByRole('button', { name: '创建微信接入' }));
+    await user.click(screen.getByRole('button', { name: 'Create WeChat integration' }));
 
     await waitFor(() => {
       const body = createPostBody(fetchMock);
       expect(body.agent_id).toBe('agent-1');
       expect(body).not.toHaveProperty('team_id');
-      expect(body.name).toMatch(/^微信\d{12}$/);
+      expect(body.name).toMatch(/^WeChat\d{12}$/);
     });
   });
 
@@ -188,21 +185,21 @@ describe('ChannelsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
-    await user.click(screen.getAllByRole('button', { name: /接入渠道/ })[0]);
-    await user.click(await screen.findByRole('button', { name: /微信/ }));
-    const nameInput = (await screen.findByLabelText('接入名称')) as HTMLInputElement;
+    await user.click(screen.getAllByRole('button', { name: /Connect Channel/ })[0]);
+    await user.click(await screen.findByRole('button', { name: /WeChat/ }));
+    const nameInput = (await screen.findByLabelText('Connection Name')) as HTMLInputElement;
     await user.clear(nameInput);
-    await user.type(nameInput, '客服微信');
-    await user.click(screen.getByRole('button', { name: '下一步' }));
-    await screen.findByText('选择绑定对象');
+    await user.type(nameInput, 'WeChat Support');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Select Binding Target');
 
-    await screen.findByText('小艾');
+    await screen.findByText('Xiaoai');
     await user.click(screen.getAllByRole('radio')[0]);
-    await user.click(screen.getByRole('button', { name: '创建微信接入' }));
+    await user.click(screen.getByRole('button', { name: 'Create WeChat integration' }));
 
     await waitFor(() => {
       const body = createPostBody(fetchMock);
-      expect(body.name).toBe('客服微信');
+      expect(body.name).toBe('WeChat Support');
     });
   });
 
@@ -212,27 +209,25 @@ describe('ChannelsPage', () => {
       ...teamBinding,
       id: 'binding-1',
       channel: 'feishu',
-      name: '飞书客服',
+      name: 'Feishu Support',
       team_id: null,
       team_name: null,
       my_role: 'owner',
-      agents: [{ agent_id: 'agent-1', name: '小艾', is_default: true, sort_order: 0 }],
+      agents: [{ agent_id: 'agent-1', name: 'Xiaoai', is_default: true, sort_order: 0 }],
     };
     const fetchMock = makeFetchMock({ bindings: [namedBinding] });
     vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
-    // 列表卡片展示自定义名称
-    expect(await screen.findByText('飞书客服')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /飞书客服/ }));
+    expect(await screen.findByText('Feishu Support')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Feishu Support/ }));
 
-    await user.click(await screen.findByRole('button', { name: '重命名' }));
-    const input = (await screen.findByLabelText('接入名称')) as HTMLInputElement;
-    // 预填当前名称
-    expect(input.value).toBe('飞书客服');
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const input = (await screen.findByLabelText('Connection Name')) as HTMLInputElement;
+    expect(input.value).toBe('Feishu Support');
     await user.clear(input);
-    await user.type(input, '售前飞书群');
-    await user.click(screen.getByRole('button', { name: '保存' }));
+    await user.type(input, 'Presales Feishu group');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(
@@ -243,11 +238,10 @@ describe('ChannelsPage', () => {
       expect(call).toBeTruthy();
       expect(JSON.parse(String(call?.[1]?.body))).toEqual({
         tenant_id: 'tenant_demo',
-        name: '售前飞书群',
+        name: 'Presales Feishu group',
       });
     });
-    // 详情标题同步更新为新名称
-    expect(await screen.findByText('售前飞书群')).toBeTruthy();
+    expect(await screen.findByText('Presales Feishu group')).toBeTruthy();
   });
 
   it('renames a binding directly from the list card without entering the detail view', async () => {
@@ -256,24 +250,23 @@ describe('ChannelsPage', () => {
       ...teamBinding,
       id: 'binding-1',
       channel: 'feishu',
-      name: '飞书客服',
+      name: 'Feishu Support',
       team_id: null,
       team_name: null,
       my_role: 'owner',
-      agents: [{ agent_id: 'agent-1', name: '小艾', is_default: true, sort_order: 0 }],
+      agents: [{ agent_id: 'agent-1', name: 'Xiaoai', is_default: true, sort_order: 0 }],
     };
     const fetchMock = makeFetchMock({ bindings: [namedBinding] });
     vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
-    expect(await screen.findByText('飞书客服')).toBeTruthy();
-    // 列表卡片上的重命名按钮
-    await user.click(screen.getByRole('button', { name: '重命名' }));
-    const input = (await screen.findByLabelText('接入名称')) as HTMLInputElement;
-    expect(input.value).toBe('飞书客服');
+    expect(await screen.findByText('Feishu Support')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const input = (await screen.findByLabelText('Connection Name')) as HTMLInputElement;
+    expect(input.value).toBe('Feishu Support');
     await user.clear(input);
-    await user.type(input, '售后飞书群');
-    await user.click(screen.getByRole('button', { name: '保存' }));
+    await user.type(input, 'Support Feishu group');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
       const call = fetchMock.mock.calls.find(
@@ -284,12 +277,11 @@ describe('ChannelsPage', () => {
       expect(call).toBeTruthy();
       expect(JSON.parse(String(call?.[1]?.body))).toEqual({
         tenant_id: 'tenant_demo',
-        name: '售后飞书群',
+        name: 'Support Feishu group',
       });
     });
-    // 仍停留在列表页,卡片标题已更新
-    expect(await screen.findByText('售后飞书群')).toBeTruthy();
-    expect(screen.queryByText('选择绑定对象')).toBeNull();
+    expect(await screen.findByText('Support Feishu group')).toBeTruthy();
+    expect(screen.queryByText('Select Binding Target')).toBeNull();
   });
 
   it('creates a binding with team_id when the team target is selected', async () => {
@@ -300,12 +292,12 @@ describe('ChannelsPage', () => {
     renderPage();
     await openCreateDialog(user);
 
-    await user.click(screen.getByRole('button', { name: '团队' }));
-    await screen.findByText('增长团队');
-    expect(screen.getByText('项目领导：小艾')).toBeTruthy();
-    expect(screen.getByText('2 名成员')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Teams' }));
+    await screen.findByText('Growth Team');
+    expect(screen.getByText('Project Lead: Xiaoai')).toBeTruthy();
+    expect(screen.getByText('2 members')).toBeTruthy();
     await user.click(screen.getAllByRole('radio')[0]);
-    await user.click(screen.getByRole('button', { name: '创建微信接入' }));
+    await user.click(screen.getByRole('button', { name: 'Create WeChat integration' }));
 
     await waitFor(() => {
       const body = createPostBody(fetchMock);
@@ -320,13 +312,13 @@ describe('ChannelsPage', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderPage();
-    expect(await screen.findByText('团队 · 增长团队')).toBeTruthy();
+    expect(await screen.findByText('Team · Growth Team')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: /团队 · 增长团队/ }));
+    await user.click(screen.getByRole('button', { name: /Team · Growth Team/ }));
 
-    const section = await screen.findByRole('region', { name: '可调度员工' });
-    expect(await within(section).findByText('团队：增长团队（项目领导：小艾）')).toBeTruthy();
-    expect(within(section).queryByRole('button', { name: '编辑' })).toBeNull();
+    const section = await screen.findByRole('region', { name: 'Dispatchable Employees' });
+    expect(await within(section).findByText('Team: Growth Team (Project Lead: Xiaoai)')).toBeTruthy();
+    expect(within(section).queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(within(section).queryByRole('radio')).toBeNull();
   });
 
@@ -338,8 +330,8 @@ describe('ChannelsPage', () => {
     renderPage();
     await openCreateDialog(user);
 
-    await user.click(screen.getByRole('button', { name: '团队' }));
-    expect(await screen.findByText('暂无可用团队')).toBeTruthy();
-    expect(screen.getByRole('button', { name: '去创建团队' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Teams' }));
+    expect(await screen.findByText('No teams available')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create a Team' })).toBeTruthy();
   });
 });

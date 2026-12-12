@@ -27,26 +27,26 @@ from app.db.staffdeck_seed import SEED_SOURCE, seed_staffdeck_admin_gallery
 
 
 ADAPTIVE_FLOW_RULE = (
-    "步骤是可自适应推进的目标，不是固定问答脚本；已由当前用户消息、历史信息或路由意图满足的内容"
-    "不得重复追问，应直接推进到下一缺失信息、工具调用或最终回复。"
+    "Treat steps as goals rather than a fixed script. Reuse information and intent from the opening request, "
+    "history and routing context. Ask only for missing details, call tools as needed, then report the result."
 )
 
 
 REFUND_SKILL = {
     "skill_id": "after_sales_refund",
-    "name": "售后退款流程",
+    "name": "Returns and refunds",
     "version": "1.0.0",
     "business_domain": "after_sales",
-    "description": "处理用户退款、退货、取消订单等诉求。",
-    "trigger_intents": ["退款", "退货", "取消订单", "不想要了"],
-    "user_utterance_examples": ["我想退货", "这个不要了", "买错了能退吗", "给我退钱"],
+    "description": "Handle returns, refunds and order cancellations.",
+    "trigger_intents": ["Return an item", "Request a refund", "Cancel an order", "I changed my mind"],
+    "user_utterance_examples": ["I need to return my order", "Can I get a refund?", "I bought the wrong item. Can I return it?", "Cancel my order"],
     "goal": [
-        "确认用户退款诉求",
-        "收集订单号",
-        "确认处理对象",
-        "查询订单状态",
-        "收集退款原因",
-        "执行退款并反馈真实结果",
+        "Identify what the customer wants",
+        "Collect the order number",
+        "Confirm the order and request",
+        "Query order status",
+        "Collect the reason for the refund",
+        "Process the refund and report the actual result",
     ],
     "required_info": ["order_id", "refund_reason"],
     "slot_filling_policy": {
@@ -54,36 +54,36 @@ REFUND_SKILL = {
         "multi_slot_per_turn": True,
         "extract_scope": "all_skill_expected_user_info",
         "skip_satisfied_steps": True,
-        "description": "每轮同时抽取用户已表达的退款类型、订单号、退款原因和确认意愿等信息，已满足的信息不再追问。",
+        "description": "Extract refund_type, order_id, refund_reason and explicit confirmation from each message. Reuse known values.",
         "target_info": ["refund_type", "order_id", "order_confirmed", "refund_reason"],
     },
     "nodes": [
         {
             "node_id": "identify_refund_intent",
-            "name": "确认退款诉求",
-            "instruction": "将本步骤作为目标而不是固定话术；仅当用户诉求不明确时确认用户是否要退款、退货或取消订单；如果用户已明确说退货/退款/取消订单，写入 refund_type 并直接进入下一缺失信息收集，不要反问类型。",
+            "name": "Identify the request",
+            "instruction": "Determine whether the user wants a return, refund or cancellation. Save it in refund_type and ask only if the request is unclear. Continue to the next missing detail.",
             "expected_user_info": ["refund_type"],
             "allowed_actions": ["ask_clarification", "continue_flow"],
         },
         {
             "node_id": "collect_order_info",
-            "name": "收集订单信息",
-            "instruction": "将本步骤作为目标而不是固定话术；如果用户未提供订单号，直接询问订单号；如果用户明确提供订单号，写入 order_id 并进入确认步骤；如果 order_id 是根据 recent_messages、上一笔订单或上下文推断出来的，必须进入确认步骤，不得直接调用工具。不要再询问用户是退货还是退款。",
+            "name": "Collect order information",
+            "instruction": "Save the order number in order_id or ask for it if missing. Confirm it before calling any tool, especially if it comes from recent_messages or a previous order. Do not ask for the request type again.",
             "expected_user_info": ["order_id"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "confirm_refund_order",
-            "name": "确认售后订单",
-            "instruction": "在查询或处理退款/退货/取消订单前，必须向用户确认本次要处理的订单号和诉求类型。只有用户明确确认后，才能写入 order_confirmed=true 并继续；如果用户说不是、另一个、换一个，应清空或更新 order_id 并回到订单信息收集。",
+            "name": "Confirm the order",
+            "instruction": "Before lookup or processing, confirm the order number and request type with the user. Set order_confirmed=true only after confirmation. If the user rejects or changes the order, clear or update order_id and ask for confirmation again.",
             "expected_user_info": ["order_confirmed"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "check_refund_eligibility",
             "type": "tool_call",
-            "name": "查询退款资格",
-            "instruction": "将本步骤作为目标而不是固定话术；仅当 order_id 已存在且 order_confirmed=true 时调用 order.query；根据订单查询结果说明是否可能支持退款/退货，不要承诺一定成功；如还缺原因则继续收集，已满足时给出明确下一步。",
+            "name": "Check refund eligibility",
+            "instruction": "Call order.query only when order_id is present and order_confirmed=true. Explain eligibility based on the result without promising a refund. Ask for the reason if missing, or explain the next step.",
             "expected_user_info": [],
             "capability_refs": {
                 "tool_ids": ["order.query"],
@@ -98,16 +98,16 @@ REFUND_SKILL = {
         },
         {
             "node_id": "collect_refund_reason",
-            "name": "收集退款原因",
-            "instruction": "将本步骤作为目标而不是固定话术；如果用户已说明退款原因，写入 refund_reason 并继续推进；否则只追问退款原因，不重复追问退款类型或订单号。",
+            "name": "Collect the refund reason",
+            "instruction": "Save the stated reason in refund_reason. If none was given, ask for it without repeating questions about the order or request type.",
             "expected_user_info": ["refund_reason"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "execute_refund",
             "type": "tool_call",
-            "name": "执行退款并反馈结果",
-            "instruction": "仅当 order_id、order_confirmed=true、refundable=true 和 refund_reason 均已满足时调用 order.refund。必须依据工具返回的 refunded、refund_id 和订单状态反馈结果；工具未成功时不得声称退款完成，也不得仅说稍后处理。",
+            "name": "Process the refund",
+            "instruction": "Call order.refund only with order_id, order_confirmed=true, refundable=true and refund_reason. Report refunded, refund_id and the order status. Never claim success without a successful tool result or substitute a promise to act later.",
             "expected_user_info": [],
             "capability_refs": {
                 "tool_ids": ["order.refund"],
@@ -141,78 +141,78 @@ REFUND_SKILL = {
     "start_node_id": "identify_refund_intent",
     "terminal_node_ids": ["execute_refund"],
     "interruption_policy": {
-        "related_question": "可以临时回答，回答后回到当前退款流程。",
-        "unrelated_business": "可以切换到新技能，并保存当前流程进度。",
-        "chitchat": "简短回应后，引导用户继续退款流程。",
-        "user_wants_human": "直接转人工。",
+        "related_question": "Answer the related question and resume the refund request.",
+        "unrelated_business": "Save progress before switching skills.",
+        "chitchat": "Briefly respond and return to the refund.",
+        "user_wants_human": "Hand off to a person.",
     },
     "response_rules": [
-        "不要承诺一定能退款。",
-        "未查询订单前，不要判断是否符合退款条件。",
-        "退款、退货或取消订单前必须先向用户确认订单号和诉求类型。",
-        "只有 order.refund 明确返回 refunded=true 后才能声称退款完成。",
-        "如果用户要求人工，应转人工。",
+        "Do not guarantee a refund.",
+        "Use the order lookup result to determine eligibility.",
+        "Confirm the order number and request type before processing a return, refund or cancellation.",
+        "Report a refund only if order.refund returns refunded=true.",
+        "Hand off to a person on request.",
         ADAPTIVE_FLOW_RULE,
     ],
 }
 
 EXCHANGE_SKILL = {
     "skill_id": "after_sales_exchange",
-    "name": "售后换货流程",
+    "name": "Product exchanges",
     "version": "1.0.0",
     "business_domain": "after_sales",
-    "description": "处理用户换货、更换商品、尺码颜色不合适等诉求。",
-    "trigger_intents": ["换货", "更换商品", "换尺码", "换颜色"],
-    "user_utterance_examples": ["我想换货", "能不能换个颜色", "尺码不合适想换一下"],
-    "goal": ["确认换货诉求", "收集订单号", "确认换货原因", "引导用户继续处理或转人工"],
+    "description": "Handle exchanges and replacements, including changes of size or color.",
+    "trigger_intents": ["Exchange an item", "Replace an item", "Change the size", "Change the color"],
+    "user_utterance_examples": ["Can I exchange this?", "Do you have another color?", "I need a different size."],
+    "goal": ["Identify the exchange", "Collect the order number", "Confirm the reason", "Explain the next step or hand off"],
     "required_info": ["order_id", "exchange_reason"],
     "slot_filling_policy": {
         "enabled": True,
         "multi_slot_per_turn": True,
         "extract_scope": "all_skill_expected_user_info",
         "skip_satisfied_steps": True,
-        "description": "每轮同时抽取用户已表达的换货类型、订单号、换货原因等信息，已满足的信息不再追问。",
+        "description": "Extract the requested exchange, order number and reason from each message. Reuse details already provided.",
         "target_info": ["exchange_type", "order_id", "exchange_reason"],
     },
     "nodes": [
         {
             "node_id": "identify_exchange_intent",
-            "name": "确认换货诉求",
-            "instruction": "将本步骤作为目标而不是固定话术；如果用户已表达换货商品或换货类型，写入 exchange_type 并继续推进；仅在诉求不明确时追问。",
+            "name": "Identify the exchange",
+            "instruction": "Record the requested change in exchange_type and proceed. Ask for clarification only if the request is unclear.",
             "expected_user_info": ["exchange_type"],
             "allowed_actions": ["ask_clarification", "continue_flow"],
         },
         {
             "node_id": "collect_exchange_order_info",
-            "name": "收集订单信息",
-            "instruction": "将本步骤作为目标而不是固定话术；如果用户已提供订单号，写入 order_id 并调用 order.query；否则询问订单号，并只追问真正缺失的换货信息。",
+            "name": "Collect order information",
+            "instruction": "Collect order_id if missing. When available, call order.query and ask only for missing exchange details.",
             "expected_user_info": ["order_id"],
             "allowed_actions": ["ask_user", "call_tool:order.query"],
         },
     ],
     "interruption_policy": {
-        "related_question": "可以临时回答，回答后回到当前换货流程。",
-        "unrelated_business": "可以切换到新技能，并保存当前流程进度。",
-        "chitchat": "简短回应后，引导用户继续换货流程。",
-        "user_wants_human": "直接转人工。",
+        "related_question": "Answer briefly and return to the exchange.",
+        "unrelated_business": "Save progress before switching skills.",
+        "chitchat": "Reply briefly and resume the exchange.",
+        "user_wants_human": "Hand off to a person.",
     },
-    "response_rules": ["不要承诺一定能换货。", "如政策不确定，应转人工确认。", ADAPTIVE_FLOW_RULE],
+    "response_rules": ["Do not promise an exchange.", "Ask a person to verify unclear policies.", ADAPTIVE_FLOW_RULE],
 }
 
 PURCHASE_SKILL = {
     "skill_id": "skill_purchase_001",
-    "name": "购买商品流程",
+    "name": "Place an order",
     "version": "1.0.0",
     "business_domain": "commerce",
-    "description": "引导用户完成商品购买流程，包括收集用户信息、确认商品、生成订单并反馈结果。",
-    "trigger_intents": ["购买商品", "下单", "买东西", "购买", "place_order"],
-    "user_utterance_examples": ["我想买这个商品", "帮我下单", "我要购买 A1", "我要买一个a1"],
+    "description": "Identify the customer and product, confirm the purchase, place the order and report the result.",
+    "trigger_intents": ["Buy a product", "Place an order", "Order an item", "Purchase", "place_order"],
+    "user_utterance_examples": ["I want to buy this", "Place an order for me", "Can I buy A1?", "One A1, please."],
     "goal": [
-        "获取用户身份信息",
-        "确认购买的商品及数量",
-        "确认下单意愿",
-        "生成有效订单",
-        "向用户反馈订单号及状态",
+        "Identify the customer",
+        "Identify the product and quantity",
+        "Confirm the purchase",
+        "Create the order",
+        "Report the order number and status",
     ],
     "required_info": ["user_name", "product_id", "quantity"],
     "slot_filling_policy": {
@@ -220,36 +220,35 @@ PURCHASE_SKILL = {
         "multi_slot_per_turn": True,
         "extract_scope": "all_skill_expected_user_info",
         "skip_satisfied_steps": True,
-        "description": "每轮同时抽取用户已表达的姓名、商品 ID、购买数量和下单确认等信息；数量需理解口语数字和量词表达，已满足的信息不再追问。",
+        "description": "Extract the name, product ID, quantity and explicit purchase confirmation. Interpret spoken quantities and reuse known details.",
         "target_info": ["user_name", "product_id", "quantity", "purchase_confirmed"],
     },
     "nodes": [
         {
             "node_id": "collect_user_name",
-            "name": "收集用户信息与商品详情",
+            "name": "Collect customer and product details",
             "instruction": (
-                "将本步骤作为目标而不是固定话术；同时收集用户姓名、商品 ID 和数量。"
-                "用户一句话提供多个信息时必须一次性写入 slot_updates；"
-                "数值字段需要理解口语数字和量词表达，例如“一个/一件/一台”表示 1，“两个/两件”表示 2，“三份/3个”表示 3。"
-                "已提供的信息不再追问，只追问真正缺失的信息；全部满足后进入下单确认，不要直接创建订单。"
+                "Collect the customer name, product ID and quantity. Save every detail provided in slot_updates, "
+                "including multiple values in a single message. Convert quantities such as one, two or three items to integers. "
+                "Ask only for missing details, then proceed to confirmation. Do not create the order yet."
             ),
             "expected_user_info": ["user_name", "product_id", "quantity"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "confirm_purchase",
-            "name": "确认下单信息",
-            "instruction": "创建订单前必须向用户确认姓名、商品 ID 和数量。只有用户明确确认后，才能写入 purchase_confirmed=true 并继续；如果用户修改商品、数量或姓名，应更新对应 slot 并重新确认。",
+            "name": "Confirm purchase",
+            "instruction": "Confirm the name, product ID and quantity. Set purchase_confirmed=true only after explicit user confirmation. Update any changed values and ask for confirmation again.",
             "expected_user_info": ["purchase_confirmed"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "confirm_product",
-            "name": "执行购买/创建订单",
+            "name": "Create the order",
             "instruction": (
-                "将本步骤作为目标而不是固定话术；仅当 user_name、product_id、quantity 已满足且 purchase_confirmed=true 时，"
-                "直接调用 product.purchase 或 order.add 创建订单，不要重复确认商品或数量。"
-                "如果工具需要 user_id 且只有 user_name，可将 user_name 作为 user_id。"
+                "Only when user_name, product_id and quantity are present and purchase_confirmed=true, "
+                "call product.purchase or order.add once to create the order. Do not repeat confirmation. "
+                "If a tool requires user_id and only user_name is available, use user_name as user_id."
             ),
             "expected_user_info": ["product_id", "quantity", "purchase_confirmed"],
             "allowed_actions": [
@@ -260,114 +259,114 @@ PURCHASE_SKILL = {
         },
         {
             "node_id": "create_order",
-            "name": "反馈订单结果",
-            "instruction": "将工具返回的订单号、商品信息、数量、金额和状态告知用户，确认购买结果；不要只说请稍候。",
+            "name": "Report the result",
+            "instruction": "Report the order number, product, quantity, amount and status returned by the tool. Do not respond with a holding message.",
             "expected_user_info": [],
             "allowed_actions": ["answer_user"],
         },
     ],
     "interruption_policy": {
-        "related_question": "可以临时回答，回答后回到当前购买流程。",
-        "unrelated_business": "可以切换到新技能，并保存当前流程进度。",
-        "chitchat": "简短回应后，引导用户继续购买流程。",
-        "user_wants_human": "直接转人工。",
+        "related_question": "Answer briefly and return to the purchase.",
+        "unrelated_business": "Save progress before switching skills.",
+        "chitchat": "Reply briefly and resume the purchase.",
+        "user_wants_human": "Hand off to a person.",
     },
     "response_rules": [
-        "保持语气友好、专业。",
-        "明确告知用户订单号。",
-        "创建订单前必须先向用户确认姓名、商品 ID 和数量。",
-        "若商品不存在或库存不足，需明确告知用户并建议其他操作。",
+        "Be friendly and professional.",
+        "Clearly state the order number.",
+        "Confirm the name, product ID and quantity before creating the order.",
+        "If the product is unavailable or out of stock, explain the issue and suggest alternatives.",
         ADAPTIVE_FLOW_RULE,
     ],
 }
 
 PRICE_COMPARE_SKILL = {
     "skill_id": "skill_price_compare_001",
-    "name": "商品比价服务",
+    "name": "Compare product prices",
     "version": "1.0.0",
     "business_domain": "commerce",
-    "description": "根据用户提供的两个商品名称，查询价格、品牌和规格后给出比价结果。",
-    "trigger_intents": ["商品比价", "价格对比", "比下价格", "比较价格", "哪个更便宜"],
+    "description": "Look up two products and compare prices, brands and specifications.",
+    "trigger_intents": ["Compare products", "Compare prices", "Check the price difference", "Which is cheaper?"],
     "user_utterance_examples": [
-        "帮我比一下 A1 和 A3 的价格",
-        "买之前想看看 A1 和 iPhone 15 哪个更划算",
-        "A1 跟 A3 价格差多少",
+        "Compare the prices of A1 and A3.",
+        "Which is better value, A1 or iPhone 15?",
+        "How much more does A1 cost than A3?",
     ],
-    "goal": ["收集两个待比价商品", "分别查询商品价格", "基于工具结果给出比价结论"],
+    "goal": ["Identify two products", "Look up both prices", "Compare the results"],
     "required_info": ["product_name_1", "product_name_2"],
     "slot_filling_policy": {
         "enabled": True,
         "multi_slot_per_turn": True,
         "extract_scope": "all_skill_expected_user_info",
         "skip_satisfied_steps": True,
-        "description": "每轮同时抽取用户提到的两个待比较商品名称；如果只给出一个商品，应只追问另一个。",
+        "description": "Extract both names from the conversation. If only one product is known, ask for the other.",
         "target_info": ["product_name_1", "product_name_2"],
     },
     "nodes": [
         {
             "node_id": "collect_products",
-            "name": "收集待比价商品",
+            "name": "Identify the products",
             "instruction": (
-                "将本步骤作为目标而不是固定话术；从当前消息、历史对话和 slots 中识别两个待比价商品。"
-                "用户一次给出两个商品时，必须同时写入 product_name_1 和 product_name_2 并继续；"
-                "只缺一个商品时只追问缺失的那个，不要重复确认已给出的商品。"
+                "Use the current message, conversation history and slots to identify both products. "
+                "If both are given at once, set product_name_1 and product_name_2 together. "
+                "Ask for missing names only. Do not repeat confirmation."
             ),
             "expected_user_info": ["product_name_1", "product_name_2"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "query_prices",
-            "name": "查询商品价格",
+            "name": "Look up product prices",
             "instruction": (
-                "当 product_name_1 和 product_name_2 都已获得时，依次调用 product.price_query 查询两个商品。"
-                "不要编造价格；如果只查到一个商品，应继续调用工具查询另一个商品；"
-                "两个工具结果都齐全后进入结果回复。"
+                "Once product_name_1 and product_name_2 are known, use product.price_query for both. "
+                "Never invent prices. If the first lookup finds only one product, look up the other separately. "
+                "Use both results in your answer."
             ),
             "expected_user_info": [],
             "allowed_actions": ["call_tool:product.price_query", "continue_flow"],
         },
         {
             "node_id": "reply_compare_result",
-            "name": "反馈比价结果",
+            "name": "Compare the results",
             "instruction": (
-                "基于累计工具结果对比两个商品的价格、品牌和规格，说明哪个更便宜、差价多少；"
-                "如果某个商品未找到或工具失败，应明确说明无法完成该商品的比价，并给出下一步建议。"
+                "Compare the prices, brands and specifications in the tool results. State which item is cheaper and by how much. "
+                "If a product is missing or the lookup fails, explain why you cannot compare prices and suggest the next step."
             ),
             "expected_user_info": [],
             "allowed_actions": ["answer_user"],
         },
     ],
     "interruption_policy": {
-        "related_question": "可以临时回答，回答后回到当前比价流程。",
-        "unrelated_business": "可以切换到新技能，并保存当前流程进度。",
-        "chitchat": "简短回应后，引导用户继续比价流程。",
-        "user_wants_human": "直接转人工。",
+        "related_question": "Answer briefly and resume the comparison.",
+        "unrelated_business": "Save progress before switching skills.",
+        "chitchat": "Reply briefly and resume the comparison.",
+        "user_wants_human": "Hand off to a person.",
     },
     "response_rules": [
-        "不要在没有工具结果时编造价格。",
-        "若工具未查到商品，应明确说明并请用户更换商品名或转人工。",
-        "比价结论必须引用工具返回的价格、品牌或规格信息。",
+        "Do not invent prices.",
+        "When a product is missing, ask for a different name or offer to transfer to a person.",
+        "Base the comparison on returned prices, brands or specifications.",
         ADAPTIVE_FLOW_RULE,
     ],
 }
 
 GRAPH_VISUAL_DEMO_SKILL = {
     "skill_id": "skill_graph_visual_demo",
-    "name": "图结构可视化验证流程",
+    "name": "Workflow graph demonstration",
     "version": "1.0.0",
     "business_domain": "demo",
-    "description": "用于验证 graph-only 技能流程图的分支、可选节点、工具节点、知识节点和终止节点展示效果。",
-    "trigger_intents": ["图结构验证", "流程图验证", "graph demo", "验证分支流程"],
+    "description": "Test branching, optional steps, tool calls, knowledge retrieval and terminal nodes in a graph-only SOP.",
+    "trigger_intents": ["Validate a graph", "Test a flowchart", "Graph demo", "Test a branch"],
     "user_utterance_examples": [
-        "帮我跑一下图结构验证",
-        "我要验证一个包含分支和工具的流程",
-        "这个流程需要先查价格再确认",
+        "Run the graph demo.",
+        "I want to verify a process that contains branches and tools",
+        "Test a workflow that checks the price before confirmation.",
     ],
     "goal": [
-        "识别用户要验证的处理路径",
-        "按条件进入工具或知识分支",
-        "必要时确认",
-        "给出最终结果或转人工",
+        "Identify the path to test",
+        "Select the tool or knowledge branch",
+        "Confirm if necessary",
+        "Report the result or hand off",
     ],
     "required_info": ["request_type"],
     "slot_filling_policy": {
@@ -381,24 +380,24 @@ GRAPH_VISUAL_DEMO_SKILL = {
         {
             "node_id": "intake_request",
             "type": "collect_info",
-            "name": "识别验证请求",
-            "instruction": "识别用户想验证的是工具路径、知识路径、直接确认路径还是人工路径；若用户已说明目标，写入 request_type 并推进。",
+            "name": "Identify the test request",
+            "instruction": "Set request_type to the path the user wants to test: tool, knowledge, direct confirmation or handoff. Clarify an ambiguous request first.",
             "expected_user_info": ["request_type"],
             "allowed_actions": ["ask_user", "continue_flow"],
         },
         {
             "node_id": "classify_path",
             "type": "decision",
-            "name": "选择处理分支",
-            "instruction": "根据 request_type 选择后续路径：需要外部数据时进入工具节点；需要政策依据时进入知识节点；已满足条件时进入确认节点；无法判断时转人工。",
+            "name": "Select the processing branch",
+            "instruction": "Choose the next step from request_type. Use a tool for external data, knowledge retrieval for policy, confirmation when enough information is available, or handoff for a human request or an uncertain decision.",
             "expected_user_info": [],
             "allowed_actions": ["continue_flow", "handoff_human"],
         },
         {
             "node_id": "query_product_price",
             "type": "tool_call",
-            "name": "查询商品价格",
-            "instruction": "当用户提供商品名或要求验证工具分支时，调用 product.price_query 查询商品价格、品牌和规格；工具失败时让模型基于结果决定重试、换路径或追问。",
+            "name": "Look up product prices",
+            "instruction": "For a product lookup or tool test, call product.price_query. Use the result to decide whether to continue or hand off.",
             "expected_user_info": ["product_name"],
             "allowed_actions": ["ask_user", "call_tool:product.price_query", "continue_flow"],
             "retry_policy": {"max_attempts": 2, "on_failure": "reflect"},
@@ -406,8 +405,8 @@ GRAPH_VISUAL_DEMO_SKILL = {
         {
             "node_id": "read_policy_knowledge",
             "type": "knowledge_query",
-            "name": "读取处理依据",
-            "instruction": "当用户需要解释规则或依据时，检索当前智能体可见知识库中的相关桶和片段，并把知识结果交给模型继续判断。",
+            "name": "Find policy evidence",
+            "instruction": "For policy questions, retrieve relevant buckets and passages from the knowledge base. Answer only from the retrieved evidence.",
             "expected_user_info": [],
             "allowed_actions": ["knowledge_query", "continue_flow"],
             "knowledge_scope": {"bucket_hint": "demo_policy"},
@@ -415,8 +414,8 @@ GRAPH_VISUAL_DEMO_SKILL = {
         {
             "node_id": "confirm_action",
             "type": "decision",
-            "name": "可选确认",
-            "instruction": "如动作会产生业务影响，先向用户确认；若用户已经明确确认，可跳过追问并继续回复。",
+            "name": "Optional confirmation",
+            "instruction": "Ask the user to confirm before a consequential action. Skip this step only if already confirmed.",
             "optional": True,
             "expected_user_info": ["confirmation"],
             "allowed_actions": ["ask_user", "continue_flow"],
@@ -424,16 +423,16 @@ GRAPH_VISUAL_DEMO_SKILL = {
         {
             "node_id": "reply_result",
             "type": "response",
-            "name": "反馈验证结果",
-            "instruction": "汇总已选择的分支、工具结果或知识依据，用简洁语言反馈本次 graph 流程验证结果。",
+            "name": "Report the test result",
+            "instruction": "Summarize the path taken, tool results and supporting evidence in plain English.",
             "expected_user_info": [],
             "allowed_actions": ["answer_user"],
         },
         {
             "node_id": "handoff_manual",
             "type": "handoff",
-            "name": "转人工处理",
-            "instruction": "当用户明确要求人工或模型判断无法可靠完成时，说明需要人工继续处理。",
+            "name": "Hand off to a person",
+            "instruction": "Hand off if the user requests a person or you cannot reach a reliable decision. Summarize the reason and context.",
             "expected_user_info": [],
             "allowed_actions": ["handoff_human"],
         },
@@ -442,101 +441,101 @@ GRAPH_VISUAL_DEMO_SKILL = {
         {
             "source_node_id": "intake_request",
             "next_node_id": "classify_path",
-            "condition": "request_type 已识别",
+            "condition": "request_type Recognized",
             "priority": 0,
-            "label": "进入分支判断",
+            "label": "Select branch",
         },
         {
             "source_node_id": "classify_path",
             "next_node_id": "query_product_price",
-            "condition": "需要外部商品数据",
+            "condition": "External product data required",
             "priority": 0,
-            "label": "工具路径",
+            "label": "Tool Path",
         },
         {
             "source_node_id": "classify_path",
             "next_node_id": "read_policy_knowledge",
-            "condition": "需要知识依据",
+            "condition": "Policy evidence needed",
             "priority": 1,
-            "label": "知识路径",
+            "label": "Knowledge Path",
         },
         {
             "source_node_id": "classify_path",
             "next_node_id": "confirm_action",
-            "condition": "信息充分但需要确认",
+            "condition": "Information is sufficient but requires confirmation",
             "priority": 2,
-            "label": "确认路径",
+            "label": "Confirmation",
         },
         {
             "source_node_id": "classify_path",
             "next_node_id": "handoff_manual",
-            "condition": "用户要求人工或无法判断",
+            "condition": "Human assistance requested or decision unclear",
             "priority": 3,
-            "label": "人工路径",
+            "label": "Handoff",
         },
         {
             "source_node_id": "query_product_price",
             "next_node_id": "confirm_action",
-            "condition": "工具结果可用",
+            "condition": "Tool results available",
             "priority": 0,
-            "label": "核验后确认",
+            "label": "Confirm after lookup",
         },
         {
             "source_node_id": "query_product_price",
             "next_node_id": "handoff_manual",
-            "condition": "工具失败且反思后仍无法处理",
+            "condition": "The tool failed and recovery did not resolve the issue",
             "priority": 1,
-            "label": "工具失败",
+            "label": "Tools failed",
         },
         {
             "source_node_id": "read_policy_knowledge",
             "next_node_id": "reply_result",
-            "condition": "知识依据足够",
+            "condition": "Sufficient evidence found",
             "priority": 0,
-            "label": "依据充分",
+            "label": "Adequate evidence",
         },
         {
             "source_node_id": "confirm_action",
             "next_node_id": "reply_result",
-            "condition": "用户确认或可跳过确认",
+            "condition": "The user confirmed or confirmation is unnecessary",
             "priority": 0,
-            "label": "完成确认",
+            "label": "Confirm completion",
         },
         {
             "source_node_id": "confirm_action",
             "next_node_id": "handoff_manual",
-            "condition": "用户拒绝或需要人工",
+            "condition": "The user declined or requested a person",
             "priority": 1,
-            "label": "确认失败",
+            "label": "Confirmation declined",
         },
     ],
     "start_node_id": "intake_request",
     "terminal_node_ids": ["reply_result", "handoff_manual"],
     "interruption_policy": {
-        "related_question": "可以回答后继续当前验证流程。",
-        "unrelated_business": "可保存当前验证流程并切换任务。",
-        "chitchat": "简短回应后继续引导用户完成验证。",
-        "user_wants_human": "直接转人工。",
+        "related_question": "Answer and return to the test.",
+        "unrelated_business": "Save progress before switching tasks.",
+        "chitchat": "After a brief response, continue to guide users to complete validation.",
+        "user_wants_human": "Hand off to a person.",
     },
     "response_rules": [
-        "不要编造工具结果。",
-        "涉及知识依据时必须基于检索结果回复。",
+        "Never invent tool results.",
+        "Base any policy explanation on retrieved evidence.",
         ADAPTIVE_FLOW_RULE,
     ],
 }
 
 ORDER_QUERY_TOOL = {
     "name": "order.query",
-    "display_name": "订单查询",
-    "description": "根据订单号查询订单状态、签收天数和是否可能支持退款。",
-    "bucket": "订单工具",
+    "display_name": "Order Lookup",
+    "description": "Look up order status, days since delivery and refund eligibility by order number.",
+    "bucket": "Order Tool",
     "method": "POST",
     "url": "/api/mock/order/query",
     "headers_json": {},
     "auth_json": {},
     "input_schema": {
         "type": "object",
-        "properties": {"order_id": {"type": "string", "description": "订单号"}},
+        "properties": {"order_id": {"type": "string", "description": "Order number"}},
         "required": ["order_id"],
     },
     "output_schema": {
@@ -556,16 +555,16 @@ ORDER_QUERY_TOOL = {
 
 ORDER_ARCHIVE_QUERY_TOOL = {
     "name": "order.archive_query",
-    "display_name": "历史订单查询",
-    "description": "备用订单查询工具；当 order.query 主订单中心未命中、found=false、miss_reason 或历史订单场景时，用同一 order_id 查询归档订单。",
-    "bucket": "订单工具",
+    "display_name": "Archived order lookup",
+    "description": "Search archived orders when order.query returns found=false, a miss_reason or an indication that the order is archived.",
+    "bucket": "Order Tool",
     "method": "POST",
     "url": "/api/mock/order/archive-query",
     "headers_json": {},
     "auth_json": {},
     "input_schema": {
         "type": "object",
-        "properties": {"order_id": {"type": "string", "description": "订单号"}},
+        "properties": {"order_id": {"type": "string", "description": "Order number"}},
         "required": ["order_id"],
     },
     "output_schema": {
@@ -586,9 +585,9 @@ ORDER_ARCHIVE_QUERY_TOOL = {
 
 ORDER_REFUND_TOOL = {
     "name": "order.refund",
-    "display_name": "订单退款",
-    "description": "根据已确认的订单号和退款原因执行退款，返回退款后的订单状态。",
-    "bucket": "订单工具",
+    "display_name": "Refund order",
+    "description": "Issue a refund for the confirmed order and reason, then return the updated status.",
+    "bucket": "Order Tool",
     "method": "POST",
     "url": "/api/mock/order/refund",
     "headers_json": {},
@@ -596,8 +595,8 @@ ORDER_REFUND_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "order_id": {"type": "string", "description": "订单号"},
-            "refund_reason": {"type": "string", "description": "用户确认的退款原因"},
+            "order_id": {"type": "string", "description": "Order number"},
+            "refund_reason": {"type": "string", "description": "Confirmed reason for refund"},
         },
         "required": ["order_id", "refund_reason"],
     },
@@ -621,9 +620,9 @@ ORDER_REFUND_TOOL = {
 
 PRODUCT_PURCHASE_TOOL = {
     "name": "product.purchase",
-    "display_name": "购买商品",
-    "description": "模拟用户购买商品，返回支付后的订单与购买记录。",
-    "bucket": "商品工具",
+    "display_name": "Purchase product",
+    "description": "Simulate a purchase and return the paid order and purchase record.",
+    "bucket": "Product tools",
     "method": "POST",
     "url": "/api/mock/product/purchase",
     "headers_json": {},
@@ -631,11 +630,11 @@ PRODUCT_PURCHASE_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "user_id": {"type": "string", "description": "用户 ID"},
-            "product_id": {"type": "string", "description": "商品 ID，如 SKU-001"},
-            "sku_id": {"type": "string", "description": "可选 SKU ID"},
-            "quantity": {"type": "integer", "minimum": 1, "maximum": 99, "description": "购买数量"},
-            "payment_method": {"type": "string", "description": "支付方式"},
+            "user_id": {"type": "string", "description": "User ID"},
+            "product_id": {"type": "string", "description": "Product ID, e.g. SKU-001"},
+            "sku_id": {"type": "string", "description": "optional SKU ID"},
+            "quantity": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Quantity"},
+            "payment_method": {"type": "string", "description": "Method of payment"},
         },
         "required": ["product_id"],
     },
@@ -661,9 +660,9 @@ PRODUCT_PURCHASE_TOOL = {
 
 ORDER_ADD_TOOL = {
     "name": "order.add",
-    "display_name": "订单添加",
-    "description": "模拟新增一笔订单，返回订单号、商品、金额和订单状态。",
-    "bucket": "订单工具",
+    "display_name": "Create order",
+    "description": "Create a sample order and return its number, items, amount and status.",
+    "bucket": "Order Tool",
     "method": "POST",
     "url": "/api/mock/order/add",
     "headers_json": {},
@@ -671,12 +670,12 @@ ORDER_ADD_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "user_id": {"type": "string", "description": "用户 ID"},
-            "order_id": {"type": "string", "description": "可选自定义订单号"},
-            "product_id": {"type": "string", "description": "商品 ID，如 SKU-001"},
-            "sku_id": {"type": "string", "description": "可选 SKU ID"},
-            "quantity": {"type": "integer", "minimum": 1, "maximum": 99, "description": "商品数量"},
-            "status": {"type": "string", "description": "订单初始状态"},
+            "user_id": {"type": "string", "description": "User ID"},
+            "order_id": {"type": "string", "description": "Optional Custom Order Number"},
+            "product_id": {"type": "string", "description": "Product ID, e.g. SKU-001"},
+            "sku_id": {"type": "string", "description": "optional SKU ID"},
+            "quantity": {"type": "integer", "minimum": 1, "maximum": 99, "description": "Number of items"},
+            "status": {"type": "string", "description": "Initial Status of Orders"},
         },
         "required": ["product_id"],
     },
@@ -701,9 +700,9 @@ ORDER_ADD_TOOL = {
 
 PRODUCT_PRICE_QUERY_TOOL = {
     "name": "product.price_query",
-    "display_name": "商品价格查询",
-    "description": "根据商品名称查询商品价格、品牌、规格和更新时间，用于商品比价。",
-    "bucket": "商品工具",
+    "display_name": "Look up product price",
+    "description": "Look up price, brand, specifications and last update by product name.",
+    "bucket": "Product tools",
     "method": "POST",
     "url": "/api/mock/product/price-query",
     "headers_json": {},
@@ -713,7 +712,7 @@ PRODUCT_PRICE_QUERY_TOOL = {
         "properties": {
             "product_name": {
                 "type": "string",
-                "description": "商品名称或商品别名，如 A1、A3、iPhone 15",
+                "description": "Product name or alias, such as A1, A3 or iPhone 15",
             }
         },
         "required": ["product_name"],
@@ -741,7 +740,7 @@ MOCK_MCP_STDIO_SERVER = paths.resource_dir() / "mock_servers" / "mcp_stdio_serve
 
 
 def _stdio_mcp_python() -> str:
-    # 打包态 sys.executable 指向 ultrarag 引导器，需用附带 Python
+    # Use the bundled Python interpreter when sys.executable points to the desktop launcher.
     if paths.is_frozen():
         from app.general_skills.runtime_env import _bundled_python
 
@@ -752,14 +751,14 @@ def _stdio_mcp_python() -> str:
 
 
 # --------------------------------------------------------------------------- #
-# MCP Servers（工具集）与其发现出的子工具
+# MCP servers and their discovered tools
 # --------------------------------------------------------------------------- #
 
 MCP_BUILTIN_DEMO_SERVER = {
     "name": "builtin_demo",
-    "display_name": "内置 Demo MCP",
-    "description": "内置 MCP demo server，用于验证 MCP 工具集的连接、发现与调用链路。",
-    "bucket": "MCP 工具",
+    "display_name": "Internal Demo MCP",
+    "description": "Test MCP connectivity, tool discovery and invocation with the built-in server.",
+    "bucket": "MCP Tool",
     "transport": "builtin",
     "url": None,
     "headers_json": {},
@@ -773,12 +772,12 @@ MCP_BUILTIN_DEMO_SERVER = {
 MCP_STDIO_DEMO_SERVER = {
     "name": "stdio_demo",
     "display_name": "Stdio Demo MCP",
-    "description": "真实 stdio MCP mock server，用于验证 MCP client transport、初始化和 tools/list、tools/call 链路。",
-    "bucket": "MCP 工具",
+    "description": "Test MCP initialization, tools/list and tools/call over stdio.",
+    "bucket": "MCP Tool",
     "transport": "stdio",
     "url": None,
     "headers_json": {},
-    "command": None,  # 由 _seed_mcp_servers 运行时惰性注入（见下）
+    "command": None,  # _seed_mcp_servers selects the interpreter at runtime.
     "args_json": [str(MOCK_MCP_STDIO_SERVER)],
     "env_json": {},
     "cwd": None,
@@ -790,20 +789,19 @@ MCP_SERVERS = (
     MCP_STDIO_DEMO_SERVER,
 )
 
-# 每个 MCP server 预先落地的子工具（模拟已执行过一次「发现/同步」）。
-# config_json 只放 leaf tool 名，连接配置由 mcp_server_id 关联的 server 提供。
+# Simulate initial discovery. Store only the tool name here and resolve connection details through mcp_server_id.
 MCP_SERVER_TOOLS = {
     "builtin_demo": [
         {
             "leaf": "echo",
             "display_name": "MCP Demo Echo",
-            "description": "内置 MCP demo echo 工具，回显文本并返回长度。",
+            "description": "Echo text and return its length.",
             "input_schema": {
                 "type": "object",
                 "properties": {
                     "text": {
                         "type": "string",
-                        "description": "要回显的文本",
+                        "description": "Text to echo",
                         "example": "hello mcp",
                     }
                 },
@@ -819,12 +817,12 @@ MCP_SERVER_TOOLS = {
     "stdio_demo": [
         {
             "leaf": "product_lookup",
-            "display_name": "MCP Stdio 商品查询",
-            "description": "stdio MCP mock server 的商品查询工具。",
+            "display_name": "MCP product lookup",
+            "description": "Query a product on the sample stdio MCP server.",
             "input_schema": {
                 "type": "object",
                 "properties": {
-                    "product_id": {"type": "string", "description": "商品 ID，例如 A1 或 A3"}
+                    "product_id": {"type": "string", "description": "Product ID, e.g. A1 or A3"}
                 },
                 "required": ["product_id"],
             },
@@ -852,16 +850,16 @@ DEMO_TOOLS = (
     PRODUCT_PRICE_QUERY_TOOL,
 )
 DEFAULT_PERSONA_PROMPT = (
-    "你是面壁智能的智能客服，语气专业、清晰、友好。"
-    "你需要先理解用户诉求，再基于已配置的技能和工具帮助用户完成业务办理。"
-    "不要暴露内部路由、技能 ID、步骤 ID 或工具实现细节。"
+    "You are a helpful customer service representative. Use clear, friendly English. "
+    "Understand the request before using the available skills and tools to help the customer. "
+    "Keep routing details, skill IDs, step IDs and internal tool information private."
 )
 
 
 def _seed_mcp_servers(session: Session) -> None:
-    """落地 demo MCP server（工具集）及其已发现的子工具。"""
+    """Seed the demonstration MCP servers and their tool definitions."""
     for server_config in MCP_SERVERS:
-        server_config = dict(server_config)  # 避免修改模块级常量
+        server_config = dict(server_config)  # Avoid changes to the module level constant
         if server_config.get("name") == "stdio_demo":
             server_config["command"] = _stdio_mcp_python()
         server = session.exec(
@@ -888,7 +886,7 @@ def _seed_mcp_servers(session: Session) -> None:
             payload = {
                 "display_name": tool_def.get("display_name") or leaf,
                 "description": tool_def.get("description") or "",
-                "bucket": server.bucket or "MCP 工具",
+                "bucket": server.bucket or "MCP Tool",
                 "tool_type": "mcp",
                 "method": "POST",
                 "url": f"mcp://{server.name}/{leaf}",
@@ -962,7 +960,7 @@ def seed_demo_data(session: Session) -> None:
             )
         )
 
-    # 桌面/单机版默认管理员账号（admin / admin）。权限只读取数据库 role 字段。
+    # The local administrator's permissions come from the stored role.
     admin_user = session.exec(
         select(User).where(User.tenant_id == "tenant_demo", User.username == "admin")
     ).first()
@@ -1061,7 +1059,7 @@ def _seed_demo_content(session: Session, tool_base_url: str) -> None:
         if not tool:
             session.add(Tool(tenant_id="tenant_demo", **tool_config))
         else:
-            tool.bucket = tool_config.get("bucket") or tool.bucket or "未分桶"
+            tool.bucket = tool_config.get("bucket") or tool.bucket or "Uncategorized"
             tool.display_name = tool_config.get("display_name") or tool.display_name
             tool.description = tool_config.get("description") or tool.description
             tool.method = tool_config.get("method") or tool.method
@@ -1147,7 +1145,7 @@ def _publish_seeded_system_resources(session: Session) -> None:
 
     weather = session.exec(
         select(GeneralSkill).where(
-            GeneralSkill.tenant_id == tenant_id, GeneralSkill.slug == "weather-zh"
+            GeneralSkill.tenant_id == tenant_id, GeneralSkill.slug == "weather-lookup"
         )
     ).first()
     if weather:
@@ -1166,7 +1164,7 @@ def _publish_seeded_system_resources(session: Session) -> None:
 def _ensure_seed_agents(session: Session) -> None:
     tenant_id = "tenant_demo"
     for agent_id, name, description, is_overall in (
-        (f"agent_{tenant_id}_overall", "整体智能体", "全局资源池", True),
+       (f"agent_{tenant_id}_overall", "Shared resources", "Global pool", True),
     ):
         existing = session.get(AgentProfile, agent_id)
         if existing:
@@ -1250,7 +1248,7 @@ def _seed_weather_general_skill(session: Session) -> None:
         return
     if not markdown:
         return
-    slug = "weather-zh"
+    slug = "weather-lookup"
     existing = session.exec(
         select(GeneralSkill).where(
             GeneralSkill.tenant_id == "tenant_demo",
@@ -1264,8 +1262,8 @@ def _seed_weather_general_skill(session: Session) -> None:
             or existing.status != "published"
             or needs_package_backfill
         ):
-            existing.name = existing.name or "中国城市天气"
-            existing.description = existing.description or "中国城市天气查询工具"
+            existing.name = existing.name or "City weather"
+            existing.description = existing.description or "Look up the weather in a city in China."
             existing.homepage = existing.homepage or "https://www.weather.com.cn/"
             existing.skill_markdown = markdown
             if package_files:
@@ -1288,8 +1286,8 @@ def _seed_weather_general_skill(session: Session) -> None:
         GeneralSkill(
             tenant_id="tenant_demo",
             slug=slug,
-            name="中国城市天气",
-            description="中国城市天气查询工具",
+            name="City weather",
+            description="Look up the weather in a city in China.",
             homepage="https://www.weather.com.cn/",
             skill_markdown=markdown,
             skill_files_json=package_files,

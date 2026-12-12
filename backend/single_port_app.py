@@ -19,8 +19,8 @@ from app.main import app
 
 logger = logging.getLogger("staffdeck.static")
 ROOT_DIR = paths.resource_dir()
-# frozen: dist 被收集到 _MEIPASS/frontend-enterprise/dist
-# dev:    resource_dir()==backend/，需回到仓库根找 frontend-enterprise
+# Frozen builds use _MEIPASS/frontend-enterprise/dist. Source builds resolve
+# frontend-enterprise relative to the repository root, one level above backend.
 RELEASES_DIST = (
     ROOT_DIR / "frontend-enterprise" / "dist"
     if paths.is_frozen()
@@ -560,7 +560,7 @@ def pilotdeck_redirect() -> RedirectResponse:
 @app.get("/favicon.png", include_in_schema=False)
 @app.get("/staffdeck-icon.png", include_in_schema=False)
 def brand_icon(request: Request) -> FileResponse:
-    # 品牌图标：从前端 dist 根目录 serve（favicon.ico/png、apple-touch-icon）
+    # Serve the favicon and touch icon from the frontend build root.
     name = request.url.path.rsplit("/", 1)[-1]
     selected_dist = _selected_dist()
     target = selected_dist / name

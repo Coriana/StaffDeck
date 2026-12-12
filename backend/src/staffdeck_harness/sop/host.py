@@ -23,7 +23,7 @@ class SopHost:
         else:
             candidates = registry.providers(SlotName.RUNTIME_SOP)
             if len(candidates) != 1:
-                raise ModuleSdkError("必须装配一个 SOP 运行模块", code="SOP_RUNTIME_UNAVAILABLE")
+                raise ModuleSdkError("Select exactly one SOP runtime module.", code="SOP_RUNTIME_UNAVAILABLE")
             provider = candidates[0].provider
         # Providers can only queue effects; they never receive a Session or write callback.
         events = SimpleNamespace(record=lambda *a: self._effects.append(("event", deepcopy(a))),
@@ -46,23 +46,23 @@ class SopHost:
         if skill is None:
             return
         if skill.tenant_id != session.tenant_id:
-            raise ModuleSdkError("SOP 不属于当前租户", code="PERMISSION_DENIED")
+            raise ModuleSdkError("This SOP belongs to another tenant.", code="PERMISSION_DENIED")
         if self.registry is None:
             return
         if self.guard is None or self.context is None:
-            raise ModuleSdkError("SOP 权限上下文未绑定", code="PEP_BINDING_MISSING")
+            raise ModuleSdkError("No permission context is bound to this SOP.", code="PEP_BINDING_MISSING")
         ref = self._refs.get(skill.skill_id)
         if ref is None:
-            raise PermissionDenied("SOP 未绑定到本轮装配")
+            raise PermissionDenied("This SOP is not available in the current turn.")
         if self._live_ref is not None:
             ref = self._live_ref(skill.skill_id)
         if ref.tenant_id != session.tenant_id or ref.type != "sop":
-            raise PermissionDenied("SOP 来源返回了错误的授权对象")
+            raise PermissionDenied("The SOP source returned a different resource from the one authorized.")
         self.guard.require(self.context, "sop.execute/v1", ref)
 
     def list_published_skills(self, tenant_id, agent_id=None):
         if self._definitions is None:
-            raise ModuleSdkError("SOP 来源尚未装配", code="SOURCE_UNAVAILABLE")
+            raise ModuleSdkError("No SOP source is configured.", code="SOURCE_UNAVAILABLE")
         return deepcopy([s for s in self._definitions if s.tenant_id == tenant_id])
 
     def get_active_skill(self, tenant_id, skill_id, agent_id=None):
@@ -83,7 +83,7 @@ class SopHost:
         try:
             result = getattr(self.core, method)(*prefix, state, *args, **kwargs)
             if identity != (state.id, state.tenant_id, state.agent_id, state.user_id):
-                raise ModuleSdkError("SOP 模块不得更改执行身份", code="SOP_STATE_INVALID")
+                raise ModuleSdkError("The SOP module cannot change the execution identity.", code="SOP_STATE_INVALID")
             # Reauthorize immediately before applying a transition, even if the provider ran slowly.
             skill = next((s for s in self._definitions or () if s.skill_id == session.active_skill_id), None)
             self._authorize(session, skill)
@@ -107,7 +107,7 @@ class SopHost:
 
     def drop_unavailable_skill_state(self, tenant_id, session, skills):
         if session.active_skill_id and not any(s.skill_id == session.active_skill_id for s in skills):
-            raise ModuleSdkError("正在执行的 SOP 暂不可用，已保留原执行状态", code="SOP_NOT_AVAILABLE")
+            raise ModuleSdkError("The active SOP is temporarily unavailable. Its execution state has been preserved.", code="SOP_NOT_AVAILABLE")
         return self._transition("drop_unavailable_skill_state", session,
             [self._definition(s) for s in skills], prefix=(tenant_id,))
 

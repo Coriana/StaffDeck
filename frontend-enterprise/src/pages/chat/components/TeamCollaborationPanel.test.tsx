@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentProfileRead, ChatMessage, TeamConversationRead, TeamRead } from '@/types';
-import { I18nProvider } from '@/i18n';
 
 import TeamCollaborationPanel, {
   collaborationQuestion,
@@ -16,10 +15,10 @@ const agents: AgentProfileRead[] = [
   {
     id: 'agent-leader',
     tenant_id: 'tenant_demo',
-    name: '人事',
+    name: 'HR',
     is_overall: false,
     status: 'active',
-    metadata: { employee_profile: { avatar_text: '人', avatar_preset: 'ops-grid' } },
+    metadata: { employee_profile: { avatar_text: 'H', avatar_preset: 'ops-grid' } },
     resources: [],
     created_at: '2026-08-15T00:00:00Z',
     updated_at: '2026-08-15T00:00:00Z',
@@ -27,10 +26,10 @@ const agents: AgentProfileRead[] = [
   {
     id: 'agent-admin',
     tenant_id: 'tenant_demo',
-    name: '行政',
+    name: 'Administration',
     is_overall: false,
     status: 'active',
-    metadata: { employee_profile: { avatar_text: '行', avatar_preset: 'after-sales-seal' } },
+    metadata: { employee_profile: { avatar_text: 'A', avatar_preset: 'after-sales-seal' } },
     resources: [],
     created_at: '2026-08-15T00:00:00Z',
     updated_at: '2026-08-15T00:00:00Z',
@@ -40,7 +39,7 @@ const agents: AgentProfileRead[] = [
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '运营团队',
+  name: 'Operations Team',
   owner_user_id: 'user-1',
   config: {},
   status: 'active',
@@ -49,7 +48,7 @@ const team: TeamRead = {
       id: 'member-leader',
       team_id: 'team-1',
       agent_id: 'agent-leader',
-      agent_name: '人事',
+      agent_name: 'HR',
       role: 'leader',
       created_at: '2026-08-15T00:00:00Z',
     },
@@ -57,7 +56,7 @@ const team: TeamRead = {
       id: 'member-admin',
       team_id: 'team-1',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       role: 'member',
       created_at: '2026-08-15T00:00:00Z',
     },
@@ -87,7 +86,7 @@ describe('TeamCollaborationPanel', () => {
       if (url.includes('/stream')) {
         return jsonResponse({
           status: 'completed',
-          content: '季度报告已经整理完成。',
+          content: 'The quarterly report is ready.',
           updated_at: '2026-08-15T00:01:00Z',
         });
       }
@@ -96,13 +95,13 @@ describe('TeamCollaborationPanel', () => {
           {
             id: 'message-1',
             role: 'user',
-            content: '你是团队「运营团队」的成员,请完成以下团队任务。\n任务标题:季度报告',
+            content: 'You are a member of the Operations Team. Complete this team task. Task title: Quarterly report',
             created_at: '2026-08-15T00:00:00Z',
           },
           {
             id: 'message-2',
             role: 'assistant',
-            content: '季度报告已经整理完成。',
+            content: 'The quarterly report is ready.',
             created_at: '2026-08-15T00:01:00Z',
           },
         ]);
@@ -110,16 +109,16 @@ describe('TeamCollaborationPanel', () => {
       return jsonResponse({
         team_id: team.id,
         team_name: team.name,
-        tl: { agent_id: 'agent-leader', agent_name: '人事', session_id: 'session-group' },
+        tl: { agent_id: 'agent-leader', agent_name: 'HR', session_id: 'session-group' },
         conversations: [
           {
             session_id: 'session-task',
             kind: 'member_task',
             agent_id: 'agent-admin',
-            agent_name: '行政',
+            agent_name: 'Administration',
             task_id: 'task-1',
-            title: '团队任务:季度报告',
-            preview: '季度报告已经整理完成。',
+            title: 'Team task: Quarterly report',
+            preview: 'The quarterly report is ready.',
             created_at: '2026-08-15T00:00:30Z',
             updated_at: '2026-08-15T00:01:00Z',
           },
@@ -131,20 +130,20 @@ describe('TeamCollaborationPanel', () => {
 
     render(<TeamCollaborationPanel team={team} agents={agents} />);
 
-    expect(await screen.findByText('@行政')).toBeTruthy();
-    expect(screen.getByText('，请处理「季度报告」')).toBeTruthy();
-    expect(screen.getByText('项目领导')).toBeTruthy();
-    expect(screen.getAllByLabelText(/员工头像/).length).toBe(2);
-    expect(screen.getByText('行政回复：季度报告已经整理完成。')).toBeTruthy();
+    expect(await screen.findByText('@Administration')).toBeTruthy();
+    expect(screen.getByText(', please handle "Quarterly report"')).toBeTruthy();
+    expect(screen.getByText('Project Lead')).toBeTruthy();
+    expect(screen.getAllByLabelText(/employee avatar/).length).toBe(2);
+    expect(screen.getByText('Administration replied: The quarterly report is ready.')).toBeTruthy();
 
-    const reply = screen.getByRole('button', { name: '展开行政的回复' });
+    const reply = screen.getByRole('button', { name: 'Expand Administration\'s reply' });
     expect(reply.getAttribute('aria-expanded')).toBe('false');
 
     await user.click(reply);
 
-    expect(await screen.findByRole('button', { name: '收起行政的回复' })).toBeTruthy();
-    expect(screen.getAllByText('季度报告已经整理完成。').length).toBe(1);
-    expect(screen.queryByText(/你是团队/)).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Collapse Administration\'s reply' })).toBeTruthy();
+    expect(screen.getAllByText('The quarterly report is ready.').length).toBe(1);
+    expect(screen.queryByText(/You are a member of the team/)).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/session-task/messages'),
       expect.any(Object),
@@ -156,13 +155,13 @@ describe('TeamCollaborationPanel', () => {
       session_id: 'session-task',
       kind: 'member_task',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       task_id: 'task-1',
-      title: '团队任务:季度报告',
+      title: 'Team task: Quarterly report',
       preview: '',
       created_at: '2026-08-15T00:00:30Z',
       updated_at: '2026-08-15T00:01:00Z',
-    })).toBe('@行政，请处理「季度报告」');
+    })).toBe('@Administration, please handle "Quarterly report"');
   });
 
   it('lets the user answer a member question and resume the same team task', async () => {
@@ -173,13 +172,13 @@ describe('TeamCollaborationPanel', () => {
       session_id: 'session-needs-input',
       kind: 'member_task',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       task_id: 'task-purchase',
       task_status: 'escalated',
       needs_input: true,
-      pending_question: '请提供员工工号和物品清单。',
-      title: '团队任务:采购物品',
-      preview: '请提供员工工号和物品清单。',
+      pending_question: 'Please provide the employee ID and item list.',
+      title: 'Team task: Purchase items',
+      preview: 'Please provide the employee ID and item list.',
       created_at: '2026-08-15T00:00:30Z',
       updated_at: '2026-08-15T00:01:00Z',
     };
@@ -188,20 +187,20 @@ describe('TeamCollaborationPanel', () => {
       <TeamCollaborationPanel team={team} agents={agents} conversation={conversation} />,
     );
 
-    expect(screen.getByText('行政需要补充信息')).toBeTruthy();
-    expect(screen.getByText('请提供员工工号和物品清单。')).toBeTruthy();
-    const answer = screen.getByRole('textbox', { name: '回复行政的补充问题' });
-    await user.type(answer, '工号 001，需要 A4 纸 2 包。');
-    await user.click(screen.getByRole('button', { name: '补充并继续' }));
+    expect(screen.getByText('Administration needs more information')).toBeTruthy();
+    expect(screen.getByText('Please provide the employee ID and item list.')).toBeTruthy();
+    const answer = screen.getByRole('textbox', { name: 'Answer Administration\'s follow-up question' });
+    await user.type(answer, 'Employee ID 001. Two packs of A4 paper are needed.');
+    await user.click(screen.getByRole('button', { name: 'Provide details and continue' }));
 
-    expect(await screen.findByText('已补充，任务正在继续执行')).toBeTruthy();
+    expect(await screen.findByText('Information sent. The task is continuing.')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/enterprise/teams/team-1/tasks/task-purchase/resume',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({
           tenant_id: 'tenant_demo',
-          answer: '工号 001，需要 A4 纸 2 包。',
+          answer: 'Employee ID 001. Two packs of A4 paper are needed.',
         }),
       }),
     );
@@ -213,8 +212,8 @@ describe('TeamCollaborationPanel', () => {
       if (url.includes('/stream')) {
         return jsonResponse({
           status: 'running',
-          content: '正在整理采购清单',
-          phase: '正在生成回复',
+          content: 'Organizing the purchase list',
+          phase: 'Generating reply',
           updated_at: '2026-08-15T00:01:00Z',
         });
       }
@@ -227,10 +226,10 @@ describe('TeamCollaborationPanel', () => {
       session_id: 'session-running-task',
       kind: 'member_task',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       task_id: 'task-running',
       task_status: 'in_progress',
-      title: '团队任务:整理采购清单',
+      title: 'Team task: Organize purchase list',
       preview: '',
       created_at: '2026-08-15T00:00:30Z',
       updated_at: '2026-08-15T00:01:00Z',
@@ -239,9 +238,9 @@ describe('TeamCollaborationPanel', () => {
     render(
       <TeamCollaborationPanel team={team} agents={agents} conversation={conversation} />,
     );
-    await user.click(screen.getByRole('button', { name: '展开行政的回复' }));
+    await user.click(screen.getByRole('button', { name: 'Expand Administration\'s reply' }));
 
-    expect(await screen.findByText('正在整理采购清单')).toBeTruthy();
+    expect(await screen.findByText('Organizing the purchase list')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/session-running-task/stream'),
       expect.any(Object),
@@ -254,7 +253,7 @@ describe('TeamCollaborationPanel', () => {
       if (url.includes('/stream')) {
         return jsonResponse({
           status: 'completed',
-          content: '## 制度结论\n\n请参考制度 [1]。\n\n```json\n{"blackboard_suggestions": []}\n```',
+          content: '## Policy conclusion\n\nSee the policy [1].\n\n```json\n{"blackboard_suggestions": []}\n```',
           updated_at: '2026-08-15T00:01:00Z',
         });
       }
@@ -263,10 +262,10 @@ describe('TeamCollaborationPanel', () => {
           {
             id: 'message-structured',
             role: 'assistant',
-            content: '## 制度结论\n\n请参考制度 [1]。',
+            content: '## Policy conclusion\n\nSee the policy [1].',
             metadata: {
               knowledge_citations: [
-                { id: '1', label: '1', title: '报销制度', excerpt: '制度正文' },
+                { id: '1', label: '1', title: 'Reimbursement policy', excerpt: 'Policy text' },
               ],
               harness_artifacts: [
                 {
@@ -289,11 +288,11 @@ describe('TeamCollaborationPanel', () => {
       session_id: 'session-structured',
       kind: 'member_task',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       task_id: 'task-structured',
       task_status: 'done',
-      title: '团队任务:整理制度',
-      preview: '请参考制度。',
+      title: 'Team task:Organize policies',
+      preview: 'See the policy.',
       created_at: '2026-08-15T00:00:30Z',
       updated_at: '2026-08-15T00:01:00Z',
     };
@@ -306,16 +305,16 @@ describe('TeamCollaborationPanel', () => {
         onOpenCitation={onOpenCitation}
       />,
     );
-    await user.click(screen.getByRole('button', { name: '展开行政的回复' }));
+    await user.click(screen.getByRole('button', { name: 'Expand Administration\'s reply' }));
 
-    expect(await screen.findByRole('heading', { name: '制度结论' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /报销制度/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /下载文件 policy.md/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Policy conclusion' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Reimbursement policy/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Download file policy.md/ })).toBeTruthy();
     expect(screen.queryByText(/blackboard_suggestions/)).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: /报销制度/ }));
+    await user.click(screen.getByRole('button', { name: /Reimbursement policy/ }));
     expect(onOpenCitation).toHaveBeenCalledWith(
-      expect.objectContaining({ id: '1', title: '报销制度' }),
+      expect.objectContaining({ id: '1', title: 'Reimbursement policy' }),
     );
   });
 
@@ -332,14 +331,14 @@ describe('TeamCollaborationPanel', () => {
               {
                 id: 'line-plan',
                 kind: 'decision',
-                text: '已拆分资料检索与制度比对',
+                text: 'Split retrieval and policy comparison',
                 state: 'completed',
               },
               {
                 id: 'line-tool',
                 kind: 'tool',
-                text: '已调用制度知识库',
-                detail: '返回 3 条可引用结果',
+                text: 'Searched the policy knowledge base',
+                detail: 'Returned 3 citable results',
                 state: 'completed',
               },
             ],
@@ -349,7 +348,7 @@ describe('TeamCollaborationPanel', () => {
       if (url.includes('/stream')) {
         return jsonResponse({
           status: 'completed',
-          content: '制度比对完成。',
+          content: 'Policy comparison complete.',
           updated_at: '2026-08-15T00:01:00Z',
         });
       }
@@ -358,7 +357,7 @@ describe('TeamCollaborationPanel', () => {
           {
             id: 'message-traced',
             role: 'assistant',
-            content: '制度比对完成。',
+            content: 'Policy comparison complete.',
             created_at: '2026-08-15T00:01:00Z',
           },
         ]);
@@ -371,27 +370,27 @@ describe('TeamCollaborationPanel', () => {
       session_id: 'session-traced',
       kind: 'member_task',
       agent_id: 'agent-admin',
-      agent_name: '行政',
+      agent_name: 'Administration',
       task_id: 'task-traced',
       task_status: 'done',
-      title: '团队任务:制度比对',
-      preview: '制度比对完成。',
+      title: 'Team task:Compare policies',
+      preview: 'Policy comparison complete.',
       created_at: '2026-08-15T00:00:30Z',
       updated_at: '2026-08-15T00:01:00Z',
     };
 
     render(
-      <I18nProvider>
+      <>
         <TeamCollaborationPanel team={team} agents={agents} conversation={conversation} />
-      </I18nProvider>,
+      </>,
     );
-    await user.click(screen.getByRole('button', { name: '展开行政的回复' }));
+    await user.click(screen.getByRole('button', { name: 'Expand Administration\'s reply' }));
 
-    const record = await screen.findByRole('button', { name: /执行记录/ });
+    const record = await screen.findByRole('button', { name: /Execution Record/ });
     await user.click(record);
-    expect(screen.getByText('已拆分资料检索与制度比对')).toBeTruthy();
-    expect(screen.getByText('已调用制度知识库')).toBeTruthy();
-    expect(screen.getByText('返回 3 条可引用结果')).toBeTruthy();
+    expect(screen.getByText('Split retrieval and policy comparison')).toBeTruthy();
+    expect(screen.getByText('Searched the policy knowledge base')).toBeTruthy();
+    expect(screen.getByText('Returned 3 citable results')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/session-traced/trace'),
       expect.any(Object),
@@ -400,17 +399,17 @@ describe('TeamCollaborationPanel', () => {
 
   it('inserts collaboration exchanges at their original position in the chat timeline', () => {
     const messages: ChatMessage[] = [
-      { id: 'm1', role: 'user', content: '开始', created_at: '2026-08-15T00:00:00Z' },
-      { id: 'm2', role: 'assistant', content: '结束', created_at: '2026-08-15T00:10:00Z' },
+      { id: 'm1', role: 'user', content: 'Start', created_at: '2026-08-15T00:00:00Z' },
+      { id: 'm2', role: 'assistant', content: 'End', created_at: '2026-08-15T00:10:00Z' },
     ];
     const conversations: TeamConversationRead[] = [
       {
         session_id: 'late',
         kind: 'member_task',
         agent_id: 'agent-admin',
-        agent_name: '行政',
-        title: '团队任务:后续任务',
-        preview: '完成',
+        agent_name: 'Administration',
+        title: 'Team task: Follow-up task',
+        preview: 'Complete',
         created_at: '2026-08-15T00:11:00Z',
         updated_at: '2026-08-15T00:12:00Z',
       },
@@ -418,9 +417,9 @@ describe('TeamCollaborationPanel', () => {
         session_id: 'middle',
         kind: 'member_task',
         agent_id: 'agent-admin',
-        agent_name: '行政',
-        title: '团队任务:中间任务',
-        preview: '完成',
+        agent_name: 'Administration',
+        title: 'Team task: Intermediate task',
+        preview: 'Complete',
         created_at: '2026-08-15T00:05:00Z',
         updated_at: '2026-08-15T00:06:00Z',
       },

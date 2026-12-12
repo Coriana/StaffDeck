@@ -25,10 +25,10 @@ def test_memory_capture_uses_model_updates_and_deduplicates_profile_name(monkeyp
                     "key": "preferred_name",
                         "content": "xyq",
                     "importance": 0.95,
-                    "reason": "用户更新了称呼。",
+                    "reason": "User updated name.",
                 }
             ],
-            "updated_summary": "用户当前称呼为 xyq，正在测试客服购买和售后流程。",
+            "updated_summary": "The user is xyq and is testing purchase and after-sales workflows.",
         }
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -50,14 +50,14 @@ def test_memory_capture_uses_model_updates_and_deduplicates_profile_name(monkeyp
         db.commit()
 
         saved = MemoryService(db).capture_turn(
-            ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="我叫xyq"),
+            ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="My name is xyq"),
             ChatSession(id="session_test", tenant_id="tenant_demo", user_id="user_demo"),
             StepAgentResult(),
             None,
             ModelConfig(tenant_id="tenant_demo", name="demo", api_key_encrypted="", model="demo"),
             [
-                {"role": "user", "content": "我叫xyq"},
-                {"role": "assistant", "content": "好的，已记住您的称呼。"},
+                {"role": "user", "content": "My name is xyq"},
+                {"role": "assistant", "content": "All right, remember your name."},
             ],
         )
         db.commit()
@@ -73,8 +73,8 @@ def test_memory_capture_uses_model_updates_and_deduplicates_profile_name(monkeyp
     assert saved
     assert captured_payload["existing_memories"] == "- profile/preferred_name: hm"
     assert captured_payload["conversation_context"]["messages"] == [
-        {"role": "user", "content": "我叫xyq"},
-        {"role": "assistant", "content": "好的，已记住您的称呼。"},
+        {"role": "user", "content": "My name is xyq"},
+        {"role": "assistant", "content": "All right, remember your name."},
     ]
     assert "user_message" not in captured_payload
     assert "assistant_reply" not in captured_payload
@@ -86,10 +86,10 @@ def test_memory_capture_ignores_summary_updates(monkeypatch) -> None:
         return None
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
-        assert "用户长期摘要" in payload["existing_memories"]
+        assert "Long-term user summary" in payload["existing_memories"]
         return {
             "memories": [],
-            "updated_summary": "用户希望客服回复简洁，并正在验证多轮下单流程。",
+            "updated_summary": "The user prefers concise replies and is testing a multi-turn workflow.",
         }
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -103,7 +103,7 @@ def test_memory_capture_ignores_summary_updates(monkeypatch) -> None:
                 username="user_demo",
                 session_id="old_session",
                 kind="summary",
-                content="用户长期摘要\n- 用户本轮诉求：我要买东西；最近处理结果：请问数量",
+                content="Long-term user summary\n- Current request: Buy a product. Last result: Order number issued.",
                 importance=0.8,
                 metadata_json={"turn_count": 3},
             )
@@ -111,14 +111,14 @@ def test_memory_capture_ignores_summary_updates(monkeypatch) -> None:
         db.commit()
 
         MemoryService(db).capture_turn(
-            ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="一个"),
+            ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="One"),
             ChatSession(id="session_test", tenant_id="tenant_demo", user_id="user_demo"),
             StepAgentResult(),
             None,
             ModelConfig(tenant_id="tenant_demo", name="demo", api_key_encrypted="", model="demo"),
             [
-                {"role": "user", "content": "一个"},
-                {"role": "assistant", "content": "已为您创建订单。"},
+                {"role": "user", "content": "One"},
+                {"role": "assistant", "content": "Created an order for you."},
             ],
         )
         db.commit()
@@ -126,7 +126,7 @@ def test_memory_capture_ignores_summary_updates(monkeypatch) -> None:
         rows = list(db.exec(select(MemoryRecord).where(MemoryRecord.kind == "summary")).all())
 
     assert len(rows) == 1
-    assert rows[0].content == "用户长期摘要\n- 用户本轮诉求：我要买东西；最近处理结果：请问数量"
+    assert rows[0].content == "Long-term user summary\n- Current request: Buy a product. Last result: Order number issued."
     assert rows[0].metadata_json["turn_count"] == 3
 
 
@@ -139,14 +139,14 @@ def test_memory_job_reads_canonical_history_through_its_own_turn() -> None:
                     tenant_id="tenant_demo",
                     session_id="session_test",
                     role="user",
-                    content="我32岁",
+                    content="I am 32 years old",
                 ),
                 Message(
                     id="msg_assistant_1",
                     tenant_id="tenant_demo",
                     session_id="session_test",
                     role="assistant",
-                    content="已记录",
+                    content="Recorded",
                     metadata_json={"turn_id": "msg_user_1"},
                 ),
                 Message(
@@ -154,14 +154,14 @@ def test_memory_job_reads_canonical_history_through_its_own_turn() -> None:
                     tenant_id="tenant_demo",
                     session_id="session_test",
                     role="user",
-                    content="这是更晚一轮",
+                    content="It’s a later round",
                 ),
                 Message(
                     id="msg_assistant_2",
                     tenant_id="tenant_demo",
                     session_id="session_test",
                     role="assistant",
-                    content="更晚一轮回复",
+                    content="A round of responses later",
                     metadata_json={"turn_id": "msg_user_2"},
                 ),
             ]
@@ -173,8 +173,8 @@ def test_memory_job_reads_canonical_history_through_its_own_turn() -> None:
         )
 
     assert messages == [
-        {"role": "user", "content": "我32岁"},
-        {"role": "assistant", "content": "已记录"},
+        {"role": "user", "content": "I am 32 years old"},
+        {"role": "assistant", "content": "Recorded"},
     ]
 
 
@@ -187,7 +187,7 @@ def test_memory_recall_excludes_summary_history() -> None:
                 username="user_demo",
                 session_id="old_session",
                 kind="summary",
-                content="用户正在测试客服购买和售后流程。",
+                content="The user is testing purchase and after-sales workflows.",
                 importance=0.9,
             )
         )
@@ -198,17 +198,17 @@ def test_memory_recall_excludes_summary_history() -> None:
                 username="user_demo",
                 session_id="old_session",
                 kind="preference",
-                content="用户偏好客服回复简洁。",
+                content="User preference for a simple response to customer service.",
                 importance=0.85,
                 metadata_json={"key": "communication_style"},
             )
         )
         db.commit()
 
-        rows = MemoryService(db).recall("tenant_demo", "user_demo", "客服回复")
+        rows = MemoryService(db).recall("tenant_demo", "user_demo", "Client service response")
 
     assert [row.kind for row in rows] == ["preference"]
-    assert rows[0].content == "用户偏好客服回复简洁。"
+    assert rows[0].content == "User preference for a simple response to customer service."
 
 
 def test_context_memories_returns_all_supported_memories_without_model_selection() -> None:
@@ -232,7 +232,7 @@ def test_context_memories_returns_all_supported_memories_without_model_selection
                 username="user_demo",
                 session_id="old_session",
                 kind="summary",
-                content="不进入 Router memory",
+                content="Exclude this memory from routing",
                 importance=0.9,
             )
         )
@@ -263,7 +263,7 @@ def test_memory_rows_for_read_deduplicates_by_structured_key_without_text_filter
             tenant_id="tenant_demo",
             user_id="user_demo",
             kind="summary",
-            content="用户长期摘要\n- 用户本轮诉求：我要买东西；最近处理结果：请问数量",
+            content="Long-term user summary\n- Current request: Buy a product. Last result: Order number issued.",
             metadata_json={"turn_count": 3},
         ),
     ]
@@ -272,7 +272,7 @@ def test_memory_rows_for_read_deduplicates_by_structured_key_without_text_filter
 
     assert [row.content for row in visible] == [
         "hm",
-        "用户长期摘要\n- 用户本轮诉求：我要买东西；最近处理结果：请问数量",
+        "Long-term user summary\n- Current request: Buy a product. Last result: Order number issued.",
     ]
 
 
@@ -286,6 +286,10 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
         )
         db.add(Tenant(id="tenant_demo", name="Demo"))
         db.add(user)
+        db.add(AgentProfile(
+            id="agent_a", tenant_id="tenant_demo", name="Customer support",
+            metadata_json={"owner_user_id": user.id},
+        ))
         db.add(ChatSession(id="session_agent_a", tenant_id="tenant_demo", user_id="user_demo", agent_id="agent_a"))
         db.add_all(
             [
@@ -295,7 +299,7 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
                     username="user_demo",
                     session_id="session_direct",
                     kind="profile",
-                    content="当前用户 agent_a 直接记忆",
+                    content="A memory explicitly assigned to the employee",
                     metadata_json={"agent_id": "agent_a"},
                 ),
                 MemoryRecord(
@@ -304,7 +308,7 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
                     username="user_demo",
                     session_id="session_agent_a",
                     kind="preference",
-                    content="当前用户 agent_a 会话推断记忆",
+                    content="A memory linked through the employee’s session",
                 ),
                 MemoryRecord(
                     tenant_id="tenant_demo",
@@ -312,7 +316,7 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
                     username="user_demo",
                     session_id="session_other_agent",
                     kind="fact",
-                    content="当前用户其他员工记忆",
+                    content="Current user’s other employee memory",
                     metadata_json={"agent_id": "agent_b"},
                 ),
                 MemoryRecord(
@@ -321,7 +325,7 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
                     username="other_user",
                     session_id="session_agent_a",
                     kind="profile",
-                    content="其他用户同员工记忆",
+                    content="Other user and employee memory",
                     metadata_json={"agent_id": "agent_a"},
                 ),
                 MemoryRecord(
@@ -330,7 +334,7 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
                     username="user_demo",
                     session_id="session_agent_a",
                     kind="conversation",
-                    content="原始对话记录不清理",
+                    content="Original conversation record is not cleared",
                     metadata_json={"agent_id": "agent_a"},
                 ),
             ]
@@ -338,13 +342,13 @@ def test_clear_my_memories_scopes_to_current_user_and_agent() -> None:
         db.commit()
 
         result = clear_my_memories("tenant_demo", "agent_a", user, db)
-        remaining = list(db.exec(select(MemoryRecord).order_by(MemoryRecord.content)).all())
+        remaining = list(db.exec(select(MemoryRecord)).all())
 
     assert result == {"deleted": 2}
-    assert [row.content for row in remaining] == [
-        "其他用户同员工记忆",
-        "原始对话记录不清理",
-        "当前用户其他员工记忆",
+    assert sorted(row.content for row in remaining) == [
+        "Current user’s other employee memory",
+        "Original conversation record is not cleared",
+        "Other user and employee memory",
     ]
 
 
@@ -359,7 +363,7 @@ def test_list_memories_for_gallery_agent_only_returns_current_user_for_non_creat
             AgentProfile(
                 id="agent_gallery",
                 tenant_id="tenant_demo",
-                name="广场员工",
+                name="Zebra staff",
                 status="active",
                 metadata_json={
                     "owner_user_id": owner.id,
@@ -375,7 +379,7 @@ def test_list_memories_for_gallery_agent_only_returns_current_user_for_non_creat
                     user_id=viewer.id,
                     username=viewer.username,
                     kind="profile",
-                    content="当前访问者自己的记忆",
+                    content="Current Visitor’s Memory",
                     metadata_json={"agent_id": "agent_gallery"},
                 ),
                 MemoryRecord(
@@ -383,7 +387,7 @@ def test_list_memories_for_gallery_agent_only_returns_current_user_for_non_creat
                     user_id="other_user",
                     username="other",
                     kind="profile",
-                    content="其他用户隐私记忆",
+                    content="Other user privacy memory",
                     metadata_json={"agent_id": "agent_gallery"},
                 ),
             ]
@@ -401,7 +405,7 @@ def test_list_memories_for_gallery_agent_only_returns_current_user_for_non_creat
             db=db,
         )
 
-    assert [row["content"] for row in result] == ["当前访问者自己的记忆"]
+    assert [row["content"] for row in result] == ["Current Visitor’s Memory"]
 
 
 def test_list_memories_non_creator_cannot_filter_into_other_user_memories() -> None:
@@ -415,7 +419,7 @@ def test_list_memories_non_creator_cannot_filter_into_other_user_memories() -> N
             AgentProfile(
                 id="agent_gallery",
                 tenant_id="tenant_demo",
-                name="广场员工",
+                name="Zebra staff",
                 status="active",
                 metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
             )
@@ -426,7 +430,7 @@ def test_list_memories_non_creator_cannot_filter_into_other_user_memories() -> N
                 user_id="other_user",
                 username="other",
                 kind="profile",
-                content="其他用户隐私记忆",
+                content="Other user privacy memory",
                 metadata_json={"agent_id": "agent_gallery"},
             )
         )
@@ -455,7 +459,7 @@ def test_list_memories_agent_creator_can_view_all_users_for_owned_agent() -> Non
             AgentProfile(
                 id="agent_owned",
                 tenant_id="tenant_demo",
-                name="创建者员工",
+                name="Employee owned by the creator",
                 status="active",
                 metadata_json={"owner_user_id": owner.id, "owner_username": owner.username},
             )
@@ -467,7 +471,7 @@ def test_list_memories_agent_creator_can_view_all_users_for_owned_agent() -> Non
                     user_id=owner.id,
                     username=owner.username,
                     kind="profile",
-                    content="创建者自己的记忆",
+                    content="The creator’s own memory",
                     metadata_json={"agent_id": "agent_owned"},
                 ),
                 MemoryRecord(
@@ -475,7 +479,7 @@ def test_list_memories_agent_creator_can_view_all_users_for_owned_agent() -> Non
                     user_id="other_user",
                     username="other",
                     kind="profile",
-                    content="其他用户对该员工的记忆",
+                    content="Another user’s memory for this employee",
                     metadata_json={"agent_id": "agent_owned"},
                 ),
             ]
@@ -494,8 +498,8 @@ def test_list_memories_agent_creator_can_view_all_users_for_owned_agent() -> Non
         )
 
     assert sorted(row["content"] for row in result) == [
-        "其他用户对该员工的记忆",
-        "创建者自己的记忆",
+        "Another user’s memory for this employee",
+        "The creator’s own memory",
     ]
 
 
@@ -510,7 +514,9 @@ def _test_session() -> Session:
 
 
 def test_memory_authorize_passes_request_staff_to_identity_source(monkeypatch) -> None:
-    """业务来源要求 tenant、Staff、actor 齐全；缺 Staff 会被判 PermissionDenied 冒成 500。"""
+    """The identity source requires the tenant, employee and actor. Missing employee context can
+    turn a valid request into a permission error.
+    """
     from contextlib import nullcontext
     from types import SimpleNamespace
 

@@ -6,11 +6,11 @@ from app.core.conversation_context import (
 
 def test_conversation_context_keeps_full_history_under_budget() -> None:
     messages = [
-        {"role": "user", "content": "你好"},
-        {"role": "assistant", "content": "您好"},
-        {"role": "user", "content": "我是 hx，我要买 A2"},
-        {"role": "assistant", "content": "请问买几个？"},
-        {"role": "user", "content": "买两个"},
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hello"},
+        {"role": "user", "content": "I’m hx. I’d like to order A2."},
+        {"role": "assistant", "content": "How many do you want?"},
+        {"role": "user", "content": "Buy two"},
     ]
 
     context = build_conversation_context(messages, token_budget=1_000)
@@ -35,8 +35,8 @@ def test_conversation_context_compacts_only_after_budget_is_exceeded() -> None:
     assert context["metadata"]["compacted"] is True
     assert context["metadata"]["omitted_messages"] > 0
     assert projected[0]["role"] == "user"
-    assert "历史的信息可以被总结为" in projected[0]["content"]
-    assert "近期的历史信息总结为" in projected[1]["content"]
+    assert projected[0]["content"].startswith("Earlier context:\n")
+    assert projected[1]["content"].startswith("Recent context:\n")
     assert projected[-1]["content"] == messages[-1]["content"]
     assert context["metadata"]["estimated_tokens"] <= 500
 
@@ -46,7 +46,7 @@ def test_context_rotates_medium_history_into_long_history_on_next_threshold() ->
         {
             "id": f"message_{index}",
             "role": "user" if index % 2 == 0 else "assistant",
-            "content": f"round {index} " + ("中" * 120),
+            "content": f"round {index} " + ("€" * 120),
             "created_at": f"2026-07-13T12:{index:02d}:00",
         }
         for index in range(20)
@@ -55,7 +55,7 @@ def test_context_rotates_medium_history_into_long_history_on_next_threshold() ->
 
     def summarize(label: str, source: str, _budget: int) -> str:
         summaries.append((label, source))
-        return f"{label}摘要：{source[:120]}"
+        return f"Summary of {label.lower()}: {source[:120]}"
 
     first = build_conversation_context(
         messages, token_budget=700, summary_builder=summarize
@@ -64,9 +64,9 @@ def test_context_rotates_medium_history_into_long_history_on_next_threshold() ->
 
     assert first_state["compaction_count"] == 1
     assert first_state["long_term_summary"] == ""
-    assert first_state["medium_term_summary"].startswith("近期历史信息摘要")
-    assert first["messages"][0]["content"].startswith("历史的信息可以被总结为：")
-    assert first["messages"][1]["content"].startswith("近期的历史信息总结为：")
+    assert first_state["medium_term_summary"].startswith("Summary of recent conversation history")
+    assert first["messages"][0]["content"].startswith("Earlier context:\n")
+    assert first["messages"][1]["content"].startswith("Recent context:\n")
 
     more_messages = [
         *messages,
@@ -74,7 +74,7 @@ def test_context_rotates_medium_history_into_long_history_on_next_threshold() ->
             {
                 "id": f"message_{index}",
                 "role": "user" if index % 2 == 0 else "assistant",
-                "content": f"new round {index} " + ("新" * 120),
+                "content": f"new round {index} " + ("New" * 120),
                 "created_at": f"2026-07-13T13:{index - 20:02d}:00",
             }
             for index in range(20, 36)
@@ -89,9 +89,9 @@ def test_context_rotates_medium_history_into_long_history_on_next_threshold() ->
     second_state = second["context_state"]
 
     assert second_state["compaction_count"] == 2
-    assert second_state["long_term_summary"].startswith("长期历史信息摘要")
+    assert second_state["long_term_summary"].startswith("Summary of earlier conversation history")
     assert first_state["medium_term_summary"] in summaries[-2][1]
-    assert second_state["medium_term_summary"].startswith("近期历史信息摘要")
+    assert second_state["medium_term_summary"].startswith("Summary of recent conversation history")
     assert second["metadata"]["current_turn_time"] == "2026-07-13T13:15:00"
     assert second["metadata"]["estimated_tokens"] <= 700
 
@@ -101,7 +101,7 @@ def test_conversation_context_uses_runtime_compaction_settings() -> None:
         {
             "id": f"message_{index}",
             "role": "user" if index % 2 == 0 else "assistant",
-            "content": f"message {index} " + ("内容" * 80),
+            "content": f"message {index} " + ("Content" * 80),
         }
         for index in range(12)
     ]
@@ -118,8 +118,8 @@ def test_conversation_context_uses_runtime_compaction_settings() -> None:
         long_summary_token_budget=160,
         medium_summary_token_budget=180,
         allowed_roles=frozenset({"user"}),
-        long_summary_prefix="长期上下文：",
-        medium_summary_prefix="近期上下文：",
+        long_summary_prefix="Long-term Context:",
+        medium_summary_prefix="Recent Context:",
     )
     context = build_conversation_context(
         messages,
@@ -134,11 +134,11 @@ def test_conversation_context_uses_runtime_compaction_settings() -> None:
     assert context["metadata"]["long_summary_token_budget"] == 160
     assert context["metadata"]["medium_summary_token_budget"] == 180
     assert context["metadata"]["allowed_roles"] == ["user"]
-    assert context["metadata"]["long_summary_prefix"] == "长期上下文："
-    assert context["metadata"]["medium_summary_prefix"] == "近期上下文："
+    assert context["metadata"]["long_summary_prefix"] == "Long-term Context:"
+    assert context["metadata"]["medium_summary_prefix"] == "Recent Context:"
     assert all(message["role"] == "user" for message in context["messages"])
-    assert context["messages"][0]["content"].startswith("长期上下文：")
-    assert context["messages"][1]["content"].startswith("近期上下文：")
+    assert context["messages"][0]["content"].startswith("Long-term Context:")
+    assert context["messages"][1]["content"].startswith("Recent Context:")
     assert summary_budgets == [180]
 
 
@@ -148,7 +148,7 @@ def test_conversation_context_compacts_assistant_only_history() -> None:
             {
                 "id": f"assistant_{index}",
                 "role": "assistant",
-                "content": f"assistant message {index} " + ("内容" * 80),
+                "content": f"assistant message {index} " + ("Content" * 80),
             }
             for index in range(8)
         ],

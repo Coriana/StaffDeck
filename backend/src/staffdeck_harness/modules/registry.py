@@ -5,8 +5,7 @@ Everything that the architecture calls "pluggable" registers here with a
 to. Hosts never import a concrete module; they ask the registry for the
 provider bound to a slot (or the ordered providers for a multi-slot).
 
-Rules enforced at ``seal()`` (startup) — a violation aborts boot, which is the
-acceptance criterion "缺少 PEP Binding 的模块无法启动或注册":
+At startup, ``seal()`` rejects an invalid module assembly. The following rules apply:
 
 - every module that declares ``policy_actions`` must be attached under a host
   that holds a ``Guard`` (we record the guard per slot when the host installs);
@@ -231,7 +230,7 @@ class ModuleRegistry:
         if contract:
             candidates = [item for item in candidates if contract in item.manifest.metadata.get('exports_features', ())]
         if len(candidates) != 1:
-            raise ContractIncompatible(f'{consumer.manifest.module_id} 需要唯一兼容的能力目录，请检查目录契约或明确选择实现',
+            raise ContractIncompatible(f'{consumer.manifest.module_id} requires one compatible capability catalog. Check the contract or select a provider explicitly.',
                 details={'module_id': consumer.manifest.module_id, 'catalog_contract': contract,
                          'catalog_module_id': catalog_id, 'candidates': [item.manifest.module_id for item in candidates]})
         return candidates[0]

@@ -1,4 +1,4 @@
-"""Module test: ``runtime.coordinator`` (对话调度器, kernel, slot runtime.kernel).
+"""Module test: ``runtime.coordinator`` (Dialogue Scheduler, kernel, slot runtime.kernel).
 
 The provider is ``RuntimeCoordinatorModule`` — it hands the legacy ``AgentLoop``
 to hosts that resolve it from the registry instead of importing it.
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "runtime.coordinator"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -58,8 +58,8 @@ def test_manifest_runtime_coordinator(registry, module):
     d = _described(registry)
     assert d["kind"] == "K"
     assert d["slot"] == "runtime.kernel"
-    assert d["name"] == "对话调度器"
-    assert d["summary"] and CJK.search(d["summary"]), "summary must be a Chinese sentence"
+    assert d["name"] == "Conversation coordinator"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"]), "summary must be a descriptive English sentence"
     assert re.match(r"^\d+\.\d+\.\d+$", d["version"])
     assert d["contract_version"] == "v1"
     assert d["provides"] == [] and d["requires"] == [] and d["policy_actions"] == [] and d["hooks"] == []
@@ -100,7 +100,7 @@ def test_placement_runtime_coordinator_ignores_operator_override(registry):
 def test_disable_runtime_coordinator_not_switchable(registry, settings):
     d = _described(registry)
     assert d["kind"] == "K"
-    assert d["switchable"] is False, "admin API refuses to disable non-switchable modules (是平台核心组成部分，不能停用)"
+    assert d["switchable"] is False, "admin API refuses to disable non-switchable modules (Core platform modules cannot be disabled.)"
     # the admin endpoint keys its refusal on describe()['switchable'] — mirror that predicate here
     assert not (d["kind"] == "A" or d["metadata"].get("switchable"))
 
@@ -184,4 +184,4 @@ def test_runtime_coordinator_stays_enabled_regardless_of_engine_choice(settings)
     reg.seal()
     item = reg.get(MODULE_ID)
     assert item is not None and item.enabled is True
-    assert [i.manifest.module_id for i in reg.providers(SlotName.RUNTIME_KERNEL)] == ["runtime.coordinator", "harness_v3.core"]
+    assert [i.manifest.module_id for i in reg.providers(SlotName.RUNTIME_KERNEL)] == ["control.authentication", "runtime.coordinator", "harness_v3.core"]

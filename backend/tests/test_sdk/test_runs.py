@@ -36,7 +36,7 @@ def event_response(stream):
 
 def test_sse_framing_unicode_multiline_comments():
     stream = Chunks([b"\xef\xbb\xbf: comment\r\nid: 1\r\nevent: run.output.delta\r\ndata: {\r\n",
-                     'data: "content":"你好"}\r\n\r\n'.encode()])
+                     'data: "content":"Hello"}\r\n\r\n'.encode()])
 
     def handle(request):
         if request.url.path.endswith("events"):
@@ -49,7 +49,7 @@ def test_sse_framing_unicode_multiline_comments():
         events = list(sdk.runs.events("run"))
     assert len(events) == 1
     assert events[0].id == "1"
-    assert events[0].data == {"content": "你好"}
+    assert events[0].data == {"content": "Hello"}
     assert stream.closed
 
 
@@ -334,8 +334,8 @@ def test_invalid_sequence_ids_are_rejected_before_delivery(cursor):
 
 
 def test_download_artifact_selects_unicode_path_and_preserves_bytes(tmp_path):
-    artifact_path = '核算/结果 #1&2.json'
-    payload = '{"total":720,"proof":"已执行"}'.encode()
+    artifact_path = 'Accounting/Result #1&2.json'
+    payload = '{"total":720,"proof":"Execute"}'.encode()
 
     def handle(request):
         assert request.url.path == '/api/v1/runs/run/artifacts/task'

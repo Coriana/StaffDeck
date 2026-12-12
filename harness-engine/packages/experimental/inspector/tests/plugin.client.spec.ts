@@ -370,7 +370,7 @@ describe('experimental Inspector Client plugin', () => {
         rev: 'bundle-rev',
       }],
     })
-    const source = 'const clientBundleMarker = "你好"\n'
+    const source = 'const clientBundleMarker = "Hello ☀"\n'
     const sourceMap = '{"version":3,"sources":["client/index.ts"]}'
     globalThis.fetch = vi.fn(async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url

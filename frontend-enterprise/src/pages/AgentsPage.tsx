@@ -61,7 +61,7 @@ export default function AgentsPage({
       const rows = await api.get<AgentProfileRead[]>(`/api/enterprise/agents?tenant_id=${TENANT_ID}&scope=managed&view=summary`);
       setAgents(rows);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载员工失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load employee');
     } finally {
       setLoading(false);
     }
@@ -131,7 +131,7 @@ export default function AgentsPage({
       emitAgentScopeChange(selectedRow.id);
       navigate('/enterprise/dashboard');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载员工失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load employee');
     } finally {
       setSelectingAgentId(null);
     }
@@ -147,11 +147,11 @@ export default function AgentsPage({
         tenant_id: TENANT_ID,
         status,
       });
-      notify.success(status === 'active' ? '员工已上线' : '员工已下线');
+      notify.success(status === 'active' ? 'Employee is online' : 'Employee is offline');
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新员工状态失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update employee status');
     }
   }
 
@@ -170,11 +170,11 @@ export default function AgentsPage({
         tenant_id: TENANT_ID,
         metadata,
       });
-      notify.success(published ? '已发布到广场' : '已从广场下架');
+      notify.success(published ? 'Published to Marketplace' : 'Unpublished from Marketplace');
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '更新广场状态失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to update marketplace status');
     }
   }
 
@@ -195,12 +195,12 @@ export default function AgentsPage({
           window.dispatchEvent(new CustomEvent('ultrarag-enterprise-agent-scope-change', { detail: { agentId: '' } }));
         }
       }
-      notify.success('员工已删除');
+      notify.success('Employee deleted');
       setDeleteTarget(null);
       await load();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '删除员工失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to delete employee');
     } finally {
       setDeleting(false);
     }
@@ -212,21 +212,21 @@ export default function AgentsPage({
   }
 
   const employeeTabs: UnderlineTabItem<typeof employeeFilter>[] = [
-    { value: 'all', label: '全部员工' },
-    { value: 'online', label: '在线员工' },
-    { value: 'offline', label: '下线员工' },
+    { value: 'all', label: 'All Employees' },
+    { value: 'online', label: 'Online Employees' },
+    { value: 'offline', label: 'Offline Employees' },
   ];
 
   const summaryCardClass =
     'flex h-[100px] flex-1 basis-[220px] items-center gap-[16px] rounded-[20px] bg-[#f6f6f6] px-[32px] py-[20px] text-left transition-shadow';
   const summaryStats: { key: typeof employeeFilter; value: number; label: string; sub: string }[] = [
-    { key: 'all', value: employees.length, label: '员工总数', sub: `${onlineEmployees.length}位在线` },
-    { key: 'offline', value: offlineEmployees.length, label: '下线员工', sub: '0位在线' },
+    { key: 'all', value: employees.length, label: 'Total Employees', sub: `${onlineEmployees.length} online` },
+    { key: 'offline', value: offlineEmployees.length, label: 'Offline Employees', sub: '0 online' },
     {
       key: 'pending',
       value: pendingEmployees.length,
-      label: '待审批',
-      sub: `${pendingEmployees.filter((item) => item.status === 'active').length}位在线`,
+      label: 'Pending Approval',
+      sub: `${pendingEmployees.filter((item) => item.status === 'active').length} online`,
     },
   ];
 
@@ -245,8 +245,8 @@ export default function AgentsPage({
               data-bwignore="true"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="搜索"
-              aria-label="搜索员工"
+              placeholder="Search"
+              aria-label="Search Employee"
               className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-[#18181A] outline-none placeholder:text-[#757F9C]"
             />
           </div>
@@ -254,7 +254,7 @@ export default function AgentsPage({
       />
 
 
-      <div className="flex flex-wrap items-stretch gap-[20px] my-[36px]" aria-label="数字员工统计">
+      <div className="flex flex-wrap items-stretch gap-[20px] my-[36px]" aria-label="Digital Employee Statistics">
         {summaryStats.map((stat) => (
           <button
             key={stat.key}
@@ -277,15 +277,15 @@ export default function AgentsPage({
             <IconPlus className="size-[38px]" />
           </span>
           <span className="flex min-w-0 flex-col gap-[4px]">
-            <span className="whitespace-nowrap text-[14px] text-[#464C5E]">创建新员工</span>
-            <span className="whitespace-nowrap text-[12px] text-[#757F9C]">几步搭好你的数字员工</span>
+            <span className="whitespace-nowrap text-[14px] text-[#464C5E]">Create New Employee</span>
+            <span className="whitespace-nowrap text-[12px] text-[#757F9C]">Build your digital employee in a few steps</span>
           </span>
         </button>
       </div>
 
       <UnderlineTabs
         className="mb-[16px]"
-        aria-label="数字员工分类"
+        aria-label="Digital Employee Category"
         value={employeeFilter}
         onChange={setEmployeeFilter}
         items={employeeTabs}
@@ -337,8 +337,8 @@ export default function AgentsPage({
           if (!open) setDeleteTarget(null);
         }}
         loading={deleting}
-        title={`删除员工「${deleteTarget ? employeeDisplayName(deleteTarget) : ''}」？`}
-        description="删除后该员工的所有配置将一并移除，操作不可撤销。"
+        title={`Delete employee “${deleteTarget ? employeeDisplayName(deleteTarget) : ''}”?`}
+        description="Deleting this employee also removes all of its configuration. This action cannot be undone."
         onConfirm={() => void confirmDelete()}
       />
     </div>
@@ -353,10 +353,10 @@ function AgentsEmptyState() {
           <IconSearch className="size-[16px] shrink-0" />
         </span>
         <p className="mt-[12px] text-[14px] font-medium leading-[20px] text-[#7f879a]">
-          没有匹配的数字员工
+          No matching digital employees
         </p>
         <p className="mt-[4px] text-[11px] leading-[17px] text-[#a7adbb]">
-          调整筛选条件，或换个关键词再试试
+          Adjust the filters or try another keyword.
         </p>
       </div>
     </div>

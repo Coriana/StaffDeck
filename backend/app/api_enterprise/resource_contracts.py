@@ -164,7 +164,7 @@ async def connector_catalog(middleware, scope, receive, send, ctx):
         try:
             groups.append(rows(json.loads(body)))
         except (ValueError, TypeError):
-            return await JSONResponse({'detail': {'code': 'FRONTEND_RESPONSE_INVALID', 'message': '连接器列表响应格式不正确'}}, 502)(scope, receive, send)
+            return await JSONResponse({'detail': {'code': 'FRONTEND_RESPONSE_INVALID', 'message': 'The connection list response format is incorrect'}}, 502)(scope, receive, send)
     items = []
     for kind, group in zip(('http', 'mcp'), groups):
         for row in group:

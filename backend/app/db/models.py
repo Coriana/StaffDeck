@@ -7,6 +7,8 @@ from uuid import uuid4
 from sqlalchemy import JSON, Column, Index, Integer, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
+from app.config import LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX
+
 
 def utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
@@ -37,7 +39,7 @@ class User(SQLModel, table=True):
     username: str = Field(index=True)
     display_name: Optional[str] = None
     role: str = Field(default="member", index=True)
-    # 账号来源:web=网页端创建;wechat 等=渠道懒建(用户管理列表默认隐藏)
+    # Channel-provisioned accounts are hidden in user management by default.
     source: str = Field(default="web", index=True)
     password_hash: str
     created_at: datetime = Field(default_factory=utc_now)
@@ -53,10 +55,7 @@ class DistributionInstallRecord(SQLModel, table=True):
 
 
 class UserAvatar(SQLModel, table=True):
-    """用户头像:小图以 data_url 直接存库(与聊天附件内联方式一致),
-
-    独立小表避免 users 热表膨胀;create_all 建表,无需 ALTER。
-    """
+    """Store small avatar data URLs separately to keep frequently accessed user rows small."""
 
     __tablename__ = "user_avatars"
 
@@ -715,8 +714,8 @@ class UIConfig(SQLModel, table=True):
         default_factory=lambda: ["user", "assistant"],
         sa_column=Column(JSON),
     )
-    context_long_summary_prefix: str = "历史的信息可以被总结为："
-    context_medium_summary_prefix: str = "近期的历史信息总结为："
+    context_long_summary_prefix: str = LONG_SUMMARY_PREFIX
+    context_medium_summary_prefix: str = MEDIUM_SUMMARY_PREFIX
     sandbox_enabled: bool = False
     sandbox_network_mode: str = Field(default="all")
     sandbox_allowed_domains: list[str] = Field(default_factory=list, sa_column=Column(JSON))
@@ -830,7 +829,7 @@ class Tool(SQLModel, table=True):
     name: str = Field(index=True)
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = Field(default="未分桶", index=True)
+    bucket: str = Field(default="Uncategorized", index=True)
     tool_type: str = Field(default="http", index=True)
     method: str
     url: str
@@ -857,13 +856,13 @@ class MCPServer(SQLModel, table=True):
     name: str = Field(index=True)
     display_name: Optional[str] = None
     description: Optional[str] = None
-    bucket: str = Field(default="MCP 工具", index=True)
-    # 连接方式：stdio / streamable_http / sse / builtin
+    bucket: str = Field(default="MCP Tool", index=True)
+    # Transport: stdio, streamable_http, sse or builtin.
     transport: str = Field(default="streamable_http", index=True)
-    # streamable_http / sse 使用
+    # HTTP and SSE connection options.
     url: Optional[str] = None
     headers_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    # stdio 使用
+    # Local process options.
     command: Optional[str] = None
     args_json: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     env_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
@@ -874,7 +873,7 @@ class MCPServer(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSON),
     )
-    # 最近一次发现的原始工具定义（预览/审计用）
+    # Last discovered tool schema, stored for previews and audits.
     discovered_tools_json: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
     last_synced_at: Optional[datetime] = None
     capability_scope: str = Field(default="general", index=True)
@@ -926,12 +925,14 @@ class ChatSession(SQLModel, table=True):
     channel: Optional[str] = None
     external_conv_id: Optional[str] = None
     channel_target_json: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
-    # 渠道会话直挂绑定:出站 staging 优先按它直查,不再靠 (agent_id, channel) 反查
+    # Stage replies against this binding rather than looking up a new one by employee.
     channel_binding_id: Optional[str] = None
-    # 渠道外部账号稳定键:绑定删除后仍保留,仅允许同一外部 Bot 精确认领历史会话
+    # Preserve the external account key after deletion. Only the same account may reclaim the session.
     channel_account_key: Optional[str] = Field(default=None, index=True)
-    # 团队会话挂接:非空表示该会话属于某团队(TL 对话/任务执行等)
+    # Team conversations include project lead chats and task sessions.
     team_id: Optional[str] = Field(default=None, index=True)
+    # Only tl_chat accepts human messages. A task title is not a routing instruction.
+    team_conversation_kind: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
@@ -943,30 +944,29 @@ class ChannelBinding(SQLModel, table=True):
     tenant_id: str = Field(index=True)
     agent_id: str = Field(index=True)
     channel: str = Field(default="wechat", index=True)
-    # 用户可编辑的接入显示名;为空时前端回退展示渠道类型名
+    # Fall back to the channel label when no custom name is set.
     name: Optional[str] = Field(default=None)
-    # 团队绑定:非空表示该渠道接入某团队(与员工挂载互斥),入站消息直路由团队 TL;
-    # 存 team_id 不存 leader,换帅自动跟随
+    # Store the team ID instead of its leader so routing follows leadership changes.
     team_id: Optional[str] = Field(default=None, index=True)
     # pending/active/expired/disabled
     status: str = Field(default="pending", index=True)
-    # Fernet 加密后的渠道凭证（如微信 bot_token），绝不回传明文
+    # Channel credentials are encrypted with Fernet and excluded from responses.
     credentials_enc: Optional[str] = None
-    # ilink_bot_id、baseurl、get_updates_buf 游标、session_expired、bound_at 等
+    # Connection settings, polling cursor and session status.
     config_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    # provider 侧 Bot 的稳定连接键,全部署唯一;pending 绑定激活前允许为空
+    # A provider bot may have only one active connection in the deployment.
     external_account_key: Optional[str] = Field(default=None, unique=True, index=True)
-    # 身份作用域稳定键:企微为 corp_id,微信为空字符串
+    # Scope identities by organization when the provider assigns organization-specific IDs.
     identity_scope_key: Optional[str] = Field(default=None, index=True)
-    # provider 回调声明的租户边界；飞书首次可信事件中 CAS 固定 tenant_key
+    # Pin the provider's tenant boundary on the first verified callback.
     provider_tenant_key: Optional[str] = Field(default=None, index=True)
-    # 每次凭证/账号配置成功提交后递增,用于 ingress 代际隔离
+    # Increment after a successful credentials or account update to identify the ingress generation.
     config_revision: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),
     )
     connected: bool = False
-    # 最近一次成功连上渠道的时间(企微断开超时告警的时间基准)
+    # Last successful connection, used to measure WeCom outages.
     last_connected_at: Optional[datetime] = None
     created_by_user_id: Optional[str] = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utc_now)
@@ -974,7 +974,7 @@ class ChannelBinding(SQLModel, table=True):
 
 
 class WeChatKfAccount(SQLModel, table=True):
-    """客服账号到 StaffDeck 路由的映射；一个 API binding 可管理多个账号。"""
+    """Map each customer service account under a shared API binding to its employee."""
 
     __tablename__ = "wechat_kf_accounts"
     __table_args__ = (
@@ -998,7 +998,7 @@ class WeChatKfAccount(SQLModel, table=True):
 
 
 class ChannelBindingAgent(SQLModel, table=True):
-    """渠道账号可调度的员工集合（一个微信号挂载多个数字员工，恰好一个默认）。"""
+    """An employee available for routing on this channel binding."""
 
     __tablename__ = "channel_binding_agents"
     __table_args__ = (UniqueConstraint("binding_id", "agent_id", name="uq_channel_binding_agent"),)
@@ -1013,11 +1013,7 @@ class ChannelBindingAgent(SQLModel, table=True):
 
 
 class ChannelBindingManager(SQLModel, table=True):
-    """渠道绑定协作者:创建者/admin 显式授权的非创建者,可凭证/挂载/启停但不能删除。
-
-    同一 (binding, user) 仅一行;移除即软撤销(revoked_at),重新添加复活该行,
-    保留最近一次授权/撤销记录用于审计。删除渠道绑定级联清空协作者行。
-    """
+    """A collaborator may update credentials, assignments and availability but cannot delete the binding or manage grants."""
 
     __tablename__ = "channel_binding_managers"
     __table_args__ = (
@@ -1035,7 +1031,7 @@ class ChannelBindingManager(SQLModel, table=True):
 
 
 class ChannelConvState(SQLModel, table=True):
-    """路由指针：每个 (binding, external_conv_id) 会话的当前员工。"""
+    """Track the selected employee per binding and external conversation."""
 
     __tablename__ = "channel_conv_states"
     __table_args__ = (
@@ -1047,19 +1043,19 @@ class ChannelConvState(SQLModel, table=True):
     binding_id: str = Field(index=True)
     external_conv_id: str
     current_agent_id: str
-    # 路由指针版本；自动路由分类完成后必须以此做 CAS，避免覆盖期间的手动切换。
+    # Automatic routing must check this revision before replacing a manual selection.
     routing_revision: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),
     )
-    # 手动 /切换 后的保护窗:此时间之前跳过智能自动分发
+    # Suspend automatic routing until this time after a manual switch.
     manual_pin_until: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
 
 class ChannelBindCode(SQLModel, table=True):
-    """渠道身份自助绑定码:网页端生成,渠道侧 /绑定 <码> 核销。"""
+    """A single-use code generated in the web app and redeemed with /bind <code>."""
 
     __tablename__ = "channel_bind_codes"
     __table_args__ = (
@@ -1091,7 +1087,7 @@ class ChannelIdentity(SQLModel, table=True):
     id: str = Field(default_factory=lambda: new_id("chident"), primary_key=True)
     tenant_id: str = Field(index=True)
     channel: str = Field(index=True)
-    # 渠道账号作用域:wechat 置空(全局 wxid);wecom 取 corp_id/bot_id/binding.id,隔离跨企业身份
+    # WeChat uses global IDs. WeCom scopes identities to the corporate account.
     external_account_scope: str = Field(default="", index=True)
     external_user_id: str
     staffdeck_user_id: str = Field(index=True)
@@ -1118,22 +1114,21 @@ class ChannelInboundEvent(SQLModel, table=True):
     channel: str = Field(index=True)
     event_id: str
     payload_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    # 入站时的绑定配置代次，仅用于 ingress 代际审计；已落库事件不因后续轮换失效
+    # Audit the ingress generation without invalidating saved events after configuration changes.
     config_revision: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),
     )
-    # 每条事件不可变的回复目标；异步处理不得读取会话上的可变 target
+    # Immutable reply target captured for this event.
     target_json: dict[str, Any] = Field(
         default_factory=dict,
         sa_column=Column(JSON, nullable=False, server_default="{}"),
     )
-    # 收到确认标记的句柄；最终回复送达后据此异步撤回。飞书存远端 reaction_id；
-    # 钉钉 emotion 接口不返回 ID，存本地哨兵值表示"已挂上待撤回"。
+    # Remove the processing reaction after delivery. DingTalk uses a local marker rather than a provider ID.
     reaction_id: Optional[str] = Field(default=None, index=True)
     # received/processing/done/failed
     status: str = Field(default="received", index=True)
-    # 创建/接管该事件的进程启动代次；当前代次仍在运行时禁止按墙钟误接管。
+    # Identify the process generation that owns this event independently of elapsed time.
     processor_run_id: Optional[str] = Field(default=None, index=True)
     processor_lease_expires_at: Optional[datetime] = Field(default=None, index=True)
     error: Optional[str] = None
@@ -1150,7 +1145,7 @@ class ChannelDelivery(SQLModel, table=True):
     binding_id: str = Field(index=True)
     session_id: str = Field(index=True)
     message_id: Optional[str] = Field(default=None, index=True)
-    # 投递目标：to_user_id + context_token
+    # Delivery target including recipient and context token.
     target_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # reply/error_notice
     kind: str = Field(default="reply", index=True)
@@ -1159,18 +1154,18 @@ class ChannelDelivery(SQLModel, table=True):
     status: str = Field(default="pending", index=True)
     attempts: int = 0
     next_attempt_at: Optional[datetime] = Field(default=None, index=True)
-    # 原子 claim 的抢占时间(守护据此重置卡死投递)
+    # Record when the worker claimed this row so abandoned deliveries can be recovered.
     sending_since: Optional[datetime] = None
-    # 每次领取投递都会生成新的 owner 并递增 generation；旧 worker 的迟到结果不得落库。
+    # A new owner and generation prevent a late worker from overwriting a newer result.
     delivery_owner: Optional[str] = Field(default=None, index=True)
     delivery_generation: int = Field(
         default=0,
         sa_column=Column(Integer, nullable=False, server_default="0"),
     )
     last_error: Optional[str] = None
-    # 回复类投递 = message_id，天然幂等
+    # Use the source message ID to deduplicate replies.
     idempotency_key: str = Field(unique=True, index=True)
-    # 第一次真正尝试远端发送的时间，用于飞书 UUID 一小时去重窗口
+    # Measure Feishu's one-hour UUID deduplication window from the first send attempt.
     first_attempt_at: Optional[datetime] = None
     delivered_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -1197,8 +1192,7 @@ class HumanHandoffRequest(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
     answered_at: Optional[datetime] = None
-    # 飞书 handoff_notice 投递成功后回写的飞书 message_id;阶段 4 据此关联处理人回复。
-    # 网页触发的 handoff 无此字段(为空),不影响现有网页回复链路。
+    # Match quoted replies to the original handoff notification. Web requests have no provider message ID.
     notify_message_id: Optional[str] = Field(default=None, index=True)
 
 
@@ -1554,7 +1548,7 @@ class MemoryRecord(SQLModel, table=True):
 
 
 class Team(SQLModel, table=True):
-    """多 Agent 团队:一名 TL(leader 角色成员)+ 若干成员(数字员工)。"""
+    """A team of digital employees with at most one project lead."""
 
     __tablename__ = "teams"
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_team_tenant_name"),)
@@ -1564,7 +1558,7 @@ class Team(SQLModel, table=True):
     name: str
     description: Optional[str] = None
     owner_user_id: str = Field(index=True)
-    # 预留:并发策略/竞标等团队级配置
+    # Team-level concurrency and bidding settings.
     config_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     status: str = Field(default="active", index=True)
     created_at: datetime = Field(default_factory=utc_now)
@@ -1578,7 +1572,7 @@ class TeamMember(SQLModel, table=True):
     id: str = Field(default_factory=lambda: new_id("team_member"), primary_key=True)
     team_id: str = Field(index=True)
     agent_id: str = Field(index=True)
-    # role: leader(TL,每团队至多一名)/ member
+    # The leader role is unique within the team.
     role: str = Field(default="member", index=True)
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -1612,10 +1606,7 @@ class TeamRun(SQLModel, table=True):
 
 
 class TeamTask(SQLModel, table=True):
-    """团队任务:blocked -> pending -> in_progress -> review -> done/rework/escalated;
-
-    rework -> in_progress 重入;pending -> bidding -> pending 为任务池竞标链路。
-    """
+    """Track dependencies, assignment, execution, review, rework and escalation of a team task."""
 
     __tablename__ = "team_tasks"
 
@@ -1637,14 +1628,14 @@ class TeamTask(SQLModel, table=True):
     activation_condition_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     report_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     review_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    # 乐观锁版本号,人改判/验收并发时防覆盖
+    # Optimistic revision for competing review and reassignment requests.
     version: int = 0
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 
 
 class TeamTaskEvent(SQLModel, table=True):
-    """团队任务审计流水。"""
+    """Team assignment audit stream."""
 
     __tablename__ = "team_task_events"
 
@@ -1660,7 +1651,7 @@ class TeamTaskEvent(SQLModel, table=True):
 
 
 class TeamWakeEvent(SQLModel, table=True):
-    """团队唤醒事件:任务派发/报告/退回时唤醒对应成员或 TL 的后台会话。"""
+    """Queue a member or project lead turn in response to a team event."""
 
     __tablename__ = "team_wake_events"
 
@@ -1668,7 +1659,7 @@ class TeamWakeEvent(SQLModel, table=True):
     team_id: str = Field(index=True)
     tenant_id: str = Field(index=True)
     target_agent_id: str = Field(index=True)
-    # trigger_type: task_assigned / task_report / task_rework / tl_message 等
+    # Dispatch, report, rework or project lead message.
     trigger_type: str = Field(index=True)
     payload_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # status: pending -> claimed -> done / failed
@@ -1679,7 +1670,7 @@ class TeamWakeEvent(SQLModel, table=True):
 
 
 class TeamBlackboardEntry(SQLModel, table=True):
-    """团队黑板:团队工作记忆,TL 裁决写入/人直写,按团队隔离。"""
+    """Team-scoped shared notes, including member suggestions approved by the project lead."""
 
     __tablename__ = "team_blackboard_entries"
 
@@ -1688,11 +1679,11 @@ class TeamBlackboardEntry(SQLModel, table=True):
     tenant_id: str = Field(index=True)
     content: str
     tags_json: list[str] = Field(default_factory=list, sa_column=Column(JSON))
-    # source_type: member(TL 裁决的成员建议) / leader / human(人直写)
+    # The source is a member, the project lead or a human contributor.
     source_type: str = Field(default="human", index=True)
     source_agent_id: Optional[str] = Field(default=None, index=True)
     source_task_id: Optional[str] = Field(default=None, index=True)
-    # 引用回链:如 {"task_id": ..., "task_title": ...}
+    # References to source tasks.
     citation_json: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     # status: active / archived
     status: str = Field(default="active", index=True)
@@ -1702,7 +1693,7 @@ class TeamBlackboardEntry(SQLModel, table=True):
 
 
 class TeamTaskBid(SQLModel, table=True):
-    """团队任务竞标:候选成员的方案陈述(round=1)/反驳(round=2)及 TL 打分。"""
+    """Store an opening bid or a rebuttal from a subsequent round."""
 
     __tablename__ = "team_task_bids"
     __table_args__ = (
@@ -1715,10 +1706,10 @@ class TeamTaskBid(SQLModel, table=True):
     tenant_id: str = Field(index=True)
     agent_id: str = Field(index=True)
     round: int = 1
-    # kind: statement(方案陈述) / rebuttal(反驳)
+    # Statement or rebuttal.
     kind: str = Field(default="statement", index=True)
     content: str
-    # TL 裁决后回写的分数与理由,未裁决前为 None
+    # The score and justification remain empty until the lead evaluates this bid.
     score: Optional[float] = None
     score_rationale: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)

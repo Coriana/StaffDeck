@@ -1,6 +1,5 @@
-; packaging/installer/ultrarag.iss — Inno Setup 脚本（产物为 StaffDeck）
-; 由 build_windows.ps1 调用：ISCC.exe packaging\installer\ultrarag.iss
-; VERSION 通过环境变量传入（GetEnv）
+; Inno Setup installer for StaffDeck
+; build_windows.ps1 sets VERSION and runs ISCC.exe packaging\installer\ultrarag.iss.
 
 [Setup]
 AppId=StaffDeck
@@ -35,7 +34,7 @@ SignedUninstaller=yes
 #endif
 
 [Files]
-; PyInstaller onedir 产物整体安装
+; Install the complete PyInstaller onedir bundle.
 Source: "..\out\staffdeck\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
 
 [Dirs]
@@ -53,7 +52,7 @@ Name: "{group}\StaffDeck"; Filename: "{app}\staffdeck.exe"; AppUserModelID: "ai.
 Name: "{autodesktop}\StaffDeck"; Filename: "{app}\staffdeck.exe"; AppUserModelID: "ai.staffdeck.desktop"
 
 [Run]
-Filename: "{app}\staffdeck.exe"; Description: "启动 StaffDeck"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\staffdeck.exe"; Description: "Start StaffDeck"; Flags: postinstall nowait skipifsilent
 
 #define PayloadPathLength GetEnv('STAFFDECK_WINDOWS_PAYLOAD_PATH_LENGTH')
 #if PayloadPathLength != ""

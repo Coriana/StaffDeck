@@ -42,7 +42,7 @@ export function TaskActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="操作"
+        aria-label="Actions"
         className="grid size-7 place-items-center rounded-[8px] text-[#1a71ff] transition-colors outline-none hover:bg-black/5 hover:text-[#4a8dff] focus-visible:bg-black/5"
       >
         <IconMore className="size-3.5" />
@@ -53,22 +53,22 @@ export function TaskActionsMenu({
       >
         <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => onViewRuns(task)}>
           <IconListBulleted />
-          查看记录
+          View run history
         </DropdownMenuItem>
         {!isArchived && (
           <>
             <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => onEdit(task)}>
               <IconEdit />
-              编辑
+              Edit
             </DropdownMenuItem>
             <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => onRunNow(task)}>
               <IconPlay />
-              立即执行
+              Run Now
             </DropdownMenuItem>
             {!isCompleted && (
               <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => onToggleStatus(task)}>
                 {task.status === 'active' ? <IconPause /> : <IconPlay />}
-                {task.status === 'active' ? '暂停' : '启用'}
+                {task.status === 'active' ? 'Pause' : 'Resume'}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator className="my-[2px] bg-[#eef0f4]" />
@@ -78,7 +78,7 @@ export function TaskActionsMenu({
               onSelect={() => onDelete(task)}
             >
               <IconTrash />
-              删除
+              Delete
             </DropdownMenuItem>
           </>
         )}

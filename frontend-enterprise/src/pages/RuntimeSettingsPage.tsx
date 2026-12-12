@@ -39,8 +39,8 @@ const DEFAULT_UI_CONFIG: UiConfigForm = {
   context_long_summary_token_budget: '4000',
   context_medium_summary_token_budget: '4000',
   context_allowed_roles: ['user', 'assistant'],
-  context_long_summary_prefix: '历史的信息可以被总结为：',
-  context_medium_summary_prefix: '近期的历史信息总结为：',
+  context_long_summary_prefix: 'Earlier context:',
+  context_medium_summary_prefix: 'Recent context:',
   sandbox_enabled: false,
   harness_storage_path: '',
   sandbox_network_mode: 'all',
@@ -98,7 +98,7 @@ export default function RuntimeSettingsPage({ currentUser }: { currentUser: Ente
     const reflectionMaxRounds = Number(form.reflection_max_rounds);
     const agentLoopMaxActions = Number(form.agent_loop_max_actions);
     if (Number.isNaN(reflectionMaxRounds) || Number.isNaN(agentLoopMaxActions)) {
-      notify.error('反思轮数与单轮最大动作数必须是数字');
+      notify.error('Reflection rounds and maximum actions per turn must be numbers.');
       return;
     }
     const contextError = validateContextSettings(form);
@@ -132,14 +132,14 @@ export default function RuntimeSettingsPage({ currentUser }: { currentUser: Ente
       setEffectiveStoragePath(row.effective_harness_storage_path || '');
       if (row.restart_scheduled) {
         setRestarting(true);
-        notify.success('沙盒设置已保存，StaffDeck 正在重启');
+        notify.success('Sandbox settings saved. StaffDeck is restarting.');
         await waitForApplicationRestart();
         window.location.reload();
         return;
       }
-      notify.success('运行设置已保存');
+      notify.success('Runtime settings saved');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to Save');
     } finally {
       setLoading(false);
     }
@@ -148,20 +148,20 @@ export default function RuntimeSettingsPage({ currentUser }: { currentUser: Ente
   return (
     <>
       <div className="page-title">
-        <div><h3>运行设置</h3><p className="text-[12px] text-muted-foreground">统一影响当前租户下所有数字员工的执行行为。</p></div>
+        <div><h3>Runtime settings</h3><p className="text-[12px] text-muted-foreground">These settings apply to every digital employee in this tenant.</p></div>
         <UIButton disabled={loading || restarting} onClick={() => void save()}>
           {restarting ? <RotateCcw className="size-[15px] animate-spin" /> : <SaveOutlined />}
-          {restarting ? '等待应用重启' : '保存设置'}
+          {restarting ? 'Waiting for the application to restart' : 'Save Settings'}
         </UIButton>
       </div>
       <Card className="editor-card settings-card">
-        <CardHeader><CardTitle>执行记录与 Agent Loop</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Execution trace and agent loop</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-[16px]">
-          <SwitchRow label="展示思考状态" checked={form.show_thinking_trace} onChange={(next) => update({ show_thinking_trace: next })} />
-          <SwitchRow label="展示执行技能" checked={form.show_skill_trace} onChange={(next) => update({ show_skill_trace: next })} />
-          <SwitchRow label="展示工具调用" checked={form.show_tool_trace} onChange={(next) => update({ show_tool_trace: next })} />
-          <LabeledField label="反思轮数" hint="设为 0 时关闭反思；每轮允许模型检查当前技能和工具结果。"><Input type="number" min={0} max={5} step={1} value={form.reflection_max_rounds} onChange={(e) => update({ reflection_max_rounds: e.target.value })} /></LabeledField>
-          <LabeledField label="单轮最大动作数" hint="限制一次用户输入内连续决策和工具调用的次数，避免无限循环。"><Input type="number" min={1} max={100} step={1} value={form.agent_loop_max_actions} onChange={(e) => update({ agent_loop_max_actions: e.target.value })} /></LabeledField>
+          <SwitchRow label="Show thinking status" checked={form.show_thinking_trace} onChange={(next) => update({ show_thinking_trace: next })} />
+          <SwitchRow label="Show skill execution" checked={form.show_skill_trace} onChange={(next) => update({ show_skill_trace: next })} />
+          <SwitchRow label="Show tool calls" checked={form.show_tool_trace} onChange={(next) => update({ show_tool_trace: next })} />
+          <LabeledField label="Reflection Rounds" hint="Each round lets the model review skill and tool results. Set to 0 to disable reflection."><Input type="number" min={0} max={5} step={1} value={form.reflection_max_rounds} onChange={(e) => update({ reflection_max_rounds: e.target.value })} /></LabeledField>
+          <LabeledField label="Maximum Actions per Turn" hint="Limits consecutive decisions and tool calls for a single user input to prevent infinite loops."><Input type="number" min={1} max={100} step={1} value={form.agent_loop_max_actions} onChange={(e) => update({ agent_loop_max_actions: e.target.value })} /></LabeledField>
         </CardContent>
       </Card>
       <Card className="editor-card settings-card overflow-hidden">
@@ -172,10 +172,10 @@ export default function RuntimeSettingsPage({ currentUser }: { currentUser: Ente
                 <span className="flex size-[28px] items-center justify-center rounded-[9px] bg-[#eaf2ff] text-[#1a71ff]">
                   <BrainCircuit className="size-[15px]" />
                 </span>
-                对话上下文与自动压缩
+                Conversation Context and Automatic Compaction
               </CardTitle>
               <p className="mt-[7px] text-[11px] leading-[17px] text-muted-foreground">
-                租户级即时生效；单员工会话和团队成员任务共享这套参数。
+                Applies immediately across the tenant; individual conversations and team-member tasks share these settings.
               </p>
             </div>
             <UIButton
@@ -194,77 +194,77 @@ export default function RuntimeSettingsPage({ currentUser }: { currentUser: Ente
               })}
             >
               <RotateCcw className="size-[13px]" />
-              恢复上下文默认值
+              Restore Context Defaults
             </UIButton>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-[18px] pt-[18px]">
           <div className="rounded-[11px] border border-[#dce8fb] bg-[#f7faff] px-[13px] py-[11px] text-[11px] leading-[18px] text-[#52637d]">
-            当估算上下文达到预算 × 触发比例时，系统会把较早对话压缩为长期与近期摘要，并保留指定的最近轮次。数值越大，历史保留越完整，但模型输入成本也越高。
+            When the conversation reaches the trigger ratio, StaffDeck summarizes older messages and keeps the latest turns in full. For example, a ratio of 0.70 starts compaction at 70% of the token budget. Keeping more history can increase model costs.
           </div>
           <div className="grid gap-[14px] md:grid-cols-2">
-            <LabeledField label="上下文 Token 预算" hint="完整会话上下文的目标上限，范围 512–262144。">
+            <LabeledField label="Context Token Budget" hint="Target limit for the complete conversation context, from 512 to 262144.">
               <Input type="number" min={512} max={262144} step={512} value={form.context_token_budget} onChange={(event) => update({ context_token_budget: event.target.value })} />
             </LabeledField>
-            <LabeledField label="压缩触发比例" hint="达到预算的这个比例后开始压缩，范围 0.10–0.95。">
+            <LabeledField label="Compaction Trigger Ratio" hint="Start compaction after reaching this share of the budget, from 0.10 to 0.95.">
               <Input type="number" min={0.1} max={0.95} step={0.05} value={form.context_compaction_trigger_ratio} onChange={(event) => update({ context_compaction_trigger_ratio: event.target.value })} />
             </LabeledField>
-            <LabeledField label="保留最近对话轮数" hint="压缩时不进入摘要的最近用户轮次，范围 1–50。">
+            <LabeledField label="Recent Turns to Keep" hint="Keep the last 1 to 50 turns in full.">
               <Input type="number" min={1} max={50} step={1} value={form.context_recent_round_limit} onChange={(event) => update({ context_recent_round_limit: event.target.value })} />
             </LabeledField>
             <div className="grid grid-cols-2 gap-[10px]">
-              <LabeledField label="长期摘要预算" hint="Token">
+              <LabeledField label="Long-term Summary Budget" hint="Tokens">
                 <Input type="number" min={128} max={32768} step={128} value={form.context_long_summary_token_budget} onChange={(event) => update({ context_long_summary_token_budget: event.target.value })} />
               </LabeledField>
-              <LabeledField label="近期摘要预算" hint="Token">
+              <LabeledField label="Recent Summary Budget" hint="Tokens">
                 <Input type="number" min={128} max={32768} step={128} value={form.context_medium_summary_token_budget} onChange={(event) => update({ context_medium_summary_token_budget: event.target.value })} />
               </LabeledField>
             </div>
           </div>
           <div className="rounded-[11px] border border-[#e6e9f0] bg-[#fbfbfc] px-[13px] py-[12px]">
-            <p className="text-[12px] font-medium text-[#464c5e]">纳入历史上下文的角色</p>
-            <p className="mt-[3px] text-[11px] leading-[16px] text-muted-foreground">至少保留一种角色；图片只随用户消息进入上下文。</p>
+            <p className="text-[12px] font-medium text-[#464c5e]">Roles Included in Conversation History</p>
+            <p className="mt-[3px] text-[11px] leading-[16px] text-muted-foreground">Keep at least one role; images enter context only with user messages.</p>
             <div className="mt-[10px] grid gap-[8px] sm:grid-cols-2">
-              <SwitchRow label="用户消息" checked={form.context_allowed_roles.includes('user')} onChange={(checked) => update({ context_allowed_roles: toggleContextRole(form.context_allowed_roles, 'user', checked) })} />
-              <SwitchRow label="数字员工回复" checked={form.context_allowed_roles.includes('assistant')} onChange={(checked) => update({ context_allowed_roles: toggleContextRole(form.context_allowed_roles, 'assistant', checked) })} />
+              <SwitchRow label="User Messages" checked={form.context_allowed_roles.includes('user')} onChange={(checked) => update({ context_allowed_roles: toggleContextRole(form.context_allowed_roles, 'user', checked) })} />
+              <SwitchRow label="Digital Employee Replies" checked={form.context_allowed_roles.includes('assistant')} onChange={(checked) => update({ context_allowed_roles: toggleContextRole(form.context_allowed_roles, 'assistant', checked) })} />
             </div>
           </div>
           <div className="grid gap-[14px] md:grid-cols-2">
-            <LabeledField label="长期摘要前缀" hint="注入长期摘要消息时使用，最多 200 字。">
+            <LabeledField label="Long-term Summary Prefix" hint="Used when injecting long-term summary messages, up to 200 characters.">
               <Textarea rows={3} maxLength={200} value={form.context_long_summary_prefix} onChange={(event) => update({ context_long_summary_prefix: event.target.value })} />
             </LabeledField>
-            <LabeledField label="近期摘要前缀" hint="注入近期摘要消息时使用，最多 200 字。">
+            <LabeledField label="Recent Summary Prefix" hint="Used when injecting recent summary messages, up to 200 characters.">
               <Textarea rows={3} maxLength={200} value={form.context_medium_summary_prefix} onChange={(event) => update({ context_medium_summary_prefix: event.target.value })} />
             </LabeledField>
           </div>
         </CardContent>
       </Card>
       <Card className="editor-card settings-card">
-        <CardHeader><CardTitle className="flex items-center gap-[8px]"><ShieldCheck className="size-[16px]" />执行隔离与文件存储</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-[8px]"><ShieldCheck className="size-[16px]" />Execution isolation and file storage</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-[16px]">
-          <SwitchRow label="启用 SRT 沙盒" checked={form.sandbox_enabled} onChange={(next) => update({ sandbox_enabled: next })} hint="仅管理员可修改。打开或关闭后保存将自动重启 StaffDeck。默认关闭。" />
+          <SwitchRow label="Enable SRT sandbox" checked={form.sandbox_enabled} onChange={(next) => update({ sandbox_enabled: next })} hint="Only administrators can change this setting. Saving after enabling or disabling it restarts StaffDeck automatically. Disabled by default." />
           <div className={`whitespace-pre-line rounded-md border px-[12px] py-[10px] text-[12px] leading-[18px] ${sandboxStatus.sandbox_status === 'ready' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : sandboxStatus.sandbox_status === 'degraded' ? 'border-red-300 bg-red-50 text-red-900' : sandboxStatus.sandbox_status === 'disabled' ? 'border-slate-200 bg-slate-50 text-slate-700' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
-            <div className="font-medium">沙盒状态：{sandboxStatus.sandbox_status === 'ready' ? '可用' : sandboxStatus.sandbox_status === 'degraded' ? '已降级为无沙盒（高风险）' : sandboxStatus.sandbox_status === 'disabled' ? '未启用' : '不可用'}</div>
+            <div className="font-medium">Sandbox status: {sandboxStatus.sandbox_status === 'ready' ? 'Available' : sandboxStatus.sandbox_status === 'degraded' ? 'Running without isolation (high risk)' : sandboxStatus.sandbox_status === 'disabled' ? 'Disabled' : 'Unavailable'}</div>
             {sandboxStatus.sandbox_status_message && <div>{sandboxStatus.sandbox_status_message}</div>}
             {sandboxStatus.sandbox_status_remediation && <div>{sandboxStatus.sandbox_status_remediation}</div>}
           </div>
           {setupMessage && <div className="whitespace-pre-line rounded-md border border-amber-200 bg-amber-50 px-[12px] py-[10px] text-[12px] leading-[18px] text-amber-900">{setupMessage}</div>}
-          {!form.sandbox_enabled && <LabeledField label="文件存储目录" hint={`沙盒关闭时，附件、任务文件与生成产物写入此目录。留空使用默认目录${effectiveStoragePath ? `：${effectiveStoragePath}` : ''}。`}><Input value={form.harness_storage_path} onChange={(e) => update({ harness_storage_path: e.target.value })} placeholder={effectiveStoragePath || '/data/staffdeck-files'} /></LabeledField>}
-          {form.sandbox_enabled && <LabeledField label="网络访问" hint="统一影响所有 Harness/SRT 执行。默认联网按运行环境放行；白名单只允许列出的域名；全拒绝禁止外网。">
+          {!form.sandbox_enabled && <LabeledField label="File storage directory" hint={`When the sandbox is disabled, StaffDeck saves attachments, task files and generated artifacts here. Leave blank to use the default directory${effectiveStoragePath ? `: ${effectiveStoragePath}` : ''}.`}><Input value={form.harness_storage_path} onChange={(e) => update({ harness_storage_path: e.target.value })} placeholder={effectiveStoragePath || '/data/staffdeck-files'} /></LabeledField>}
+          {form.sandbox_enabled && <LabeledField label="Network access" hint="Applies to all Harness/SRT runs. Default networking follows the runtime environment, allowlist permits only listed domains, and deny all blocks external network access.">
             <select className="h-[36px] rounded-md border border-input bg-background px-[10px] text-[13px]" value={form.sandbox_network_mode} onChange={(e) => update({ sandbox_network_mode: e.target.value as UiConfigForm['sandbox_network_mode'] })}>
-              <option value="all">默认联网</option><option value="allowlist">白名单</option><option value="deny">全拒绝</option>
+              <option value="all">Default network access</option><option value="allowlist">Allowlist</option><option value="deny">Deny all</option>
             </select>
           </LabeledField>}
-          {form.sandbox_enabled && form.sandbox_network_mode === 'allowlist' && <LabeledField label="允许的域名" hint="每行一个域名，也支持 *.example.com。"><Textarea rows={4} value={form.sandbox_allowed_domains} onChange={(e) => update({ sandbox_allowed_domains: e.target.value })} placeholder="api.example.com\n*.internal.example.com" /></LabeledField>}
-          <p className="text-[11px] leading-[16px] text-muted-foreground">关闭沙盒时，命令仍受 TaskFrame 工作区、运行时长和输出大小限制，但不再使用操作系统级 SRT 隔离。</p>
-          {updatedAt && <span className="text-[12px] text-muted-foreground">最后更新：{formatDateOnly(updatedAt)}</span>}
+          {form.sandbox_enabled && form.sandbox_network_mode === 'allowlist' && <LabeledField label="Allowed domains" hint="Enter one domain per line. Wildcards such as *.example.com are supported."><Textarea rows={4} value={form.sandbox_allowed_domains} onChange={(e) => update({ sandbox_allowed_domains: e.target.value })} placeholder="api.example.com\n*.internal.example.com" /></LabeledField>}
+          <p className="text-[11px] leading-[16px] text-muted-foreground">When the sandbox is disabled, commands remain restricted by the TaskFrame workspace, runtime, and output-size limits, but OS-level SRT isolation is not used.</p>
+          {updatedAt && <span className="text-[12px] text-muted-foreground">Last updated: {formatDateOnly(updatedAt)}</span>}
         </CardContent>
       </Card>
       <Card className="editor-card settings-card">
-        <CardHeader><CardTitle className="flex items-center gap-[8px]"><KeyRound className="size-[16px]" />API 全量密钥</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-[8px]"><KeyRound className="size-[16px]" />Full-access API Key</CardTitle></CardHeader>
         <CardContent className="flex items-center justify-between gap-[20px]">
-          <div><p className="text-[13px] font-medium text-[#2f3442]">管理员账号全量访问</p><p className="mt-[4px] text-[11px] leading-[17px] text-muted-foreground">用于 API 查询当前账号可访问的数字员工与资源。明文密钥只在创建或轮换时展示一次。</p></div>
-          <UIButton variant="outline" onClick={() => setApiKeyOpen(true)}><KeyRound className="size-[15px]" />管理密钥</UIButton>
+          <div><p className="text-[13px] font-medium text-[#2f3442]">Full administrator-account access</p><p className="mt-[4px] text-[11px] leading-[17px] text-muted-foreground">Used by the API to query digital employees and resources accessible to the current account. The plaintext key is shown only once when created or rotated.</p></div>
+          <UIButton variant="outline" onClick={() => setApiKeyOpen(true)}><KeyRound className="size-[15px]" />Manage keys</UIButton>
         </CardContent>
       </Card>
       <AccountApiKeyDialog account={currentUser} open={apiKeyOpen} onClose={() => setApiKeyOpen(false)} />
@@ -280,19 +280,19 @@ export function validateContextSettings(form: UiConfigForm): string | null {
   const mediumSummaryBudget = Number(form.context_medium_summary_token_budget);
   const integerValues = [tokenBudget, recentRoundLimit, longSummaryBudget, mediumSummaryBudget];
   if (![...integerValues, triggerRatio].every(Number.isFinite)) {
-    return '上下文压缩参数必须是数字';
+    return 'Context compaction settings must be numeric';
   }
   if (!integerValues.every(Number.isInteger)) {
-    return 'Token 预算和保留轮数必须是整数';
+    return 'Token budgets and retained rounds must be integers';
   }
   if (tokenBudget < 512 || tokenBudget > 262_144) {
-    return '上下文 Token 预算必须在 512–262144 之间';
+    return 'Context token budget must be between 512 and 262144';
   }
   if (triggerRatio < 0.1 || triggerRatio > 0.95) {
-    return '压缩触发比例必须在 0.10–0.95 之间';
+    return 'Compaction trigger ratio must be between 0.10 and 0.95';
   }
   if (recentRoundLimit < 1 || recentRoundLimit > 50) {
-    return '保留最近对话轮数必须在 1–50 之间';
+    return 'Recent conversation rounds must be between 1 and 50';
   }
   if (
     longSummaryBudget < 128
@@ -300,16 +300,16 @@ export function validateContextSettings(form: UiConfigForm): string | null {
     || mediumSummaryBudget < 128
     || mediumSummaryBudget > 32_768
   ) {
-    return '长期与近期摘要预算必须在 128–32768 之间';
+    return 'Long-term and recent summary budgets must be between 128 and 32768';
   }
   if (longSummaryBudget + mediumSummaryBudget > tokenBudget) {
-    return '长期与近期摘要预算之和不能超过上下文预算';
+    return 'The combined summary budgets cannot exceed the context budget';
   }
   if (form.context_allowed_roles.length === 0) {
-    return '至少保留一种历史消息角色';
+    return 'Keep at least one conversation-history role';
   }
   if (!form.context_long_summary_prefix.trim() || !form.context_medium_summary_prefix.trim()) {
-    return '摘要前缀不能为空';
+    return 'Summary prefixes cannot be empty';
   }
   return null;
 }
@@ -341,5 +341,5 @@ async function waitForApplicationRestart(): Promise<void> {
       await new Promise((resolve) => window.setTimeout(resolve, 1000));
     }
   }
-  throw new Error('StaffDeck 重启超时，请稍后手动刷新页面');
+  throw new Error('StaffDeck restart timed out. Refresh the page manually in a moment.');
 }

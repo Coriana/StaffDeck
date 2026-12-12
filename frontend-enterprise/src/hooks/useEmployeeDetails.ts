@@ -12,7 +12,7 @@ export function useEmployeeDetails(input: AgentProfileRead | null | undefined, o
     const controller = new AbortController();
     api.get<AgentProfileRead>(`/api/enterprise/agents/${encodeURIComponent(input.id)}?tenant_id=${encodeURIComponent(input.tenant_id)}`, { signal: controller.signal })
       .then((row) => { if (!controller.signal.aborted) setDetail(row); })
-      .catch((error) => { if (!controller.signal.aborted) notify.error(error instanceof Error ? error.message : '员工详情加载失败'); });
+      .catch((error) => { if (!controller.signal.aborted) notify.error(error instanceof Error ? error.message : 'Failed to load employee details.'); });
     return () => controller.abort();
   }, [input, open]);
   return input?.metadata?.directory_summary ? (detail?.id === input.id && detail?.tenant_id === input.tenant_id ? detail : null) : input;

@@ -61,7 +61,7 @@ class EngineTurnPlanner:
             try:
                 return self.runner.prompt(
                     phase="plan", model_config=model_config,
-                    system_text=unified_system_prompt() + "\n\n只输出一个 JSON object，不要调用任何工具，不要输出解释。",
+                    system_text=unified_system_prompt() + "\n\nReturn a single JSON object. Do not call tools or add explanations.",
                     user_text=stage_prompt_text(current),
                     engine_session=f"{self.engine_session}-plan{attempt}",
                 )
@@ -122,12 +122,12 @@ def stage_prompt_text(payload: dict[str, Any]) -> str:
                 else ""
             )
             if role in {"user", "assistant"} and text.strip():
-                history.append(f"[{'用户' if role == 'user' else '助手'}] {text.strip()}")
+                history.append(f"[{'User' if role == 'user' else 'Assistant'}] {text.strip()}")
     except Exception:  # noqa: BLE001 - history is best-effort; the stage input still carries the message
         history = []
     body = _as_text(render_stage_user_message(payload))
     if history:
-        return "# 对话历史\n" + "\n".join(history[-40:]) + "\n\n# 本轮阶段输入\n" + body
+        return "# History of dialogue\n" + "\n".join(history[-40:]) + "\n\n# Inputs during current cycle\n" + body
     return body
 
 
@@ -188,7 +188,7 @@ class EngineResponseGenerator:
             phase="reply",
             model_config=model_config,
             system_text=unified_system_prompt()
-            + "\n\n直接输出给用户的最终回复正文，不要调用任何工具。",
+            + "\n\nReturn only the final reply to the user. Do not call tools.",
             user_text=stage_prompt_text(payload),
             engine_session=f"{self.engine_session}-reply",
             **({"on_text": on_text} if on_text is not None else {}),

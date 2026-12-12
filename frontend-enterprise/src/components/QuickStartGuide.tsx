@@ -33,75 +33,75 @@ type QuickStartStep = {
 
 const STEPS: QuickStartStep[] = [
   {
-    title: "配置模型 API Key",
-    description: "模型是数字员工的大脑。点击「新建模型」，填写 Base URL、Model 和 API Key 即可接入。",
+    title: "Configure the Model API Key",
+    description: "The model is the digital employee's brain. Click New Model and enter the Base URL, Model, and API Key to connect it.",
     route: EnterpriseRoute.Models,
     target: "models-create",
     eventName: OPEN_MODEL_CREATE_EVENT,
   },
   {
-    title: "创建你的数字员工",
-    description: "在这里新建数字员工，绑定模型、知识库、技能与 SOP，它就正式上岗了。",
+    title: "Create Your Digital Employee",
+    description: "Create a digital employee here and connect its model, knowledge base, skills, and SOPs to put it to work.",
     route: EnterpriseRoute.Agents,
     target: "route-/enterprise/agents",
     side: "right",
   },
   {
-    title: "开放广场 · 共享与复用",
-    description: "汇集可共享的 SOP、知识库、技能和工具，新建数字员工时可以直接复制作为起点。",
+    title: "Marketplace · Share and Reuse",
+    description: "Find reusable SOPs, knowledge bases, skills, and tools, then copy them as a starting point when creating a digital employee.",
     route: EnterpriseRoute.Platform,
     target: "route-/enterprise/platform",
     side: "right",
   },
   {
-    title: "员工档案 · 一目了然",
-    description: "查看数字员工的基本信息、能力配置和工作情况，像翻真人员工的档案一样。",
+    title: "Employee Profile · Everything at a Glance",
+    description: "Review a digital employee's profile, capabilities, and work status just like a real employee record.",
     route: EnterpriseRoute.Dashboard,
     target: "route-/enterprise/dashboard",
     side: "right",
   },
   {
-    title: "定时任务 · 主动干活",
-    description: "设置周期任务，数字员工到点自动执行，比如每天早上生成日报。",
+    title: "Scheduled Tasks · Work Proactively",
+    description: "Set recurring tasks for digital employees to run automatically, such as generating a daily report every morning.",
     route: EnterpriseRoute.ScheduledTasks,
     target: "route-/enterprise/scheduled-tasks",
     side: "right",
   },
   {
-    title: "记忆 · 越用越懂你",
-    description: "数字员工会记住对话中的关键信息，越用越了解你的业务和习惯。",
+    title: "Memory · Learns as You Work",
+    description: "Digital employees remember key details from conversations and learn more about your business and habits over time.",
     route: EnterpriseRoute.Memories,
     target: "route-/enterprise/memories",
     side: "right",
   },
   {
-    title: "知识库 · 沉淀业务知识",
-    description: "上传文档自动沉淀为结构化知识，回答自带出处，业务口径始终一致。",
+    title: "Knowledge Base · Preserve Business Knowledge",
+    description: "Upload documents as structured knowledge with cited answers and consistent business guidance.",
     route: EnterpriseRoute.Knowledge,
     target: "route-/enterprise/knowledge",
     side: "right",
   },
   {
-    title: "技能 · 扩展它会做的事",
-    description: "这里是通用技能（Skills），扩展数字员工会做的事，支持从 GitHub 等开源社区直接导入。",
+    title: "Skills · Expand What It Can Do",
+    description: "Use general skills to expand what digital employees can do, including direct imports from GitHub and other open-source communities.",
     route: EnterpriseRoute.GeneralSkills,
     target: "route-/enterprise/general-skills",
     side: "right",
   },
   {
-    title: "SOP · 流程型技能",
-    description: "SOP 是流程型技能：数字员工按步骤执行业务流程，可打断、可恢复，比固定的 workflow 更灵活。一句话描述需求，即可快速生成 SOP。",
+    title: "SOP · Process Skills",
+    description: "SOPs are process skills that let digital employees execute business workflows step by step. They can be interrupted and resumed, making them more flexible than fixed workflows. Describe a requirement in one sentence to generate an SOP quickly.",
     route: EnterpriseRoute.Skills,
     target: "route-/enterprise/skills",
     side: "right",
   },
   {
-    title: "去对话端开始协作",
-    description: "一切就绪！去对话端选择数字员工开始对话",
+    title: "Start Collaborating in Chat",
+    description: "Everything is ready. Choose a digital employee in chat and start collaborating.",
     route: EnterpriseRoute.Skills,
     target: "open-chat",
     side: "right",
-    nextLabel: "开始对话",
+    nextLabel: "Start Chatting",
     nextRoute: EnterpriseRoute.Gallery,
   },
 ];
@@ -237,7 +237,7 @@ export default function QuickStartGuide({ isAdmin }: { isAdmin: boolean }) {
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="关闭引导"
+          aria-label="Close Guide"
           onClick={finish}
           className="absolute top-[18px] right-[18px] text-white hover:bg-white/10 hover:text-white"
         >
@@ -262,13 +262,13 @@ export default function QuickStartGuide({ isAdmin }: { isAdmin: boolean }) {
               onClick={step === 0 ? runAction : goPrev}
               className="h-[34px] min-w-[100px] rounded-[10px] border-[0.5px] border-[#6d6d6d] bg-black/20 px-[20px] text-[14px] leading-[22px] font-normal whitespace-nowrap text-white hover:bg-white/10 hover:text-white"
             >
-              {step === 0 ? "立即添加" : "上一步"}
+              {step === 0 ? "Add Now" : "Previous"}
             </Button>
             <Button
               onClick={goNext}
               className="h-[34px] min-w-[100px] rounded-[8px] bg-white px-[16px] text-[14px] leading-[22px] font-normal whitespace-nowrap text-[#29282d] hover:bg-[#f0f0f0] hover:text-[#29282d]"
             >
-              {current.nextLabel || (isLast ? "完成" : "下一步")}
+              {current.nextLabel || (isLast ? "Complete" : "Next")}
             </Button>
           </div>
         </div>

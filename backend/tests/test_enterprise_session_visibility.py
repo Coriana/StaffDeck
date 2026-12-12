@@ -61,7 +61,7 @@ def _seed(db: Session) -> dict[str, User]:
         id="wechat_user_1",
         tenant_id="tenant_demo",
         username="wechat_u1",
-        display_name="微信用户 ab12cd34",
+        display_name="WeChat user ab12cd34",
         password_hash="x",
     )
     db.add_all([admin, owner, member, wechat_user])
@@ -69,7 +69,7 @@ def _seed(db: Session) -> dict[str, User]:
         AgentProfile(
             id="agent_emp",
             tenant_id="tenant_demo",
-            name="客服员工",
+            name="Client service staff",
             metadata_json={"owner_user_id": owner.id},
         )
     )
@@ -77,7 +77,7 @@ def _seed(db: Session) -> dict[str, User]:
         AgentProfile(
             id="agent_overall",
             tenant_id="tenant_demo",
-            name="整体智能体",
+            name="Shared resources",
             is_overall=True,
             metadata_json={},
         )
@@ -89,14 +89,14 @@ def _seed(db: Session) -> dict[str, User]:
                 tenant_id="tenant_demo",
                 user_id=owner.id,
                 agent_id="agent_emp",
-                title="owner 的会话",
+                title="owner Sessions",
             ),
             ChatSession(
                 id="session_member",
                 tenant_id="tenant_demo",
                 user_id=member.id,
                 agent_id="agent_emp",
-                title="member 的会话",
+                title="member Sessions",
             ),
             ChatSession(
                 id="session_channel",
@@ -106,7 +106,7 @@ def _seed(db: Session) -> dict[str, User]:
                 channel="wechat",
                 external_conv_id="wechat_p2p_u1",
                 channel_binding_id="chan_1",
-                title="渠道会话",
+                title="Channel Session",
                 active_skill_id="skill_x",
                 slots_json={"step": "1"},
             ),
@@ -115,7 +115,7 @@ def _seed(db: Session) -> dict[str, User]:
                 tenant_id="tenant_demo",
                 user_id=member.id,
                 agent_id="agent_overall",
-                title="整体员工会话",
+                title="Corporate staff session",
             ),
         ]
     )
@@ -150,7 +150,7 @@ def test_member_only_sees_own_sessions() -> None:
         )
         assert [row["id"] for row in rows] == ["session_member"]
 
-        # 无 agent_id 时 admin 也只看自己
+        # Without agent_id even an administrator sees only their own conversations.
         admin_rows = list_sessions("tenant_demo", agent_id=None, current_user=users["admin"], db=db)
         assert admin_rows == []
 
@@ -164,7 +164,7 @@ def test_enterprise_logs_keep_pilotdeck_sessions_visible() -> None:
                 tenant_id="tenant_demo",
                 user_id=users["member"].id,
                 agent_id="agent_emp",
-                title="PilotDeck 内部协作",
+                title="PilotDeck Internal collaboration",
                 channel="public_api",
             )
         )
@@ -190,17 +190,17 @@ def test_enterprise_logs_keep_pilotdeck_sessions_visible() -> None:
 def test_overall_agent_never_opens_to_non_admin() -> None:
     with _test_session() as db:
         users = _seed(db)
-        # member 即使提供 agent_id 也仅见自己的整体员工会话
+        # Supplying agent_id must not let a member see other users' conversations.
         member_rows = list_sessions(
             "tenant_demo", agent_id="agent_overall", current_user=users["member"], db=db
         )
         assert [row["id"] for row in member_rows] == ["session_overall"]
-        # owner 不是整体员工创建者(is_overall 创建者永不匹配),没有自己的会话则为空
+        # The overall employee has no matching creator, and the owner has no personal chats.
         owner_rows = list_sessions(
             "tenant_demo", agent_id="agent_overall", current_user=users["owner"], db=db
         )
         assert owner_rows == []
-        # admin 可见全部整体员工会话
+        # Administrators can see all conversations for this employee.
         admin_rows = list_sessions(
             "tenant_demo", agent_id="agent_overall", current_user=users["admin"], db=db
         )
@@ -210,7 +210,7 @@ def test_overall_agent_never_opens_to_non_admin() -> None:
 def test_detail_allowed_for_owner_admin_and_agent_creator() -> None:
     with _test_session() as db:
         users = _seed(db)
-        # 会话属主
+        # Conversation owner
         own = get_session_detail(
             "session_member", "tenant_demo", current_user=users["member"], db=db
         )
@@ -220,7 +220,7 @@ def test_detail_allowed_for_owner_admin_and_agent_creator() -> None:
             "session_member", "tenant_demo", current_user=users["admin"], db=db
         )
         assert by_admin["session"]["id"] == "session_member"
-        # agent 创建者查看渠道会话
+        # The employee's creator can view a channel conversation.
         by_creator = get_session_detail(
             "session_channel", "tenant_demo", current_user=users["owner"], db=db
         )
@@ -250,14 +250,14 @@ def test_single_session_json_export_contains_complete_log_envelope() -> None:
                     tenant_id="tenant_demo",
                     session_id="session_channel",
                     role="user",
-                    content="查询报销制度",
+                    content="Access to the reimbursement system",
                 ),
                 Message(
                     id="message_assistant",
                     tenant_id="tenant_demo",
                     session_id="session_channel",
                     role="assistant",
-                    content="这是制度答复",
+                    content="It’s a system response",
                 ),
                 MessageFeedback(
                     tenant_id="tenant_demo",
@@ -302,8 +302,8 @@ def test_single_session_json_export_contains_complete_log_envelope() -> None:
         assert payload["schema_version"] == SESSION_LOG_EXPORT_SCHEMA
         assert payload["item"]["session"]["id"] == "session_channel"
         assert [message["content"] for message in payload["item"]["messages"]] == [
-            "查询报销制度",
-            "这是制度答复",
+            "Access to the reimbursement system",
+            "It’s a system response",
         ]
         assert payload["item"]["feedback"][0]["rating"] == "up"
         assert payload["item"]["events"][0]["payload"] == {"task_id": "task_export"}
@@ -352,7 +352,7 @@ def test_reset_allowed_for_agent_creator_and_admin_only() -> None:
             reset_session("session_channel", "tenant_demo", current_user=users["member"], db=db)
         assert exc_info.value.status_code == 404
 
-        # agent 创建者可重置渠道会话
+        # The employee's creator can reset channel conversations.
         payload = reset_session(
             "session_channel", "tenant_demo", current_user=users["owner"], db=db
         )
@@ -362,7 +362,7 @@ def test_reset_allowed_for_agent_creator_and_admin_only() -> None:
         assert row.slots_json == {}
         assert row.status == "active"
 
-        # admin 也可重置
+        # Administrators can also reset them.
         admin_payload = reset_session(
             "session_member", "tenant_demo", current_user=users["admin"], db=db
         )
@@ -448,19 +448,19 @@ def test_augment_fields_channel_and_identity() -> None:
         channel_row = by_id["session_channel"]
         assert channel_row["channel"] == "wechat"
         assert channel_row["session_username"] == "wechat_u1"
-        assert channel_row["session_display_name"] == "微信用户 ab12cd34"
+        assert channel_row["session_display_name"] == "WeChat user ab12cd34"
 
         web_row = by_id["session_member"]
         assert web_row["channel"] is None
         assert web_row["session_username"] == "member"
         assert web_row["session_display_name"] is None
 
-        # detail 同样带 augment 字段
+        # The detail view includes the same additional fields.
         detail = get_session_detail(
             "session_channel", "tenant_demo", current_user=users["admin"], db=db
         )
         assert detail["session"]["channel"] == "wechat"
-        assert detail["session"]["session_display_name"] == "微信用户 ab12cd34"
+        assert detail["session"]["session_display_name"] == "WeChat user ab12cd34"
 
 
 def test_feedback_scope_matches_agent_session_visibility(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,6 +4,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
+from app.teams.schema import TeamConversationKind
 from app.tools.tool_schema import ToolCall, ToolResult
 
 
@@ -316,6 +317,7 @@ class ChatSessionRead(BaseModel):
     is_scheduled: bool = False
     team_id: Optional[str] = None
     team_name: Optional[str] = None
+    team_conversation_kind: TeamConversationKind | None = None
     created_at: str
     updated_at: str
 

@@ -29,7 +29,7 @@ logger = logging.getLogger("staffdeck.business_compat")
 _ACTOR_TTL_SECONDS = 60
 _MAX_BUFFERED_BODY = 32 * 1024 * 1024
 
-NOT_AVAILABLE = "当前后端未提供此功能"
+NOT_AVAILABLE = "The current backend does not provide this feature"
 
 
 @dataclass
@@ -469,7 +469,7 @@ class BusinessContractMiddleware:
             except Exception:
                 logger.warning("business-compat: projection failed for %s", ctx.get("rel"), exc_info=True)
                 body = json.dumps({'detail': {'code': 'FRONTEND_RESPONSE_INVALID',
-                    'message': '接口响应不符合当前界面契约，请查询资源确认结果，勿重复提交'}}).encode()
+                    'message': 'The response did not match the expected format. Check the resource before retrying.'}}).encode()
                 await send({'type': 'http.response.start', 'status': 502,
                             'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(body)).encode())]})
                 await send({'type': 'http.response.body', 'body': body, 'more_body': False})

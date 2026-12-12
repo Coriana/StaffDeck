@@ -34,7 +34,7 @@ def test_history_survives_revocation_and_authorization_outage(monkeypatch, outag
             id="recipient", tenant_id="tenant_demo", username="recipient", password_hash="x"
         )
         db.add(user)
-        db.add(AgentProfile(id="shared-agent", tenant_id="tenant_demo", name="共享客服"))
+        db.add(AgentProfile(id="shared-agent", tenant_id="tenant_demo", name="Shared customer service"))
         row = ChatSession(
             id="session_revoked", tenant_id="tenant_demo", user_id=user.id, agent_id="shared-agent"
         )
@@ -45,19 +45,19 @@ def test_history_survives_revocation_and_authorization_outage(monkeypatch, outag
                 tenant_id="tenant_demo",
                 session_id=row.id,
                 role="assistant",
-                content="共享撤销前的回复",
+                content="Reply from before access was revoked",
             )
         )
         db.commit()
         detail = chat.get_chat_session(row.id, "tenant_demo", current_user=user, db=db)
         assert detail.agent_available is (None if outage else False)
-        assert detail.agent_name == "共享客服"
+        assert detail.agent_name == "Shared customer service"
         assert (
             chat.list_chat_messages(row.id, "tenant_demo", current_user=user, db=db)[0].content
-            == "共享撤销前的回复"
+            == "Reply from before access was revoked"
         )
         request = ChatTurnRequest(
-            tenant_id="tenant_demo", session_id=row.id, agent_id=row.agent_id, message="继续提问"
+            tenant_id="tenant_demo", session_id=row.id, agent_id=row.agent_id, message="Keep asking questions"
         )
         # Both synchronous and stream entry points must reject before starting any worker.
         with pytest.raises(HTTPException) as caught:
@@ -73,6 +73,12 @@ def test_history_survives_revocation_and_authorization_outage(monkeypatch, outag
 
 
 def test_only_target_staff_denials_are_classified_as_employee_unavailable():
+    assert chat._is_chat_agent_unavailable(
+        PermissionDenied("Employee removed", code="STAFF_NOT_FOUND"), "shared-agent"
+    )
+    assert not chat._is_chat_agent_unavailable(
+        PermissionDenied("This employee is no longer available."), "shared-agent"
+    )
     assert chat._is_chat_agent_unavailable(denied(), "shared-agent")
     assert not chat._is_chat_agent_unavailable(denied(), "another-agent")
     assert not chat._is_chat_agent_unavailable(

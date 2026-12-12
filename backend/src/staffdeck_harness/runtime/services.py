@@ -90,11 +90,11 @@ def runtime_services(db, registry=None):
     if installed is None:
         # Unassembled standalone helpers preserve the existing local behavior.
         if registry and registry.get("engine.harness_v3"):
-            raise ModuleSdkError("运行数据服务未装配", code="RUNTIME_SERVICES_UNAVAILABLE")
+            raise ModuleSdkError("Run data services not assembled", code="RUNTIME_SERVICES_UNAVAILABLE")
         return LocalRuntimeServices(db)
     services = installed.provider.build(db)
     if not callable(getattr(services, "session", None)):
-        raise ModuleSdkError("运行数据服务契约不匹配", code="RUNTIME_SERVICES_INVALID")
+        raise ModuleSdkError("The running data service contract is not matched", code="RUNTIME_SERVICES_INVALID")
     return services
 
 
@@ -115,6 +115,6 @@ def execution_identity(request: Any, session: Any):
     if value is not None:
         if not isinstance(value, ExecutionIdentity) or (value.tenant_id, value.staff_id, value.session_id) != (
                 request.tenant_id, session.agent_id, session.id):
-            raise ModuleSdkError("执行上下文与请求不一致", code="EXECUTION_IDENTITY_MISMATCH")
+            raise ModuleSdkError("The execution context does not match the request.", code="EXECUTION_IDENTITY_MISMATCH")
         return value
     return None

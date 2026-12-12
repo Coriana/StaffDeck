@@ -13,7 +13,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "staff.persona"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -40,8 +40,8 @@ def test_manifest_staff_persona(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == []
     assert d["hooks"] == []
-    assert d["name"] == "员工人设"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Employee persona"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True
@@ -98,13 +98,13 @@ def test_provider_staff_persona_overall_and_tenant_fallback(module, db):
     # no agent and no PersonaConfig row -> None
     assert provider.render(db, "t1", None) is None
     # tenant-level PersonaConfig is the fallback for the overall agent / no agent
-    db.add(PersonaConfig(tenant_id="t1", system_prompt="你是租户助理。"))
+    db.add(PersonaConfig(tenant_id="t1", system_prompt="You’re the tenant assistant."))
     db.commit()
-    assert provider.render(db, "t1", None) == "你是租户助理。"
+    assert provider.render(db, "t1", None) == "You’re the tenant assistant."
     overall = AgentProfile(id="ov", tenant_id="t1", name="Overall", status="active", is_overall=True, persona_prompt=None)
-    assert provider.render(db, "t1", overall) == "你是租户助理。"
-    overall_with_prompt = AgentProfile(id="ov2", tenant_id="t1", name="Overall2", status="active", is_overall=True, persona_prompt="总控人设")
-    assert provider.render(db, "t1", overall_with_prompt) == "总控人设"
+    assert provider.render(db, "t1", overall) == "You’re the tenant assistant."
+    overall_with_prompt = AgentProfile(id="ov2", tenant_id="t1", name="Overall2", status="active", is_overall=True, persona_prompt="General Control")
+    assert provider.render(db, "t1", overall_with_prompt) == "General Control"
 
 
 def test_events_or_pep_staff_persona_is_unguarded_but_slot_is_pep_bound(registry, guard, security_ctx):

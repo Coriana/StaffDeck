@@ -94,8 +94,8 @@ def test_internal_mock_request_adds_service_token_only_for_configured_origin() -
 def test_execute_rejects_tool_not_bound_to_current_employee() -> None:
     with _test_session() as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        owner = AgentProfile(id="agent_owner", tenant_id="tenant_demo", name="员工 A")
-        other = AgentProfile(id="agent_other", tenant_id="tenant_demo", name="员工 B")
+        owner = AgentProfile(id="agent_owner", tenant_id="tenant_demo", name="Employee A")
+        other = AgentProfile(id="agent_other", tenant_id="tenant_demo", name="Employee B")
         tool = Tool(
             id="tool_private",
             tenant_id="tenant_demo",
@@ -268,7 +268,7 @@ def test_execute_a2a_tool_sends_standard_send_message_request(monkeypatch) -> No
 
         result = ToolExecutor(db).execute(
             "tenant_demo",
-            ToolCall(name="a2a.finance", arguments={"query": "查询报销制度"}),
+            ToolCall(name="a2a.finance", arguments={"query": "Access to the reimbursement system"}),
         )
 
     assert result.success is True
@@ -277,7 +277,7 @@ def test_execute_a2a_tool_sends_standard_send_message_request(monkeypatch) -> No
     assert captured["timeout"] == pytest.approx(25, abs=0.01)
     assert captured["headers"]["A2A-Version"] == "1.0"
     assert captured["payload"]["method"] == "SendMessage"
-    assert captured["payload"]["params"]["message"]["parts"] == [{"text": "查询报销制度"}]
+    assert captured["payload"]["params"]["message"]["parts"] == [{"text": "Access to the reimbursement system"}]
 
 
 def test_execute_a2a_waits_for_working_task_and_persists_lifecycle(monkeypatch) -> None:
@@ -548,7 +548,7 @@ def test_execute_a2a_continues_input_required_task_in_same_session(monkeypatch) 
                 "status": {
                     "state": "input-required" if first else "completed",
                     "message": {
-                        "parts": [{"text": "请提供姓名" if first else "张三已查询"}]
+                        "parts": [{"text": "Please provide a name" if first else "Sam Lee asked"}]
                     },
                 },
             }
@@ -576,12 +576,12 @@ def test_execute_a2a_continues_input_required_task_in_same_session(monkeypatch) 
 
         first = ToolExecutor(db).execute(
             "tenant_demo",
-            ToolCall(name="a2a.continue", arguments={"query": "查询员工"}),
+            ToolCall(name="a2a.continue", arguments={"query": "Querying employees"}),
             session_id="session-continue",
         )
         second = ToolExecutor(db).execute(
             "tenant_demo",
-            ToolCall(name="a2a.continue", arguments={"query": "张三"}),
+            ToolCall(name="a2a.continue", arguments={"query": "Sam Lee"}),
             session_id="session-continue",
         )
 
@@ -867,7 +867,7 @@ def test_execute_get_tool_preserves_query_string_when_arguments_empty(monkeypatc
             Tool(
                 tenant_id="tenant_demo",
                 name="weather.forecast",
-                display_name="天气查询",
+                display_name="Weather lookup",
                 method="GET",
                 url=(
                     "https://api.open-meteo.com/v1/forecast"

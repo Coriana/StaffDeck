@@ -34,7 +34,7 @@ def parse_network_policy(value: object | None) -> SandboxNetworkMode:
         return cast(SandboxNetworkMode, normalized)
     raise HarnessExecutionError(
         "SANDBOX_POLICY_INVALID",
-        "租户沙盒网络策略无效，已拒绝执行。",
+        "Could not apply the tenant sandbox network policy. Execution denied.",
     )
 
 
@@ -44,17 +44,17 @@ def diagnostics() -> SandboxDiagnostics:
     if backend is None:
         return SandboxDiagnostics(
             "unavailable", "SANDBOX_UNAVAILABLE",
-            "未检测到可用的 SRT 或 Bubblewrap 沙盒运行时。",
-            "请修复安装或重新安装 StaffDeck。",
+            "No SRT or Bubblewrap sandbox runtime was found.",
+            "Please repair installation or re-install StaffDeck.",
         )
     report = _environment_diagnostics(backend)
     if sys.platform == "win32" and report.status == "unavailable":
         return SandboxDiagnostics(
             "degraded",
             "SANDBOX_UNSANDBOXED_FALLBACK",
-            "安全沙盒不可用，当前已自动降级为无沙盒执行。",
-            "高风险部署：执行可以访问 StaffDeck 进程权限范围内的主机资源。"
-            "生产环境请配置已签名的 Windows SRT，或将 StaffDeck 放入隔离容器/专用虚拟机。",
+            "The sandbox is unavailable. Execution has fallen back to unsandboxed mode.",
+            "High-risk deployment: commands can access host resources with the permissions of the StaffDeck process."
+            "For production, configure signed Windows SRT binaries or run StaffDeck in an isolated container or dedicated virtual machine.",
             backend="unsandboxed",
         )
     return report
@@ -65,17 +65,17 @@ def _environment_diagnostics(backend: str) -> SandboxDiagnostics:
         if backend == "srt" and os.geteuid() == 0:
             return SandboxDiagnostics(
                 "unavailable", "SANDBOX_ROOT_USER",
-                "当前 StaffDeck 由 root 用户运行，Linux SRT 无法安全创建 UID 映射。",
-                "请使用独立的普通服务账号（例如 staffdeck）重启 StaffDeck。",
+                "StaffDeck is running as root. Linux SRT cannot safely map user IDs.",
+                "Restart StaffDeck with a dedicated unprivileged service account, such as staffdeck.",
             )
         userns_clone = _read_int("/proc/sys/kernel/unprivileged_userns_clone")
         max_namespaces = _read_int("/proc/sys/user/max_user_namespaces")
         if userns_clone == 0 or max_namespaces == 0:
             return SandboxDiagnostics(
                 "unavailable", "SANDBOX_USERNS_DISABLED",
-                "当前主机禁止 Linux user namespace，SRT 无法启动。",
-                "请启用 kernel.unprivileged_userns_clone=1，"
-                "并将 user.max_user_namespaces 设置为大于 0。",
+                "Linux user namespaces are disabled on this host. SRT cannot start.",
+                "Set kernel.unprivileged_userns_clone to 1 and "
+                "user.max_user_namespaces to a positive value.",
             )
     if sys.platform == "win32" and backend == "srt":
         resolved = resolve_srt()
@@ -83,18 +83,18 @@ def _environment_diagnostics(backend: str) -> SandboxDiagnostics:
             return SandboxDiagnostics(
                 "unavailable",
                 "SANDBOX_WINDOWS_SETUP_REQUIRED",
-                "Windows 沙盒初始化失败：账户/WFP 尚未就绪，或捆绑的 Node/SRT 运行时未通过 Windows 应用控制校验。",
-                "请先确认安装包中的 node.exe 和 srt-win.exe 均为有效 Authenticode 签名；只有账户或 WFP 未初始化时才需要管理员执行："
+                "Windows sandbox initialization failed. The account or WFP may be unconfigured, or Windows Application Control may have rejected Node or SRT.",
+                "Verify that node.exe and srt-win.exe have valid Authenticode signatures. Only if the account or WFP is uninitialized, run this command as administrator:"
                 f"{windows_install_command()}",
                 backend=backend,
             )
-    return SandboxDiagnostics("ready", None, f"沙盒可用（{backend}）。", backend=backend)
+    return SandboxDiagnostics("ready", None, f"Sandbox available ({backend}).", backend=backend)
 
 
 def windows_install_command() -> str:
     resolved = resolve_srt()
     if resolved is None:
-        return "重新运行 StaffDeck 安装程序以修复沙盒组件"
+        return "Run the StaffDeck installer again to repair the sandbox components."
     node, cli = resolved
     return subprocess.list2cmdline([str(node), str(cli), "windows-install"])
 

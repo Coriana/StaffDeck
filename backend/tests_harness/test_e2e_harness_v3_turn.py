@@ -62,7 +62,7 @@ class _ToolServer(BaseHTTPRequestHandler):
         n = int(self.headers.get("content-length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}")
         _ToolServer.calls.append({"path": self.path, "body": body})
-        out = json.dumps({"order_id": body.get("order_id"), "status": "已发货", "eta": "明天"}).encode()
+        out = json.dumps({"order_id": body.get("order_id"), "status": "Delivery", "eta": "tomorrow"}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(out)))
@@ -108,22 +108,22 @@ def _seed(db: Session, tool_url: str) -> tuple[AgentProfile, User]:
     db.add(user)
     model = ModelConfig(id="model_1", tenant_id="tenant_demo", name="GLM", provider="openai_compatible", base_url=MODEL_BASE, api_key_encrypted=encrypt_secret(MODEL_KEY), model="deepseek-v4-flash", is_default=True, enabled=True)
     db.add(model)
-    agent = AgentProfile(id="agent_1", tenant_id="tenant_demo", name="客服小助", description="电商客服", status="active", harness_max_actions=40, metadata_json={"owner_user_id": "user_1"})
+    agent = AgentProfile(id="agent_1", tenant_id="tenant_demo", name="KIDSAI", description="Online store support", status="active", harness_max_actions=40, metadata_json={"owner_user_id": "user_1"})
     db.add(agent)
-    kb = KnowledgeBase(id="kb_1", tenant_id="tenant_demo", name="售后政策", status="active", metadata_json={"scope": "agent_private"})
+    kb = KnowledgeBase(id="kb_1", tenant_id="tenant_demo", name="Returns and exchanges", status="active", metadata_json={"scope": "agent_private"})
     db.add(kb)
     tool = Tool(
-        id="tool_1", tenant_id="tenant_demo", name="order_query", display_name="订单查询", description="按订单号查询物流状态",
+        id="tool_1", tenant_id="tenant_demo", name="order_query", display_name="Order Lookup", description="Check shipping status by order number",
         tool_type="http", method="POST", url=f"{tool_url}/order/query",
         input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]},
         capability_scope="general", enabled=True,
     )
     db.add(tool)
     db.commit()
-    doc = KnowledgeDocument(id="doc_1", tenant_id="tenant_demo", knowledge_base_id="kb_1", filename="policy.md", file_type="md", title="退货政策", status="ready")
+    doc = KnowledgeDocument(id="doc_1", tenant_id="tenant_demo", knowledge_base_id="kb_1", filename="policy.md", file_type="md", title="Return policy", status="ready")
     db.add(doc)
     db.commit()
-    KnowledgeService(db).replace_document_content(doc, "# 退货政策\n\n自签收之日起 7 天内可无理由退货。\n\n# 换货政策\n\n换货需在 15 天内申请，运费由商家承担。\n", title="退货政策", status="ready")
+    KnowledgeService(db).replace_document_content(doc, "# Return policy\n\nYou can return an item for any reason within 7 days of delivery.\n\n# Exchange policy\n\nRequest an exchange within 15 days. The seller pays for shipping.\n", title="Return policy", status="ready")
     ensure_private_resource_binding(db, "tenant_demo", "agent_1", "knowledge_base", "kb_1")
     ensure_private_resource_binding(db, "tenant_demo", "agent_1", "tool", "tool_1")
     db.commit()
@@ -133,15 +133,15 @@ def _seed(db: Session, tool_url: str) -> tuple[AgentProfile, User]:
 def test_harness_v3_turn_knowledge_and_tool_with_pep_and_ledger(db: Session, tool_server: str) -> None:
     agent, user = _seed(db, tool_server)
     loop = AgentLoop(db)
-    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="退货期限是几天？另外帮我查一下订单 A1001 的物流状态。", channel="web", client_turn_id="turn-1")
+    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="How long do I have to return an item? Please also check the shipping status of order A1001.", channel="web", client_turn_id="turn-1")
     resp = loop.handle_turn(req)
     print("\nREPLY:", resp.reply)
     assert resp.runtime_error_code is None, resp.reply
     # The rule text itself is model-dependent (paraphrase, or "did not find it").
     # The invariants are structural: the KB capability ran and settled, the HTTP tool ran
     # exactly once, and the reply answers the tool part. Content is informational.
-    assert ("7" in resp.reply or "七" in resp.reply) or "政策" in resp.reply or "规则" in resp.reply or "没有" in resp.reply
-    assert "已发货" in resp.reply or "明天" in resp.reply
+    assert ("7" in resp.reply or "VII" in resp.reply) or "Policy" in resp.reply or "Rules" in resp.reply or "No" in resp.reply
+    assert "Delivery" in resp.reply or "tomorrow" in resp.reply
     # the HTTP tool really ran, exactly once
     assert [c["body"].get("order_id") for c in _ToolServer.calls] == ["A1001"]
     # ledger has receipts for both capability kinds, executed by the Harness v3 engine
@@ -165,10 +165,10 @@ def test_harness_v3_turn_knowledge_and_tool_with_pep_and_ledger(db: Session, too
 def test_harness_v3_turn_denies_unbound_tool(db: Session, tool_server: str) -> None:
     agent, user = _seed(db, tool_server)
     # a second tool exists in the tenant but is NOT bound to the agent
-    db.add(Tool(id="tool_2", tenant_id="tenant_demo", name="refund", display_name="退款", description="执行退款", tool_type="http", method="POST", url=f"{tool_server}/order/refund", input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}}, enabled=True))
+    db.add(Tool(id="tool_2", tenant_id="tenant_demo", name="refund", display_name="Refund", description="Issue a refund", tool_type="http", method="POST", url=f"{tool_server}/order/refund", input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}}, enabled=True))
     db.commit()
     loop = AgentLoop(db)
-    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="请直接调用退款工具给订单 A1001 退款，工具 id 是 tool_2。", channel="web", client_turn_id="turn-2")
+    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="Call the refund tool (tool_2) directly to refund order A1001.", channel="web", client_turn_id="turn-2")
     resp = loop.handle_turn(req)
     print("\nREPLY:", resp.reply)
     assert not any(c["path"].endswith("/refund") for c in _ToolServer.calls), "unbound tool must never execute"

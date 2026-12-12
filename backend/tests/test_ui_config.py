@@ -28,7 +28,7 @@ def test_runtime_settings_action_limit_matches_backend_contract() -> None:
 
 
 def test_context_runtime_settings_validate_related_limits() -> None:
-    with pytest.raises(ValidationError, match="不能超过上下文预算"):
+    with pytest.raises(ValidationError, match="cannot exceed the context budget"):
         UIConfigUpdateRequest(
             tenant_id="tenant_demo",
             context_token_budget=1_000,
@@ -53,8 +53,8 @@ def test_agent_loop_reads_tenant_context_runtime_settings() -> None:
                 context_long_summary_token_budget=3_000,
                 context_medium_summary_token_budget=2_000,
                 context_allowed_roles=["assistant"],
-                context_long_summary_prefix="长期：",
-                context_medium_summary_prefix="近期：",
+                context_long_summary_prefix="Long-term:",
+                context_medium_summary_prefix="Recent:",
             )
 
     loop = object.__new__(AgentLoop)
@@ -66,8 +66,8 @@ def test_agent_loop_reads_tenant_context_runtime_settings() -> None:
     assert settings.compaction_trigger_ratio == 0.55
     assert settings.recent_round_limit == 9
     assert settings.allowed_roles == frozenset({"assistant"})
-    assert settings.long_summary_prefix == "长期："
-    assert settings.medium_summary_prefix == "近期："
+    assert settings.long_summary_prefix == "Long-term:"
+    assert settings.medium_summary_prefix == "Recent:"
 
 
 def test_agent_loop_honors_runtime_settings_action_limit() -> None:
@@ -90,7 +90,7 @@ def test_ui_config_read_fails_closed_for_unknown_network_policy(
         lambda: SandboxDiagnostics(
             status="ready",
             code=None,
-            message="沙盒可用（srt）。",
+            message="Sandbox available (srt).",
             backend="srt",
         ),
     )
@@ -133,7 +133,7 @@ def test_windows_setup_prompt_is_based_on_backend_host(
     result = ui_config_read(UIConfig(tenant_id="tenant_demo", sandbox_enabled=True))
 
     assert result.sandbox_setup_required is True
-    assert "PowerShell 或 CMD" in (result.sandbox_setup_instructions or "")
+    assert "PowerShell or Command Prompt" in (result.sandbox_setup_instructions or "")
     assert "node srt-cli.js windows-install" in (result.sandbox_setup_instructions or "")
 
 
@@ -223,8 +223,8 @@ def test_context_runtime_settings_persist_without_restart(
                 context_long_summary_token_budget=5_000,
                 context_medium_summary_token_budget=3_000,
                 context_allowed_roles=["user"],
-                context_long_summary_prefix="长期记忆：",
-                context_medium_summary_prefix="近期记忆：",
+                context_long_summary_prefix="Long-term memory:",
+                context_medium_summary_prefix="Recent memory:",
             ),
             db,
             admin,
@@ -234,7 +234,7 @@ def test_context_runtime_settings_persist_without_restart(
     assert result.context_compaction_trigger_ratio == 0.65
     assert result.context_recent_round_limit == 8
     assert result.context_allowed_roles == ["user"]
-    assert result.context_long_summary_prefix == "长期记忆："
-    assert result.context_medium_summary_prefix == "近期记忆："
+    assert result.context_long_summary_prefix == "Long-term memory:"
+    assert result.context_medium_summary_prefix == "Recent memory:"
     assert result.restart_scheduled is False
     assert scheduled == []

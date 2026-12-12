@@ -14,32 +14,32 @@ def validate_compatibility(registry):
         if item.slot == SlotName.MODULE_MANAGEMENT:
             domain = meta.get('management_domain')
             if domain not in {'staff', 'sop', 'skill', 'knowledge', 'tool'}:
-                raise ContractIncompatible(f'{item.manifest.name}：必须声明受支持的管理操作域')
+                raise ContractIncompatible(f'{item.manifest.name}: Specify a supported management domain.')
             if domain in management_domains:
-                raise ContractIncompatible(f'{domain} 管理操作存在多个实现，请明确选择')
+                raise ContractIncompatible(f'Multiple providers support management operations for {domain}. Select one explicitly.')
             management_domains[domain] = item.manifest.module_id
         missing_slots = [slot for slot in meta.get("requires_slots", ()) if registry.provider(SlotName(slot)) is None]
         if missing_slots:
-            raise ContractIncompatible(f"{item.manifest.name}：缺少必要接口 {', '.join(missing_slots)}", details={"module_id": item.manifest.module_id, "missing_slots": missing_slots})
+            raise ContractIncompatible(f"{item.manifest.name}: Missing required interfaces: {', '.join(missing_slots)}", details={"module_id": item.manifest.module_id, "missing_slots": missing_slots})
         for slot, required in meta.get('requires_slot_features', {}).items():
             selected = registry.provider(SlotName(slot))
             available = set(selected.manifest.metadata.get('exports_features', ())) if selected else set()
             missing_contracts = set(required) - available
             if missing_contracts:
-                raise ContractIncompatible(f'{item.manifest.name}：所选 {slot} 不满足契约 {sorted(missing_contracts)}',
+                raise ContractIncompatible(f'{item.manifest.name}: The selected {slot} provider does not support these contracts: {sorted(missing_contracts)}',
                     details={'module_id': item.manifest.module_id, 'slot': slot,
                              'missing_contracts': sorted(missing_contracts)})
         if 'staff.binding-management/v1' in meta.get('exports_features', ()) and not callable(getattr(item.provider, 'binding_manager', None)):
-            raise ContractIncompatible(f'{item.manifest.name}：声明了员工绑定契约但未实现 binding_manager')
+            raise ContractIncompatible(f'{item.manifest.name}: Staff binding management requires a binding_manager method.')
         missing = set(meta.get("requires_features", ())) - features
         conflicts = set(meta.get("conflicts_features", ())) & features
         if missing or conflicts:
             providers = {feature: [candidate.manifest.name for candidate in registry.installed()
                           if feature in candidate.manifest.metadata.get("exports_features", ())]
                          for feature in sorted(missing)}
-            hint = "；".join(f"缺少 {' / '.join(names) if names else feature}" for feature, names in providers.items())
+            hint = "; ".join(f"Missing {' / '.join(names) if names else feature}" for feature, names in providers.items())
             raise ContractIncompatible(
-                f"{item.manifest.name}：{hint or '存在不兼容模块'}。请调整依赖模块或停用此可选模块。"
+                f"{item.manifest.name}: {hint or 'Conflicting modules are enabled'}. Reconfigure or disable this module."
                 f" ({item.manifest.module_id}: incompatible assembly; missing={sorted(missing)}, conflicts={sorted(conflicts)})",
                 details={"module_id": item.manifest.module_id, "missing_features": sorted(missing),
                          "conflicting_features": sorted(conflicts), "missing_providers": providers},

@@ -14,14 +14,14 @@ _warned_fallback_key = False
 
 
 def _fernet_key() -> bytes:
-    """渠道凭证加密密钥：CHANNEL_SECRET 缺省时由 APP_SECRET 派生（仅开发兜底）。"""
+    """Channel certificate encryption key: CHANNEL_SECRET By default APP_SECRET Pumpkin (Only develop the bottom)."""
     global _warned_fallback_key
     settings = get_settings()
     secret = settings.channel_secret
     if not secret:
         if not _warned_fallback_key:
             _warned_fallback_key = True
-            logger.warning("CHANNEL_SECRET 未配置，渠道凭证改用 APP_SECRET 派生密钥加密，生产环境请务必配置")
+            logger.warning("CHANNEL_SECRET is unset. Encrypting channel credentials with a key derived from APP_SECRET. Set CHANNEL_SECRET in production.")
         secret = f"{settings.app_secret}:channel"
     digest = hashlib.sha256(secret.encode("utf-8")).digest()
     return base64.urlsafe_b64encode(digest)

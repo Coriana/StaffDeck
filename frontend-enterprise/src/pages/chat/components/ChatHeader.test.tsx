@@ -3,7 +3,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import type { ChatSession, TeamRead } from '@/types';
 
 import type { UseChatSession } from '../useChatSession';
@@ -12,7 +11,7 @@ import ChatHeader from './ChatHeader';
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
+  name: 'Growth Team',
   description: '',
   owner_user_id: 'user-1',
   config: {},
@@ -48,9 +47,9 @@ function buildChat(session: Partial<ChatSession>): UseChatSession {
 
 function renderHeader(chat: UseChatSession) {
   return render(
-    <I18nProvider>
+    <>
       <ChatHeader chat={chat} />
-    </I18nProvider>,
+    </>,
   );
 }
 
@@ -62,7 +61,7 @@ afterEach(() => {
 describe('ChatHeader team badge', () => {
   it('keeps header controls below the native desktop drag region', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([team])));
-    const { container } = renderHeader(buildChat({ title: '计划讨论' }));
+    const { container } = renderHeader(buildChat({ title: 'Planning discussion' }));
     const headerClassName = container.firstElementChild?.className || '';
 
     expect(headerClassName).toContain('h-[88px]');
@@ -71,38 +70,44 @@ describe('ChatHeader team badge', () => {
 
   it('shows the team name and group-chat badge when present', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([team])));
-    renderHeader(buildChat({ title: '计划讨论', team_id: 'team-1', team_name: '增长团队' }));
+    renderHeader(buildChat({ title: 'Planning discussion', team_id: 'team-1', team_name: 'Growth Team' }));
 
-    expect(screen.getByText('增长团队')).toBeTruthy();
-    expect(screen.getByText('群聊')).toBeTruthy();
+    expect(screen.getByText('Growth Team')).toBeTruthy();
+    expect(screen.getByText('Group chat')).toBeTruthy();
   });
 
   it('hides the legacy project-lead session title behind the group identity', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([team])));
-    renderHeader(buildChat({ title: '增长团队 · TL 对话', team_id: 'team-1', team_name: '增长团队' }));
+    renderHeader(buildChat({ title: 'Growth Team · TL Chat', team_id: 'team-1', team_name: 'Growth Team' }));
 
-    expect(screen.getByText('增长团队')).toBeTruthy();
-    expect(screen.getByText('群聊')).toBeTruthy();
-    expect(screen.queryByText('增长团队 · TL 对话')).toBeNull();
+    expect(screen.getByText('Growth Team')).toBeTruthy();
+    expect(screen.getByText('Group chat')).toBeTruthy();
+    expect(screen.queryByText('Growth Team · TL Chat')).toBeNull();
   });
 
   it('resolves the team name from the teams list when team_name is missing', async () => {
     const fetchMock = vi.fn(async () => jsonResponse([team]));
     vi.stubGlobal('fetch', fetchMock);
-    renderHeader(buildChat({ title: '计划讨论', team_id: 'team-1' }));
+    renderHeader(buildChat({ title: 'Planning discussion', team_id: 'team-1' }));
 
-    expect((await screen.findByText('增长团队')).textContent).toBeTruthy();
-    expect(screen.getByText('群聊')).toBeTruthy();
+    expect((await screen.findByText('Growth Team')).textContent).toBeTruthy();
+    expect(screen.getByText('Group chat')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/enterprise/teams?tenant_id='),
       expect.anything(),
     );
   });
 
+  it('preserves a custom team title when the directory has no name for the team', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([])));
+    renderHeader(buildChat({ title: 'Team planning · TL Chat', team_id: 'team-1', team_conversation_kind: 'tl_chat' }));
+    expect(await screen.findByText('Team planning · TL Chat')).toBeTruthy();
+  });
+
   it('renders no badge for regular employee sessions', () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([team])));
-    renderHeader(buildChat({ title: '计划讨论' }));
+    renderHeader(buildChat({ title: 'Planning discussion' }));
 
-    expect(screen.queryByText(/团队/)).toBeNull();
+    expect(screen.queryByText(/Team/)).toBeNull();
   });
 });

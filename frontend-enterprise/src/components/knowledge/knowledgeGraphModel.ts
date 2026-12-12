@@ -123,12 +123,12 @@ export function buildKnowledgeGraph(
 }
 
 export function knowledgeConceptMatches(concept: KnowledgeConceptRead, rawQuery: string): boolean {
-  const query = rawQuery.trim().toLocaleLowerCase();
+  const query = rawQuery.trim().toLowerCase();
   if (!query) return true;
   const tags = Array.isArray(concept.frontmatter?.tags) ? concept.frontmatter.tags : [];
   return [concept.title, concept.concept_id, ...tags]
     .filter((value) => typeof value === 'string')
-    .some((value) => String(value).toLocaleLowerCase().includes(query));
+    .some((value) => String(value).toLowerCase().includes(query));
 }
 
 export function knowledgeConceptPreviewMarkdown(
@@ -304,7 +304,7 @@ function normalizeHeadingText(value: string): string {
     .replace(/[`*_~]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .toLocaleLowerCase();
+    .toLowerCase();
 }
 
 function truncateMarkdownAtBlockBoundary(markdown: string, characterLimit: number): string {

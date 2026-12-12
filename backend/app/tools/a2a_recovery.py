@@ -43,7 +43,7 @@ def _recover_one(run_id: str) -> None:
             run.status = "failed"
             run.error_json = {
                 "code": "A2A_RECOVERY_INVALID",
-                "message": "A2A 恢复记录缺少 tool_id 或 invocation_id。",
+                "message": "A2A Recovery records are missing tool_id or invocation_id.",
             }
             run.finished_at = utc_now()
             run.updated_at = utc_now()
@@ -55,7 +55,7 @@ def _recover_one(run_id: str) -> None:
             run.status = "failed"
             run.error_json = {
                 "code": "A2A_RECOVERY_TOOL_MISSING",
-                "message": "A2A 恢复记录关联的工具已不存在。",
+                "message": "The tool referenced by the A2A recovery record no longer exists.",
             }
             run.finished_at = utc_now()
             run.updated_at = utc_now()

@@ -16,4 +16,4 @@ def team_module_enabled(db=None, *, registry=None) -> bool:
 
 def require_team_module(db=None, *, registry=None) -> None:
     if not team_module_enabled(db, registry=registry):
-        raise ModuleSdkError("团队协作模块未启用，待处理任务已保留", code="TEAM_MODULE_DISABLED")
+        raise ModuleSdkError("Team collaboration is disabled. Pending tasks have been retained.", code="TEAM_MODULE_DISABLED")

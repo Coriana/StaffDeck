@@ -78,8 +78,8 @@ def enrich_turn_traces_with_timings(
                 {
                     "id": "response_generation",
                     "kind": "decision",
-                    "text": "生成最终回复",
-                    "detail": f"模型调用 {len(response_spans)} 次",
+                    "text": "Generate final response",
+                    "detail": f"Model calls: {len(response_spans)}",
                     "state": "completed",
                 }
             )
@@ -253,22 +253,22 @@ def _harness_model_call_text(
     call_count: int,
 ) -> str:
     action_text = str(action_line.get("text") or "")
-    if action_line.get("kind") == "tool" or "能力调用" in action_text:
-        decision = "决定调用能力"
-    elif action_text == "整理任务结果":
-        decision = "决定完成任务"
+    if action_line.get("kind") == "tool" or "Capability calls" in action_text:
+        decision = "Call a capability"
+    elif action_text == "Compile task results":
+        decision = "Complete the task"
     else:
-        decision = "模型决策"
-    retry = f"（尝试 {call_index}/{call_count}）" if call_count > 1 else ""
-    return f"第 {iteration} 轮{decision}{retry}"
+        decision = "Model decision"
+    retry = f" (attempt {call_index}/{call_count})" if call_count > 1 else ""
+    return f"Turn {iteration}: {decision}{retry}"
 
 
 def _harness_model_call_detail(span: _ModelSpan) -> str:
-    parts = ["Harness 模型决策"]
+    parts = ["Harness model decision"]
     if span.json_max_attempts > 1:
-        parts.append(f"JSON 尝试 {span.json_attempt}/{span.json_max_attempts}")
+        parts.append(f"JSON attempt {span.json_attempt}/{span.json_max_attempts}")
     if span.request_max_attempts > 1:
-        parts.append(f"请求尝试 {span.request_attempt}/{span.request_max_attempts}")
+        parts.append(f"Request attempt {span.request_attempt}/{span.request_max_attempts}")
     return " · ".join(parts)
 
 

@@ -40,35 +40,35 @@
       {
         "key": "it",
         "name": "IT",
-        "description": "处理账号权限、设备申领、常见故障排查等 IT 服务请求，能按 SOP 分流工单、调用内部系统接口开通权限，复杂问题转交人工工程师。",
+        "description": "Handles account access, equipment requests and troubleshooting. Routes tickets, grants approved permissions and escalates complex problems to an engineer.",
         "persona_prompt": "",
         "harness_max_actions": 32
       },
       {
         "key": "hr",
-        "name": "人事",
-        "description": "面向全体在职员工的 HR 服务窗口，解答假期、社保公积金、薪酬福利、考勤等高频制度问题，可发起请假 / 开具在职证明等事务申请，遇到超出制度规定或需要人工判断的情形交还给 HR 负责人。",
+        "name": "HR",
+        "description": "Answers questions about leave, attendance, benefits, insurance and pay. Handles leave requests and employment letters, referring policy exceptions and judgment calls to HR.",
         "persona_prompt": "",
         "harness_max_actions": 32
       },
       {
         "key": "administration",
-        "name": "行政",
-        "description": "统筹会议室预订、办公用品申领、用章申请等行政事务，把琐碎的事务性沟通标准化，让行政团队从重复问答中解放出来。",
+        "name": "Administration",
+        "description": "Coordinates meeting room reservations, office supplies and company seal requests, and answers routine office questions.",
         "persona_prompt": "",
         "harness_max_actions": 32
       },
       {
         "key": "finance",
-        "name": "财务",
-        "description": "熟悉公司报销、差旅、预算与发票全流程，能解答报销政策、核对单据合规性、发起报销与额度查询，遇到超标或特殊情形时把问题带上下文交还给财务负责人。",
+        "name": "Finance",
+        "description": "Answers travel, expense and invoice questions, checks supporting documents, submits claims and looks up allowances. Refers exceptions to the head of Finance with supporting details.",
         "persona_prompt": "",
         "harness_max_actions": 32
       },
       {
         "key": "legal",
-        "name": "法务",
-        "description": "覆盖合同审查、条款风险识别与合规咨询，依据企业合规制度和历史判例给出审查意见，遇到高风险或无先例的条款自动升级给法务专员。",
+        "name": "Legal",
+        "description": "Reviews contracts, identifies risky clauses and explains compliance requirements using company policy and precedents. Escalates high-risk or unprecedented terms to legal counsel.",
         "persona_prompt": "",
         "harness_max_actions": 32
       }

@@ -88,16 +88,16 @@ class KnowledgeFacade:
         args = dict(inv.arguments)
         query = str(args.get("query") or "").strip()
         if not query:
-            return ModuleResult.fail("INVALID_ARGUMENTS", "知识检索 query 不能为空。")
+            return ModuleResult.fail("INVALID_ARGUMENTS", "Enter a knowledge search query.")
         requested = {str(i) for i in (args.get("knowledge_base_ids") or []) if str(i).strip()}
         selected = sorted(requested & allowed_ids) if requested else sorted(allowed_ids)
         if requested and not selected:
-            return ModuleResult.fail("KNOWLEDGE_NOT_AVAILABLE", "请求的知识库不在当前激活范围内。")
+            return ModuleResult.fail("KNOWLEDGE_NOT_AVAILABLE", "The requested knowledge base is outside the active scope.")
         db, ctx = self.d.db, inv.context
         for kb_id in selected:
             row = db.get(KnowledgeBase, kb_id)
             if row is None or row.tenant_id != ctx.tenant_id or row.status == "deleted":
-                return ModuleResult.fail("CAPABILITY_AUTHORIZATION_REVOKED", f"知识库 {kb_id} 已不可用。")
+                return ModuleResult.fail("CAPABILITY_AUTHORIZATION_REVOKED", f"Knowledge base {kb_id} is no longer available.")
             ref = projection.live_resource_ref(db, ctx.tenant_id, "knowledge_base", row, agent=self.d.agent_row)
             self.d.guard.require(self.d.security_context, "knowledge.search/v1", ref)
         versions = [str((version_by_base or {}).get(k) or "") for k in selected]
@@ -136,15 +136,15 @@ class GeneralSkillFacade:
         skill_id = str(args.get("skill_id") or inv.binding_id or "")
         row = db.get(GeneralSkill, skill_id) if skill_id else None
         if row is None or row.tenant_id != ctx.tenant_id or row.status != "published":
-            return ModuleResult.fail("SKILL_NOT_AVAILABLE", "通用技能当前不可用。")
+            return ModuleResult.fail("SKILL_NOT_AVAILABLE", "This general skill is unavailable.")
         if expected_digest and general_skill_snapshot_digest(row) != expected_digest:
-            return ModuleResult.fail("CAPABILITY_SNAPSHOT_CHANGED", "通用技能内容在激活后发生变化，请重新规划。")
+            return ModuleResult.fail("CAPABILITY_SNAPSHOT_CHANGED", "The general skill changed after activation. Replan the task.")
         ref = projection.live_resource_ref(db, ctx.tenant_id, "general_skill", row, agent=self.d.agent_row)
         self.d.guard.require(self.d.security_context, "general_skill.consume/v1", ref)
         query = str(args.get("query") or "").strip()
         operation = str(args.get("operation") or "read").lower()
         if operation not in {"read", "execute"}:
-            return ModuleResult.fail("INVALID_ARGUMENTS", "通用技能 operation 只能是 read。")
+            return ModuleResult.fail("INVALID_ARGUMENTS", "General skill operations are read-only.")
         package = package_from_row(row)
         package_root, file_paths = (self.workspace.materialize_package(ctx, package) if self.workspace else
                                    _materialize_general_skill_package(self.workspace_root, package))
@@ -164,7 +164,7 @@ class GeneralSkillFacade:
         }
         if operation == "execute":
             data["requested_operation"] = "execute"
-            data["compatibility_notice"] = "execute 已弃用并安全降级为 read。"
+            data["compatibility_notice"] = "The execute operation is deprecated. The skill was opened in read-only mode."
         self.d.emit("general_skill_trace", {"skill_slug": row.slug, "skill_name": row.name, "operation": "read", "phase": "instructions_loaded"})
         return ModuleResult.ok(data)
 
@@ -183,9 +183,9 @@ class ToolFacade:
         tool_id = str(args.pop("tool_id", None) or inv.binding_id or "")
         row = db.get(Tool, tool_id) if tool_id else None
         if row is None or row.tenant_id != ctx.tenant_id or not row.enabled:
-            return ModuleResult.fail("TOOL_NOT_AVAILABLE", "工具当前不可用。")
+            return ModuleResult.fail("TOOL_NOT_AVAILABLE", "Tools are not currently available.")
         if expected_digest and tool_snapshot_digest(db, row) != expected_digest:
-            return ModuleResult.fail("CAPABILITY_SNAPSHOT_CHANGED", "工具配置在激活后发生变化，请重新规划。")
+            return ModuleResult.fail("CAPABILITY_SNAPSHOT_CHANGED", "The tool configuration changed after activation. Replan the task.")
         ref = projection.live_resource_ref(db, ctx.tenant_id, "tool", row, agent=self.d.agent_row)
         op = {"http": "tool.invoke/v1", "mcp": "mcp.invoke/v1", "a2a": "a2a.invoke/v1"}.get(row.tool_type, "tool.invoke/v1")
         self.d.guard.require(self.d.security_context, op, ref)
@@ -212,7 +212,7 @@ class ToolFacade:
         payload.pop("mcp_metadata", None)
         if payload.get("success") is not True:
             err = payload.get("error") or {}
-            return ModuleResult.fail(str(err.get("code") or "TOOL_ERROR"), str(err.get("message") or "工具调用失败"), extensions={"raw": payload})
+            return ModuleResult.fail(str(err.get("code") or "TOOL_ERROR"), str(err.get("message") or "Tool Call Failed"), extensions={"raw": payload})
         if isinstance(app_descriptor, dict):
             app_descriptor["initial_result"] = payload.get("data")
             self.d.emit("harness_mcp_app_view", {"tool_name": row.name, "mcp_app": app_descriptor})
@@ -259,7 +259,7 @@ class SandboxFacade:
         self.d.guard.require(self.d.security_context, "sandbox.execute/v1", ref)
         name = str(inv.arguments.get("tool") or "")
         if not name:
-            return ModuleResult.fail("INVALID_ARGUMENTS", "沙箱工具名（tool）不能为空。")
+            return ModuleResult.fail("INVALID_ARGUMENTS", "Specify the sandbox tool name in the tool field.")
         args = dict(inv.arguments.get("arguments") or {})
         result = self._executor.execute(self._context, HarnessToolCall(call_id=inv.invocation_id, name=name, arguments=args))
         if not result.success:
@@ -272,13 +272,13 @@ class SandboxFacade:
             # These validated public diagnostics must be in error, not private extensions:
             # Bridge deliberately never exports arbitrary extension fields to the model.
             return ModuleResult(success=False, error={"code": err.code if err else "SANDBOX_ERROR",
-                "message": err.message if err else "沙箱执行失败", "details": details})
+                "message": err.message if err else "Sandbox execution failed", "details": details})
         data = dict(result.data or {})
         if name in {"exec_command", "run_skill_script"} and data.get("ok") is not True:
             timed_out = bool(data.get("timed_out"))
             return ModuleResult(success=False, error={
                 "code": "COMMAND_TIMEOUT" if timed_out else "COMMAND_EXIT_NONZERO",
-                "message": "受控进程执行超时。" if timed_out else "受控进程执行完成，但返回了非零退出码。",
+                "message": "Controlled process execution timed out." if timed_out else "The process exited with a nonzero status.",
                 "details": {"tool": name, "result": data},
             })
         return ModuleResult.ok(data)

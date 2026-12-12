@@ -5,12 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SearchableSelect from './SearchableSelect';
-import { I18nProvider } from '@/i18n';
 
 const options = [
-  { value: 'u1', label: '张三', keywords: ['zhangsan'] },
-  { value: 'u2', label: '李四', keywords: ['lisi'] },
-  { value: 'u3', label: '王五', keywords: ['wangwu'] },
+  { value: 'u1', label: 'Sam Lee', keywords: ['zhangsan'] },
+  { value: 'u2', label: 'Kim Patel', keywords: ['lisi'] },
+  { value: 'u3', label: 'Alex Taylor', keywords: ['wangwu'] },
 ];
 
 function renderSelect(props: Partial<React.ComponentProps<typeof SearchableSelect>> = {}) {
@@ -18,17 +17,17 @@ function renderSelect(props: Partial<React.ComponentProps<typeof SearchableSelec
   return {
     onValueChange,
     ...render(
-      <I18nProvider>
+      <>
         <SearchableSelect
           value=""
           onValueChange={onValueChange}
           options={options}
-          placeholder="选择内部成员"
-          searchPlaceholder="搜索成员"
-          emptyText="无匹配成员"
+          placeholder="Select Internal Member"
+          searchPlaceholder="Search members"
+          emptyText="No matching members"
           {...props}
         />
-      </I18nProvider>,
+      </>,
     ),
   };
 }
@@ -43,21 +42,20 @@ describe('SearchableSelect', () => {
     const { onValueChange } = renderSelect();
 
     await user.click(screen.getByRole('combobox'));
-    const input = await screen.findByPlaceholderText('搜索成员');
+    const input = await screen.findByPlaceholderText('Search members');
     expect(document.activeElement).toBe(input);
-    expect(await screen.findByRole('option', { name: /张三/ })).toBeTruthy();
+    expect(await screen.findByRole('option', { name: /Sam Lee/ })).toBeTruthy();
 
-    await user.type(input, '李');
+    await user.type(input, 'K');
     await waitFor(() => {
-      expect(screen.queryByRole('option', { name: /张三/ })).toBeNull();
+      expect(screen.queryByRole('option', { name: /Sam Lee/ })).toBeNull();
     });
-    expect(screen.getByRole('option', { name: /李四/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Kim Patel/ })).toBeTruthy();
 
-    await user.click(screen.getByRole('option', { name: /李四/ }));
+    await user.click(screen.getByRole('option', { name: /Kim Patel/ }));
     expect(onValueChange).toHaveBeenCalledWith('u2');
-    // 选中后关闭
     await waitFor(() => {
-      expect(screen.queryByRole('option', { name: /李四/ })).toBeNull();
+      expect(screen.queryByRole('option', { name: /Kim Patel/ })).toBeNull();
     });
   });
 
@@ -66,13 +64,13 @@ describe('SearchableSelect', () => {
     renderSelect();
 
     await user.click(screen.getByRole('combobox'));
-    const input = await screen.findByPlaceholderText('搜索成员');
+    const input = await screen.findByPlaceholderText('Search members');
     await user.type(input, 'wangwu');
-    expect(screen.getByRole('option', { name: /王五/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Alex Taylor/ })).toBeTruthy();
 
     await user.clear(input);
-    await user.type(input, '不存在');
-    expect(screen.getByText('无匹配成员')).toBeTruthy();
+    await user.type(input, 'Not found');
+    expect(screen.getByText('No matching members')).toBeTruthy();
     expect(screen.queryByRole('option')).toBeNull();
   });
 
@@ -81,14 +79,14 @@ describe('SearchableSelect', () => {
     const { onValueChange } = renderSelect();
 
     await user.click(screen.getByRole('combobox'));
-    const input = await screen.findByPlaceholderText('搜索成员');
-    await user.type(input, '张');
+    const input = await screen.findByPlaceholderText('Search members');
+    await user.type(input, 'S');
     await user.keyboard('{Enter}');
     expect(onValueChange).toHaveBeenCalledWith('u1');
   });
 
   it('shows the selected label on the trigger', () => {
     renderSelect({ value: 'u2' });
-    expect(screen.getByRole('combobox').textContent).toContain('李四');
+    expect(screen.getByRole('combobox').textContent).toContain('Kim Patel');
   });
 });

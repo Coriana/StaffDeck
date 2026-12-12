@@ -122,7 +122,7 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
   const groupAssistantMessage = item.role === 'assistant' && Boolean(chat.displayedTeam);
   const groupSenderName = chat.displayedAgent
     ? employeeDisplayName(chat.displayedAgent)
-    : '项目领导';
+    : 'Project Lead';
   const teamProgress = item.role === 'assistant' ? activeTeamProgress(item) : null;
 
   return (
@@ -138,9 +138,9 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
         )}
         <div className={groupAssistantMessage ? CHAT_GROUP_MESSAGE_CONTENT_CLASS : 'contents'}>
           {groupAssistantMessage && (
-            <span className={CHAT_GROUP_MESSAGE_SENDER_CLASS} data-i18n-ignore>
+            <span className={CHAT_GROUP_MESSAGE_SENDER_CLASS}>
               {groupSenderName}
-              <span className={CHAT_GROUP_MESSAGE_LEADER_BADGE_CLASS}>项目领导</span>
+              <span className={CHAT_GROUP_MESSAGE_LEADER_BADGE_CLASS}>Project Lead</span>
             </span>
           )}
           <div
@@ -153,8 +153,8 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
             <button
               type="button"
               className={CHAT_QUEUED_DELETE_BTN_CLASS}
-              aria-label="删除排队消息"
-              title="删除排队消息"
+              aria-label="Delete queued message"
+              title="Delete queued message"
               onClick={() => removeQueuedTurn(item.turnId || '')}
             >
               <StaffdeckIcon name="trash" size={14} />
@@ -174,7 +174,7 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
 
           {!statusOnly && visibleContent ? (
             item.role === 'assistant' ? (
-              <div aria-live={teamProgress ? 'polite' : undefined} data-i18n-ignore>
+              <div aria-live={teamProgress ? 'polite' : undefined}>
                 <MarkdownMessage content={visibleContent} />
                 {teamProgress && (
                   <div
@@ -199,20 +199,20 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
                 {scheduledTaskPrompt && (
                   <span className={CHAT_MESSAGE_MODE_CHIP_CLASS}>
                     <StaffdeckIcon name="clock" size={13} />
-                    定时任务
+                    Scheduled Tasks
                   </span>
                 )}
                 {sentSlashCommand ? (
                   <>
                     <SlashCommandChip command={sentSlashCommand.command} />
                     {sentSlashCommand.requestText && (
-                      <span className={CHAT_SLASH_COMMAND_REQUEST_CLASS} data-i18n-ignore>
+                      <span className={CHAT_SLASH_COMMAND_REQUEST_CLASS}>
                         {sentSlashCommand.requestText}
                       </span>
                     )}
                   </>
                 ) : (
-                  <span data-i18n-ignore>{visibleContent}</span>
+                  <span>{visibleContent}</span>
                 )}
               </div>
             )
@@ -230,8 +230,8 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
                     </span>
                   )}
                   <span className={CHAT_ATTACHMENT_COPY_CLASS}>
-                    <span className={CHAT_ATTACHMENT_NAME_CLASS} data-i18n-ignore>{attachment.filename}</span>
-                    <span className={CHAT_ATTACHMENT_META_CLASS} data-i18n-ignore>
+                    <span className={CHAT_ATTACHMENT_NAME_CLASS}>{attachment.filename}</span>
+                    <span className={CHAT_ATTACHMENT_META_CLASS}>
                       {attachmentTypeLabel(attachment)}
                       {attachment.error ? ` · ${attachment.error}` : ''}
                     </span>
@@ -267,7 +267,7 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
               <button
                 type="button"
                 className={cn(CHAT_FEEDBACK_BTN_CLASS, item.feedback_rating === 'up' && CHAT_FEEDBACK_BTN_ACTIVE_CLASS)}
-                aria-label="点赞"
+                aria-label="Like"
                 onClick={() => rateMessage(item, 'up')}
               >
                 <IconThumbUp width={15} height={15} />
@@ -278,7 +278,7 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
                   CHAT_FEEDBACK_BTN_CLASS,
                   item.feedback_rating === 'down' && CHAT_FEEDBACK_BTN_DISLIKE_ACTIVE_CLASS,
                 )}
-                aria-label="点踩"
+                aria-label="Dislike"
                 onClick={() => rateMessage(item, 'down')}
               >
                 <IconThumbDown width={15} height={15} />
@@ -292,7 +292,7 @@ export default function MessageBubble({ chat, item, render }: MessageBubbleProps
         <div className={CHAT_QUEUED_STATUS_ROW_CLASS}>
           <span className={CHAT_QUEUED_STATUS_CLASS} role="status">
             <StaffdeckIcon name="clock" size={12} />
-            排队中
+            Queued
           </span>
         </div>
       )}

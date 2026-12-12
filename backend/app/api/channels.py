@@ -139,58 +139,58 @@ def _patch_binding_config_key(
     """Patch one API-owned config key against the latest JSON value."""
     from app.channels.config_store import patch_binding_config
     if not patch_binding_config(db, binding_id, tenant_id=tenant_id, set_values={key: value}):
-        raise HTTPException(status_code=404, detail="渠道绑定不存在")
+        raise HTTPException(status_code=404, detail="Channel binding does not exist")
 
 SUPPORTED_CHANNELS = {"wechat", "wechat_kf", "wecom", "feishu", "dingtalk"}
 INGRESS_QUIESCE_TIMEOUT_SECONDS = 5.0
-# 渠道中文名:错误信息与通知文案共用
-_CHANNEL_LABELS = {"wechat": "微信", "wecom": "企业微信", "feishu": "飞书", "dingtalk": "钉钉"}
-# 接入显示名长度上限(前后端一致)
+# Use the same channel labels for errors and notifications.
+_CHANNEL_LABELS = {"wechat": "WeChat", "wecom": "WeCom", "feishu": "Feishu", "dingtalk": "DingTalk"}
+# Keep this limit in sync with the binding form.
 BINDING_NAME_MAX_LENGTH = 50
 
 
 def _default_binding_name(channel: str) -> str:
-    """接入默认名:渠道名 + YYYYMMDDHHMM,如「飞书202608250910」。"""
+    """Derive a binding name from the channel label and the current date and time."""
     label = _CHANNEL_LABELS.get(channel, channel)
     return f"{label}{datetime.now().strftime('%Y%m%d%H%M')}"
 
 
 def _validated_binding_name(raw: str | None, *, default: str | None = None) -> str | None:
-    """清洗接入显示名:去首尾空白;空值返回 default;超长报 400。"""
+    """Trim the name, generate a default if empty and reject values over the length limit."""
     name = (raw or "").strip()
     if not name:
         return default
     if len(name) > BINDING_NAME_MAX_LENGTH:
         raise HTTPException(
             status_code=400,
-            detail=f"接入名称不能超过 {BINDING_NAME_MAX_LENGTH} 个字符",
+            detail=f"The connection name cannot exceed {BINDING_NAME_MAX_LENGTH} characters.",
         )
     return name
 
-# 渠道描述:前端接入页据此渲染渠道卡片与凭证表单,新渠道只加条目不动页面骨架
+# The console uses these descriptors for channel cards and credential forms.
 CHANNEL_META = [
     {
         "channel": "wechat_kf",
-        "name": "微信客服",
+        "name": "WeChat Customer Service",
         "setup": "wechat_kf",
         "credential_fields": [
-            {"key": "corp_id", "label": "企业 ID", "placeholder": "ww...", "secret": False},
+            {"key": "corp_id", "label": "Enterprise ID", "placeholder": "ww...", "secret": False},
             {
                 "key": "secret",
-                "label": "微信客服应用 Secret",
+                "label": "WeChat Customer Service app secret",
                 "placeholder": None,
                 "secret": True,
             },
             {
                 "key": "callback_token",
-                "label": "回调 Token",
+                "label": "Callback token",
                 "placeholder": None,
                 "secret": True,
             },
             {
                 "key": "encoding_aes_key",
                 "label": "EncodingAESKey",
-                "placeholder": "43 位字符",
+                "placeholder": "43 characters",
                 "secret": True,
             },
         ],
@@ -198,22 +198,22 @@ CHANNEL_META = [
     },
     {
         "channel": "wechat",
-        "name": "微信",
+        "name": "WeChat",
         "setup": "qrcode",
         "credential_fields": [],
         "capabilities": ["typing"],
     },
     {
         "channel": "wecom",
-        "name": "企业微信",
+        "name": "WeCom",
         "setup": "credentials",
         "credential_fields": [
-            {"key": "bot_id", "label": "机器人 ID", "placeholder": "企业微信后台获取", "secret": False},
-            {"key": "secret", "label": "机器人 Secret", "placeholder": None, "secret": True},
+            {"key": "bot_id", "label": "Bot ID", "placeholder": "WeCom bot settings", "secret": False},
+            {"key": "secret", "label": "Bot secret", "placeholder": None, "secret": True},
             {
                 "key": "corp_id",
-                "label": "企业 ID",
-                "placeholder": "管理后台-我的企业-企业信息",
+                "label": "Enterprise ID",
+                "placeholder": "Admin console > My organization > Organization details",
                 "secret": False,
                 "optional": False,
             },
@@ -222,7 +222,7 @@ CHANNEL_META = [
     },
     {
         "channel": "feishu",
-        "name": "飞书",
+        "name": "Feishu",
         "setup": "credentials",
         "credential_fields": [
             {"key": "app_id", "label": "App ID", "placeholder": "cli_xxx", "secret": False},
@@ -232,10 +232,10 @@ CHANNEL_META = [
     },
     {
         "channel": "dingtalk",
-        "name": "钉钉",
+        "name": "DingTalk",
         "setup": "credentials",
         "credential_fields": [
-            {"key": "client_id", "label": "Client ID", "placeholder": "钉钉开放平台获取", "secret": False},
+            {"key": "client_id", "label": "Client ID", "placeholder": "DingTalk developer console", "secret": False},
             {"key": "client_secret", "label": "Client Secret", "placeholder": None, "secret": True},
         ],
         "capabilities": [],
@@ -253,14 +253,14 @@ def _get_binding(db: Session, tenant_id: str, binding_id: str) -> ChannelBinding
 _MANAGER_ACTION_CREDENTIALS = "manage_credentials"
 _MANAGER_ACTION_AGENTS = "manage_agents"
 _MANAGER_ACTION_TOGGLE_STATUS = "toggle_status"
-# 协作者可执行的 action 集合;delete/manage_managers 不在此列,仅创建者+admin 可为
+# Deletion and collaborator management are reserved for the creator and administrators.
 _COLLABORATOR_ACTIONS = frozenset(
     {_MANAGER_ACTION_CREDENTIALS, _MANAGER_ACTION_AGENTS, _MANAGER_ACTION_TOGGLE_STATUS}
 )
 
 
 def _is_active_collaborator(db: Session, binding: ChannelBinding, user: User) -> bool:
-    """该用户是否为该绑定的有效协作者(revoked_at 为空)。"""
+    """Check for an active collaborator grant on this binding."""
     row = db.exec(
         select(ChannelBindingManager).where(
             ChannelBindingManager.binding_id == binding.id,
@@ -278,12 +278,7 @@ def _ensure_binding_manager(
     current_user: User,
     action: str | None = None,
 ) -> None:
-    """渠道绑定管理权限。
-
-    admin/创建者全权;协作者仅可在 _COLLABORATOR_ACTIONS 范围内操作
-    (凭证/挂载/启停)。删除渠道、管理协作者名单仅限创建者+admin。
-    不随默认员工(binding.agent_id)漂移。
-    """
+    """Check creator, administrator or action-specific collaborator rights on the binding itself."""
     ensure_current_user_tenant(tenant_id, current_user)
     if is_admin_user(current_user) or binding.created_by_user_id == current_user.id:
         return
@@ -306,7 +301,7 @@ def _ensure_external_account_available(
         )
     ).first()
     if conflict:
-        raise HTTPException(status_code=409, detail="该外部机器人已被其他渠道绑定使用")
+        raise HTTPException(status_code=409, detail="This bot is already linked to another channel.")
 
 
 def _quiesce_binding_or_409(
@@ -315,7 +310,7 @@ def _quiesce_binding_or_409(
     *,
     should_run: bool,
 ) -> None:
-    """暂停并等待旧代际；调用前必须结束当前数据库事务。"""
+    """Pause ingress and await earlier workers after the caller ends its database transaction."""
     if not channel_services_enabled():
         return
     pause_binding_ingress(channel, binding_id)
@@ -325,9 +320,9 @@ def _quiesce_binding_or_409(
         INGRESS_QUIESCE_TIMEOUT_SECONDS,
     ):
         return
-    # 旧 worker 仍在收敛,解除 pause 后由 reconcile 按数据库旧配置恢复
+    # Resume reconciliation with the saved settings if a worker fails to stop.
     resume_binding_ingress(channel, binding_id, start=False)
-    raise HTTPException(status_code=409, detail="渠道仍有消息正在处理，请稍后重试")
+    raise HTTPException(status_code=409, detail="Some messages are still in transit. Try again later.")
 
 
 def _resume_binding(channel: str, binding_id: str, *, start: bool) -> None:
@@ -337,7 +332,7 @@ def _resume_binding(channel: str, binding_id: str, *, start: bool) -> None:
 
 def _ensure_revision(binding: ChannelBinding, expected_revision: int) -> None:
     if binding.config_revision != expected_revision:
-        raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+        raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
 
 
 @router.get("/meta", response_model=list[ChannelMetaRead])
@@ -345,7 +340,7 @@ def list_channel_meta(
     tenant_id: str = Query(...),
     current_user: User = Depends(get_current_user),
 ) -> list[ChannelMetaRead]:
-    """渠道描述清单:前端接入页按此渲染渠道卡片与凭证表单(任意登录用户)。"""
+    """List channel cards and credential form fields for the console."""
     ensure_current_user_tenant(tenant_id, current_user)
     return [ChannelMetaRead.model_validate(item) for item in CHANNEL_META]
 
@@ -366,7 +361,7 @@ def list_channel_bindings(
     if agent_id:
         statement = statement.where(ChannelBinding.agent_id == agent_id)
     elif not is_admin_user(current_user):
-        # 渠道绑定是租户级资源:admin 全量可见,普通成员可见自己创建的或被授权协管的
+        # Administrators can view every binding in their tenant.
         managed_ids = select(ChannelBindingManager.binding_id).where(
             ChannelBindingManager.tenant_id == tenant_id,
             ChannelBindingManager.user_id == current_user.id,
@@ -390,10 +385,10 @@ def create_channel_binding(
 ) -> ChannelBindingRead:
     ensure_current_user_tenant(request.tenant_id, current_user)
     if request.channel not in SUPPORTED_CHANNELS:
-        raise HTTPException(status_code=400, detail=f"v1 仅支持渠道: {sorted(SUPPORTED_CHANNELS)}")
-    # 挂员工集或绑团队二选一:都给/都不给均拒绝
+        raise HTTPException(status_code=400, detail=f"Supported channels: {sorted(SUPPORTED_CHANNELS)}")
+    # Choose either a team or individual employees.
     if bool(request.agent_id) == bool(request.team_id):
-        raise HTTPException(status_code=400, detail="agent_id 与 team_id 必须且只能提供一个")
+        raise HTTPException(status_code=400, detail="Specify exactly one of agent_id and team_id.")
     if request.team_id:
         team = db.get(Team, request.team_id)
         if team is None or team.tenant_id != request.tenant_id:
@@ -402,16 +397,15 @@ def create_channel_binding(
 
         leader = get_team_leader(db, team.id)
         if leader is None:
-            raise HTTPException(status_code=400, detail="团队暂未设置 TL，请先设置 TL 后再绑定渠道")
-        # 复用员工绑定同款守卫:创建者须能管理现任 TL 员工
+            raise HTTPException(status_code=400, detail="Assign a project lead before connecting the team to a channel.")
+        # The creator must be allowed to manage the current team leader.
         ensure_agent_scope_manager(db, request.tenant_id, leader.agent_id, current_user)
-        # agent_id 为非空遗留列(列表过滤/挂载回退仍在用):团队绑定回写现任 TL,
-        # 入站路由始终以 binding.team_id 解析的现任 TL 为准,换帅自动跟随
+        # Keep agent_id for filtering. Inbound routing resolves the current leader by team_id.
         target_agent_id = leader.agent_id
     else:
         ensure_agent_scope_manager(db, request.tenant_id, request.agent_id, current_user)
         target_agent_id = request.agent_id
-    # 同一员工同一渠道允许多个绑定实例,总是新建
+    # An employee may have several independent bindings on the same channel.
     binding = ChannelBinding(
         tenant_id=request.tenant_id,
         agent_id=target_agent_id,
@@ -424,7 +418,7 @@ def create_channel_binding(
     db.add(binding)
     db.flush()
     if not request.team_id:
-        # 新绑定自动挂载默认员工;团队绑定走 TL 直路由,不写挂载行
+        # Mount the default employee only on individual bindings. Teams route through their leader.
         db.add(
             ChannelBindingAgent(
                 tenant_id=request.tenant_id,
@@ -440,7 +434,7 @@ def create_channel_binding(
 
 
 BIND_CODE_TTL_MINUTES = 10
-# bind-code 生成端限速:同一用户每分钟最多 5 次(进程内滑动窗口,重启清零)
+# Limit binding code requests per user using a sliding window.
 _BIND_CODE_RATE_LIMIT = 5
 _BIND_CODE_RATE_WINDOW_SECONDS = 60.0
 _bind_code_requests: dict[str, list[float]] = {}
@@ -448,7 +442,7 @@ _bind_code_requests_lock = threading.Lock()
 
 
 def _check_bind_code_rate(user_id: str) -> bool:
-    """滑动窗口限速检查并计数;超限返回 False。"""
+    """Count the request if it fits in the current window."""
     now = time.monotonic()
     with _bind_code_requests_lock:
         window = [
@@ -496,7 +490,7 @@ def _issue_bind_code(db: Session, tenant_id: str, user_id: str) -> ChannelBindCo
             db.rollback()
             continue
         return ChannelBindCodeRead(code=record.code, expires_at=record.expires_at.isoformat())
-    raise HTTPException(status_code=409, detail="绑定码生成冲突，请重试")
+    raise HTTPException(status_code=409, detail="Could not generate a linking code. Try again.")
 
 
 @router.post("/bind-code", response_model=ChannelBindCodeRead)
@@ -505,10 +499,10 @@ def create_bind_code(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindCodeRead:
-    """为当前用户生成渠道身份绑定码(6 位数字,10 分钟有效,旧码作废)。"""
+    """Create a six-digit code for the current user, replacing the previous one."""
     ensure_current_user_tenant(tenant_id, current_user)
     if not _check_bind_code_rate(current_user.id):
-        raise HTTPException(status_code=429, detail="绑定码生成过于频繁，请稍后再试")
+        raise HTTPException(status_code=429, detail="Too many requests for linking codes. Try again later.")
     return _issue_bind_code(db, tenant_id, current_user.id)
 
 
@@ -520,15 +514,15 @@ def create_identity_bind_code(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindCodeRead:
-    """为内部成员生成身份绑定邀请；成员仍须用自己的渠道账号发送绑定指令。"""
+    """Invite an internal member to link a channel account using a binding code."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user, action=_MANAGER_ACTION_AGENTS)
     target = require_internal_member(db, tenant_id, request.user_id, materialize=True)
     if binding.channel == "feishu" and not binding.credentials_enc:
-        raise HTTPException(status_code=409, detail="请先完成飞书应用接入，再邀请成员绑定身份")
+        raise HTTPException(status_code=409, detail="Finish setting up the Feishu application before inviting members to link their accounts.")
     if not _check_bind_code_rate(current_user.id):
-        raise HTTPException(status_code=429, detail="绑定码生成过于频繁，请稍后再试")
+        raise HTTPException(status_code=429, detail="Too many requests for linking codes. Try again later.")
     return _issue_bind_code(db, tenant_id, target.id)
 
 
@@ -538,7 +532,7 @@ def list_my_identity_bindings(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> list[MyIdentityBindingRead]:
-    """当前用户的渠道身份绑定状态(任意登录用户可见自己的)。"""
+    """List the signed-in user's linked channel identities."""
     ensure_current_user_tenant(tenant_id, current_user)
     rows = db.exec(
         select(ChannelIdentity)
@@ -548,8 +542,7 @@ def list_my_identity_bindings(
         )
         .order_by(ChannelIdentity.channel)
     ).all()
-    # 返回行都指向当前账号,display_name 应始终是当前账号名;历史绑定残留的
-    # 旧名(如懒建期占位名"飞书用户 xxx")在读取时自愈回写,不待重新绑定。
+    # Replace a generated placeholder with the linked user's current display name.
     account_name = str(current_user.display_name or current_user.username or "").strip()
     result: list[MyIdentityBindingRead] = []
     for row in rows:
@@ -581,12 +574,7 @@ def delete_my_identity_binding(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> Response:
-    """页面侧解除当前用户在指定渠道的身份绑定(效果同 /解绑 指令)。
-
-    传 external_user_id 时只解绑该外部身份:同时传 external_account_scope 按完整
-    身份键精确定位一行;未传 scope 而该外部身份在多 scope(多企业)下均有绑定时
-    返回 400 要求指定 scope,不盲删。未传 external_user_id 时按 channel 全部解绑。
-    """
+    """Unlink the signed-in user's identity as if they had sent /unbind on the channel."""
     ensure_current_user_tenant(tenant_id, current_user)
     statement = select(ChannelIdentity).where(
         ChannelIdentity.tenant_id == tenant_id,
@@ -607,7 +595,7 @@ def delete_my_identity_binding(
         if len(scopes) > 1:
             raise HTTPException(
                 status_code=400,
-                detail="该外部身份在多个企业账号下均有绑定，请指定 external_account_scope 后再解绑",
+                detail="This identity is linked to multiple organizations. Specify external_account_scope to unlink the correct account.",
             )
     for identity in identities:
         unbind_external_identity(
@@ -648,20 +636,17 @@ def update_channel_binding_agents(
         and request.default_handoff_assignee_user_id == "unchanged"
         and request.default_handoff_assignee_channel == "unchanged"
     ):
-        raise HTTPException(status_code=400, detail="无有效更新内容")
-    # 重命名:传了就要求非空(清洗后),空值视为非法输入而非清空
+        raise HTTPException(status_code=400, detail="No valid update")
+    # Reject an explicitly supplied blank name.
     new_name: str | None = None
     if request.name is not None:
         new_name = _validated_binding_name(request.name)
         if not new_name:
-            raise HTTPException(status_code=400, detail="接入名称不能为空")
+            raise HTTPException(status_code=400, detail="Connection name cannot be empty")
     if request.agents is not None and binding.team_id:
-        # 团队绑定的接待员工由团队现任 TL 决定,不允许整表替换员工挂载
-        raise HTTPException(status_code=400, detail="团队绑定的渠道不支持修改员工挂载")
-    # 校验默认人工处理人:传入非 None 且非空时,用户必须存在且属于当前租户的内部成员。
-    # 通知渠道为 None/"web" 时仅走网页端收件箱;指定绑定渠道时,要求该渠道支持
-    # 私聊通知(当前飞书/企微),且该成员必须已在当前绑定作用域绑定非群聊渠道身份,
-    # 保证渠道转接可达(scope 级校验,复用运行时同一身份解析逻辑)。
+        # Team bindings follow the current leader and cannot be assigned to individual employees.
+        raise HTTPException(status_code=400, detail="Individual employee assignments cannot be edited on a team channel.")
+    # Validate the default reviewer and check direct message reachability in this account scope.
     handoff_assignee = request.default_handoff_assignee_user_id
     handoff_channel = request.default_handoff_assignee_channel
     if handoff_assignee != "unchanged" and handoff_assignee:
@@ -676,15 +661,15 @@ def update_channel_binding_agents(
             if handoff_channel != binding.channel:
                 raise HTTPException(
                     status_code=400,
-                    detail="默认人工处理人的转接渠道必须是当前绑定渠道",
+                    detail="The default handoff channel must match this binding.",
                 )
             if binding.channel not in HANDOFF_NOTIFY_CHANNELS:
-                supported = "、".join(
+                supported = ", ".join(
                     _CHANNEL_LABELS.get(name, name) for name in sorted(HANDOFF_NOTIFY_CHANNELS)
                 )
                 raise HTTPException(
                     status_code=400,
-                    detail=f"人工转接通知暂不支持私聊通知(当前支持{supported}),请选择网页端或支持的渠道",
+                    detail=f"This channel cannot send handoff notifications. Select Web or a supported channel: {supported}.",
                 )
             db.rollback()
             reachable = resolve_assignee_channel_identity(db, binding, handoff_assignee)
@@ -692,20 +677,20 @@ def update_channel_binding_agents(
                 channel_label = _CHANNEL_LABELS.get(binding.channel, binding.channel)
                 raise HTTPException(
                     status_code=400,
-                    detail=f"默认人工处理人必须已绑定当前{channel_label}账号",
+                    detail=f"The default assignee must link their {channel_label} account first.",
                 )
     default_agent_id: str | None = None
     if request.agents is not None:
         if not request.agents:
-            raise HTTPException(status_code=400, detail="挂载员工列表不能为空")
+            raise HTTPException(status_code=400, detail="Select at least one employee.")
         seen: set[str] = set()
         for item in request.agents:
             if item.agent_id in seen:
-                raise HTTPException(status_code=400, detail="挂载员工列表存在重复")
+                raise HTTPException(status_code=400, detail="An employee cannot be listed more than once.")
             seen.add(item.agent_id)
-            # 逐员工作 manager 校验;未知员工由该校验抛 404
+            # Check management rights for every selected employee.
             ensure_agent_scope_manager(db, tenant_id, item.agent_id, current_user)
-        # 恰好一个默认:未标则取第一个,多标取首个标记
+        # Use the first employee if no default was specified.
         marked = [item.agent_id for item in request.agents if item.is_default]
         default_agent_id = marked[0] if marked else request.agents[0].agent_id
     db.rollback()
@@ -752,8 +737,7 @@ def update_channel_binding_agents(
                 "default_handoff_assignee_user_id",
                 assignee_user_id,
             )
-            # 通知渠道随处理人一起落库:清空处理人时同步清空;传 "web" 表示仅网页端,
-            # 传绑定渠道表示按该渠道转接;未传(None/unchanged)保持存量默认投递行为。
+            # Clear the notification preference when clearing the default reviewer.
             notify_channel = None
             if assignee_user_id:
                 raw_channel = str(request.default_handoff_assignee_channel or "").strip()
@@ -795,7 +779,7 @@ def delete_channel_binding(
         if not pause_binding_intake(binding_id, INGRESS_QUIESCE_TIMEOUT_SECONDS):
             resume_binding_intake(binding_id)
             _resume_binding(channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="渠道消息仍在处理中，请稍后重试删除")
+            raise HTTPException(status_code=409, detail="Messages are still being processed. Try deleting the binding again later.")
         try:
             binding = _get_binding(db, tenant_id, binding_id)
             _ensure_revision(binding, expected_revision)
@@ -804,18 +788,18 @@ def delete_channel_binding(
             )
 
             try:
-                # 渠道不支持 reaction 时该调用自身即为空操作。
+                # Clean up provider reactions before removing the binding.
                 cleanup_channel_reactions_before_binding_delete(db, binding)
             except Exception as exc:
                 logger.warning(
-                    "删除渠道绑定前清理 reaction 失败 channel=%s binding=%s: %s",
+                    "Could not clear reactions before removing the channel binding channel=%s binding=%s: %s",
                     binding.channel,
                     binding.id,
                     exc,
                 )
                 raise HTTPException(
                     status_code=409,
-                    detail="渠道消息确认尚未清理，请稍后重试删除",
+                    detail="Pending message reactions could not be removed. Try deleting the binding again later.",
                 ) from exc
             db.exec(
                 update(ChannelDelivery)
@@ -856,7 +840,7 @@ def delete_channel_binding(
                     updated_at=utc_now(),
                 )
             )
-            # 同事务级联删除挂载行与路由指针
+            # The service removes employee assignments and routing pointers.
             for mount in db.exec(
                 select(ChannelBindingAgent).where(ChannelBindingAgent.binding_id == binding.id)
             ).all():
@@ -877,13 +861,13 @@ def delete_channel_binding(
             _resume_binding(channel, binding_id, start=should_run)
             raise
         _resume_binding(channel, binding_id, start=False)
-        # 删除完成后也释放进程内 fence，避免已删除 binding 永久滞留在暂停注册表。
+        # Release the ingress fence after deletion.
         resume_binding_intake(binding_id)
     return Response(status_code=204)
 
 
 def _user_display_name(db: Session, user_id: str, tenant_id: str) -> str | None:
-    """租户内用户展示名;用户不存在或不属于该租户时返回 None。"""
+    """Return the user's name only within this tenant."""
     return user_names(db, tenant_id, [user_id]).get(user_id)
 
 
@@ -894,7 +878,7 @@ def list_channel_binding_managers(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> list[ChannelBindingManagerRead]:
-    """列出渠道协作者(仅创建者+admin 可见协作者名单)。"""
+    """List collaborators for the binding creator or an administrator."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
@@ -930,15 +914,15 @@ def add_channel_binding_manager(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindingManagerRead:
-    """添加协作者(仅创建者+admin)。同一(binding,user)仅一行,已撤销则复活。"""
+    """Grant or restore collaborator access for this user."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
     target = require_internal_member(db, tenant_id, request.user_id, materialize=True)
     if target.id == binding.created_by_user_id:
-        raise HTTPException(status_code=400, detail="创建者已是该渠道拥有者,无需添加")
+        raise HTTPException(status_code=400, detail="The creator already owns this channel.")
     if is_admin_user(target):
-        raise HTTPException(status_code=400, detail="管理员默认拥有全部渠道权限,无需添加")
+        raise HTTPException(status_code=400, detail="Administrators already have access to all channels.")
     existing = db.exec(
         select(ChannelBindingManager).where(
             ChannelBindingManager.binding_id == binding.id,
@@ -946,7 +930,7 @@ def add_channel_binding_manager(
         )
     ).first()
     if existing and existing.revoked_at is None:
-        raise HTTPException(status_code=409, detail="该用户已是协作者")
+        raise HTTPException(status_code=409, detail="This user is already a collaborator.")
     try:
         if existing:
             existing.revoked_at = None
@@ -966,7 +950,7 @@ def add_channel_binding_manager(
         db.refresh(manager)
     except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="该用户已是协作者") from exc
+        raise HTTPException(status_code=409, detail="This user is already a collaborator.") from exc
     return ChannelBindingManagerRead(
         user_id=manager.user_id,
         name=_user_display_name(db, manager.user_id, tenant_id),
@@ -984,7 +968,7 @@ def remove_channel_binding_manager(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> Response:
-    """移除协作者(仅创建者+admin):软撤销(revoked_at),保留审计。"""
+    """Revoke a collaborator grant without losing its audit history."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
@@ -996,7 +980,7 @@ def remove_channel_binding_manager(
         )
     ).first()
     if not row:
-        raise HTTPException(status_code=404, detail="协作者不存在或已移除")
+        raise HTTPException(status_code=404, detail="Collaborator not found or already removed.")
     row.revoked_at = utc_now()
     db.add(row)
     db.commit()
@@ -1010,11 +994,7 @@ def toggle_channel_binding_status(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindingRead:
-    """切换渠道启停(创建者/admin/协作者可)。
-
-    active -> disabled(停用,quiesce 长连接);
-    disabled/pending/expired -> active(启用,有凭证则恢复长连接)。
-    """
+    """Toggle the binding and reconcile the channel connection with its new status."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(
@@ -1060,23 +1040,23 @@ def create_wechat_qrcode(
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user, action=_MANAGER_ACTION_CREDENTIALS)
-    # 官方协议:local_token_list 带上本地已有 bot_token(最多 10 个),支持旧凭证续绑
+    # The provider accepts up to ten existing bot tokens.
     local_tokens: list[str] = []
     if binding.credentials_enc:
         try:
             local_tokens = [decrypt_channel_secret(binding.credentials_enc)]
         except Exception:
-            logger.warning("解密已有渠道凭证失败,按无凭证申请二维码 binding=%s", binding_id)
+            logger.warning("Cannot decrypt existing credentials; requesting a QR code without them for binding=%s", binding_id)
     db.rollback()
     client = WeChatClient(get_settings().wechat_ilink_base_url)
     try:
         data = client.get_bot_qrcode(local_token_list=local_tokens)
     except Exception as exc:
-        logger.warning("获取微信二维码失败 binding=%s: %s", binding_id, exc)
-        raise HTTPException(status_code=502, detail="获取微信二维码失败，请稍后重试") from exc
+        logger.warning("Failed to get the WeChat QR code binding=%s: %s", binding_id, exc)
+        raise HTTPException(status_code=502, detail="Could not get a WeChat QR code. Try again later.") from exc
     qrcode = str(data.get("qrcode") or "")
     if not qrcode:
-        raise HTTPException(status_code=502, detail="微信二维码接口返回异常")
+        raise HTTPException(status_code=502, detail="WeChat returned an invalid QR code response.")
     return ChannelQRCodeRead(qrcode=qrcode, qrcode_img_content=data.get("qrcode_img_content"))
 
 
@@ -1095,7 +1075,7 @@ def _activate_binding_with_existing_credentials(
         config = dict(binding.config_json or {})
         account_key = external_account_key(binding.channel, config)
         if not account_key:
-            raise HTTPException(status_code=409, detail="已有渠道凭证缺少外部机器人标识")
+            raise HTTPException(status_code=409, detail="The saved channel credentials do not include an external bot ID.")
         _ensure_external_account_available(db, account_key, binding.id)
         db.rollback()
         _quiesce_binding_or_409(channel, binding_id, should_run=should_run)
@@ -1119,7 +1099,7 @@ def _activate_binding_with_existing_credentials(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该外部机器人已被其他渠道绑定使用") from exc
+            raise HTTPException(status_code=409, detail="This bot is already linked to another channel.") from exc
         except Exception:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
@@ -1152,15 +1132,15 @@ def poll_wechat_qrcode_status(
     try:
         data = client.get_qrcode_status(qrcode, verify_code=verify_code)
     except Exception as exc:
-        logger.warning("轮询微信扫码状态失败 binding=%s: %s", binding_id, exc)
-        raise HTTPException(status_code=502, detail="轮询微信扫码状态失败，请重试") from exc
+        logger.warning("Failed to check WeChat sign-in status binding=%s: %s", binding_id, exc)
+        raise HTTPException(status_code=502, detail="Could not check WeChat sign-in status. Try again.") from exc
     status = str(data.get("status") or "wait")
     if status == "scaned_but_redirect":
-        # 扫码后被要求切换接入域名:域名必须属于腾讯官方域,否则不存不用(防凭证外发)
+        # Only follow redirects to trusted WeChat domains.
         redirect_host = str(data.get("redirect_host") or "").strip()
         if not redirect_host or not validate_wechat_host(redirect_host):
-            logger.warning("微信 redirect_host 不受信任,拒绝使用 binding=%s host=%s", binding_id, redirect_host)
-            raise HTTPException(status_code=502, detail="微信返回的接入域名不受信任，请刷新二维码重试")
+            logger.warning("Rejected untrusted WeChat redirect_host binding=%s host=%s", binding_id, redirect_host)
+            raise HTTPException(status_code=502, detail="WeChat returned an untrusted domain. Refresh the QR code and try again.")
         db.rollback()
         with binding_lifecycle_lock(binding_id):
             _get_binding(db, tenant_id, binding_id)
@@ -1175,22 +1155,22 @@ def poll_wechat_qrcode_status(
             db.commit()
         return ChannelQRCodeStatusRead(status=status)
     if status == "binded_redirect":
-        # 该 bot 已绑定过本实例,旧凭证仍有效:直接复用激活
+        # Reactivate the selected bot when its saved credentials are still valid.
         if has_credentials:
             binding = _get_binding(db, tenant_id, binding_id)
             binding = _activate_binding_with_existing_credentials(db, binding)
             return ChannelQRCodeStatusRead(status="confirmed", binding=channel_binding_read(db, binding, current_user))
         return ChannelQRCodeStatusRead(status=status)
     if status != "confirmed":
-        # wait/scaned/expired/need_verifycode/verify_code_blocked 等原样透传
+        # Return intermediate scan and verification states to the client.
         return ChannelQRCodeStatusRead(status=status)
 
     bot_token = str(data.get("bot_token") or "")
     if not bot_token:
-        raise HTTPException(status_code=502, detail="微信扫码确认返回缺少凭证")
+        raise HTTPException(status_code=502, detail="WeChat returned incomplete sign-in details.")
     ilink_bot_id = str(data.get("ilink_bot_id") or "").strip()
     if not ilink_bot_id:
-        raise HTTPException(status_code=502, detail="微信扫码确认返回缺少机器人标识")
+        raise HTTPException(status_code=502, detail="WeChat did not return a bot ID after QR sign-in.")
     db.rollback()
     with binding_lifecycle_lock(binding_id):
         binding = _get_binding(db, tenant_id, binding_id)
@@ -1216,11 +1196,11 @@ def poll_wechat_qrcode_status(
         )
         account_key = external_account_key(binding.channel, config)
         if not account_key:
-            raise HTTPException(status_code=502, detail="微信扫码确认返回缺少机器人标识")
+            raise HTTPException(status_code=502, detail="WeChat did not return a bot ID after QR sign-in.")
         if old_account_key and old_account_key != account_key:
             raise HTTPException(
                 status_code=400,
-                detail="机器人变更不允许直接修改，请删除后重新创建绑定",
+                detail="To switch bots, delete and recreate this binding.",
             )
         _ensure_external_account_available(db, account_key, binding.id)
         db.rollback()
@@ -1244,7 +1224,7 @@ def poll_wechat_qrcode_status(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该外部机器人已被其他渠道绑定使用") from exc
+            raise HTTPException(status_code=409, detail="This bot is already linked to another channel.") from exc
         except Exception:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
@@ -1260,17 +1240,17 @@ def save_wecom_credentials(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindingRead:
-    """保存企微智能机器人凭证(bot_id + secret),激活绑定并拉起长连接。"""
+    """Save WeCom bot credentials and activate its persistent connection."""
     ensure_current_user_tenant(request.tenant_id, current_user)
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user, action=_MANAGER_ACTION_CREDENTIALS)
     if binding.channel != "wecom":
-        raise HTTPException(status_code=400, detail="该绑定不是企业微信渠道")
+        raise HTTPException(status_code=400, detail="This is not a WeCom channel.")
     bot_id = request.bot_id.strip()
     secret = request.secret.strip()
     corp_id = request.corp_id.strip()
     if not bot_id or not secret or not corp_id:
-        raise HTTPException(status_code=400, detail="corp_id、bot_id 与 secret 均不能为空")
+        raise HTTPException(status_code=400, detail="Enter the organization ID, bot ID and secret.")
     db.rollback()
     with binding_lifecycle_lock(binding_id):
         binding = _get_binding(db, request.tenant_id, binding_id)
@@ -1285,12 +1265,12 @@ def save_wecom_credentials(
         if old_corp_id and old_corp_id != corp_id:
             raise HTTPException(
                 status_code=400,
-                detail="企业变更不允许直接修改，请删除后重新创建绑定",
+                detail="To switch organizations, delete and recreate this binding.",
             )
         if old_bot_id and old_bot_id != bot_id:
             raise HTTPException(
                 status_code=400,
-                detail="机器人变更不允许直接修改，请删除后重新创建绑定",
+                detail="To switch bots, delete and recreate this binding.",
             )
         config = dict(old_config)
         config.update(
@@ -1302,7 +1282,7 @@ def save_wecom_credentials(
         )
         account_key = external_account_key(binding.channel, config)
         if not account_key:
-            raise HTTPException(status_code=400, detail="机器人 ID 无效")
+            raise HTTPException(status_code=400, detail="Invalid bot ID")
         legacy_account_keys = legacy_external_account_keys(binding.channel, config)
         _ensure_external_account_available(
             db, account_key, binding.id, aliases=legacy_account_keys
@@ -1314,9 +1294,9 @@ def save_wecom_credentials(
             _ensure_revision(binding, expected_revision)
             current_config = dict(binding.config_json or {})
             if str(current_config.get("bot_id") or "").strip() != old_bot_id:
-                raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+                raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
             if str(current_config.get("corp_id") or "").strip() != old_corp_id:
-                raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+                raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
             _ensure_external_account_available(
                 db, account_key, binding_id, aliases=legacy_account_keys
             )
@@ -1347,7 +1327,7 @@ def save_wecom_credentials(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该外部机器人已被其他渠道绑定使用") from exc
+            raise HTTPException(status_code=409, detail="This bot is already linked to another channel.") from exc
         except Exception:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
@@ -1363,12 +1343,12 @@ def save_wechat_kf_credentials(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelBindingRead:
-    """保存微信客服 API 凭证并将客服账号绑定到该渠道选定的数字员工。"""
+    """Save WeChat Customer Service credentials and link the service account."""
     ensure_current_user_tenant(request.tenant_id, current_user)
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user)
     if binding.channel != "wechat_kf":
-        raise HTTPException(status_code=400, detail="该绑定不是微信客服渠道")
+        raise HTTPException(status_code=400, detail="This binding does not support message delivery.")
     corp_id = request.corp_id.strip()
     secret = request.secret.strip()
     callback_token = request.callback_token.strip()
@@ -1377,7 +1357,7 @@ def save_wechat_kf_credentials(
         try:
             existing_credentials = json.loads(decrypt_channel_secret(binding.credentials_enc))
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
-            raise HTTPException(status_code=400, detail="已保存的微信客服回调凭证无效") from exc
+            raise HTTPException(status_code=400, detail="The saved WeChat Customer Service callback credentials are invalid.") from exc
         callback_token = callback_token or str(
             existing_credentials.get("callback_token") or ""
         ).strip()
@@ -1385,28 +1365,28 @@ def save_wechat_kf_credentials(
             existing_credentials.get("encoding_aes_key") or ""
         ).strip()
     if not all((corp_id, secret, callback_token, encoding_aes_key)):
-        raise HTTPException(status_code=400, detail="微信客服 API 凭证均不能为空")
+        raise HTTPException(status_code=400, detail="Enter WeChat Customer Service API credentials.")
     if len(callback_token) > 32:
-        raise HTTPException(status_code=400, detail="回调 Token 不能超过 32 个字符")
+        raise HTTPException(status_code=400, detail="The callback token cannot exceed 32 characters.")
     if not re.fullmatch(r"[A-Za-z0-9]{43}", encoding_aes_key):
-        raise HTTPException(status_code=400, detail="EncodingAESKey 必须为 43 位英文或数字")
+        raise HTTPException(status_code=400, detail="EncodingAESKey must contain 43 letters or digits.")
     try:
         aes_key = base64.urlsafe_b64decode(encoding_aes_key + "=")
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="EncodingAESKey 格式无效") from exc
+        raise HTTPException(status_code=400, detail="Invalid EncodingAESKey format") from exc
     if len(aes_key) != 32:
-        raise HTTPException(status_code=400, detail="EncodingAESKey 格式无效")
+        raise HTTPException(status_code=400, detail="Invalid EncodingAESKey format")
     config = dict(binding.config_json or {})
     old_identity = (
         str(config.get("corp_id") or "").strip(),
         str(config.get("open_kfid") or "").strip(),
     )
     if old_identity[0] and old_identity[0] != corp_id:
-        raise HTTPException(status_code=400, detail="企业或客服账号变更请删除后重新创建绑定")
+        raise HTTPException(status_code=400, detail="To switch organizations or customer service accounts, delete and recreate this binding.")
     config.update({"corp_id": corp_id})
     account_key = external_account_key("wechat_kf", config)
     if not account_key:
-        raise HTTPException(status_code=400, detail="微信客服账号标识无效")
+        raise HTTPException(status_code=400, detail="Invalid WeChat Customer Service account ID")
     _ensure_external_account_available(db, account_key, binding_id)
     encrypted = encrypt_channel_secret(
         json.dumps(
@@ -1433,8 +1413,8 @@ def save_wechat_kf_credentials(
     except WeChatKfPermanentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("验证微信客服凭证失败 binding=%s", binding_id, exc_info=True)
-        raise HTTPException(status_code=502, detail="微信客服凭证验证暂时失败，请稍后重试") from exc
+        logger.warning("Could not verify WeChat Customer Service credentials binding=%s", binding_id, exc_info=True)
+        raise HTTPException(status_code=502, detail="Could not verify WeChat Customer Service credentials. Try again later.") from exc
 
     db.rollback()
     with binding_lifecycle_lock(binding_id):
@@ -1453,7 +1433,7 @@ def save_wechat_kf_credentials(
             if latest_identity[0] and latest_identity[0] != corp_id:
                 raise HTTPException(
                     status_code=409,
-                    detail="微信客服配置已被其他请求修改，请重试",
+                    detail="Another request changed the WeChat Customer Service settings. Refresh and try again.",
                 )
             _ensure_external_account_available(db, account_key, binding_id)
             current_config = latest_config
@@ -1480,7 +1460,7 @@ def save_wechat_kf_credentials(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(binding.channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该微信客服账号已被绑定") from exc
+            raise HTTPException(status_code=409, detail="This customer service account is already linked.") from exc
         except Exception:
             db.rollback()
             _resume_binding(binding.channel, binding_id, start=should_run)
@@ -1496,15 +1476,15 @@ def prepare_wechat_kf_callback_config(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> dict[str, str]:
-    """先生成微信客服后台所需的回调凭证，不要求 corp_secret 或 open_kfid。"""
+    """Generate WeChat Customer Service callback credentials before API access is configured."""
     ensure_current_user_tenant(request.tenant_id, current_user)
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user)
     if binding.channel != "wechat_kf":
-        raise HTTPException(status_code=400, detail="该绑定不是微信客服渠道")
+        raise HTTPException(status_code=400, detail="This binding does not support message delivery.")
     corp_id = request.corp_id.strip()
     if not corp_id:
-        raise HTTPException(status_code=400, detail="企业 ID 不能为空")
+        raise HTTPException(status_code=400, detail="Enter an enterprise ID.")
 
     callback_token = secrets.token_hex(16)
     encoding_aes_key = "".join(
@@ -1547,7 +1527,7 @@ def create_wechat_kf_contact_way(
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status != "active":
-        raise HTTPException(status_code=400, detail="微信客服渠道尚未配置")
+        raise HTTPException(status_code=400, detail="Set up the WeChat Customer Service channel first.")
     account = db.exec(
         select(WeChatKfAccount).where(
             WeChatKfAccount.binding_id == binding.id,
@@ -1556,14 +1536,14 @@ def create_wechat_kf_contact_way(
         )
     ).first()
     if not account:
-        raise HTTPException(status_code=404, detail="客服账号尚未绑定到该渠道")
+        raise HTTPException(status_code=404, detail="Link a customer service account to this channel first.")
     try:
         url = WeChatKfAdapter().contact_way(binding, open_kfid=open_kfid, scene=scene)
     except WeChatKfPermanentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("生成微信客服咨询链接失败 binding=%s", binding_id, exc_info=True)
-        raise HTTPException(status_code=502, detail="生成微信客服咨询链接失败") from exc
+        logger.warning("Could not create a WeChat Customer Service link binding=%s", binding_id, exc_info=True)
+        raise HTTPException(status_code=502, detail="Could not create a WeChat Customer Service link") from exc
     return {"url": url}
 
 
@@ -1572,7 +1552,7 @@ def _ensure_wechat_kf_account_binding(
 ) -> ChannelBinding:
     open_kfid = open_kfid.strip()
     if not open_kfid:
-        raise HTTPException(status_code=400, detail="客服账号 ID 不能为空")
+        raise HTTPException(status_code=400, detail="Enter a customer service account ID.")
     existing = db.exec(
         select(WeChatKfAccount).where(
             WeChatKfAccount.tenant_id == binding.tenant_id,
@@ -1586,7 +1566,7 @@ def _ensure_wechat_kf_account_binding(
             db.flush()
             existing = None
         else:
-            raise HTTPException(status_code=409, detail="该客服账号已绑定其他 StaffDeck 渠道")
+            raise HTTPException(status_code=409, detail="This customer service account is already linked to another StaffDeck channel.")
     if not existing:
         db.add(
             WeChatKfAccount(
@@ -1612,7 +1592,7 @@ def list_wechat_kf_accounts(
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     try:
         accounts = WeChatKfAdapter().list_accounts(binding)
     except WeChatKfPermanentError as exc:
@@ -1687,7 +1667,7 @@ def create_wechat_kf_account(
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     try:
         open_kfid = WeChatKfAdapter().create_account_with_avatar(
             binding, request.name, request.media_id
@@ -1710,13 +1690,13 @@ def upload_wechat_kf_avatar(
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     content_type = str(file.content_type or "").lower()
     if content_type not in {"image/jpeg", "image/png"}:
-        raise HTTPException(status_code=400, detail="客服头像仅支持 JPG 或 PNG")
+        raise HTTPException(status_code=400, detail="Use a JPG or PNG image for the customer service avatar.")
     data = file.file.read(2 * 1024 * 1024 + 1)
     if len(data) > 2 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="客服头像不能超过 2MB")
+        raise HTTPException(status_code=400, detail="The image cannot exceed 2 MB.")
     try:
         media_id = WeChatKfAdapter().upload_avatar(
             binding,
@@ -1740,7 +1720,7 @@ def select_wechat_kf_account(
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     binding = _ensure_wechat_kf_account_binding(db, binding, request.open_kfid)
     return channel_binding_read(db, binding)
 
@@ -1756,7 +1736,7 @@ def update_wechat_kf_account(
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     account = db.exec(
         select(WeChatKfAccount).where(
             WeChatKfAccount.binding_id == binding.id,
@@ -1765,7 +1745,7 @@ def update_wechat_kf_account(
         )
     ).first()
     if not account:
-        raise HTTPException(status_code=404, detail="客服账号尚未绑定到该渠道")
+        raise HTTPException(status_code=404, detail="Link a customer service account to this channel first.")
     try:
         WeChatKfAdapter().update_account(
             binding,
@@ -1794,7 +1774,7 @@ def delete_wechat_kf_account(
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
     if binding.channel != "wechat_kf" or binding.status not in {"active", "pending"}:
-        raise HTTPException(status_code=400, detail="微信客服凭证尚未配置")
+        raise HTTPException(status_code=400, detail="Configure WeChat Customer Service credentials first.")
     account = db.exec(
         select(WeChatKfAccount).where(
             WeChatKfAccount.binding_id == binding.id,
@@ -1803,7 +1783,7 @@ def delete_wechat_kf_account(
         )
     ).first()
     if not account:
-        raise HTTPException(status_code=404, detail="客服账号尚未绑定到该渠道")
+        raise HTTPException(status_code=404, detail="Link a customer service account to this channel first.")
     try:
         WeChatKfAdapter().delete_account(binding, account.open_kfid)
     except WeChatKfPermanentError as exc:
@@ -1825,14 +1805,14 @@ def save_feishu_credentials(
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user, action=_MANAGER_ACTION_CREDENTIALS)
     if binding.channel != "feishu":
-        raise HTTPException(status_code=400, detail="该绑定不是飞书渠道")
+        raise HTTPException(status_code=400, detail="This is not a Feishu channel.")
     app_id = request.app_id.strip()
     app_secret = request.app_secret.strip()
     if not app_id or not app_secret:
-        raise HTTPException(status_code=400, detail="App ID 与 App Secret 均不能为空")
+        raise HTTPException(status_code=400, detail="Enter both the App ID and App Secret.")
     old_app_id = str((binding.config_json or {}).get("app_id") or "").strip()
     if old_app_id and old_app_id != app_id:
-        raise HTTPException(status_code=400, detail="应用变更不允许直接修改，请删除后重新创建绑定")
+        raise HTTPException(status_code=400, detail="To switch applications, delete and recreate this binding.")
     try:
         bot_info = validate_feishu_credentials(app_id, app_secret)
     except FeishuCredentialError as exc:
@@ -1843,12 +1823,12 @@ def save_feishu_credentials(
     except FeishuPermanentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("验证飞书凭证失败 binding=%s", binding_id, exc_info=True)
-        raise HTTPException(status_code=502, detail="飞书凭证验证暂时失败，请稍后重试") from exc
+        logger.warning("Could not verify Feishu credentials binding=%s", binding_id, exc_info=True)
+        raise HTTPException(status_code=502, detail="Could not verify Feishu credentials. Try again later.") from exc
 
     account_key = external_account_key("feishu", {"app_id": app_id})
     if not account_key:
-        raise HTTPException(status_code=400, detail="App ID 无效")
+        raise HTTPException(status_code=400, detail="Invalid App ID")
     _ensure_external_account_available(db, account_key, binding_id)
     db.rollback()
     with binding_lifecycle_lock(binding_id):
@@ -1858,7 +1838,7 @@ def save_feishu_credentials(
         should_run = bool(binding.status == "active" and binding.credentials_enc)
         current_app_id = str((binding.config_json or {}).get("app_id") or "").strip()
         if current_app_id and current_app_id != app_id:
-            raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+            raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
         db.rollback()
         _quiesce_binding_or_409(channel, binding_id, should_run=should_run)
         try:
@@ -1866,7 +1846,7 @@ def save_feishu_credentials(
             _ensure_revision(binding, expected_revision)
             latest_app_id = str((binding.config_json or {}).get("app_id") or "").strip()
             if latest_app_id and latest_app_id != app_id:
-                raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+                raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
             _ensure_external_account_available(db, account_key, binding_id)
             config = dict(binding.config_json or {})
             config.update(
@@ -1891,7 +1871,7 @@ def save_feishu_credentials(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该飞书应用已被其他渠道绑定使用") from exc
+            raise HTTPException(status_code=409, detail="This Feishu application is already linked to another channel.") from exc
         except Exception:
             db.rollback()
             _resume_binding(channel, binding_id, start=should_run)
@@ -1912,24 +1892,24 @@ def save_dingtalk_credentials(
     binding = _get_binding(db, request.tenant_id, binding_id)
     _ensure_binding_manager(db, request.tenant_id, binding, current_user, action=_MANAGER_ACTION_CREDENTIALS)
     if binding.channel != "dingtalk":
-        raise HTTPException(status_code=400, detail="该绑定不是钉钉渠道")
+        raise HTTPException(status_code=400, detail="This is not a DingTalk channel.")
     client_id = request.client_id.strip()
     client_secret = request.client_secret.strip()
     if not client_id or not client_secret:
-        raise HTTPException(status_code=400, detail="Client ID 与 Client Secret 均不能为空")
+        raise HTTPException(status_code=400, detail="Enter both the Client ID and Client Secret.")
     old_client_id = str((binding.config_json or {}).get("client_id") or "").strip()
     if old_client_id and old_client_id != client_id:
-        raise HTTPException(status_code=400, detail="应用变更不允许直接修改，请删除后重新创建绑定")
+        raise HTTPException(status_code=400, detail="To switch applications, delete and recreate this binding.")
     try:
         validate_dingtalk_credentials(client_id, client_secret)
     except DingTalkPermanentError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        logger.warning("验证钉钉凭证失败 binding=%s", binding_id, exc_info=True)
-        raise HTTPException(status_code=502, detail="钉钉凭证验证暂时失败，请稍后重试") from exc
+        logger.warning("Failed to verify DingTalk credentials binding=%s", binding_id, exc_info=True)
+        raise HTTPException(status_code=502, detail="Could not verify DingTalk credentials. Try again later.") from exc
     account_key = external_account_key("dingtalk", {"client_id": client_id})
     if not account_key:
-        raise HTTPException(status_code=400, detail="Client ID 无效")
+        raise HTTPException(status_code=400, detail="Invalid Client ID")
     _ensure_external_account_available(db, account_key, binding_id)
     db.rollback()
     with binding_lifecycle_lock(binding_id):
@@ -1938,7 +1918,7 @@ def save_dingtalk_credentials(
         should_run = bool(binding.status == "active" and binding.credentials_enc)
         current_client_id = str((binding.config_json or {}).get("client_id") or "").strip()
         if current_client_id and current_client_id != client_id:
-            raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+            raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
         db.rollback()
         _quiesce_binding_or_409(binding.channel, binding_id, should_run=should_run)
         try:
@@ -1946,10 +1926,10 @@ def save_dingtalk_credentials(
             _ensure_revision(binding, expected_revision)
             latest_client_id = str((binding.config_json or {}).get("client_id") or "").strip()
             if latest_client_id and latest_client_id != client_id:
-                raise HTTPException(status_code=409, detail="渠道配置已被其他请求修改，请重试")
+                raise HTTPException(status_code=409, detail="Another request changed the channel settings. Refresh and try again.")
             _ensure_external_account_available(db, account_key, binding_id)
             config = dict(binding.config_json or {})
-            config.update({"client_id": client_id, "bot_name": "钉钉机器人", "bound_at": utc_now().isoformat()})
+            config.update({"client_id": client_id, "bot_name": "DingTalk bot", "bound_at": utc_now().isoformat()})
             binding.credentials_enc = encrypt_channel_secret(client_secret)
             binding.config_json = config
             binding.external_account_key = account_key
@@ -1964,7 +1944,7 @@ def save_dingtalk_credentials(
         except IntegrityError as exc:
             db.rollback()
             _resume_binding(binding.channel, binding_id, start=should_run)
-            raise HTTPException(status_code=409, detail="该钉钉应用已被其他渠道绑定使用") from exc
+            raise HTTPException(status_code=409, detail="This DingTalk application is already linked to another channel.") from exc
         except Exception:
             db.rollback()
             _resume_binding(binding.channel, binding_id, start=should_run)
@@ -2060,7 +2040,7 @@ def list_channel_delivery_days(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_session),
 ) -> ChannelDeliveryDayPage:
-    """投递日志按天分组分页:整天为单位翻页,命中天的记录全天返回不截断。"""
+    """Return a page of delivery history for the selected day."""
     ensure_current_user_tenant(tenant_id, current_user)
     binding = _get_binding(db, tenant_id, binding_id)
     _ensure_binding_manager(db, tenant_id, binding, current_user)
@@ -2093,7 +2073,7 @@ def list_channel_delivery_days(
 
 
 def _binding_channel_sessions(db: Session, binding: ChannelBinding) -> list[ChatSession]:
-    """该绑定的渠道会话:直挂 channel_binding_id 的 + legacy 兜底(v1.1 前未写 binding_id)。"""
+    """List conversations for this binding, including matching legacy sessions."""
     from app.channels.service_routing import mounted_agents
 
     agent_ids = [mount.agent_id for mount in mounted_agents(db, binding)]

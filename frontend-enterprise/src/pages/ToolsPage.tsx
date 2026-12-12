@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Activity, Copy, FlaskConical, RotateCcw, TerminalSquare, Users, XCircle } from 'lucide-react';
-import { pinyin } from 'pinyin-pro';
 
 import { api, TENANT_ID } from '../api/client';
 import { isEnterpriseAdmin, type EnterpriseAuthUser } from '../auth';
@@ -38,7 +37,7 @@ import {
 } from '@/components/ui';
 import { Button as UIButton } from '@/components/ui/button';
 import { notify } from '@/components/ui/app-toast';
-import { cn } from '@/lib/utils';
+import { cn, formatCount } from '@/lib/utils';
 import { announceEnterpriseCapabilityCatalogChange } from '@/lib/capability-catalog-events';
 import {
   MENU_CONTENT_CLASS,
@@ -97,7 +96,7 @@ export const TOOL_FORM_INITIAL_VALUES = {
   tool_type: 'http' as 'http' | 'a2a' | 'mcp',
   method: 'POST',
   enabled: true,
-  bucket: '未分桶',
+  bucket: 'Uncategorized',
   headers: '{}',
   auth: '{}',
   mcp_config: '{}',
@@ -125,10 +124,10 @@ type ToolFormValues = typeof TOOL_FORM_INITIAL_VALUES & {
 };
 
 const TRANSPORT_OPTIONS: { value: MCPTransport; label: string; hint: string }[] = [
-  { value: 'streamable_http', label: 'Streamable HTTP', hint: '通过 HTTP(S) 连接远程 MCP Server' },
-  { value: 'sse', label: 'SSE', hint: '通过 Server-Sent Events 连接远程 MCP Server' },
-  { value: 'stdio', label: 'Stdio（本地命令）', hint: '启动本地进程并通过标准输入输出通信' },
-  { value: 'builtin', label: '内置 Demo', hint: '使用内置的 builtin.demo MCP，仅用于演示' },
+  { value: 'streamable_http', label: 'Streamable HTTP', hint: 'Connect to a remote MCP server over HTTP or HTTPS' },
+  { value: 'sse', label: 'SSE', hint: 'Connect to a remote MCP server using server-sent events' },
+  { value: 'stdio', label: 'Stdio (Local Command)', hint: 'Start a local process and communicate through standard input and output.' },
+  { value: 'builtin', label: 'Built-in Demo', hint: 'Use the built-in builtin. demo MCP for demonstration only' },
 ];
 
 export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {}) {
@@ -155,8 +154,8 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const pageTitle = isOverallAgent ? '工具广场' : '工具';
-  const listLabel = isOverallAgent ? '工具广场列表' : '员工工具';
+  const pageTitle = isOverallAgent ? 'Tool Marketplace' : 'Tools';
+  const listLabel = isOverallAgent ? 'Tool Marketplace List' : 'Employee Tools';
   const currentAgent = useMemo(() => agents.find((item) => item.id === agentId), [agents, agentId]);
   const canManageCurrentScope = currentAgent
     ? canManageEmployeeAgent(currentAgent, currentUser)
@@ -180,7 +179,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         setRows(toolRows);
         setServers(serverRows);
       })
-      .catch((error) => notify.error(error instanceof Error ? error.message : '加载工具失败'))
+      .catch((error) => notify.error(error instanceof Error ? error.message : 'Failed to load tools'))
       .finally(() => setLoading(false));
   };
 
@@ -235,7 +234,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   const bucketStats = useMemo(() => buildBucketStats(visibleRows), [visibleRows]);
   const bucketSelectOptions = useMemo(
     () => [
-      { value: '__all__', label: '全部分桶' },
+      { value: '__all__', label: 'All Categories' },
       ...bucketStats.map((item) => ({ value: item.bucket, label: `${item.bucket} (${item.total})` })),
     ],
     [bucketStats],
@@ -243,7 +242,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   const filteredRows = useMemo(() => {
     const text = searchText.trim().toLowerCase();
     return visibleRows.filter((row) => {
-      const bucketMatch = bucketFilter === '__all__' || (row.bucket || '未分桶') === bucketFilter;
+      const bucketMatch = bucketFilter === '__all__' || (row.bucket || 'Uncategorized') === bucketFilter;
       if (!bucketMatch) return false;
       if (!text) return true;
       return [
@@ -268,7 +267,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     [visibleRows, bucketStats],
   );
 
-  // 工具集是租户级的,员工范围内只展示该员工已导入其工具的服务器,数量也按员工可见口径算
+  // Count only the tools this employee imported from each tenant server.
   const agentServerToolCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of rows) {
@@ -291,7 +290,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     try {
       const agentSuffix = agentId ? `&agent_id=${encodeURIComponent(agentId)}` : '';
       await api.delete(`/api/enterprise/tools/${row.id}?tenant_id=${TENANT_ID}${agentSuffix}`);
-      notify.success(isOverallAgent ? '已删除工具' : '已从当前员工移除');
+      notify.success(isOverallAgent ? 'Deleted Tool' : 'Removed from Current Employee');
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: agentId || undefined,
@@ -299,7 +298,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       setDeleteTarget(null);
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : isOverallAgent ? '删除失败' : '移除失败');
+      notify.error(error instanceof Error ? error.message : isOverallAgent ? 'Delete Failed' : 'Remove Failed');
     } finally {
       setDeleting(false);
     }
@@ -331,7 +330,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       await api.delete(
         `/api/enterprise/mcp-servers/${row.id}?tenant_id=${TENANT_ID}${agentQuery}&remove_tools=true`,
       );
-      notify.success(isOverallAgent ? '已删除' : '已从当前员工移除');
+      notify.success(isOverallAgent ? 'Deleted' : 'Removed from Current Employee');
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: agentId || undefined,
@@ -339,7 +338,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       setServerDeleteTarget(null);
       void load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : isOverallAgent ? '删除失败' : '移除失败');
+      notify.error(error instanceof Error ? error.message : isOverallAgent ? 'Delete Failed' : 'Remove Failed');
     } finally {
       setDeletingServer(false);
     }
@@ -358,7 +357,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         || targetCandidates[0]?.id
         || '';
       if (!nextTargetAgentId) {
-        notify.warning('请先创建或选择一个数字员工，再复制工具');
+        notify.warning('Create or select a digital employee before copying a tool.');
         return;
       }
       setImportTargetAgentId(nextTargetAgentId);
@@ -377,7 +376,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         setImportSourceTools([]);
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载员工失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load employee');
     }
   }
 
@@ -393,7 +392,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       setImportSourceTools(enabledRows);
       return enabledRows;
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载来源工具失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load source tool');
       return [];
     }
   }
@@ -401,15 +400,15 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   async function submitImportTools() {
     const targetAgentId = importTargetAgentId || (!isOverallAgent ? agentId : '');
     if (!targetAgentId) {
-      notify.warning('请选择要复制到的数字员工');
+      notify.warning('Select the target digital employee');
       return;
     }
     if (!importSourceAgentId) {
-      notify.warning(importMode === 'plaza' ? '请选择开放广场' : '请选择复制来源员工');
+      notify.warning(importMode === 'plaza' ? 'Select the Marketplace' : 'Select an employee to copy from');
       return;
     }
     if (importSelectedToolIds.length === 0) {
-      notify.warning('请选择要复制的工具');
+      notify.warning('Select a tool to copy');
       return;
     }
     setImportLoading(true);
@@ -425,7 +424,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       );
       const importedCount = result.imported?.length || 0;
       const missingCount = result.missing?.length || 0;
-      notify.success(`已复制 ${importedCount} 个工具${missingCount ? `，${missingCount} 个未复制` : ''}`);
+      notify.success(`Copied ${formatCount(importedCount, 'tool')}${missingCount ? `; ${missingCount} not copied` : ''}.`);
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: agentId || undefined,
@@ -439,7 +438,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         await load();
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '复制工具失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to copy tools');
     } finally {
       setImportLoading(false);
     }
@@ -469,7 +468,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label="工具操作"
+          aria-label="Tool Actions"
           className="ml-auto grid size-7 place-items-center rounded-[8px] text-[#1a71ff] transition-colors outline-none hover:bg-black/5 hover:text-[#4a8dff] focus-visible:bg-black/5"
         >
           <IconMore className="size-3.5" />
@@ -478,12 +477,12 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
           {canManageCurrentScope && !isMcpChild && (
             <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => navigate(`/enterprise/tools/${row.id}/edit`)}>
               <IconEdit />
-              编辑
+              Edit
             </DropdownMenuItem>
           )}
           <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => navigate(`/enterprise/tools/${row.id}/test`)}>
             <FlaskConical />
-            测试
+            Test
           </DropdownMenuItem>
           {canManageCurrentScope && !isMcpChild && (
             <>
@@ -494,7 +493,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
                 onSelect={() => setDeleteTarget(row)}
               >
                 <IconTrash />
-                {isOverallAgent ? '删除' : '移除'}
+                {isOverallAgent ? 'Delete' : 'Remove'}
               </DropdownMenuItem>
             </>
           )}
@@ -506,7 +505,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   const columns: DataTableColumn<ToolRead>[] = [
     {
       key: 'name',
-      title: '工具名称',
+      title: 'Tool Name',
       width: 200,
       className: 'text-[#18181a]',
       render: (row) => (
@@ -522,13 +521,13 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     },
     {
       key: 'bucket',
-      title: '分桶',
+      title: 'Category',
       width: 130,
-      render: (row) => <StatusBadge tone="gray">{row.bucket || '未分桶'}</StatusBadge>,
+      render: (row) => <StatusBadge tone="gray">{row.bucket || 'Uncategorized'}</StatusBadge>,
     },
     {
       key: 'type',
-      title: '类型',
+      title: 'Type',
       width: 90,
       render: (row) => (
         <StatusBadge tone={row.tool_type === 'mcp' || row.tool_type === 'a2a' ? 'blue' : 'gray'}>{row.tool_type === 'mcp' ? 'MCP' : row.tool_type === 'a2a' ? 'A2A' : 'HTTP'}</StatusBadge>
@@ -536,13 +535,13 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     },
     {
       key: 'capability_scope',
-      title: '能力范围',
+      title: 'Capability Scope',
       width: 105,
       render: (row) => <CapabilityScopeBadge value={row.capability_scope} />,
     },
     {
       key: 'creator',
-      title: '创建者',
+      title: 'Creator',
       width: 120,
       render: (row) => (
         <span className="block truncate text-[#858b9c]" title={resourceCreatorName(row)}>
@@ -559,15 +558,15 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     },
     {
       key: 'enabled',
-      title: '启用',
+      title: 'Status',
       width: 90,
       render: (row) => (
-        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? '已启用' : '已停用'}</StatusBadge>
+        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge>
       ),
     },
     {
       key: 'actions',
-      title: '操作',
+      title: 'Actions',
       width: 70,
       align: 'right',
       render: (row) => renderActions(row),
@@ -577,7 +576,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   const serverColumns: DataTableColumn<MCPServerRead>[] = [
     {
       key: 'name',
-      title: '名称',
+      title: 'Name',
       width: 240,
       render: (row) => (
         <div className="flex min-w-0 flex-col gap-[4px]">
@@ -586,7 +585,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
               {row.display_name || row.name}
             </span>
             <span className="shrink-0">
-              <StatusBadge tone="blue">工具集</StatusBadge>
+              <StatusBadge tone="blue">Tool Set</StatusBadge>
             </span>
           </span>
           <span className="truncate text-[#858b9c]" title={row.name}>
@@ -597,7 +596,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     },
     {
       key: 'transport',
-      title: '连接方式',
+      title: 'Connection Method',
       width: 140,
       render: (row) => <StatusBadge tone="gray">{transportLabel(row.connection.transport)}</StatusBadge>,
     },
@@ -608,20 +607,20 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       render: (row) => (
         <StatusBadge tone={row.apps_mode === 'auto' ? 'blue' : 'gray'}>
           {row.apps_mode === 'auto'
-            ? row.apps_negotiated ? '已协商' : '待协商'
-            : '未启用'}
+            ? row.apps_negotiated ? 'Negotiated' : 'Pending negotiation'
+            : 'Disabled'}
         </StatusBadge>
       ),
     },
     {
       key: 'capability_scope',
-      title: '能力范围',
+      title: 'Capability Scope',
       width: 105,
       render: (row) => <CapabilityScopeBadge value={row.capability_scope} />,
     },
     {
       key: 'endpoint',
-      title: '端点',
+      title: 'Endpoint',
       className: 'whitespace-normal',
       render: (row) => (
         <span className="line-clamp-1 wrap-break-word text-[#858b9c]">{serverEndpoint(row.connection)}</span>
@@ -629,28 +628,28 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
     },
     {
       key: 'oauth',
-      title: '个人 OAuth 授权',
+      title: 'Personal OAuth authorization',
       width: 220,
       render: (row) => ['streamable_http', 'sse'].includes(row.connection.transport)
         ? <McpOAuthControl serverId={row.id} /> : null,
     },
     {
       key: 'tool_count',
-      title: '工具数',
+      title: 'Tool Count',
       width: 110,
-      render: (row) => <span className="text-[#858b9c]">{serverToolCount(row)} 个工具</span>,
+      render: (row) => <span className="text-[#858b9c]">{formatCount(serverToolCount(row), 'tool')}</span>,
     },
     {
       key: 'enabled',
-      title: '启用',
+      title: 'Status',
       width: 90,
       render: (row) => (
-        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? '已启用' : '已停用'}</StatusBadge>
+        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge>
       ),
     },
     {
       key: 'actions',
-      title: '操作',
+      title: 'Actions',
       width: 160,
       align: 'right',
       render: (row) => (
@@ -663,7 +662,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
             className={RETURN_BUTTON_CLASS}
           >
             <IconRefresh className="size-[14px] shrink-0" />
-            发现/同步
+            Discover/Sync
           </UIButton>
           {canManageCurrentScope && (
             <UIButton
@@ -672,7 +671,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
               onClick={() => setServerDeleteTarget(row)}
               className={cn(RETURN_BUTTON_CLASS, 'text-[#e5484d] hover:text-[#e5484d]')}
             >
-              {isOverallAgent ? '删除' : '移除'}
+              {isOverallAgent ? 'Delete' : 'Remove'}
             </UIButton>
           )}
         </div>
@@ -688,15 +687,15 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
             {row.display_name || row.name}
           </strong>
           <span className="mt-[2px] block truncate text-[12px] text-[#858b9c]">{row.name}</span>
-          <span className="mt-[2px] block truncate text-[12px] text-[#858b9c]">创建者：{resourceCreatorName(row) || '-'}</span>
+          <span className="mt-[2px] block truncate text-[12px] text-[#858b9c]">Creator: {resourceCreatorName(row) || '-'}</span>
         </div>
         {renderActions(row)}
       </div>
       <div className="mt-[8px] flex flex-wrap items-center gap-[6px]">
-        <StatusBadge tone="gray">{row.bucket || '未分桶'}</StatusBadge>
+        <StatusBadge tone="gray">{row.bucket || 'Uncategorized'}</StatusBadge>
         <StatusBadge tone={row.tool_type === 'mcp' || row.tool_type === 'a2a' ? 'blue' : 'gray'}>{row.tool_type === 'mcp' ? 'MCP' : row.tool_type === 'a2a' ? 'A2A' : 'HTTP'}</StatusBadge>
         <CapabilityScopeBadge value={row.capability_scope} />
-        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? '已启用' : '已停用'}</StatusBadge>
+        <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge>
       </div>
       <p className="mt-[8px] line-clamp-1 wrap-break-word text-[12px] text-[#858b9c]">
         {row.method} · {row.url}
@@ -705,8 +704,8 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
   );
 
   const listEmptyText = isOverallAgent
-    ? canManageCurrentScope ? '暂无工具，点击「新增」创建一个吧' : '暂无工具'
-    : '当前员工暂无工具';
+    ? canManageCurrentScope ? 'No tools yet. Click "Add" to create one.' : 'No tools'
+    : 'No tools for the current employee.';
 
   if (!agentScopeLoaded) return <CapabilityScopeLoading />;
 
@@ -722,32 +721,32 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
           className="h-[34px] gap-[4px] rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-[20px] text-[12px] font-normal text-[#757f9c] hover:border-[#cbd3e6] hover:bg-white hover:text-[#18181a]"
         >
           <IconRefresh className={cn('size-[14px]', loading && 'animate-spin')} />
-          刷新
+          Refresh
         </UIButton>
         {canOpenCreateMenu && (
           <DropdownMenu>
             <DropdownMenuTrigger data-guide-target="tools-create" className="flex h-[34px] items-center gap-[4px] rounded-[10px] bg-[#18181a] px-[20px] text-[12px] font-normal text-white outline-none transition-colors hover:bg-[#303030]">
               <IconAdd className="size-[14px]" />
-              新增
+              Add
               <IconChevronDown className="size-[12px]" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className={MENU_CONTENT_CLASS}>
               {canManageCurrentScope && (
                 <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => handleCreateAction('blank')}>
                   <IconAdd />
-                  新建空白工具
+                  New Blank Tool
                 </DropdownMenuItem>
               )}
               {!isOverallAgent && (
                 <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => handleCreateAction('plaza')}>
                   <Copy />
-                  从广场复制
+                  Copy from Marketplace
                 </DropdownMenuItem>
               )}
               {!isOverallAgent && (
                 <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => handleCreateAction('employee')}>
                   <FlaskConical />
-                  从数字员工复制
+                  Copy from Digital Employee
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -756,26 +755,26 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
       </div>
 
       <div className="flex flex-col gap-[24px] rounded-[20px_20px_0_0] bg-white p-[18px_18px_24px_18px] shadow-[0_-4px_16px_0_rgba(0,0,0,0.05)]">
-        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="工具统计">
-          <StatCard label="工具总数" value={stats.total} className="basis-[220px]" />
-          <StatCard label="已启用" value={stats.enabled} tone="green" className="basis-[220px]" />
-          <StatCard label="分桶" value={stats.buckets} className="basis-[220px]" />
+        <div className="flex flex-wrap items-stretch gap-[20px]" aria-label="Tool Statistics">
+          <StatCard label="Total Tools" value={stats.total} className="basis-[220px]" />
+          <StatCard label="Enabled" value={stats.enabled} tone="green" className="basis-[220px]" />
+          <StatCard label="Categories" value={stats.buckets} className="basis-[220px]" />
         </div>
 
         {visibleServers.length > 0 && (
           <div className="flex flex-col gap-[18px]">
             <div className="flex items-center gap-[6px] px-[12px] text-[#757f9c]">
               <ApiOutlined className="size-[14px] shrink-0" />
-              <span className="text-[14px] font-normal leading-none">MCP 服务器（工具集）</span>
+              <span className="text-[14px] font-normal leading-none">MCP Server (Tool Set)</span>
             </div>
             <div className="hidden md:block">
               <DataTable
-                aria-label="MCP 服务器列表"
+                aria-label="MCP Server List"
                 columns={serverColumns}
                 data={visibleServers}
                 rowKey={(row) => row.id}
                 loading={loading}
-                emptyText="暂无 MCP 服务器"
+                emptyText="No MCP server"
               />
             </div>
             <div className="grid gap-[10px] md:hidden">
@@ -789,14 +788,14 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
                       <span className="mt-[2px] block truncate text-[12px] text-[#858b9c]">{row.name}</span>
                     </div>
                     <span className="shrink-0">
-                      <StatusBadge tone="blue">工具集</StatusBadge>
+                      <StatusBadge tone="blue">Tool Set</StatusBadge>
                     </span>
                   </div>
                   <div className="mt-[8px] flex flex-wrap items-center gap-[6px]">
                     <StatusBadge tone="gray">{transportLabel(row.connection.transport)}</StatusBadge>
                     <CapabilityScopeBadge value={row.capability_scope} />
-                    <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? '已启用' : '已停用'}</StatusBadge>
-                    <StatusBadge tone="gray">{serverToolCount(row)} 个工具</StatusBadge>
+                    <StatusBadge tone={row.enabled ? 'green' : 'gray'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge>
+                    <StatusBadge tone="gray">{formatCount(serverToolCount(row), 'tool')}</StatusBadge>
                   </div>
                   <p className="mt-[8px] line-clamp-1 wrap-break-word text-[12px] text-[#858b9c]">
                     {serverEndpoint(row.connection)}
@@ -809,7 +808,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
                       className={RETURN_BUTTON_CLASS}
                     >
                       <IconRefresh className="size-[14px] shrink-0" />
-                      发现/同步
+                      Discover/Sync
                     </UIButton>
                     {canManageCurrentScope && (
                       <UIButton
@@ -818,7 +817,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
                         onClick={() => setServerDeleteTarget(row)}
                         className={cn(RETURN_BUTTON_CLASS, 'text-[#e5484d] hover:text-[#e5484d]')}
                       >
-                        {isOverallAgent ? '删除' : '移除'}
+                        {isOverallAgent ? 'Delete' : 'Remove'}
                       </UIButton>
                     )}
                   </div>
@@ -843,14 +842,14 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
                 data-lpignore="true"
                 data-bwignore="true"
                 value={searchText}
-                placeholder="搜索工具名称、描述、URL 或分桶"
+                placeholder="Search by name, description, URL or category"
                 onChange={(event) => setSearchText(event.target.value)}
                 className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-[#17191f] outline-none placeholder:text-[#c0c6d4]"
               />
               {searchText && (
                 <button
                   type="button"
-                  aria-label="清除搜索"
+                  aria-label="Clear Search"
                   onClick={() => setSearchText('')}
                   className="grid size-[16px] shrink-0 place-items-center text-[#c0c6d4] hover:text-[#858b9c]"
                 >
@@ -859,7 +858,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
               )}
             </label>
             <UISelect value={bucketFilter} onValueChange={setBucketFilter}>
-              <SelectTrigger className={cn(SELECT_TRIGGER_CLASS, 'w-[180px]')} aria-label="分桶筛选">
+              <SelectTrigger className={cn(SELECT_TRIGGER_CLASS, 'w-[180px]')} aria-label="Filter by category">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -882,7 +881,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
 
           <div className="hidden md:block">
             <DataTable
-              aria-label="工具列表"
+              aria-label="Tool List"
               columns={columns}
               data={pagination.pagedItems}
               rowKey={(row) => row.id}
@@ -893,7 +892,7 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
 
           {filteredRows.length > 0 && (
             <Paginator
-              aria-label="工具分页"
+              aria-label="Tool Pagination"
               className="mt-0 mb-[6px]"
               page={pagination.page}
               pageCount={pagination.pageCount}
@@ -907,18 +906,18 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         open={importOpen}
         loading={importLoading}
         icon={<IconTool className="size-[14px] shrink-0" />}
-        title={importMode === 'plaza' ? '从广场复制工具' : '从数字员工复制工具'}
-        targetLabel="复制到"
-        targetPlaceholder="选择目标员工"
+        title={importMode === 'plaza' ? 'Copy tools from Marketplace' : 'Copy tools from a digital employee'}
+        targetLabel="Copy to"
+        targetPlaceholder="Select Target Employee"
         targets={importTargetCandidates().map((item) => ({ value: item.id, label: item.name }))}
         targetId={importTargetAgentId}
-        sourcePlaceholder={importMode === 'plaza' ? '选择开放广场' : '选择复制来源'}
+        sourcePlaceholder={importMode === 'plaza' ? 'Select Marketplace' : 'Select Copy Source'}
         sources={importMode === 'plaza'
-          ? openGalleryImportSourceOptions(agents, '开放广场')
+          ? openGalleryImportSourceOptions(agents, 'Marketplace')
           : visibleEmployeeAgents(agents, currentUser, { activeOnly: true, excludeAgentId: importTargetAgentId })
             .map((item) => ({ value: item.id, label: item.name }))}
         sourceId={importSourceAgentId}
-        itemsLabel="选择工具"
+        itemsLabel="Select Tools"
         items={importSourceTools.map((item) => ({
           id: item.id,
           label: (
@@ -929,11 +928,11 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
           ),
         }))}
         selectedIds={importSelectedToolIds}
-        emptyText="没有可复制的工具"
+        emptyText="No tools are available to copy."
         note={
           importMode === 'plaza'
-            ? '从开放广场复制可用工具；复制后会成为当前员工的本地工具绑定。'
-            : '从数字员工复制可用工具；不可见内容不会出现在列表。'
+            ? 'Copy a tool from the Marketplace and assign it to the current employee.'
+            : 'Copy a tool from another employee. Only tools you can copy are listed.'
         }
         onTargetChange={handleImportTargetChange}
         onSourceChange={(value) => {
@@ -949,13 +948,13 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         loading={deleting}
-        title={deleteTarget ? `${isOverallAgent ? '删除' : '移除'}工具「${deleteTarget.display_name || deleteTarget.name}」？` : ''}
+        title={deleteTarget ? `${isOverallAgent ? 'Delete' : 'Remove'} tool “${deleteTarget.display_name || deleteTarget.name}”?` : ''}
         description={
           isOverallAgent
-            ? '删除后，引用该工具的技能将无法继续调用它，操作不可撤销。'
-            : '从当前员工移除后，工具广场中的原始工具不会被删除。'
+            ? 'After deletion, skills that reference this tool can no longer call it. This action cannot be undone.'
+            : 'Removing this tool from the current employee does not delete the original tool from the Tool Marketplace.'
         }
-        confirmText={isOverallAgent ? '删除' : '移除'}
+        confirmText={isOverallAgent ? 'Delete' : 'Remove'}
         onConfirm={() => void confirmDelete()}
       />
 
@@ -967,15 +966,15 @@ export default function ToolsPage({ currentUser, onLogout }: ToolPageProps = {})
         loading={deletingServer}
         title={
           serverDeleteTarget
-            ? `${isOverallAgent ? '删除' : '移除'} MCP 服务器「${serverDeleteTarget.display_name || serverDeleteTarget.name}」？`
+            ? `${isOverallAgent ? 'Delete' : 'Remove'} MCP server “${serverDeleteTarget.display_name || serverDeleteTarget.name}”?`
             : ''
         }
         description={
           isOverallAgent
-            ? `其下 ${serverDeleteTarget ? serverToolCount(serverDeleteTarget) : 0} 个已导入工具将一并删除，操作不可撤销。`
-            : `将从当前员工移除该工具集的 ${serverDeleteTarget ? serverToolCount(serverDeleteTarget) : 0} 个工具，工具集本身和其他员工不受影响。`
+            ? `Its ${serverDeleteTarget ? serverToolCount(serverDeleteTarget) : 0} imported tools will also be deleted. This action cannot be undone.`
+            : `This removes ${serverDeleteTarget ? serverToolCount(serverDeleteTarget) : 0} tools from the current employee. The toolset itself and other employees are not affected.`
         }
-        confirmText={isOverallAgent ? '删除' : '移除'}
+        confirmText={isOverallAgent ? 'Delete' : 'Remove'}
         onConfirm={() => void confirmDeleteServer()}
       />
     </div>
@@ -999,19 +998,19 @@ export function McpServerEditPage(props: ToolPageProps = {}) {
 }
 
 /**
- * 新建工具时顶部的类型切换条：HTTP 工具 / MCP 服务器。
- * 点击即跳转到对应的新建页，体验上像同一个「新建工具」流程里的分支。
+ * Switch between creating an HTTP tool and an MCP server.
+ * Each option opens its own creation page.
  */
 function ToolTypeSwitcher({ active, onProtocolChange }: { active: 'http' | 'a2a' | 'mcp'; onProtocolChange?: (protocol: 'http' | 'a2a') => void }) {
   const navigate = useNavigate();
   const options: { value: 'http' | 'a2a' | 'mcp'; label: string; hint: string; to: string }[] = [
-    { value: 'http', label: 'HTTP 工具', hint: '配置单个 HTTP 接口作为工具', to: '/enterprise/tools/new' },
-    { value: 'a2a', label: 'A2A Agent', hint: '通过 A2A SendMessage 调用远程智能体', to: '/enterprise/tools/new' },
-    { value: 'mcp', label: 'MCP 服务器', hint: '连接 MCP Server，自动发现并同步其工具集', to: '/enterprise/tools/mcp/new' },
+    { value: 'http', label: 'HTTP Tool', hint: 'Configure an HTTP endpoint as a tool', to: '/enterprise/tools/new' },
+    { value: 'a2a', label: 'A2A Agent', hint: 'Call a remote agent through A2A SendMessage', to: '/enterprise/tools/new' },
+    { value: 'mcp', label: 'MCP Server', hint: 'Connect to an MCP server to discover and sync its tools', to: '/enterprise/tools/mcp/new' },
   ];
   return (
     <div className="mb-[16px] flex flex-col gap-[8px]">
-      <span className={FIELD_LABEL_CLASS}>工具类型</span>
+      <span className={FIELD_LABEL_CLASS}>Tool Type</span>
       <div className="flex flex-wrap gap-[10px]">
         {options.map((option) => {
           const isActive = option.value === active;
@@ -1065,7 +1064,7 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
   const [values, setValues] = useState<ToolFormValues>({ ...TOOL_FORM_INITIAL_VALUES });
   const [tool, setTool] = useState<ToolRead | null>(null);
   const [loading, setLoading] = useState(false);
-  const [bucketOptions, setBucketOptions] = useState<{ value: string; label: string }[]>([{ value: '未分桶', label: '未分桶' }]);
+  const [bucketOptions, setBucketOptions] = useState<{ value: string; label: string }[]>([{ value: 'Uncategorized', label: 'Uncategorized' }]);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toolId } = useParams();
@@ -1094,17 +1093,17 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
         setTool(row);
         setValues(toolToFormValues(row));
       })
-      .catch((error) => notify.error(error instanceof Error ? error.message : '加载工具失败'))
+      .catch((error) => notify.error(error instanceof Error ? error.message : 'Failed to load tools'))
       .finally(() => setLoading(false));
   }, [isEdit, requestedToolType, toolId]);
 
   async function save() {
     if (!String(values.name || '').trim()) {
-      notify.error('请填写工具名称');
+      notify.error('Enter Tool Name');
       return;
     }
     if (!String(values.url || '').trim()) {
-      notify.error('请填写 URL');
+      notify.error('Enter URL');
       return;
     }
     const payload = buildToolPayload(values);
@@ -1115,7 +1114,7 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
       const saved = isEdit && toolId
         ? await api.put<ToolRead>(`/api/enterprise/tools/${toolId}${agentQuery ? `?${agentQuery.slice(1)}` : ''}`, payload)
         : await api.post<ToolRead>(`/api/enterprise/tools${agentQuery ? `?${agentQuery.slice(1)}` : ''}`, payload);
-      notify.success('已保存');
+      notify.success('Saved');
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: readEmployeeScope() || undefined,
@@ -1126,7 +1125,7 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
         navigate(`/enterprise/tools/${saved.id}/edit`, { replace: true });
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to Save');
     } finally {
       setLoading(false);
     }
@@ -1137,17 +1136,17 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
       <AppHeader
         onLogout={onLogout}
         userName={currentUser?.username}
-        title={isEdit ? '编辑工具' : '新建工具'}
+        title={isEdit ? 'Edit Tools' : 'New Tool'}
         description={
           isEdit
-            ? '修改工具定义，并在右侧验证当前配置或已保存版本。'
-            : '选择工具类型并填写定义，可先用右侧探测区测试请求与返回结构。'
+            ? 'Edit the tool definition and validate the current configuration or saved version on the right.'
+            : 'Choose a tool type and configure it. Use Test Connection to check the request and response before saving.'
         }
       />
       <div className="mt-[20px] mb-[16px] flex flex-wrap justify-end gap-[16px]">
         <UIButton variant="outline" onClick={() => navigate('/enterprise/tools')} className={RETURN_BUTTON_CLASS}>
           <IconArrowRight className="size-3.5 rotate-180" />
-          返回工具
+          Back to Tools
         </UIButton>
         {isEdit && tool && (
           <UIButton
@@ -1156,16 +1155,16 @@ function ToolEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'edit' 
             className={RETURN_BUTTON_CLASS}
           >
             <ExperimentOutlined />
-            打开测试页
+            Open Test Page
           </UIButton>
         )}
         <UIButton disabled={loading} onClick={() => void save()} className={PRIMARY_BUTTON_CLASS}>
-          保存
+          Save
         </UIButton>
       </div>
       {!isEdit && <ToolTypeSwitcher active={values.tool_type} onProtocolChange={(protocol) => setValues((previous) => ({ ...previous, tool_type: protocol, method: 'POST' }))} />}
       <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-2">
-        <SectionCard title="工具定义" loading={loading && isEdit && !tool}>
+        <SectionCard title="Tool Definition" loading={loading && isEdit && !tool}>
           <ToolFormFields values={values} setField={setField} bucketOptions={bucketOptions} lockName={isEdit} />
         </SectionCard>
         <div className="flex w-full flex-col gap-[20px]">
@@ -1214,7 +1213,7 @@ function SectionCard({
       )}
       <div className={cn('p-[20px]', bodyClassName)}>
         {loading ? (
-          <div className="py-[24px] text-center text-[13px] text-[#858b9c]">加载中…</div>
+          <div className="py-[24px] text-center text-[13px] text-[#858b9c]">Loading…</div>
         ) : (
           children
         )}
@@ -1260,7 +1259,7 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
     api
       .get<ToolRead>(`/api/enterprise/tools/${toolId}?tenant_id=${TENANT_ID}${agentQuery}`)
       .then(setTool)
-      .catch((error) => notify.error(error instanceof Error ? error.message : '加载工具失败'))
+      .catch((error) => notify.error(error instanceof Error ? error.message : 'Failed to load tools'))
       .finally(() => setLoading(false));
   }, [toolId]);
 
@@ -1269,13 +1268,13 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
       <AppHeader
         onLogout={onLogout}
         userName={currentUser?.username}
-        title="工具测试"
-        description="用测试参数直接调用已保存工具，检查员工后续调用时的实际返回。"
+        title="Tool Test"
+        description="Call the saved tool with test parameters to verify what the employee will receive during later calls."
       />
       <div className="mt-[20px] mb-[16px] flex flex-wrap justify-end gap-[16px]">
         <UIButton variant="outline" onClick={() => navigate('/enterprise/tools')} className={RETURN_BUTTON_CLASS}>
           <IconArrowRight className="size-3.5 rotate-180" />
-          返回工具
+          Back to Tools
         </UIButton>
         {tool && (
           <UIButton
@@ -1284,12 +1283,12 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
             className={RETURN_BUTTON_CLASS}
           >
             <IconEdit className="size-3.5" />
-            编辑工具
+            Edit Tools
           </UIButton>
         )}
       </div>
       <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
-        <SectionCard title="工具信息" loading={loading && !tool} bodyClassName="flex flex-col gap-[16px]">
+        <SectionCard title="Tool Information" loading={loading && !tool} bodyClassName="flex flex-col gap-[16px]">
           {tool && (
             <>
               <div className="grid grid-cols-[58px_minmax(0,1fr)] items-start gap-[16px] rounded-[14px] border border-[#eceef1] bg-[#fafbfc] p-[16px]">
@@ -1297,17 +1296,17 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
                   <ToolOutlined />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[12px] font-semibold text-[#1a71ff]">{tool.bucket || '未分桶'}</span>
+                  <span className="text-[12px] font-semibold text-[#1a71ff]">{tool.bucket || 'Uncategorized'}</span>
                   <h4 className="my-[4px] text-[18px] font-semibold wrap-break-word text-[#18181a]">
                     {tool.display_name || tool.name}
                   </h4>
                   <p className="mb-[10px] text-[13px] leading-[1.65] wrap-break-word text-[#858b9c]">
-                    {tool.description || '暂无描述'}
+                    {tool.description || 'No description'}
                   </p>
                   <div className="flex flex-wrap items-center gap-[6px]">
                     <StatusBadge tone={tool.tool_type === 'mcp' || tool.tool_type === 'a2a' ? 'blue' : 'gray'}>{toolTypeLabel(tool)}</StatusBadge>
                     <CapabilityScopeBadge value={tool.capability_scope} />
-                    <StatusBadge tone={tool.enabled ? 'green' : 'gray'}>{tool.enabled ? '已启用' : '已停用'}</StatusBadge>
+                    <StatusBadge tone={tool.enabled ? 'green' : 'gray'}>{tool.enabled ? 'Enabled' : 'Disabled'}</StatusBadge>
                     <StatusBadge tone="gray">{tool.method}</StatusBadge>
                   </div>
                 </div>
@@ -1323,10 +1322,10 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
 
               <div className="grid grid-cols-2 gap-[10px] md:grid-cols-4">
                 {[
-                  { label: '工具 ID', value: tool.name },
-                  { label: '输入字段', value: schemaPropertyCount(tool.input_schema) },
-                  { label: '输出字段', value: schemaPropertyCount(tool.output_schema) },
-                  { label: '最近更新', value: formatDateTime(tool.updated_at) },
+                  { label: 'Tool ID', value: tool.name },
+                  { label: 'Input Field', value: schemaPropertyCount(tool.input_schema) },
+                  { label: 'Output Field', value: schemaPropertyCount(tool.output_schema) },
+                  { label: 'Last Updated', value: formatDateTime(tool.updated_at) },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -1344,7 +1343,7 @@ export function ToolTestPage({ currentUser, onLogout }: ToolPageProps = {}) {
               </div>
 
               <div className="flex flex-col gap-[8px] rounded-[12px] border border-[#eceef1] bg-[#fafbfc] px-[16px] py-[14px]">
-                <span className="text-[12px] font-semibold text-[#858b9c]">调用地址</span>
+                <span className="text-[12px] font-semibold text-[#858b9c]">Endpoint</span>
                 <code className="block font-mono text-[13px] leading-[1.6] wrap-break-word text-[#18181a]">
                   {tool.method} {tool.url}
                 </code>
@@ -1389,7 +1388,7 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
       setRuns(nextRuns);
       setAdapter(nextAdapter);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载 A2A 任务记录失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load A2A task history');
     } finally {
       setLoading(false);
     }
@@ -1404,10 +1403,10 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
   async function cancel(run: A2ATaskRunRead) {
     try {
       await api.post(`/api/enterprise/tools/${tool.id}/a2a-runs/${run.id}:cancel?tenant_id=${TENANT_ID}${agentQuery}`, {});
-      notify.success('已提交取消请求');
+      notify.success('Cancellation requested');
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '取消 A2A 任务失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to cancel the A2A task');
     }
   }
 
@@ -1417,8 +1416,8 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
   return (
     <SectionCard
       className="mt-[20px]"
-      title={<span className="flex items-center gap-[8px]"><Activity className="size-[16px]" />A2A 持久化任务</span>}
-      extra={<UIButton variant="ghost" size="sm" onClick={() => void load()} disabled={loading}><RotateCcw className={cn('size-[14px]', loading && 'animate-spin')} />刷新</UIButton>}
+      title={<span className="flex items-center gap-[8px]"><Activity className="size-[16px]" />Persistent A2A Tasks</span>}
+      extra={<UIButton variant="ghost" size="sm" onClick={() => void load()} disabled={loading}><RotateCcw className={cn('size-[14px]', loading && 'animate-spin')} />Refresh</UIButton>}
       loading={loading && runs.length === 0}
       bodyClassName="flex flex-col gap-[14px]"
     >
@@ -1426,17 +1425,17 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-[8px]">
             <TerminalSquare className="size-[16px]" />
-            <strong className="text-[13px] text-[#2f3442]">{isCodexConnection ? 'Codex CLI Adapter' : '标准 A2A Agent'}</strong>
-            {isCodexConnection && <StatusBadge tone={adapter?.enabled ? 'green' : 'red'}>{adapter?.enabled ? '已连接' : '未启用'}</StatusBadge>}
+            <strong className="text-[13px] text-[#2f3442]">{isCodexConnection ? 'Codex CLI Adapter' : 'Standard A2A Agent'}</strong>
+            {isCodexConnection && <StatusBadge tone={adapter?.enabled ? 'green' : 'red'}>{adapter?.enabled ? 'Connected' : 'Disabled'}</StatusBadge>}
           </div>
           <p className="mt-[7px] font-mono text-[11px] leading-[17px] break-all text-[#687083]">{tool.url}</p>
-          {isCodexConnection && adapter && <p className="mt-[4px] text-[11px] text-[#687083]">命令 {adapter.command} · 最长 {adapter.timeout_seconds}s · {adapter.token_configured ? '已配置凭证' : '无凭证'}</p>}
+          {isCodexConnection && adapter && <p className="mt-[4px] text-[11px] text-[#687083]">Command {adapter.command} · Maximum {adapter.timeout_seconds}s · {adapter.token_configured ? 'Credential configured' : 'No credential'}</p>}
         </div>
-        <div className="flex items-center gap-[8px] text-[11px] text-[#687083]"><span className="size-[7px] rounded-full bg-emerald-400" />任务、事件和产物均持久化</div>
+        <div className="flex items-center gap-[8px] text-[11px] text-[#687083]"><span className="size-[7px] rounded-full bg-emerald-400" />Tasks, events, and artifacts are persisted</div>
       </div>
 
       {runs.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-[#dfe3ea] px-[20px] py-[28px] text-center text-[12px] text-[#858b9c]">尚无 A2A 调用记录。测试或正式调用后，长任务状态会保留在这里。</div>
+        <div className="rounded-[14px] border border-dashed border-[#dfe3ea] px-[20px] py-[28px] text-center text-[12px] text-[#858b9c]">No A2A calls yet. Long-running task state will appear here after a test or production call.</div>
       ) : runs.map((run) => {
         const open = expanded === run.id;
         const terminal = A2A_TERMINAL_STATES.has(run.status);
@@ -1446,14 +1445,14 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
               <span className={cn('size-[9px] shrink-0 rounded-full', run.status === 'completed' ? 'bg-emerald-400' : run.status === 'failed' ? 'bg-red-400' : terminal ? 'bg-slate-400' : 'animate-pulse bg-sky-400')} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px]"><strong className="text-[13px] text-[#2f3442]">{a2aStatusLabel(run.status)}</strong><span className="font-mono text-[11px] text-[#858b9c]">{run.remote_task_id || run.id}</span></div>
-                <p className="mt-[3px] text-[11px] text-[#858b9c]">更新于 {formatDateTime(run.updated_at)} · {run.events.length} 个事件 · {run.artifacts.length} 个产物{run.recovery_attempts ? ` · 恢复 ${run.recovery_attempts} 次` : ''}</p>
+                <p className="mt-[3px] text-[11px] text-[#858b9c]">Updated {formatDateTime(run.updated_at)} · {run.events.length}  events · {run.artifacts.length}  artifacts{run.recovery_attempts ? ` · ${run.recovery_attempts} recovery attempts` : ''}</p>
               </div>
-              {!terminal && <UIButton variant="outline" size="sm" onClick={(event) => { event.stopPropagation(); void cancel(run); }}><XCircle className="size-[13px]" />取消</UIButton>}
+              {!terminal && <UIButton variant="outline" size="sm" onClick={(event) => { event.stopPropagation(); void cancel(run); }}><XCircle className="size-[13px]" />Cancel</UIButton>}
               <IconChevronDown className={cn('size-[14px] text-[#858b9c] transition-transform', open && 'rotate-180')} />
             </button>
             {open && <div className="grid gap-[14px] border-t border-[#eceef1] bg-[#fafbfc] p-[16px] lg:grid-cols-2">
-              <div><span className={SUBSECTION_TITLE_CLASS}>事件时间线</span><div className="mt-[10px] flex max-h-[280px] flex-col gap-[8px] overflow-auto pr-[4px]">{run.events.map((event) => <div key={`${run.id}-${event.sequence}`} className="grid grid-cols-[34px_minmax(0,1fr)] gap-[8px] text-[11px]"><span className="font-mono text-[#9aa0af]">#{event.sequence}</span><div><strong className="text-[#464c5e]">{event.event_type}</strong><span className="ml-[8px] text-[#9aa0af]">{formatDateTime(event.created_at)}</span></div></div>)}</div></div>
-              <div className="flex flex-col gap-[10px]"><span className={SUBSECTION_TITLE_CLASS}>持久化状态</span><CodeBlock className="max-h-[280px] whitespace-pre-wrap wrap-break-word" code={formatJson({ task_id: run.remote_task_id, context_id: run.context_id, codex_session_id: run.codex_session_id, status: run.status, cancel_requested: run.cancel_requested, artifacts: run.artifacts, error: run.error })} language="json" /></div>
+              <div><span className={SUBSECTION_TITLE_CLASS}>Event Timeline</span><div className="mt-[10px] flex max-h-[280px] flex-col gap-[8px] overflow-auto pr-[4px]">{run.events.map((event) => <div key={`${run.id}-${event.sequence}`} className="grid grid-cols-[34px_minmax(0,1fr)] gap-[8px] text-[11px]"><span className="font-mono text-[#9aa0af]">#{event.sequence}</span><div><strong className="text-[#464c5e]">{event.event_type}</strong><span className="ml-[8px] text-[#9aa0af]">{formatDateTime(event.created_at)}</span></div></div>)}</div></div>
+              <div className="flex flex-col gap-[10px]"><span className={SUBSECTION_TITLE_CLASS}>Persisted State</span><CodeBlock className="max-h-[280px] whitespace-pre-wrap wrap-break-word" code={formatJson({ task_id: run.remote_task_id, context_id: run.context_id, codex_session_id: run.codex_session_id, status: run.status, cancel_requested: run.cancel_requested, artifacts: run.artifacts, error: run.error })} language="json" /></div>
             </div>}
           </div>
         );
@@ -1463,7 +1462,7 @@ function A2ARunsPanel({ tool }: { tool: ToolRead }) {
 }
 
 function a2aStatusLabel(status: string): string {
-  return ({ submitted: '已提交', working: '执行中', running: '执行中', completed: '已完成', failed: '失败', canceled: '已取消', cancelled: '已取消', rejected: '已拒绝', 'input-required': '等待输入' } as Record<string, string>)[status] || status;
+  return ({ submitted: 'Submitted', working: 'Running', running: 'Running', completed: 'Completed', failed: 'Failed', canceled: 'Cancelled', cancelled: 'Cancelled', rejected: 'Rejected', 'input-required': 'Awaiting Input' } as Record<string, string>)[status] || status;
 }
 
 type McpFormValues = {
@@ -1487,7 +1486,7 @@ const MCP_FORM_INITIAL_VALUES: McpFormValues = {
   name: '',
   display_name: '',
   description: '',
-  bucket: 'MCP 工具',
+  bucket: 'MCP Tool',
   transport: 'streamable_http',
   url: '',
   headers: '{}',
@@ -1532,7 +1531,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
         setServer(row);
         setValues(serverToFormValues(row));
       })
-      .catch((error) => notify.error(error instanceof Error ? error.message : '加载 MCP 服务器失败'))
+      .catch((error) => notify.error(error instanceof Error ? error.message : 'Failed to load MCP server'))
       .finally(() => setLoading(false));
   }, [isEdit, serverId]);
 
@@ -1547,7 +1546,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
       headers = parseJson<Record<string, string>>(values.headers, {});
       env = parseJson<Record<string, string>>(values.env, {});
     } catch {
-      notify.error('Headers 或 Env 不是合法 JSON');
+      notify.error('Headers or Env is not valid JSON.');
       return null;
     }
     const args = parseMcpArgs(values.args);
@@ -1583,7 +1582,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
         name: String(values.name || '').trim(),
         display_name: values.display_name,
         description: values.description,
-        bucket: values.bucket || 'MCP 工具',
+        bucket: values.bucket || 'MCP Tool',
         connection,
         apps_mode: values.apps_mode,
         capability_scope: values.capability_scope,
@@ -1594,7 +1593,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
 
   async function save() {
     if (!String(values.name || '').trim()) {
-      notify.error('请填写 MCP 服务器名称');
+      notify.error('Enter MCP Server Name');
       return;
     }
     const built = buildPayload();
@@ -1604,7 +1603,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
       const saved = isEdit && serverId
         ? await api.put<MCPServerRead>(`/api/enterprise/mcp-servers/${serverId}`, built.payload)
         : await api.post<MCPServerRead>('/api/enterprise/mcp-servers', built.payload);
-      notify.success('已保存');
+      notify.success('Saved');
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: readEmployeeScope() || undefined,
@@ -1615,7 +1614,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
         navigate(`/enterprise/tools/mcp/${saved.id}/edit`, { replace: true });
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to Save');
     } finally {
       setSaving(false);
     }
@@ -1639,13 +1638,13 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
             apps_mode: values.apps_mode,
           });
       if (!response.success) {
-        notify.error(response.error?.message || '发现工具失败');
+        notify.error(response.error?.message || 'Could not discover tools.');
         return;
       }
       setDiscovered(response.tools.map((tool) => ({ ...tool, selected: !tool.imported })));
-      notify.success(`发现 ${response.tools.length} 个工具`);
+      notify.success(`Found ${formatCount(response.tools.length, 'tool')}.`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '发现工具失败');
+      notify.error(error instanceof Error ? error.message : 'Could not discover tools.');
     } finally {
       setDiscovering(false);
     }
@@ -1653,12 +1652,12 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
 
   async function sync() {
     if (!server) {
-      notify.warning('请先保存 MCP 服务器，再同步工具');
+      notify.warning('Save the MCP server before syncing tools.');
       return;
     }
     const selectedNames = discovered.filter((tool) => tool.selected).map((tool) => tool.name);
     if (discovered.length > 0 && selectedNames.length === 0) {
-      notify.warning('请至少选择一个要导入的工具');
+      notify.warning('Select at least one tool to import');
       return;
     }
     setSyncing(true);
@@ -1672,10 +1671,10 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
         },
       );
       if (!response.success) {
-        notify.error(response.error?.message || '同步失败');
+        notify.error(response.error?.message || 'Sync Failed');
         return;
       }
-      notify.success(`同步完成：新增 ${response.imported.length}，更新 ${response.updated.length}`);
+      notify.success(`Sync Complete: Add ${response.imported.length}, Update ${response.updated.length}`);
       announceEnterpriseCapabilityCatalogChange({
         resourceType: 'tool',
         agentId: readEmployeeScope() || undefined,
@@ -1690,7 +1689,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
       }
       await discover();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '同步失败');
+      notify.error(error instanceof Error ? error.message : 'Sync Failed');
     } finally {
       setSyncing(false);
     }
@@ -1709,13 +1708,13 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
               prev.map((item) => (item.name === row.name ? { ...item, selected: next === true } : item)),
             )
           }
-          aria-label={`选择 ${row.name}`}
+          aria-label={`Select ${row.name}`}
         />
       ),
     },
     {
       key: 'name',
-      title: '工具',
+      title: 'Tools',
       width: 220,
       className: 'whitespace-normal',
       render: (row) => (
@@ -1726,10 +1725,10 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
     },
     {
       key: 'description',
-      title: '描述',
+      title: 'Description',
       className: 'whitespace-normal',
       render: (row) => (
-        <span className="block wrap-break-word text-[#858b9c]">{row.description || '暂无描述'}</span>
+        <span className="block wrap-break-word text-[#858b9c]">{row.description || 'No description'}</span>
       ),
     },
     {
@@ -1737,17 +1736,17 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
       title: 'MCP App',
       width: 116,
       render: (row) => row.app ? (
-        <StatusBadge tone="blue">{row.app.visibility.includes('model') ? '模型 + App' : '仅 App'}</StatusBadge>
+        <StatusBadge tone="blue">{row.app.visibility.includes('model') ? 'Model + App' : 'App only'}</StatusBadge>
       ) : (
         <span className="text-[#a1a6b3]">—</span>
       ),
     },
     {
       key: 'imported',
-      title: '状态',
+      title: 'Status',
       width: 96,
       render: (row) => (
-        <StatusBadge tone={row.imported ? 'green' : 'gray'}>{row.imported ? '已导入' : '未导入'}</StatusBadge>
+        <StatusBadge tone={row.imported ? 'green' : 'gray'}>{row.imported ? 'Imported' : 'Not Imported'}</StatusBadge>
       ),
     },
   ];
@@ -1757,30 +1756,30 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
       <AppHeader
         onLogout={onLogout}
         userName={currentUser?.username}
-        title={isEdit ? '编辑 MCP 服务器' : '新建工具'}
-        description="配置 MCP Server 连接后，可发现其提供的工具并同步为工具集。"
+        title={isEdit ? 'Edit MCP Server' : 'New Tool'}
+        description="Connect to an MCP server to discover its tools and keep them in sync."
       />
       <div className="mt-[20px] mb-[16px] flex flex-wrap justify-end gap-[16px]">
         <UIButton variant="outline" onClick={() => navigate('/enterprise/tools')} className={RETURN_BUTTON_CLASS}>
           <IconArrowRight className="size-3.5 rotate-180" />
-          返回工具
+          Back to Tools
         </UIButton>
         <UIButton disabled={saving} onClick={() => void save()} className={PRIMARY_BUTTON_CLASS}>
-          保存
+          Save
         </UIButton>
       </div>
       {!isEdit && <ToolTypeSwitcher active="mcp" />}
-      {server && isRemote && <SectionCard title="个人 OAuth 授权">
+      {server && isRemote && <SectionCard title="Personal OAuth authorization">
         <McpOAuthControl serverId={server.id} />
       </SectionCard>}
       <div className="grid grid-cols-1 items-start gap-[20px] xl:grid-cols-2">
-        <SectionCard title="连接配置" loading={loading && isEdit && !server}>
+        <SectionCard title="Connection Settings" loading={loading && isEdit && !server}>
           <div className="flex flex-col gap-[16px]">
             <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2">
               <Field
-                label="名称"
+                label="Name"
                 htmlFor="mcp-name"
-                hint={isEdit ? '保存后不可修改名称。' : '作为唯一标识，仅支持字母/数字/下划线；中文将自动转拼音，最长 15 字符。'}
+                hint={isEdit ? 'You cannot change the server ID after saving.' : 'Use a unique ID of up to 15 letters, numbers or underscores.'}
               >
                 <Input
                   id="mcp-name"
@@ -1790,30 +1789,30 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
                   onChange={(event) => setField('name', sanitizeMcpName(event.target.value))}
                 />
               </Field>
-              <Field label="展示名称" htmlFor="mcp-display-name">
+              <Field label="Display Name" htmlFor="mcp-display-name">
                 <Input
                   id="mcp-display-name"
-                  placeholder="我的工具集"
+                  placeholder="My Tool Sets"
                   value={values.display_name}
                   onChange={(event) => setField('display_name', event.target.value)}
                 />
               </Field>
             </div>
 
-            <Field label="描述" htmlFor="mcp-description">
+            <Field label="Description" htmlFor="mcp-description">
               <Textarea
                 id="mcp-description"
                 rows={2}
-                placeholder="简单说明这个工具集的用途"
+                placeholder="Briefly describe this tool set’s purpose"
                 value={values.description}
                 onChange={(event) => setField('description', event.target.value)}
               />
             </Field>
 
-            <Field label="分桶" htmlFor="mcp-bucket">
+            <Field label="Category" htmlFor="mcp-bucket">
               <Input
                 id="mcp-bucket"
-                placeholder="MCP 工具"
+                placeholder="MCP Tool"
                 value={values.bucket}
                 onChange={(event) => setField('bucket', event.target.value)}
               />
@@ -1836,22 +1835,21 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
               <div className="flex items-center justify-between gap-[18px]">
                 <div className="flex min-w-0 flex-col gap-[4px]">
                   <div className="flex flex-wrap items-center gap-[8px]">
-                    <span className={FIELD_LABEL_CLASS}>MCP Apps 扩展协议</span>
+                    <span className={FIELD_LABEL_CLASS}>MCP Apps extension protocol</span>
                     <StatusBadge tone={values.apps_mode === 'auto' ? 'green' : 'gray'}>
-                      {values.apps_mode === 'auto' ? '已开启' : '未开启'}
+                      {values.apps_mode === 'auto' ? 'Enabled' : 'Not enabled'}
                     </StatusBadge>
                   </div>
                   <span className={HINT_CLASS}>
-                    开启后协商 io.modelcontextprotocol/ui，并允许渲染 MCP App；单个 App 资源最大 10 MiB。
-                    加载失败时仍自动回退为现有文本结果。
+                    Uses io.modelcontextprotocol/ui to display interactive MCP Apps. Each resource can be up to 10 MiB. If an app fails to load, the text result is still available.
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-[10px]">
                   <span className="text-[12px] font-medium text-[#667085]">
-                    {values.apps_mode === 'auto' ? '开启' : '关闭'}
+                    {values.apps_mode === 'auto' ? 'On' : 'Off'}
                   </span>
                   <Switch
-                    aria-label="开启 MCP Apps 扩展协议"
+                    aria-label="Enable the MCP Apps extension protocol"
                     checked={values.apps_mode === 'auto'}
                     onCheckedChange={(next) => setField('apps_mode', next ? 'auto' : 'disabled')}
                   />
@@ -1859,7 +1857,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
               </div>
             </div>
 
-            <Field label="连接方式" hint={transportOption?.hint}>
+            <Field label="Connection Method" hint={transportOption?.hint}>
               <UISelect
                 value={values.transport}
                 onValueChange={(value) => setField('transport', value as MCPTransport)}
@@ -1909,7 +1907,7 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
                     onChange={(event) => setField('command', event.target.value)}
                   />
                 </Field>
-                <Field label="Args" htmlFor="mcp-args" hint="每行一个参数。">
+                <Field label="Args" htmlFor="mcp-args" hint="Each line one Parameters.">
                   <Textarea
                     id="mcp-args"
                     rows={4}
@@ -1929,13 +1927,13 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
                   />
                 </Field>
                 <Field
-                  label="工作目录（cwd）"
+                  label="Working Directory (cwd)"
                   htmlFor="mcp-cwd"
-                  hint="Args 中的相对路径以此目录为基准，建议填写绝对路径。"
+                  hint="Relative paths in Args are resolved from this directory. Absolute paths are recommended."
                 >
                   <Input
                     id="mcp-cwd"
-                    placeholder={'C:\\mcp\\server 或 /opt/mcp/server'}
+                    placeholder={'C:\\mcp\\server or /opt/mcp/server'}
                     value={values.cwd}
                     onChange={(event) => setField('cwd', event.target.value)}
                   />
@@ -1945,8 +1943,8 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
 
             <div className="flex items-center justify-between rounded-[12px] border border-[#eceef1] bg-[#fafbfc] px-[14px] py-[12px]">
               <div className="flex flex-col gap-[2px]">
-                <span className={FIELD_LABEL_CLASS}>启用工具集</span>
-                <span className={HINT_CLASS}>停用后其下工具将无法被员工调用。</span>
+                <span className={FIELD_LABEL_CLASS}>Enable Tool Set</span>
+                <span className={HINT_CLASS}>When disabled, its tools cannot be called by employees.</span>
               </div>
               <Switch checked={values.enabled} onCheckedChange={(next) => setField('enabled', next)} />
             </div>
@@ -1954,37 +1952,37 @@ function McpServerEditorPage({ mode, currentUser, onLogout }: { mode: 'new' | 'e
         </SectionCard>
 
         <SectionCard
-          title="工具发现（tools/list）"
+          title="Available Tools"
           bodyClassName="flex flex-col gap-[14px]"
           extra={(
             <div className="flex items-center gap-[8px]">
               <UIButton variant="outline" disabled={discovering} onClick={() => void discover()} className={RETURN_BUTTON_CLASS}>
                 <IconRefresh className="size-[14px] shrink-0" />
-                发现工具
+                Discover Tools
               </UIButton>
               <UIButton disabled={!server || syncing} onClick={() => void sync()} className={PRIMARY_BUTTON_CLASS}>
-                导入/同步
+                Import / Sync
               </UIButton>
             </div>
           )}
         >
           <p className={HINT_CLASS}>
             {server
-              ? '点击「发现工具」拉取 tools/list，勾选后「导入/同步」即可生成工具行。'
-              : '请先保存 MCP 服务器，才能导入并同步工具。'}
+              ? 'Choose Discover Tools, select the tools you need, then choose Import / Sync.'
+              : 'Save the MCP server before importing or syncing tools.'}
           </p>
           {discovered.length ? (
             <DataTable
-              aria-label="发现的工具"
+              aria-label="Discovered tools"
               columns={discoveredColumns}
               data={discovered}
               rowKey={(row) => row.name}
               loading={discovering}
-              emptyText="未发现工具"
+              emptyText="No Tools Found"
             />
           ) : (
             <div className="grid min-h-[180px] place-items-center rounded-[12px] border border-dashed border-[#eceef1] p-[20px] text-center text-[13px] text-[#858b9c]">
-              点击「发现工具」后，这里会列出该 MCP Server 提供的工具。
+              Choose Discover Tools to see the tools this server provides.
             </div>
           )}
         </SectionCard>
@@ -2007,7 +2005,7 @@ function ToolFormFields({
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2">
-        <Field label="工具名称" htmlFor="tool-name">
+        <Field label="Tool Name" htmlFor="tool-name">
           <div className="relative">
             <ToolOutlined className="pointer-events-none absolute left-[10px] top-1/2 -translate-y-1/2 text-[#858b9c]" />
             <Input
@@ -2023,10 +2021,10 @@ function ToolFormFields({
             />
           </div>
         </Field>
-        <Field label="展示名称" htmlFor="tool-display-name">
+        <Field label="Display Name" htmlFor="tool-display-name">
           <Input
             id="tool-display-name"
-            placeholder="订单查询"
+            placeholder="Order Lookup"
             value={values.display_name || ''}
             onChange={(event) => setField('display_name', event.target.value)}
           />
@@ -2034,11 +2032,11 @@ function ToolFormFields({
       </div>
 
       <div className="grid grid-cols-1 gap-[16px] sm:grid-cols-2">
-        <Field label="工具分桶" htmlFor="tool-bucket">
+        <Field label="Category" htmlFor="tool-bucket">
           <Input
             id="tool-bucket"
             list="tool-bucket-options"
-            placeholder="选择或输入分桶"
+            placeholder="Select or enter a category"
             value={values.bucket || ''}
             onChange={(event) => setField('bucket', event.target.value)}
           />
@@ -2050,11 +2048,11 @@ function ToolFormFields({
         </Field>
       </div>
 
-      <Field label="描述" htmlFor="tool-description">
+      <Field label="Description" htmlFor="tool-description">
         <Textarea
           id="tool-description"
           rows={2}
-          placeholder="简单说明这个工具的用途"
+          placeholder="Briefly describe this tool’s purpose"
           value={values.description || ''}
           onChange={(event) => setField('description', event.target.value)}
         />
@@ -2092,7 +2090,7 @@ function ToolFormFields({
 
       {values.tool_type === 'http' && (
         <div className="flex flex-col gap-[14px] rounded-[8px] border border-[#eceef1] bg-[#fafbfc] p-[16px]">
-          <Field label="执行模式">
+          <Field label="Execution mode">
             <UISelect
               value={values.execution_mode}
               onValueChange={(value) => setField('execution_mode', value as 'sync' | 'detached')}
@@ -2101,14 +2099,14 @@ function ToolFormFields({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="sync">同步等待结果</SelectItem>
-                <SelectItem value="detached">提交后异步跟踪</SelectItem>
+                <SelectItem value="sync">Wait for result</SelectItem>
+                <SelectItem value="detached">Submit and track asynchronously</SelectItem>
               </SelectContent>
             </UISelect>
           </Field>
           {values.execution_mode === 'detached' && (
             <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2">
-              <Field label="异步策略">
+              <Field label="Async Strategy">
                 <UISelect
                   value={values.async_strategy}
                   onValueChange={(value) => setField('async_strategy', value as 'staffdeck_worker' | 'provider_task')}
@@ -2117,23 +2115,23 @@ function ToolFormFields({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="staffdeck_worker">StaffDeck 托管后台执行</SelectItem>
-                    <SelectItem value="provider_task">Provider 原生异步任务</SelectItem>
+                    <SelectItem value="staffdeck_worker">StaffDeck-managed background execution</SelectItem>
+                    <SelectItem value="provider_task">Provider-managed Async Task</SelectItem>
                   </SelectContent>
                 </UISelect>
               </Field>
 
               {values.async_strategy === 'staffdeck_worker' ? (
                 <div className="sm:col-span-2 rounded-[8px] border border-[#e3e7f1] bg-white px-[12px] py-[10px]">
-                  <p className={FIELD_LABEL_CLASS}>StaffDeck 托管异步</p>
-                  <p className={HINT_CLASS}>StaffDeck 会生成任务号，在后台执行普通同步 HTTP 请求并保存最终结果；Provider 不需要返回 taskId。</p>
+                  <p className={FIELD_LABEL_CLASS}>StaffDeck-managed Async Execution</p>
+                  <p className={HINT_CLASS}>StaffDeck generates a task ID, runs the regular synchronous HTTP request in the background, and saves the final result. The provider does not need to return a taskId.</p>
                 </div>
               ) : (
                 <>
                   <Field
-                    label="状态查询 URL"
+                    label="Status URL"
                     htmlFor="tool-status-url"
-                    hint="使用 {taskId} 作为 Provider 任务 ID 占位符。"
+                    hint="Use {taskId} as the provider task ID placeholder."
                     className="sm:col-span-2"
                   >
                     <Input
@@ -2143,28 +2141,28 @@ function ToolFormFields({
                       onChange={(event) => setField('status_url', event.target.value)}
                     />
                   </Field>
-                  <Field label="任务 ID 字段" htmlFor="tool-task-id-field">
+                  <Field label="Task ID Field" htmlFor="tool-task-id-field">
                     <Input
                       id="tool-task-id-field"
                       value={values.task_id_field}
                       onChange={(event) => setField('task_id_field', event.target.value)}
                     />
                   </Field>
-                  <Field label="状态字段" htmlFor="tool-status-field">
+                  <Field label="Status Field" htmlFor="tool-status-field">
                     <Input
                       id="tool-status-field"
                       value={values.status_field}
                       onChange={(event) => setField('status_field', event.target.value)}
                     />
                   </Field>
-                  <Field label="结果字段" htmlFor="tool-result-field">
+                  <Field label="Result Field" htmlFor="tool-result-field">
                     <Input
                       id="tool-result-field"
                       value={values.result_field}
                       onChange={(event) => setField('result_field', event.target.value)}
                     />
                   </Field>
-                  <Field label="轮询间隔（秒）" htmlFor="tool-poll-interval">
+                  <Field label="Polling interval (seconds)" htmlFor="tool-poll-interval">
                     <Input
                       id="tool-poll-interval"
                       type="number"
@@ -2175,7 +2173,7 @@ function ToolFormFields({
                       onChange={(event) => setField('poll_interval_seconds', Number(event.target.value) || 5)}
                     />
                   </Field>
-                  <Field label="状态映射 JSON" htmlFor="tool-status-mapping" className="sm:col-span-2">
+                  <Field label="Status Mapping JSON" htmlFor="tool-status-mapping" className="sm:col-span-2">
                     <Textarea
                       id="tool-status-mapping"
                       rows={5}
@@ -2184,7 +2182,7 @@ function ToolFormFields({
                       onChange={(event) => setField('status_mapping', event.target.value)}
                     />
                   </Field>
-                  <Field label="最长跟踪时间（秒）" htmlFor="tool-max-tracking-seconds">
+                  <Field label="Maximum Tracking Time (seconds)" htmlFor="tool-max-tracking-seconds">
                     <Input
                       id="tool-max-tracking-seconds"
                       type="number"
@@ -2195,19 +2193,19 @@ function ToolFormFields({
                       onChange={(event) => setField('max_tracking_seconds', Number(event.target.value) || 86400)}
                     />
                   </Field>
-                  <p className={cn(HINT_CLASS, 'sm:col-span-2')}>Provider 返回 taskId 后由 StaffDeck 轮询状态；配置外部回调地址后也可接收带任务密钥的回调。</p>
+                  <p className={cn(HINT_CLASS, 'sm:col-span-2')}>After the provider returns a taskId, StaffDeck polls its status. When an external callback URL is configured, StaffDeck can also receive callbacks authenticated with a per-task token.</p>
                 </>
               )}
-              <p className={cn(HINT_CLASS, 'sm:col-span-2')}>提交后当前对话立即结束；普通会话通过任务号查询，SOP 会在任务结束后从持久化检查点继续。</p>
+              <p className={cn(HINT_CLASS, 'sm:col-span-2')}>The current turn ends immediately after submission. Regular conversations query by task ID, while SOPs continue from their durable checkpoint after the task finishes.</p>
             </div>
           )}
         </div>
       )}
 
       <Field
-        label="调用超时上限（秒）"
+        label="Timeout (seconds)"
         htmlFor="tool-timeout-seconds"
-        hint="每个工具独立生效，支持 1–3600 秒；A2A 长任务会在此时间内持续订阅或轮询。"
+        hint="Enter a value from 1 to 3,600. For long-running A2A tasks, this includes time spent waiting for updates or polling for results."
       >
         <Input
           id="tool-timeout-seconds"
@@ -2265,7 +2263,7 @@ function ToolFormFields({
         </Field>
       </div>
 
-      <Field label="Allowed Skills" htmlFor="tool-allowed-skills" hint="留空表示所有技能可调用，多个技能用英文逗号分隔。">
+      <Field label="Allowed Skills" htmlFor="tool-allowed-skills" hint="Leave blank to allow all skills. Separate multiple skills with commas.">
         <Input
           id="tool-allowed-skills"
           placeholder="skill_id_1,skill_id_2"
@@ -2282,8 +2280,8 @@ function ToolFormFields({
 
       <div className="flex items-center justify-between rounded-[12px] border border-[#eceef1] bg-[#fafbfc] px-[14px] py-[12px]">
         <div className="flex flex-col gap-[2px]">
-          <span className={FIELD_LABEL_CLASS}>启用工具</span>
-          <span className={HINT_CLASS}>停用后员工将无法调用该工具。</span>
+          <span className={FIELD_LABEL_CLASS}>Enable Tool</span>
+          <span className={HINT_CLASS}>When disabled, employees cannot call this tool.</span>
         </div>
         <Switch checked={values.enabled} onCheckedChange={(next) => setField('enabled', next)} />
       </div>
@@ -2328,20 +2326,20 @@ function A2AConnectionFields({
   return (
     <div className="flex flex-col gap-[14px] rounded-[14px] border border-sky-200 bg-sky-50/40 p-[16px]">
       <div className="flex flex-wrap items-start justify-between gap-[12px]">
-        <div><p className="text-[13px] font-semibold text-[#2f3442]">A2A 长任务连接</p><p className="mt-[4px] text-[11px] leading-[17px] text-[#687083]">自动发现 Agent Card；优先流式订阅，断线后回退轮询。任务、事件和产物由 StaffDeck 持久化。</p></div>
-        {adapter && <UIButton type="button" variant="outline" size="sm" onClick={useCodex} disabled={!adapter.enabled}><TerminalSquare className="size-[14px]" />{adapter.enabled ? '连接本机 Codex' : 'Codex Adapter 未启用'}</UIButton>}
+        <div><p className="text-[13px] font-semibold text-[#2f3442]">A2A Long-running Task Connection</p><p className="mt-[4px] text-[11px] leading-[17px] text-[#687083]">Automatically discovers the Agent Card, prefers streaming subscriptions, and falls back to polling after disconnects. StaffDeck persists tasks, events, and artifacts.</p></div>
+        {adapter && <UIButton type="button" variant="outline" size="sm" onClick={useCodex} disabled={!adapter.enabled}><TerminalSquare className="size-[14px]" />{adapter.enabled ? 'Connect Local Codex' : 'Codex Adapter is disabled'}</UIButton>}
       </div>
       <div className="grid gap-[12px] md:grid-cols-2">
-        <SwitchRowCompact label="发现 Agent Card" hint="读取 /.well-known/agent-card.json" checked={config.discover_agent_card !== false} onChange={(checked) => updateConfig({ discover_agent_card: checked })} />
-        <SwitchRowCompact label="强制 Agent Card" hint="发现失败时终止而非继续尝试" checked={config.require_agent_card === true} onChange={(checked) => updateConfig({ require_agent_card: checked })} />
-        <SwitchRowCompact label="流式消息" hint="优先 SendStreamingMessage" checked={config.streaming !== false} onChange={(checked) => updateConfig({ streaming: checked })} />
-        <SwitchRowCompact label="订阅远程任务" hint="工作中任务使用 SubscribeToTask" checked={config.subscribe !== false} onChange={(checked) => updateConfig({ subscribe: checked })} />
+        <SwitchRowCompact label="Discover Agent Card" hint="Read /.well-known/agent-card.json" checked={config.discover_agent_card !== false} onChange={(checked) => updateConfig({ discover_agent_card: checked })} />
+        <SwitchRowCompact label="Require Agent Card" hint="Stop when discovery fails" checked={config.require_agent_card === true} onChange={(checked) => updateConfig({ require_agent_card: checked })} />
+        <SwitchRowCompact label="Streaming Messages" hint="Prefer SendStreamingMessage" checked={config.streaming !== false} onChange={(checked) => updateConfig({ streaming: checked })} />
+        <SwitchRowCompact label="Subscribe to Remote Tasks" hint="Use SubscribeToTask for working tasks" checked={config.subscribe !== false} onChange={(checked) => updateConfig({ subscribe: checked })} />
       </div>
       <div className="grid gap-[12px] md:grid-cols-2">
-        <Field label="Agent Card URL（可选）" htmlFor="tool-a2a-card-url"><Input id="tool-a2a-card-url" value={String(config.agent_card_url || '')} placeholder="https://agent.example.com/.well-known/agent-card.json" onChange={(event) => updateConfig({ agent_card_url: event.target.value })} /></Field>
-        <Field label="轮询间隔（秒）" htmlFor="tool-a2a-poll"><Input id="tool-a2a-poll" type="number" min={0.1} max={30} step={0.1} value={Number(config.poll_interval_seconds || 0.5)} onChange={(event) => updateConfig({ poll_interval_seconds: Number(event.target.value) || 0.5 })} /></Field>
+        <Field label="Agent Card URL (optional)" htmlFor="tool-a2a-card-url"><Input id="tool-a2a-card-url" value={String(config.agent_card_url || '')} placeholder="https://agent.example.com/.well-known/agent-card.json" onChange={(event) => updateConfig({ agent_card_url: event.target.value })} /></Field>
+        <Field label="Polling interval (seconds)" htmlFor="tool-a2a-poll"><Input id="tool-a2a-poll" type="number" min={0.1} max={30} step={0.1} value={Number(config.poll_interval_seconds || 0.5)} onChange={(event) => updateConfig({ poll_interval_seconds: Number(event.target.value) || 0.5 })} /></Field>
       </div>
-      <Field label="高级配置 JSON" htmlFor="tool-a2a-config" hint="保留协议扩展字段；结构化选项会同步写入这里。">
+      <Field label="Advanced Configuration JSON" htmlFor="tool-a2a-config" hint="Keep protocol extension fields here. Structured options are synchronized into this JSON.">
         <Textarea id="tool-a2a-config" rows={7} className={MONO_INPUT_CLASS} value={values.mcp_config} onChange={(event) => setField('mcp_config', event.target.value)} placeholder={'{\n  "a2a_version": "1.0",\n  "subscribe": true\n}'} />
       </Field>
     </div>
@@ -2361,11 +2359,11 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
 
   async function probe() {
     if (!String(values.name || '').trim()) {
-      notify.error('请填写工具名称');
+      notify.error('Enter Tool Name');
       return;
     }
     if (!String(values.url || '').trim()) {
-      notify.error('请填写 URL');
+      notify.error('Enter URL');
       return;
     }
     const payload = buildToolPayload(values);
@@ -2374,7 +2372,7 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
     try {
       sampleArguments = parseJson(sampleJson, {});
     } catch {
-      notify.error('测试参数不是合法 JSON');
+      notify.error('Test parameters are not valid JSON');
       return;
     }
     if (
@@ -2383,7 +2381,7 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
       && payload.url.includes('?')
       && Object.keys(sampleArguments).length === 0
     ) {
-      notify.error('URL 已包含查询参数时请把 HTTP Method 切换为 GET；POST 会把测试参数作为 JSON Body 发送。');
+      notify.error('If the URL already contains query parameters, switch HTTP Method to GET. POST sends test parameters as a JSON body.');
       return;
     }
     setLoading(true);
@@ -2406,7 +2404,7 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
       });
       setResult(JSON.stringify(response, null, 2));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '探测失败');
+      notify.error(error instanceof Error ? error.message : 'Connection test failed.');
     } finally {
       setLoading(false);
     }
@@ -2414,24 +2412,24 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
 
   return (
     <SectionCard
-      title="配置探测"
+      title="Test Connection"
       bodyClassName="flex flex-col gap-[14px]"
       extra={(
         <UIButton variant="outline" disabled={loading} onClick={() => void probe()} className={RETURN_BUTTON_CLASS}>
           <ExperimentOutlined />
-          探测
+          Run test
         </UIButton>
       )}
     >
-      <p className={HINT_CLASS}>无需保存，直接用当前配置测试连接。</p>
+      <p className={HINT_CLASS}>Test the current settings without saving them.</p>
       <div className="flex flex-col gap-[8px]">
         <span className={SUBSECTION_TITLE_CLASS}>
-          {isGetMethod ? '测试参数 JSON（拼到 URL Query）' : '测试参数 JSON（作为请求 Body）'}
+          {isGetMethod ? 'Query parameters (JSON)' : 'Request body (JSON)'}
         </span>
         <p className={HINT_CLASS}>
           {isGetMethod
-            ? 'GET 会把这里的字段作为查询参数追加到 URL；参数值填写未编码原文，例如 timezone 用 Asia/Shanghai。'
-            : '非 GET 请求会把这里的 JSON 作为请求体发送；仅 URL 查询串不会变成请求 Body。'}
+            ? 'GET appends these fields to the URL as query parameters. Enter unencoded values, for example Asia/Shanghai for timezone.'
+            : 'For non-GET requests, this JSON is sent as the request body. URL query strings alone do not become a request body.'}
         </p>
         <Textarea
           rows={5}
@@ -2441,7 +2439,7 @@ function ToolProbeCard({ values }: { values: ToolFormValues }) {
         />
       </div>
       <div className="flex flex-col gap-[8px]">
-        <span className={SUBSECTION_TITLE_CLASS}>探测结果</span>
+        <span className={SUBSECTION_TITLE_CLASS}>Test Result</span>
         <Textarea rows={8} readOnly className={MONO_INPUT_CLASS} value={result} />
       </div>
     </SectionCard>
@@ -2463,14 +2461,14 @@ function SavedToolTestCard({ tool, standalone = false }: { tool: ToolRead; stand
     try {
       argumentsJson = parseJson(testJson, {});
     } catch {
-      notify.error('测试参数不是合法 JSON');
+      notify.error('Test parameters are not valid JSON');
       return;
     }
     try {
       const agentQuery = currentAgentQuery();
       await testRun.submit(`/api/enterprise/tools/${tool.id}/test${agentQuery ? `?${agentQuery.slice(1)}` : ''}`, argumentsJson);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '调用失败');
+      notify.error(error instanceof Error ? error.message : 'Call Failed');
     }
   }
 
@@ -2481,26 +2479,26 @@ function SavedToolTestCard({ tool, standalone = false }: { tool: ToolRead; stand
       title={(
         <span className="inline-flex items-center gap-[8px]">
           <ExperimentOutlined />
-          {standalone ? '调用测试' : '已保存工具测试'}
+          {standalone ? 'Call Test' : 'Saved Tool Test'}
         </span>
       )}
       extra={(
         <UIButton disabled={loading} onClick={() => void test()} className={PRIMARY_BUTTON_CLASS}>
           <ExperimentOutlined />
-          调用
+          Call
         </UIButton>
       )}
     >
       <div className="flex items-start justify-between gap-[12px] rounded-[12px] border border-[#eceef1] bg-[#fafbfc] px-[14px] py-[12px]">
         <span className="min-w-0 flex-1 wrap-break-word text-[13px] leading-[1.65] text-[#858b9c]">
-          调用已保存的「{tool.display_name || tool.name}」，用于验证员工实际可用的工具返回。
+          Call Saved "{tool.display_name || tool.name}", used to verify the tool response that is actually available to the employee.
         </span>
         <span className="shrink-0">
           <StatusBadge tone="gray">{toolTypeLabel(tool)}</StatusBadge>
         </span>
       </div>
       <div className="flex flex-col gap-[10px]">
-        <span className={SUBSECTION_TITLE_CLASS}>测试参数</span>
+        <span className={SUBSECTION_TITLE_CLASS}>Test Parameters</span>
         <Textarea
           rows={8}
           className={MONO_INPUT_CLASS}
@@ -2510,17 +2508,17 @@ function SavedToolTestCard({ tool, standalone = false }: { tool: ToolRead; stand
       </div>
       <div className="flex flex-col gap-[10px]">
         <div className="flex items-center justify-between gap-[10px]">
-          <span className={SUBSECTION_TITLE_CLASS}>调用结果</span>
+          <span className={SUBSECTION_TITLE_CLASS}>Call Result</span>
           <StatusBadge tone={testRun.status === 'completed' ? 'green' : 'gray'}>
-            {testRun.status === 'tracking_blocked' ? '跟踪已暂停，请检查权限或模块；勿重复提交' : loading ? '任务进行中' : testRun.status === 'completed' ? '已完成' : testRun.status ? '任务已结束，请查看结果' : '等待调用'}
+            {testRun.status === 'tracking_blocked' ? 'Tracking paused. Check permissions or modules; do not resubmit.' : loading ? 'Task in progress' : testRun.status === 'completed' ? 'Completed' : testRun.status ? 'Task ended; check the result' : 'Waiting for call'}
           </StatusBadge>
         </div>
-        {testRun.queryError && <p role="status" className="text-[13px] text-amber-700">状态查询暂不可用，正在重试查询，不会重复提交：{testRun.queryError}</p>}
+        {testRun.queryError && <p role="status" className="text-[13px] text-amber-700">Status is temporarily unavailable. Retrying the query without resubmitting: {testRun.queryError}</p>}
         {testResult ? (
           <CodeBlock className="max-h-[340px] whitespace-pre-wrap wrap-break-word" code={testResult} language="json" />
         ) : (
           <div className="grid min-h-[180px] place-items-center rounded-[12px] border border-dashed border-[#eceef1] p-[20px] text-center text-[13px] text-[#858b9c]">
-            点击调用后，这里会显示工具返回、错误信息和原始 data。
+            After calling the tool, its response, errors, and raw data appear here.
           </div>
         )}
       </div>
@@ -2530,7 +2528,7 @@ function SavedToolTestCard({ tool, standalone = false }: { tool: ToolRead; stand
 
 async function loadBucketOptions() {
   const rows = await api.get<ToolRead[]>(`/api/enterprise/tools?tenant_id=${TENANT_ID}${currentAgentQuery()}`);
-  return Array.from(new Set(['未分桶', ...rows.map((row) => row.bucket || '未分桶')]))
+  return Array.from(new Set(['Uncategorized', ...rows.map((row) => row.bucket || 'Uncategorized')]))
     .map((value) => ({ value, label: value }));
 }
 
@@ -2543,7 +2541,7 @@ function toolToFormValues(row: ToolRead): ToolFormValues {
   return {
     ...TOOL_FORM_INITIAL_VALUES,
     ...row,
-    bucket: row.bucket || '未分桶',
+    bucket: row.bucket || 'Uncategorized',
     tool_type: row.tool_type === 'mcp' || row.tool_type === 'a2a' ? row.tool_type : 'http',
     headers: JSON.stringify(row.headers || {}, null, 2),
     auth: JSON.stringify(row.auth || {}, null, 2),
@@ -2573,7 +2571,7 @@ export function buildToolPayload(values: ToolFormValues) {
       && values.async_strategy === 'provider_task'
       && !String(values.status_url || '').trim()
     ) {
-      notify.error('Provider 原生异步任务需要状态查询 URL');
+      notify.error('Provider-managed async tasks require a status URL.');
       return null;
     }
     return {
@@ -2581,7 +2579,7 @@ export function buildToolPayload(values: ToolFormValues) {
       name: String(values.name || '').trim(),
       display_name: values.display_name,
       description: values.description,
-      bucket: values.bucket || '未分桶',
+      bucket: values.bucket || 'Uncategorized',
       tool_type: values.tool_type || 'http',
       method: values.method,
       url: String(values.url || '').trim(),
@@ -2613,7 +2611,7 @@ export function buildToolPayload(values: ToolFormValues) {
       enabled: values.enabled,
     };
   } catch {
-    notify.error('JSON 配置格式不正确，请检查 Headers、Auth、Schema 或协议配置');
+    notify.error('Invalid JSON configuration. Check Headers, Auth, Schema, and protocol settings.');
     return null;
   }
 }
@@ -2621,14 +2619,14 @@ export function buildToolPayload(values: ToolFormValues) {
 function buildBucketStats(rows: ToolRead[]) {
   const map = new Map<string, { bucket: string; total: number; enabled: number; disabled: number }>();
   rows.forEach((row) => {
-    const bucket = row.bucket || '未分桶';
+    const bucket = row.bucket || 'Uncategorized';
     const item = map.get(bucket) || { bucket, total: 0, enabled: 0, disabled: 0 };
     item.total += 1;
     if (row.enabled) item.enabled += 1;
     else item.disabled += 1;
     map.set(bucket, item);
   });
-  return Array.from(map.values()).sort((a, b) => b.total - a.total || a.bucket.localeCompare(b.bucket));
+  return Array.from(map.values()).sort((a, b) => b.total - a.total || a.bucket.localeCompare(b.bucket, 'en-US'));
 }
 
 function parseJson<T>(value: string, fallback: T): T {
@@ -2659,7 +2657,7 @@ function schemaPropertyCount(schema: Record<string, unknown>): string {
 }
 
 function toolTypeLabel(tool: ToolRead): string {
-  return tool.tool_type === 'mcp' ? 'MCP 服务' : tool.tool_type === 'a2a' ? 'A2A Agent' : 'HTTP 接口';
+  return tool.tool_type === 'mcp' ? 'MCP Service' : tool.tool_type === 'a2a' ? 'A2A Agent' : 'HTTP Endpoint';
 }
 
 function serverToFormValues(row: MCPServerRead): McpFormValues {
@@ -2668,7 +2666,7 @@ function serverToFormValues(row: MCPServerRead): McpFormValues {
     name: row.name,
     display_name: row.display_name || '',
     description: row.description || '',
-    bucket: row.bucket || 'MCP 工具',
+    bucket: row.bucket || 'MCP Tool',
     transport: connection.transport,
     url: connection.url || '',
     headers: JSON.stringify(connection.headers || {}, null, 2),
@@ -2693,17 +2691,8 @@ function transportLabel(transport: MCPTransport | string): string {
   return TRANSPORT_OPTIONS.find((item) => item.value === transport)?.label || String(transport);
 }
 
-/**
- * 规范化 MCP 服务器名称（唯一标识）：
- * 中文自动转拼音（无声调），只保留字母/数字/下划线，其余转下划线，最长 15 字符。
- */
 function sanitizeMcpName(raw: string): string {
-  const input = String(raw || '');
-  // 含中文时先整体转拼音（不带声调），拼音之间用下划线连接。
-  const converted = /[\u4e00-\u9fa5]/.test(input)
-    ? pinyin(input, { toneType: 'none', type: 'array', nonZh: 'consecutive' }).join('_')
-    : input;
-  const normalized = converted
+  const normalized = raw
     .replace(/[^a-zA-Z0-9_]+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_+/, '');

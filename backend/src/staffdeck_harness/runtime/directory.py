@@ -38,7 +38,7 @@ def _employee_directory(db, tenant_id, user, *, scope='visible', authorization='
         source = resolve_source(registry, SlotName.STAFF_SOURCE, db) if registry else LocalStaffSource(db)
         reader = (getattr(source, 'directory_summary', None) if summary else None) or getattr(source, 'directory', None)
         if not callable(reader):
-            raise ModuleSdkError('当前员工来源不支持统一目录契约', code='DIRECTORY_CONTRACT_UNAVAILABLE')
+            raise ModuleSdkError('Current sources of staff do not support a unified catalogue contract', code='DIRECTORY_CONTRACT_UNAVAILABLE')
         snapshot = DirectorySnapshot.model_validate(reader(directory_context(db, tenant_id, None, user=user), authorization=authorization))
         if snapshot.projection == 'summary':
             if not summary:
@@ -51,7 +51,7 @@ def _employee_directory(db, tenant_id, user, *, scope='visible', authorization='
     except ModuleSdkError as exc:
         raise HTTPException(403 if isinstance(exc, PermissionDenied) else 503, exc.to_dict()) from exc
     except ValueError:
-        raise HTTPException(503, {'code': 'DIRECTORY_CONTRACT_INVALID', 'message': '员工目录返回格式不符合统一契约'}) from None
+        raise HTTPException(503, {'code': 'DIRECTORY_CONTRACT_INVALID', 'message': 'The employee directory returns format that is not in compliance with the unified contract'}) from None
     if scope == "visible":
         entries = [entry for entry in entries if not (
             entry.shared and (entry.profile.get("metadata") or {}).get("personal_twin") is True
@@ -67,7 +67,7 @@ def _employee_directory(db, tenant_id, user, *, scope='visible', authorization='
     except SQLAlchemyError:
         db.rollback()
         stats_ok = False
-        logging.getLogger(__name__).exception('Employee directory Runtime statistics unavailable')
+        logging.getLogger(__name__).exception('Employee directory usage statistics are unavailable.')
     result = []
     for entry in entries:
         row = deepcopy(entry.profile)
@@ -99,5 +99,5 @@ def _employee_directory(db, tenant_id, user, *, scope='visible', authorization='
         try:
             result.append(AgentProfileRead.model_validate(row))
         except ValueError:
-            raise HTTPException(503, {'code': 'DIRECTORY_CONTRACT_INVALID', 'message': '员工目录资料不符合接口契约'}) from None
+            raise HTTPException(503, {'code': 'DIRECTORY_CONTRACT_INVALID', 'message': 'The employee catalogue does not conform to the interface contract'}) from None
     return result

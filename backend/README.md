@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI backend for the Skill Agent Loop MVP.
+StaffDeck's FastAPI service and Harness v3 runtime.
 
 ## Run
 
@@ -10,7 +10,8 @@ From the repository root, prefer:
 scripts/dev_up.sh
 ```
 
-For backend-only debugging:
+For backend-only debugging, run these commands in `backend/` after
+[preparing the engine](../INSTALL.md#fresh-source-installation):
 
 ```bash
 python3.11 -m venv .venv
@@ -70,21 +71,22 @@ binary for the build architecture and sign it with the rest of the app.
 
 ## General Skill Code Runtime
 
-通用技能生成的 Python/Bash runner 不直接依赖系统 Python。运行时按以下顺序选择环境：
+The general skill runner supports Python and Bash. It looks for a Python
+interpreter in this order:
 
-1. `GENERAL_SKILL_RUNTIME_PYTHON` 指定的 Python；
-2. `GENERAL_SKILL_RUNTIME_VENV` 指定虚拟环境中的 Python；
-3. `backend/.venv/bin/python`；
-4. 自动创建 `backend/.runtime_venv`。
+1. The executable specified by `GENERAL_SKILL_RUNTIME_PYTHON`.
+2. The environment specified by `GENERAL_SKILL_RUNTIME_VENV`.
+3. `backend/.venv/bin/python`.
+4. An automatically created environment at `backend/.runtime_venv`.
 
-`GENERAL_SKILL_RUNTIME_PACKAGES` 默认安装/校验 `requests,httpx`，用于通用 API
-访问。需要文档解析或数据处理时可以扩展为：
+By default, the runtime checks for and installs `requests` and `httpx` for
+API access. To add document parsing and data processing libraries, set:
 
 ```bash
 GENERAL_SKILL_RUNTIME_PACKAGES="requests,httpx,beautifulsoup4,lxml,pypdf,python-docx,pandas,numpy,python-dateutil"
 ```
 
-如果部署环境禁止自动安装依赖，设置：
+To manage dependencies yourself, point the runtime at a prepared environment:
 
 ```bash
 GENERAL_SKILL_RUNTIME_AUTO_INSTALL="false"
@@ -93,7 +95,7 @@ GENERAL_SKILL_RUNTIME_PYTHON="/path/to/prepared/venv/bin/python"
 
 ## Demo Seed
 
-Startup seeds:
+The optional demo data includes:
 
 - `tenant_demo`
 - refund skill `after_sales_refund`

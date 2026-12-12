@@ -44,10 +44,10 @@ def staff_profile(db, tenant_id, staff_id, *, user=None, action=None, active_onl
                 identity = LocalIdentitySource(db).resolve(context, profile.identity)
             actor = identity.actor_user_id if identity.principal_type == "workload" else identity.principal_id
             if identity.tenant_id != tenant_id or not context.user_id or actor != context.user_id:
-                raise PermissionDenied("员工访问身份不匹配")
+                raise PermissionDenied("The employee access identity does not match.")
             authorized_ref = source.reference(context)
             if (authorized_ref.id, authorized_ref.tenant_id, authorized_ref.type) != (staff_id, tenant_id, "agent"):
-                raise PermissionDenied("员工来源返回了不匹配的引用")
+                raise PermissionDenied("The employee source returned an incorrect reference.")
             Guard("staff", profile, PolicyActionMapper({"directory/v1": (action, "agent")})).require(identity, "directory/v1", authorized_ref)
         lookup = getattr(source, "profile", None)
         if callable(lookup):
@@ -59,9 +59,9 @@ def staff_profile(db, tenant_id, staff_id, *, user=None, action=None, active_onl
                 value.is_overall, None, value.persona, value.session_policy.max_actions, dict(value.metadata))
         if not isinstance(row, StaffProfile) or (row.id, row.tenant_id, row.ref.id, row.ref.tenant_id, row.ref.type) != (
                 staff_id, tenant_id, staff_id, tenant_id, "agent"):
-            raise PermissionDenied("员工来源返回了不匹配的引用")
+            raise PermissionDenied("The employee source returned an incorrect reference.")
         if active_only and row.status != "active":
-            raise HTTPException(409, "员工已停用")
+            raise HTTPException(409, "Employees disabled")
         return row
     except ModuleSdkError as exc:
         status = 404 if exc.code == "STAFF_NOT_FOUND" else 403 if isinstance(exc, PermissionDenied) else 503
@@ -113,7 +113,7 @@ def staff_profiles(db, tenant_id, staff_ids):
         if any(not isinstance(row, StaffProfile) or row.id not in ids
                or (row.tenant_id, row.ref.tenant_id, row.ref.id, row.ref.type) != (tenant_id, tenant_id, row.id, 'agent')
                for row in rows) or len({row.id for row in rows}) != len(rows):
-            raise ModuleSdkError('批量员工目录返回了错误的数据归属', code='STAFF_PROFILE_INVALID')
+            raise ModuleSdkError('Batch employee directory returns the wrong data attribution', code='STAFF_PROFILE_INVALID')
         return {row.id: row for row in rows}
     except ModuleSdkError as exc:
         raise HTTPException(403 if isinstance(exc, PermissionDenied) else 503, exc.to_dict()) from exc

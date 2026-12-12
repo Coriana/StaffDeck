@@ -5,6 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+from app.config import LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX
+
 
 DEFAULT_CONTEXT_TOKEN_BUDGET = 32_000
 COMPACTION_TRIGGER_RATIO = 0.70
@@ -12,8 +14,6 @@ RECENT_ROUND_LIMIT = 6
 LONG_SUMMARY_TOKEN_BUDGET = 4_000
 MEDIUM_SUMMARY_TOKEN_BUDGET = 4_000
 ALLOWED_CONTEXT_ROLES = {"user", "assistant"}
-LONG_SUMMARY_PREFIX = "历史的信息可以被总结为："
-MEDIUM_SUMMARY_PREFIX = "近期的历史信息总结为："
 
 SummaryBuilder = Callable[[str, str, int], str]
 
@@ -78,13 +78,13 @@ def build_conversation_context(
         if older:
             previous_history = _joined_existing_history(state)
             state["long_term_summary"] = _summarize(
-                "长期历史信息",
+                "Earlier conversation history",
                 previous_history,
                 resolved.long_summary_token_budget,
                 summary_builder,
             )
             state["medium_term_summary"] = _summarize(
-                "近期历史信息",
+                "Recent conversation history",
                 _transcript(older),
                 resolved.medium_summary_token_budget,
                 summary_builder,
@@ -191,7 +191,7 @@ def _project_messages(
                 "role": "user",
                 "content": (
                     f"{settings.long_summary_prefix}\n"
-                    f"{long_summary or '暂无长期历史摘要。'}"
+                    f"{long_summary or 'No earlier conversation summary available.'}"
                 ),
             }
         )
@@ -201,7 +201,7 @@ def _project_messages(
                 "role": "user",
                 "content": (
                     f"{settings.medium_summary_prefix}\n"
-                    f"{medium_summary or '暂无近期历史摘要。'}"
+                    f"{medium_summary or 'No recent history summary available.'}"
                 ),
             }
         )

@@ -42,20 +42,20 @@ _pending_lock = Lock()
 
 def setup_personal_feishu(tenant_id: str, user_id: str) -> dict[str, str | None]:
     if not get_settings().lark_cli_enabled:
-        raise LarkCliRunError("LARK_CLI_DISABLED", "当前部署未启用飞书文档读取。")
+        raise LarkCliRunError("LARK_CLI_DISABLED", "This deployment does not support reading Feishu documents.")
     try:
         binary = ensure_lark_cli()
     except LarkCliProvisionError:
         raise LarkCliRunError(
             "LARK_CLI_NOT_INSTALLED",
-            "StaffDeck 未能准备 lark-cli。请检查下载网络或配置本地工具路径。",
+            "StaffDeck could not prepare lark-cli. Check the connection or configure the local binary path.",
         ) from None
     try:
         home = user_home_dir(tenant_id, user_id)
         result = config_init_new_status(binary, home)
     except OSError:
         raise LarkCliRunError(
-            "FEISHU_SETUP_UNAVAILABLE", "无法启动飞书开通程序。请检查 lark-cli 的执行权限和资料目录。",
+            "FEISHU_SETUP_UNAVAILABLE", "Could not start Feishu sign-in. Check lark-cli executable and directory permissions.",
         ) from None
 
     if result.get("status") == "configured":
@@ -64,14 +64,14 @@ def setup_personal_feishu(tenant_id: str, user_id: str) -> dict[str, str | None]
         url = result.get("verification_url")
         if url is None or _valid_oauth_url(url):
             return {"status": "pending_user", "verification_url": url}
-    raise LarkCliRunError("FEISHU_SETUP_FAILED", "开通个人飞书资料连接失败，请重试。")
+    raise LarkCliRunError("FEISHU_SETUP_FAILED", "Could not connect your Feishu account. Try again.")
 
 
 def personal_feishu_identity(binary: Path, home: Path, secret: str) -> PersonalFeishuIdentity | None:
     result = run_lark_cli(binary, home, ["auth", "status", "--json"],
                           timeout_seconds=8, redact=(secret,))
     if result.exit_code:
-        raise LarkCliRunError("FEISHU_STATUS_FAILED", "暂时无法检查飞书登录状态，请重试。")
+        raise LarkCliRunError("FEISHU_STATUS_FAILED", "Could not check Feishu sign-in status. Try again.")
     payload = result.envelope or {}
     identities = payload.get("identities")
     user = identities.get("user") if isinstance(identities, dict) else None
@@ -104,7 +104,7 @@ def start_feishu_login(
         if current and current.discover_documents == discover_documents:
             return current.url
         if key in _starting:
-            raise LarkCliRunError("FEISHU_LOGIN_STARTING", "正在开启飞书授权，请稍候。")
+            raise LarkCliRunError("FEISHU_LOGIN_STARTING", "Starting Feishu authorization. Please wait.")
         _starting.add(key)
     try:
         scopes = f"{DOCUMENT_SCOPES} {FEISHU_DISCOVERY_SCOPE}" if discover_documents else DOCUMENT_SCOPES
@@ -118,7 +118,7 @@ def start_feishu_login(
         url = (data.get("verification_url") or data.get("verification_uri_complete")
                or data.get("verificationUriComplete") or data.get("verification_uri"))
         if result.exit_code or not isinstance(code, str) or not code or not _valid_oauth_url(url):
-            raise LarkCliRunError("FEISHU_LOGIN_START_FAILED", "无法开启飞书授权，请检查应用配置。")
+            raise LarkCliRunError("FEISHU_LOGIN_START_FAILED", "Could not start Feishu authorization. Check the app settings.")
         expires = data.get("expires_in")
         ttl = min(expires, 900) if isinstance(expires, int) and expires > 0 else 600
         with _pending_lock:
@@ -136,7 +136,7 @@ def finish_feishu_login(db: Session, tenant_id: str, user_id: str) -> PersonalFe
         pending = _pending.get(key)
         if pending is None or pending.expires_at <= monotonic():
             _pending.pop(key, None)
-            raise LarkCliRunError("FEISHU_LOGIN_EXPIRED", "授权已过期，请重新点连接飞书。")
+            raise LarkCliRunError("FEISHU_LOGIN_EXPIRED", "Authorization expired. Reconnect your Feishu account.")
     try:
         result = run_lark_cli(
             binary, home, ["auth", "login", "--device-code", pending.code, "--json"],
@@ -147,10 +147,10 @@ def finish_feishu_login(db: Session, tenant_id: str, user_id: str) -> PersonalFe
             raise
         result = None
     if result is None or result.exit_code:
-        raise LarkCliRunError("FEISHU_LOGIN_PENDING", "请在飞书完成授权，再点「我已授权」。")
+        raise LarkCliRunError("FEISHU_LOGIN_PENDING", "Complete authorization in Feishu, then select “I have authorized”.")
     identity = personal_feishu_identity(binary, home, secret)
     if identity is None:
-        raise LarkCliRunError("FEISHU_LOGIN_PENDING", "请在飞书完成授权，再点「我已授权」。")
+        raise LarkCliRunError("FEISHU_LOGIN_PENDING", "Complete authorization in Feishu, then select “I have authorized”.")
     with _pending_lock:
         _pending.pop(key, None)
     return identity

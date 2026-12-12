@@ -1,6 +1,6 @@
 import { IdcardOutlined } from '../icons';
 import { X as XIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   Button as UIButton,
   Dialog,
@@ -17,9 +17,10 @@ import {
   notify,
 } from '@/components/ui';
 import { SELECT_TRIGGER_CLASS } from '@/lib/enterprise-ui';
+import { parseTags } from '@/lib/utils';
 import { api, TENANT_ID } from '../api/client';
 import type { EnterpriseAuthUser } from '../auth';
-import { employeeDisplayName, employeeProfile } from '../employee';
+import { employeeDisplayName, employeeProfile, employeeRoleName } from '../employee';
 import type { AgentProfileRead } from '../types';
 import EmployeeAvatar from './EmployeeAvatar';
 import { useEmployeeDetails } from '../hooks/useEmployeeDetails';
@@ -39,9 +40,9 @@ type EmployeeProfileFormValues = {
   publishedToGallery: boolean;
 };
 
-const STYLE_OPTIONS = ['目标明确', '证据优先', '动作可追溯', '事实先行', '流程推进', '风险克制', '及时追问'];
-const EXPERTISE_OPTIONS = ['业务问答', 'SOP 执行', '工具调用', '代码检索', '报销核对', '事务跟进', '资料维护'];
-const WORK_MODE_OPTIONS = ['识别意图', '补齐信息', '调用 SOP', '查询资料', '执行并复盘', '确认后执行', '必要时转人工'];
+const STYLE_OPTIONS = ['Goal-oriented', 'Evidence-based', 'Traceable actions', 'Organized', 'Process-oriented', 'Risk-aware', 'Prompt follow-up'];
+const EXPERTISE_OPTIONS = ['Business Q&A', 'SOP Execution', 'Tool Use', 'Code Search', 'Expense Verification', 'Task Follow-Up', 'Knowledge Maintenance'];
+const WORK_MODE_OPTIONS = ['Clarify requirements', 'Gather missing details', 'Run SOPs', 'Find references', 'Run and review', 'Ask before acting', 'Hand off to a human when needed'];
 
 const BLANK_FORM: EmployeeProfileFormValues = {
   name: '',
@@ -82,7 +83,7 @@ export default function EmployeeProfileEditor({
     if (!open || !agent) return;
     setForm({
       name: employeeDisplayName(agent),
-      roleName: profile.roleName === '待补充岗位' ? '' : profile.roleName,
+      roleName: employeeRoleName(agent),
       onboardedAt: profile.onboardedAt === '-' ? new Date().toISOString().slice(0, 10) : profile.onboardedAt,
       description: agent.description || '',
       personaPrompt: agent.persona_prompt || '',
@@ -99,7 +100,7 @@ export default function EmployeeProfileEditor({
   async function save() {
     if (!agent) return;
     if (!form.name.trim()) {
-      notify.error('请输入数字员工姓名');
+      notify.error('Enter a name for the digital employee');
       return;
     }
     setSaving(true);
@@ -108,7 +109,7 @@ export default function EmployeeProfileEditor({
       const metadata: Record<string, unknown> = {
         ...(agent.metadata || {}),
         blank_onboarding: false,
-        role_name: form.roleName.trim() || '待补充岗位',
+        role_name: form.roleName.trim(),
         onboarded_at: form.onboardedAt || new Date().toISOString().slice(0, 10),
         system_prompt_summary: form.systemPromptSummary.trim(),
         work_styles: compactTags(form.workStyles),
@@ -134,12 +135,12 @@ export default function EmployeeProfileEditor({
         harness_max_actions: Math.max(1, Math.min(100, form.harnessMaxActions || 32)),
         metadata,
       });
-      notify.success('数字员工档案已更新');
+      notify.success('Employee profile updated');
       onSaved?.(saved);
       onClose();
       window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh'));
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存数字员工档案失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save digital employee profile');
     } finally {
       setSaving(false);
     }
@@ -152,7 +153,7 @@ export default function EmployeeProfileEditor({
         className="employee-profile-modal flex max-h-[calc(100dvh-4rem)] w-[calc(100%-2rem)] flex-col gap-[16px] overflow-hidden rounded-[14px] px-[20px] py-[16px] sm:max-w-[860px]"
       >
         <DialogTitle className="px-[12px] text-[14px] font-normal leading-none text-[#757f9c]">
-          {agent ? `编辑数字员工档案：${employeeDisplayName(agent)}` : '编辑数字员工档案'}
+          {agent ? `Edit Digital Employee Profile: ${employeeDisplayName(agent)}` : 'Edit Digital Employee Profile'}
         </DialogTitle>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-[12px]">
@@ -160,8 +161,8 @@ export default function EmployeeProfileEditor({
             <div className="employee-profile-preview">
               <EmployeeAvatar agent={agent} size={92} />
               <div>
-                <span className="m-0 block text-[12px] text-muted-foreground">数字员工档案</span>
-                <h4 className="mt-[4px] mb-[6px] text-[18px] font-semibold text-[#18181a]">{agent ? employeeDisplayName(agent) : '数字员工'}</h4>
+                <span className="m-0 block text-[12px] text-muted-foreground">Digital Employee Profile</span>
+                <h4 className="mt-[4px] mb-[6px] text-[18px] font-semibold text-[#18181a]">{agent ? employeeDisplayName(agent) : 'Digital Employee'}</h4>
                 <span className="m-0 block text-[12px] text-muted-foreground">{profile.roleName}</span>
               </div>
               <span className="employee-profile-preview-icon"><IdcardOutlined /></span>
@@ -169,48 +170,48 @@ export default function EmployeeProfileEditor({
 
             <div className="employee-profile-form flex flex-col gap-[14px]">
               <div className="employee-profile-form-grid">
-                <LabeledField label="数字员工姓名">
-                  <Input value={form.name} placeholder="例如：默认员工" onChange={(event) => update({ name: event.target.value })} />
+                <LabeledField label="Digital Employee Name">
+                  <Input value={form.name} placeholder="For example: Default Employee" onChange={(event) => update({ name: event.target.value })} />
                 </LabeledField>
-                <LabeledField label="岗位">
-                  <Input value={form.roleName} placeholder="例如：研发" onChange={(event) => update({ roleName: event.target.value })} />
+                <LabeledField label="Role">
+                  <Input value={form.roleName} placeholder="For example: R&D" onChange={(event) => update({ roleName: event.target.value })} />
                 </LabeledField>
-                <LabeledField label="入职时间">
+                <LabeledField label="Start Date">
                   <Input type="date" value={form.onboardedAt} onChange={(event) => update({ onboardedAt: event.target.value })} />
                 </LabeledField>
-                <LabeledField label="工作状态">
+                <LabeledField label="Work Status">
                   <Select value={form.status} onValueChange={(value) => update({ status: value as 'active' | 'archived' })}>
                     <SelectTrigger className={`${SELECT_TRIGGER_CLASS} w-full`}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active">在线</SelectItem>
-                      <SelectItem value="archived">下线</SelectItem>
+                      <SelectItem value="active">Online</SelectItem>
+                      <SelectItem value="archived">Offline</SelectItem>
                     </SelectContent>
                   </Select>
                 </LabeledField>
               </div>
 
-              <LabeledField label="岗位描述">
-                <Textarea rows={3} value={form.description} placeholder="概括这个数字员工的岗位边界、服务风格和执行重点" onChange={(event) => update({ description: event.target.value })} />
+              <LabeledField label="Role Description">
+                <Textarea rows={3} value={form.description} placeholder="Summarize this employee’s role boundaries, service style, and execution priorities." onChange={(event) => update({ description: event.target.value })} />
               </LabeledField>
-              <LabeledField label="看板摘要">
-                <Textarea rows={2} value={form.systemPromptSummary} placeholder="用于数字员工档案页顶部展示的 system prompt 摘要" onChange={(event) => update({ systemPromptSummary: event.target.value })} />
+              <LabeledField label="Dashboard Summary">
+                <Textarea rows={2} value={form.systemPromptSummary} placeholder="System prompt summary shown at the top of the digital employee profile" onChange={(event) => update({ systemPromptSummary: event.target.value })} />
               </LabeledField>
               {agent?.metadata?.personal_twin !== true && (
-                <LabeledField label="岗位执行约束">
-                  <Textarea rows={4} value={form.personaPrompt} placeholder="员工在对话中的角色、人设、回复风格和执行边界" onChange={(event) => update({ personaPrompt: event.target.value })} />
+                <LabeledField label="Role instructions">
+                  <Textarea rows={4} value={form.personaPrompt} placeholder="The employee’s role, persona, response style, and execution boundaries in conversations." onChange={(event) => update({ personaPrompt: event.target.value })} />
                 </LabeledField>
               )}
-              <LabeledField label="默认模型">
+              <LabeledField label="Default Model">
                 <div className="flex min-h-10 items-center rounded-[10px] border border-[#e3e7f1] bg-[#f7f8fa] px-3 text-[13px] text-[#59627a]">
-                  统一继承模型配置中的全局默认模型
+                  Uses the default model selected in Models
                 </div>
-                <span className="text-[11px] text-muted-foreground">员工不再单独绑定模型；切换全局默认模型后，所有员工立即生效。</span>
+                <span className="text-[11px] text-muted-foreground">Changing the default model affects all employees immediately.</span>
               </LabeledField>
 
               <div className="rounded-[14px] border border-[#e3e7f1] bg-[#fafbfc] p-[14px]">
-                <LabeledField label="单次 HarnessLoop 最大调用轮次">
+                <LabeledField label="Maximum actions per turn">
                   <Input
                     type="number"
                     min={1}
@@ -224,31 +225,25 @@ export default function EmployeeProfileEditor({
                   />
                 </LabeledField>
                 <p className="m-0 mt-[6px] text-[11px] leading-[1.5] text-muted-foreground">
-                  限制该员工在一轮对话中可自主执行的模型动作与能力调用总数，范围 1–100；达到上限后未完成任务会进入后续轮次。
+                  Limits this employee's model actions and capability calls in one conversation turn to 1–100. Unfinished work continues in a later turn after the limit is reached.
                 </p>
               </div>
 
               <div className="employee-profile-form-grid is-tags">
-                <LabeledField label="掌握方向">
-                  <TagsField value={form.expertiseTags} options={EXPERTISE_OPTIONS} placeholder="输入后回车添加" onChange={(next) => update({ expertiseTags: next })} />
-                </LabeledField>
-                <LabeledField label="工作风格">
-                  <TagsField value={form.workStyles} options={STYLE_OPTIONS} placeholder="输入后回车添加" onChange={(next) => update({ workStyles: next })} />
-                </LabeledField>
-                <LabeledField label="工作模式">
-                  <TagsField value={form.workModes} options={WORK_MODE_OPTIONS} placeholder="输入后回车添加" onChange={(next) => update({ workModes: next })} />
-                </LabeledField>
+                <TagsField label="Focus Areas" value={form.expertiseTags} options={EXPERTISE_OPTIONS} onChange={(next) => update({ expertiseTags: next })} />
+                <TagsField label="Work Style" value={form.workStyles} options={STYLE_OPTIONS} onChange={(next) => update({ workStyles: next })} />
+                <TagsField label="Work Mode" value={form.workModes} options={WORK_MODE_OPTIONS} onChange={(next) => update({ workModes: next })} />
               </div>
 
               {agent?.metadata?.personal_twin !== true && (
                 <div className="employee-profile-publish">
                   <div>
-                    <strong className="text-[13px] text-[#18181a]">发布到广场</strong>
+                    <strong className="text-[13px] text-[#18181a]">Publish to Marketplace</strong>
                     <p className="m-0 mt-[4px] text-[12px] text-muted-foreground">
-                      开启后，其他账号可以在对话端和数字员工广场中选择这个员工。
+                      When enabled, other accounts can select this employee in Chat and the Employee Gallery.
                     </p>
                   </div>
-                  <Switch checked={form.publishedToGallery} onCheckedChange={(next) => update({ publishedToGallery: next })} />
+                  <Switch aria-label="Publish to Marketplace" checked={form.publishedToGallery} onCheckedChange={(next) => update({ publishedToGallery: next })} />
                 </div>
               )}
             </div>
@@ -262,14 +257,14 @@ export default function EmployeeProfileEditor({
             onClick={onClose}
             className="h-[32px] w-[80px] rounded-[10px] border-[#e3e7f1] bg-white px-[12px] text-[14px] font-normal text-[#464c5e] hover:border-[#e3e7f1] hover:bg-[#f6f6f6] hover:text-[#18181a]"
           >
-            取消
+            Cancel
           </UIButton>
           <UIButton
             disabled={saving}
             onClick={() => void save()}
             className="h-[32px] w-[80px] rounded-[10px] bg-[#18181a] px-[12px] text-[14px] font-normal text-white hover:bg-[#303030]"
           >
-            保存
+            Save
           </UIButton>
         </div>
       </DialogContent>
@@ -287,19 +282,20 @@ function LabeledField({ label, children }: { label: string; children: React.Reac
 }
 
 function TagsField({
+  label,
   value,
   options,
-  placeholder,
   onChange,
 }: {
+  label: string;
   value: string[];
   options: string[];
-  placeholder?: string;
   onChange: (next: string[]) => void;
 }) {
+  const inputId = useId();
   const [draft, setDraft] = useState('');
   const addTags = (raw: string) => {
-    const parts = raw.split(/[,，]/).map((item) => item.trim()).filter(Boolean);
+    const parts = parseTags(raw);
     if (parts.length) onChange(Array.from(new Set([...value, ...parts])));
     setDraft('');
   };
@@ -308,6 +304,7 @@ function TagsField({
 
   return (
     <div className="flex flex-col gap-[8px]">
+      <label htmlFor={inputId} className="text-[12px] font-medium text-[#464c5e]">{label}</label>
       <div className="flex min-h-[34px] flex-wrap items-center gap-[6px] rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-[8px] py-[5px] transition-colors focus-within:border-[#18181a]">
         {value.map((tag) => (
           <span
@@ -317,7 +314,7 @@ function TagsField({
             {tag}
             <button
               type="button"
-              aria-label={`移除 ${tag}`}
+              aria-label={`Remove ${tag}`}
               onClick={() => removeTag(tag)}
               className="grid place-items-center text-[#858b9c] hover:text-[#18181a]"
             >
@@ -326,15 +323,16 @@ function TagsField({
           </span>
         ))}
         <input
+          id={inputId}
           autoComplete="off"
           data-1p-ignore="true"
           data-lpignore="true"
           data-bwignore="true"
           value={draft}
-          placeholder={value.length ? '' : placeholder}
+          placeholder={value.length ? '' : 'Press Enter to add'}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+            if (event.key === 'Enter' || event.key === ',' || event.key === '\uFF0C') {
               event.preventDefault();
               addTags(draft);
             } else if (event.key === 'Backspace' && !draft && value.length) {

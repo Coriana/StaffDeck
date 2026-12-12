@@ -73,31 +73,27 @@ SEARCH_MIN_EVIDENCE_SCORE = 2.0
 RELATED_CHUNK_MAX_COUNT = 6
 RELATED_CHUNK_MAX_CHARS = 4800
 KNOWLEDGE_INGEST_SCHEMA_VERSION = 2
-QUERY_NOISE_PHRASES = (
-    "我想知道",
-    "麻烦帮我",
-    "什么时候",
-    "告诉我",
-    "请问",
-    "怎么",
-    "如何",
-    "什么",
-    "哪些",
-    "哪个",
-    "一下",
+QUERY_PREFIX = re.compile(
+    r"^(?:i want to know|please help me|tell me|excuse me|which ones?|what|when)\b[ ,:]*",
+    re.IGNORECASE,
+)
+QUERY_STOP_WORDS = frozenset(
+    "am an and are at be can could did do does for from how in is it me my of on or please "
+    "should that the their there these this to was what when where which who why will would you "
+    "your".split()
 )
 
 INGEST_STAGES: list[dict[str, Any]] = [
-    {"key": "queued", "label": "排队中", "progress": 0.0},
-    {"key": "parsing", "label": "解析原始资料", "progress": 0.08},
-    {"key": "normalizing", "label": "规范化 Source", "progress": 0.16},
-    {"key": "documenting", "label": "写入 Source Document", "progress": 0.24},
-    {"key": "bucketing", "label": "规划 Wiki 页面", "progress": 0.36},
-    {"key": "bucket_writing", "label": "写入 OKF Wiki", "progress": 0.48},
-    {"key": "chunking", "label": "生成引用来源", "progress": 0.62},
-    {"key": "summarizing", "label": "刷新 PageIndex", "progress": 0.74},
-    {"key": "discovering", "label": "发现 SOP/工具", "progress": 0.88},
-    {"key": "done", "label": "完成入库", "progress": 1.0},
+    {"key": "queued", "label": "Queued", "progress": 0.0},
+    {"key": "parsing", "label": "Parse the source document", "progress": 0.08},
+    {"key": "normalizing", "label": "Normalize source text", "progress": 0.16},
+    {"key": "documenting", "label": "Save the source document", "progress": 0.24},
+    {"key": "bucketing", "label": "Plan wiki pages", "progress": 0.36},
+    {"key": "bucket_writing", "label": "Write OKF wiki pages", "progress": 0.48},
+    {"key": "chunking", "label": "Prepare citation sources", "progress": 0.62},
+    {"key": "summarizing", "label": "Refresh PageIndex", "progress": 0.74},
+    {"key": "discovering", "label": "Identify SOPs and tools", "progress": 0.88},
+    {"key": "done", "label": "Ingestion complete", "progress": 1.0},
 ]
 
 INGEST_STAGE_BY_KEY = {stage["key"]: stage for stage in INGEST_STAGES}
@@ -127,7 +123,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
     unknown_skill_fields = sorted(set(payload) - set(SkillCard.model_fields))
     if unknown_skill_fields:
         raise KnowledgeDiscoveryValidationError(
-            f"技能草稿包含未知字段：{', '.join(unknown_skill_fields)}。"
+            f"Draft skills contain unknown fields: {', '.join(unknown_skill_fields)}."
         )
     for index, node in enumerate(payload.get("nodes", [])):
         if not isinstance(node, dict):
@@ -135,7 +131,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
         unknown_node_fields = sorted(set(node) - set(SkillGraphNode.model_fields))
         if unknown_node_fields:
             raise KnowledgeDiscoveryValidationError(
-                f"技能草稿节点 nodes.{index} 包含未知字段：{', '.join(unknown_node_fields)}。"
+                f"Unknown fields in draft nodes.{index}: {', '.join(unknown_node_fields)}."
             )
     for index, edge in enumerate(payload.get("edges", [])):
         if not isinstance(edge, dict):
@@ -143,7 +139,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
         unknown_edge_fields = sorted(set(edge) - set(SkillGraphEdge.model_fields))
         if unknown_edge_fields:
             raise KnowledgeDiscoveryValidationError(
-                f"技能草稿连线 edges.{index} 包含未知字段：{', '.join(unknown_edge_fields)}。"
+                f"Unknown fields in draft edges.{index}: {', '.join(unknown_edge_fields)}."
             )
     try:
         card = SkillCard.model_validate(payload)
@@ -151,14 +147,14 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
         details = []
         for error in exc.errors(include_url=False)[:5]:
             field = ".".join(str(item) for item in error.get("loc", ())) or "skill"
-            details.append(f"{field}: {error.get('msg', '字段不合法')}")
-        suffix = f"：{'；'.join(details)}" if details else "。"
+            details.append(f"{field}: {error.get('msg', 'Invalid Field')}")
+        suffix = f": {'; '.join(details)}" if details else "."
         raise KnowledgeDiscoveryValidationError(
-            f"技能草稿不符合 StaffDeck SkillCard 格式{suffix}"
+            f"The draft does not match the StaffDeck SkillCard schema{suffix}"
         ) from exc
 
     if not card.skill_id.strip() or not card.name.strip():
-        raise KnowledgeDiscoveryValidationError("技能草稿的 skill_id 和 name 不能为空。")
+        raise KnowledgeDiscoveryValidationError("The draft must include a skill_id and a name.")
     incomplete_nodes = [
         node.node_id or "<empty>"
         for node in card.nodes
@@ -166,7 +162,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
     ]
     if incomplete_nodes:
         raise KnowledgeDiscoveryValidationError(
-            f"技能草稿节点缺少 node_id、name 或 instruction：{', '.join(incomplete_nodes)}。"
+            f"Nodes missing node_id, name or instruction: {', '.join(incomplete_nodes)}."
         )
 
     node_ids = {node.node_id for node in card.nodes}
@@ -187,7 +183,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
     unreachable = sorted(node_ids - reachable)
     if unreachable:
         raise KnowledgeDiscoveryValidationError(
-            f"技能草稿包含无法从开始节点到达的节点：{', '.join(unreachable)}。"
+            f"Nodes unreachable from the start: {', '.join(unreachable)}."
         )
 
     reaches_terminal: set[str] = set()
@@ -201,7 +197,7 @@ def validate_discovered_skill(payload: dict[str, Any]) -> SkillCard:
     dead_ends = sorted(node_ids - reaches_terminal)
     if dead_ends:
         raise KnowledgeDiscoveryValidationError(
-            f"技能草稿包含无法到达结束节点的节点：{', '.join(dead_ends)}。"
+            f"Nodes without a path to a terminal node: {', '.join(dead_ends)}."
         )
     return card
 
@@ -246,7 +242,7 @@ class KnowledgeService:
         """Replace editable source text and rebuild every derived knowledge layer."""
         normalized_text = _normalize_text(content_md)
         if not normalized_text:
-            raise KnowledgeParseError("文档正文不能为空。")
+            raise KnowledgeParseError("Document content cannot be empty.")
 
         resolved_title = (title or document.title or Path(document.filename).stem).strip()
         section_nodes = _build_section_nodes(normalized_text)
@@ -354,15 +350,15 @@ class KnowledgeService:
         if job.status in TERMINAL_INGEST_STATUSES:
             return job
         if job.status == "queued":
-            self._finalize_cancelled_job(job, "入库任务已取消")
+            self._finalize_cancelled_job(job, "Ingestion canceled")
             return job
         if job.status == "cancel_requested":
-            self._finalize_cancelled_job(job, "入库任务已取消")
+            self._finalize_cancelled_job(job, "Ingestion canceled")
             return job
 
         metadata = dict(job.metadata_json or {})
-        metadata["stage_label"] = "取消中"
-        metadata["stage_detail"] = "已收到取消请求，正在停止当前入库阶段"
+        metadata["stage_label"] = "Cancel"
+        metadata["stage_detail"] = "Cancellation requested. Stopping the current ingestion stage."
         metadata["cancel_requested_at"] = utc_now().isoformat()
         metadata["ingest_steps"] = _ingest_steps_for(job.stage, float(job.progress or 0.0), "cancel_requested")
         job.metadata_json = metadata
@@ -395,7 +391,7 @@ class KnowledgeService:
         last_update = job.updated_at or job.created_at
         if utc_now() - last_update < grace_period:
             return None
-        self._finalize_cancelled_job(job, "入库任务已取消")
+        self._finalize_cancelled_job(job, "Ingestion canceled")
         return job
 
     def run_ingest_job(self, job_id: str) -> None:
@@ -413,7 +409,7 @@ class KnowledgeService:
                 "parsing",
                 status="running",
                 started_at=utc_now(),
-                detail="正在识别文件格式并抽取正文",
+                detail="Identifying file format and extracting body",
             )
             metadata = job.metadata_json or {}
             content = base64.b64decode(str(metadata.get("content_base64") or ""))
@@ -422,17 +418,17 @@ class KnowledgeService:
             self._update_ingest_stage(
                 job,
                 "normalizing",
-                detail=f"已抽取 {file_type} 文本，正在清理空行和段落",
+                detail=f"Extracted {file_type} text. Cleaning up whitespace.",
             )
             normalized_text = _normalize_text(text)
             if not normalized_text:
-                raise KnowledgeParseError("文档没有可用文本内容。")
+                raise KnowledgeParseError("Document does not have text available.")
             self._raise_if_ingest_cancelled(job)
 
             self._update_ingest_stage(
                 job,
                 "documenting",
-                detail=f"已获得 {len(normalized_text):,} 字符，正在识别章节导航树",
+                detail=f"Read {len(normalized_text):,} characters. Identifying sections.",
                 stats={"char_count": len(normalized_text), "file_type": file_type},
             )
             section_nodes = _build_section_nodes(normalized_text)
@@ -474,7 +470,7 @@ class KnowledgeService:
             self._update_ingest_stage(
                 job,
                 "bucketing",
-                detail="正在按目录结构、章节语义和任务用途规划 OKF Wiki 页面",
+                detail="Planning OKF pages based on the outline, section content and intended use.",
                 document_id=document.id,
                 stats={"section_count": len(section_nodes)},
             )
@@ -491,13 +487,13 @@ class KnowledgeService:
             self._update_ingest_stage(
                 job,
                 "bucket_writing",
-                detail=f"已规划 {len(buckets)} 个知识主题，正在写入 OKF Wiki 与内部索引",
+                detail=f"Planned {len(buckets)} topics. Writing OKF pages and building the index.",
                 stats={"bucket_count": len(buckets), "section_count": len(section_nodes)},
             )
             self._update_ingest_stage(
                 job,
                 "chunking",
-                detail="正在从 OKF Wiki 与原始资料回填引用来源",
+                detail="Linking OKF pages to source passages.",
                 stats={"bucket_count": len(buckets)},
             )
             chunk_count = self._build_chunks(job.tenant_id, job.knowledge_base_id, document, buckets, section_nodes, job)
@@ -542,13 +538,13 @@ class KnowledgeService:
             self._update_ingest_stage(
                 job,
                 "summarizing",
-                detail=f"已生成 {chunk_count} 个引用来源，正在刷新 PageIndex 与来源摘要",
+                detail=f"Created {chunk_count} passages. Updating PageIndex summaries and citations.",
                 stats={"concept_count": len(concept_rows), "bucket_count": len(buckets), "chunk_count": chunk_count},
             )
             self._update_ingest_stage(
                 job,
                 "discovering",
-                detail="正在从 OKF Wiki 和引用来源发现可确认的 SOP/工具建议",
+                detail="Looking for SOP and tool suggestions in OKF pages and supporting passages.",
                 stats={"bucket_count": len(buckets), "chunk_count": chunk_count},
             )
 
@@ -558,7 +554,7 @@ class KnowledgeService:
                 "done",
                 status="succeeded",
                 finished_at=utc_now(),
-                detail=f"完成入库：{len(concept_rows)} 个 Wiki 页面，{len(buckets)} 个内部索引，{chunk_count} 个引用来源",
+                detail=f"Ingestion complete. Pages: {len(concept_rows)}. Index entries: {len(buckets)}. Source passages: {chunk_count}.",
                 stats={
                     "concept_count": len(concept_rows),
                     "bucket_count": len(buckets),
@@ -567,7 +563,7 @@ class KnowledgeService:
             )
             self._clear_embedded_content(job)
         except KnowledgeIngestCancelled as exc:
-            self._finalize_cancelled_job(job, str(exc) or "入库任务已取消")
+            self._finalize_cancelled_job(job, str(exc) or "Ingestion canceled")
         except Exception as exc:  # noqa: BLE001 - persist stable job failure.
             if job.document_id:
                 document = self.db.get(KnowledgeDocument, job.document_id)
@@ -603,7 +599,7 @@ class KnowledgeService:
             return KnowledgeSearchResponse()
         route_trace: list[dict[str, Any]] = []
         if request.agent_id and not request.knowledge_base_ids and not request.knowledge_base_version_ids:
-            route_trace.append({"phase": "no_visible_knowledge", "message": "当前智能体没有可见知识"})
+            route_trace.append({"phase": "no_visible_knowledge", "message": "This employee has no accessible knowledge bases."})
             return KnowledgeSearchResponse(trace=route_trace, route_trace=route_trace)
 
         with observed_span("knowledge_span", "knowledge.load_concepts") as span:
@@ -620,7 +616,7 @@ class KnowledgeService:
             route_trace.append(
                 {
                     "phase": "okf_concept_route",
-                    "message": "正在选择 OKF Wiki 页面",
+                    "message": "Selecting OKF pages",
                     "candidate_count": len(concepts),
                     "selected_count": len(selected_concepts),
                 }
@@ -630,10 +626,10 @@ class KnowledgeService:
             documents = self._load_documents_for_search(request)
             span.finish(candidate_count=len(documents))
         if not documents and not selected_concepts:
-            route_trace.append({"phase": "no_documents", "message": "没有可检索的知识文档或 OKF 概念"})
+            route_trace.append({"phase": "no_documents", "message": "No documents or OKF concepts are available for this search."})
             return KnowledgeSearchResponse(trace=route_trace, route_trace=route_trace)
         if not documents:
-            route_trace.append({"phase": "okf_only", "message": "仅命中 OKF Wiki 页面"})
+            route_trace.append({"phase": "okf_only", "message": "Only OKF pages matched."})
             return KnowledgeSearchResponse(
                 trace=route_trace,
                 route_trace=route_trace,
@@ -658,7 +654,7 @@ class KnowledgeService:
         if exact_match:
             route_trace.append({
                 "phase": "single_index_exact_match",
-                "message": "唯一可见文档的正文有明确匹配，直接读取引用来源",
+                "message": "Found an exact match in the only accessible document. Reading the source directly.",
                 "selected_count": 1,
             })
         route_strategy = "exact_match" if exact_match else "llm" if model_config else "lexical"
@@ -666,7 +662,7 @@ class KnowledgeService:
         route_trace.append(
             {
                 "phase": "document_route",
-                "message": "正在选择知识文档",
+                "message": "Selecting knowledge document",
                 "candidate_count": len(documents),
                 "mode": request.mode,
             }
@@ -696,7 +692,7 @@ class KnowledgeService:
                     route_trace.append(
                         {
                             "phase": "document_route_lexical_fallback",
-                            "message": "模型路由不可用，已按检索相关性选择知识文档",
+                            "message": "Model unavailable. Selected documents by relevance.",
                             "selected_count": len(selected_document_ids),
                         }
                     )
@@ -707,7 +703,7 @@ class KnowledgeService:
                 route_trace.append(
                     {
                         "phase": "document_route_lexical",
-                        "message": "按检索相关性选择知识文档",
+                        "message": "Rank documents by relevance",
                         "selected_count": len(selected_document_ids),
                     }
                 )
@@ -717,7 +713,7 @@ class KnowledgeService:
         selected_documents = [row for row in documents if row.id in set(selected_document_ids)]
         selected_document_cards = [_document_card_for_search(row) for row in selected_documents]
         if not selected_documents and not selected_concepts:
-            route_trace.append({"phase": "document_route_no_match", "message": "没有足够相关的知识文档"})
+            route_trace.append({"phase": "document_route_no_match", "message": "No relevant documents found."})
             return KnowledgeSearchResponse(trace=route_trace, route_trace=route_trace)
 
         with observed_span(
@@ -728,7 +724,7 @@ class KnowledgeService:
             )
             span.finish(candidate_count=len(buckets))
         if not buckets:
-            route_trace.append({"phase": "no_buckets", "message": "所选文档没有可展开的内部索引"})
+            route_trace.append({"phase": "no_buckets", "message": "The selected documents have no index entries."})
             return KnowledgeSearchResponse(
                 trace=route_trace,
                 route_trace=route_trace,
@@ -740,7 +736,7 @@ class KnowledgeService:
         route_trace.append(
             {
                 "phase": "bucket_route",
-                    "message": "正在选择内部索引",
+                    "message": "Selecting index entries",
                 "candidate_count": len(buckets),
                 "selected_document_ids": selected_document_ids,
             }
@@ -778,7 +774,7 @@ class KnowledgeService:
                     route_trace.append(
                         {
                             "phase": "bucket_route_lexical_fallback",
-                            "message": "模型路由不可用，已按检索相关性选择内部索引",
+                            "message": "Model unavailable. Selected index entries by relevance.",
                             "selected_count": len(selected_ids),
                         }
                     )
@@ -794,7 +790,7 @@ class KnowledgeService:
                 route_trace.append(
                     {
                         "phase": "bucket_route_lexical",
-                        "message": "按检索相关性选择内部索引",
+                        "message": "Rank index entries by relevance",
                         "selected_count": len(selected_ids),
                     }
                 )
@@ -803,7 +799,7 @@ class KnowledgeService:
         bucket_by_id = {bucket.id: bucket for bucket in buckets}
         selected_buckets = [bucket_by_id[bucket_id] for bucket_id in selected_ids if bucket_id in bucket_by_id]
         if not selected_buckets and not selected_concepts:
-            route_trace.append({"phase": "bucket_route_no_match", "message": "没有足够相关的内部索引"})
+            route_trace.append({"phase": "bucket_route_no_match", "message": "No relevant index entries found."})
             return KnowledgeSearchResponse(
                 trace=route_trace,
                 route_trace=route_trace,
@@ -822,7 +818,7 @@ class KnowledgeService:
         route_trace.append(
             {
                 "phase": "section_expand",
-                "message": "正在展开章节",
+                "message": "Expand chapters",
                 "section_count": len(expanded_sections),
             }
         )
@@ -864,8 +860,8 @@ class KnowledgeService:
             span.finish(evidence_count=len(evidence_pack))
         route_trace.extend(
             [
-                {"phase": "read_chunks", "message": "读取引用来源", "chunk_count": len(ranked_chunks)},
-                {"phase": "evidence_pack", "message": "整理引用来源包", "evidence_count": len(evidence_pack)},
+                {"phase": "read_chunks", "message": "Read Citation Sources", "chunk_count": len(ranked_chunks)},
+                {"phase": "evidence_pack", "message": "Prepare supporting evidence", "evidence_count": len(evidence_pack)},
             ]
         )
         return KnowledgeSearchResponse(
@@ -883,7 +879,7 @@ class KnowledgeService:
     def confirm_discovery(self, suggestion: KnowledgeDiscoverySuggestion) -> dict[str, Any]:
         if suggestion.status != "pending":
             raise KnowledgeDiscoveryConflictError(
-                f"只有待处理建议可以确认，当前状态为 {suggestion.status}。"
+                f"Only pending suggestions can be confirmed. Current status: {suggestion.status}."
             )
         payload = suggestion.payload_json or {}
         try:
@@ -900,7 +896,7 @@ class KnowledgeService:
             return created
         except IntegrityError as exc:
             self.db.rollback()
-            raise KnowledgeDiscoveryConflictError("资源已存在或建议已被其他请求处理，请刷新后重试。") from exc
+            raise KnowledgeDiscoveryConflictError("The resource exists or someone else has processed this suggestion. Refresh and try again.") from exc
         except Exception:
             self.db.rollback()
             raise
@@ -908,7 +904,7 @@ class KnowledgeService:
     def reject_discovery(self, suggestion: KnowledgeDiscoverySuggestion) -> None:
         if suggestion.status != "pending":
             raise KnowledgeDiscoveryConflictError(
-                f"只有待处理建议可以拒绝，当前状态为 {suggestion.status}。"
+                f"Only pending suggestions can be rejected. Current status: {suggestion.status}."
             )
         suggestion.status = "rejected"
         suggestion.updated_at = utc_now()
@@ -961,7 +957,7 @@ class KnowledgeService:
                 knowledge_base_version_id=document.knowledge_base_version_id,
                 document_id=document.id,
                 bucket_key=str(spec.get("bucket_key") or f"bucket_{index + 1}"),
-                title=str(spec.get("title") or f"知识主题 {index + 1}"),
+                title=str(spec.get("title") or f"Knowledge topic {index + 1}"),
                 summary=str(spec.get("summary") or content[:300]),
                 token_estimate=max(1, len(content) // 2),
                 metadata_json={
@@ -1153,7 +1149,7 @@ class KnowledgeService:
             suggestion_type = str(item.get("suggestion_type") or "").strip()
             if suggestion_type not in {"skill", "tool", "warning"}:
                 continue
-            title = str(item.get("title") or "").strip() or "未命名建议"
+            title = str(item.get("title") or "").strip() or "Unnamed Recommendation"
             discovery_payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
             status = "pending"
             reason = _optional_str(item.get("reason"))
@@ -1167,7 +1163,7 @@ class KnowledgeService:
                     card = validate_discovered_skill(skill_payload)
                 except KnowledgeDiscoveryValidationError as exc:
                     status = "invalid"
-                    reason = f"{reason + ' ' if reason else ''}草稿校验失败：{exc}"
+                    reason = f"{reason + ' ' if reason else ''} Draft verification failed: {exc}"
                     logger.warning(
                         "Rejected invalid knowledge skill discovery tenant=%s document=%s title=%s: %s",
                         tenant_id,
@@ -1267,10 +1263,7 @@ class KnowledgeService:
         if len(variants) != 1:
             return None
         lookup = variants[0].strip("？！?！!。．\"“”").strip()
-        for prefix in QUERY_NOISE_PHRASES:
-            if lookup.startswith(prefix):
-                lookup = lookup[len(prefix):].lstrip(" ，,：:")
-                break
+        lookup = QUERY_PREFIX.sub("", lookup)
         if len(lookup) > 120 or sum(char.isalnum() for char in lookup) < 3:
             return None
 
@@ -1316,7 +1309,7 @@ class KnowledgeService:
             return None
         ids = raw.get("selected_document_ids") if isinstance(raw, dict) else None
         if not isinstance(ids, list):
-            trace.append({"phase": "document_route_invalid", "message": "模型未返回文档 ID 数组"})
+            trace.append({"phase": "document_route_invalid", "message": "The model did not return a list of document IDs."})
             return None
         allowed = {row.id for row in documents}
         return [str(item) for item in ids if str(item) in allowed][:max_documents]
@@ -1362,7 +1355,7 @@ class KnowledgeService:
             return None
         ids = raw.get("selected_bucket_ids") if isinstance(raw, dict) else None
         if not isinstance(ids, list):
-            trace.append({"phase": "bucket_route_invalid", "message": "模型未返回内部索引 ID 数组"})
+            trace.append({"phase": "bucket_route_invalid", "message": "The model did not return a list of index IDs."})
             return None
         allowed = {bucket.id for bucket in buckets}
         return [str(item) for item in ids if str(item) in allowed][:max_buckets]
@@ -1384,21 +1377,21 @@ class KnowledgeService:
     def _confirm_tool(self, suggestion: KnowledgeDiscoverySuggestion, payload: dict[str, Any]) -> dict[str, Any]:
         name = str(payload.get("name") or payload.get("tool_name") or "").strip()
         if not name:
-            raise KnowledgeDiscoveryValidationError("工具建议缺少 name。")
+            raise KnowledgeDiscoveryValidationError("The suggested tool needs a name.")
         url = str(payload.get("url") or "").strip()
         if not url:
-            raise KnowledgeDiscoveryValidationError("工具建议缺少 url。")
+            raise KnowledgeDiscoveryValidationError("The suggested tool needs a URL.")
         existing = self.db.exec(
             select(Tool).where(Tool.tenant_id == suggestion.tenant_id, Tool.name == name)
         ).first()
         if existing:
-            raise KnowledgeDiscoveryConflictError(f"工具名称 {name} 已存在，请修改建议后重试。")
+            raise KnowledgeDiscoveryConflictError(f"The tool name {name} is taken. Edit the suggestion and try again.")
         row = Tool(
             tenant_id=suggestion.tenant_id,
             name=name,
             display_name=_optional_str(payload.get("display_name")) or suggestion.title,
             description=_optional_str(payload.get("description") or suggestion.reason),
-            bucket=str(payload.get("bucket") or "知识自发现工具").strip() or "知识自发现工具",
+            bucket=str(payload.get("bucket") or "Knowledge self-discovery tool").strip() or "Knowledge self-discovery tool",
             method=str(payload.get("method") or "POST").upper(),
             url=url,
             headers_json=payload.get("headers") if isinstance(payload.get("headers"), dict) else {},
@@ -1422,7 +1415,7 @@ class KnowledgeService:
         ).first()
         if existing:
             raise KnowledgeDiscoveryConflictError(
-                f"技能 ID {card.skill_id} 已存在，不能通过知识发现覆盖现有技能。"
+                f"Skill ID {card.skill_id} already exists. Discovery cannot overwrite an existing skill."
             )
         row = Skill(
             tenant_id=suggestion.tenant_id,
@@ -1462,8 +1455,8 @@ class KnowledgeService:
         row = KnowledgeBase(
             id=f"kb_{tenant_id}_default",
             tenant_id=tenant_id,
-            name="默认知识库",
-            description="系统默认知识库",
+            name="Default Knowledge Base",
+            description="System Default Knowledge Base",
             status="active",
         )
         self.db.add(row)
@@ -1484,7 +1477,7 @@ class KnowledgeService:
             return
         self.db.refresh(job)
         if job.status in CANCELLING_INGEST_STATUSES:
-            raise KnowledgeIngestCancelled("入库任务已取消")
+            raise KnowledgeIngestCancelled("Ingestion canceled")
 
     def _finalize_cancelled_job(self, job: KnowledgeIngestJob, detail: str) -> None:
         cancelled_document_id = job.document_id
@@ -1492,7 +1485,7 @@ class KnowledgeService:
             self._delete_partial_ingest_document(job)
         metadata = dict(job.metadata_json or {})
         metadata.pop("content_base64", None)
-        metadata["stage_label"] = "已取消"
+        metadata["stage_label"] = "Canceled"
         metadata["stage_detail"] = detail
         metadata["cancelled_at"] = utc_now().isoformat()
         if cancelled_document_id:
@@ -1715,7 +1708,7 @@ def _looks_like_heading(text: str) -> bool:
     stripped = text.strip()
     return bool(
         re.match(r"^#{1,6}\s+\S", stripped)
-        or re.match(r"^第[一二三四五六七八九十百千万0-9]+[章节篇部分]\b", stripped)
+        or re.match(r"^(?:Chapter|Part|Section)\s+(?:\d+|[IVXLCDM]+)\b", stripped, re.I)
     )
 
 
@@ -1784,9 +1777,9 @@ def _build_section_nodes(text: str) -> list[dict[str, Any]]:
                 "related_section_id": "sec_1",
                 "node_type": "section",
                 "level": 1,
-                "title": "全文",
+                "title": "Full text",
                 "parent_id": None,
-                "path": "全文",
+                "path": "Full text",
                 "section_order": 1,
                 "summary": _summarize_text(text, 260),
                 "content": text,
@@ -1856,7 +1849,7 @@ def _build_section_nodes(text: str) -> list[dict[str, Any]]:
             continue
 
         if current is None:
-            current = start_section(f"段落组 {len(nodes) + 1}", 1, index)
+            current = start_section(f"Section {len(nodes) + 1}", 1, index)
             current_parts = []
             current_start = index
 
@@ -1866,7 +1859,7 @@ def _build_section_nodes(text: str) -> list[dict[str, Any]]:
             related_section_id = str(
                 current.get("related_section_id") or current.get("section_id") or ""
             )
-            title = str(current.get("title") or f"段落组 {len(nodes) + 1}")
+            title = str(current.get("title") or f"Section {len(nodes) + 1}")
             level = int(current.get("level") or 1)
             flush(index - 1)
             current = start_section(
@@ -1930,7 +1923,11 @@ def _heading_info(text: str) -> tuple[int, str] | None:
     markdown = re.match(r"^(#{1,6})\s+(.+)$", stripped)
     if markdown:
         return len(markdown.group(1)), markdown.group(2).strip()
-    chapter = re.match(r"^第[一二三四五六七八九十百千万0-9]+[章节篇部分]\s*[：:\-、]?\s*(.+)?$", stripped)
+    chapter = re.match(
+        r"^(?:Chapter|Part|Section)\s+(?:\d+|[IVXLCDM]+)\b\s*[:.\-–—]?\s*(.*)$",
+        stripped,
+        re.I,
+    )
     if chapter:
         return 1, (chapter.group(1) or stripped).strip()
     return None
@@ -1940,7 +1937,7 @@ def _section_summary(title: Any, content: str) -> str:
     prefix = str(title or "").strip()
     summary = _summarize_text(content, 260)
     if prefix and prefix not in summary:
-        return f"{prefix}：{summary}"[:320]
+        return f"{prefix}: {summary}"[:320]
     return summary
 
 
@@ -1948,9 +1945,9 @@ def _summarize_text(text: str, max_chars: int) -> str:
     compact = re.sub(r"\s+", " ", text or "").strip()
     if len(compact) <= max_chars:
         return compact
-    end = compact.rfind("。", 0, max_chars)
+    end = max(compact.rfind(mark, 0, max_chars) for mark in (". ", "? ", "! ", "。"))
     if end < max_chars // 2:
-        end = compact.rfind("；", 0, max_chars)
+        end = max(compact.rfind(mark, 0, max_chars) for mark in ("; ", "；", " "))
     if end < max_chars // 2:
         end = max_chars
     return compact[:end].strip() + "..."
@@ -1983,8 +1980,8 @@ def _structure_bucket_specs(section_nodes: list[dict[str, Any]]) -> list[dict[st
         return []
     top_groups: dict[str, list[dict[str, Any]]] = {}
     for node in section_nodes:
-        path = str(node.get("path") or node.get("title") or "未命名章节")
-        top = path.split(" / ")[0].strip() or "未命名章节"
+        path = str(node.get("path") or node.get("title") or "Unnamed Chapter")
+        top = path.split(" / ")[0].strip() or "Unnamed Chapter"
         top_groups.setdefault(top, []).append(node)
     specs: list[dict[str, Any]] = []
     for index, (title, nodes) in enumerate(top_groups.items()):
@@ -2023,7 +2020,7 @@ def _normalize_llm_bucket_specs(
             ]
         nodes = [section_by_id[section_id] for section_id in section_ids if section_id in section_by_id]
         content = "\n\n".join(str(node.get("content") or "") for node in nodes)
-        title = str(item.get("title") or f"任务桶 {index + 1}")
+        title = str(item.get("title") or f"Topic {index + 1}")
         specs.append(
             {
                 "bucket_key": str(item.get("bucket_key") or _safe_key(title, f"task_{index + 1}")),
@@ -2394,11 +2391,11 @@ def _build_evidence_pack(
                 "excerpt": chunk.content[:CITATION_EXCERPT_CHAR_LIMIT],
                 "relevance_score": round(score, 2),
                 "confidence_reason": (
-                    "与命中片段属于同一连续章节"
+                    "Part of the same passage as a matching excerpt."
                     if not is_direct_hit
-                    else "章节标题、路径、摘要或正文与查询相关"
+                    else "The section title, path, summary or text is relevant to the query."
                     if score < SEARCH_MIN_EVIDENCE_SCORE
-                    else "引用来源摘要、章节路径或正文与查询相关"
+                    else "The source summary, section path or text matches the query."
                 ),
             }
         )
@@ -2448,7 +2445,7 @@ def _collect_section_with_children(
         "summary": node.get("summary"),
         "level": node.get("level"),
         "source_span": node.get("source_span") or {},
-        "reason": f"命中内部索引：{reason}",
+        "reason": f"Matched index entry: {reason}",
     }
     if max_depth <= 0:
         return
@@ -2469,13 +2466,9 @@ def _safe_key(text: str, fallback: str) -> str:
 
 def _query_terms(query: str) -> list[str]:
     terms: list[str] = []
-    for term in re.findall(r"[A-Za-z0-9_.-]{2,}|[\u4e00-\u9fff]{2,}", query or ""):
-        normalized = term.lower()
-        if re.fullmatch(r"[\u4e00-\u9fff]+", normalized):
-            for phrase in QUERY_NOISE_PHRASES:
-                normalized = normalized.replace(phrase, "")
-        normalized = normalized.strip()
-        if len(normalized) < 2:
+    for term in re.findall(r"[A-Za-z0-9_.-]{2,}|[\u4e00-\u9fff]{2,}", QUERY_PREFIX.sub("", query or "")):
+        normalized = term.lower().strip("._-")
+        if len(normalized) < 2 or normalized in QUERY_STOP_WORDS:
             continue
         terms.append(normalized)
         if re.fullmatch(r"[\u4e00-\u9fff]{3,}", normalized):
@@ -2538,7 +2531,7 @@ def _query_variants(query: str) -> list[str]:
 
 def _guess_title(section: str, index: int) -> str:
     first_line = next((line.strip("# ").strip() for line in section.splitlines() if line.strip()), "")
-    return first_line[:60] if first_line else f"知识主题 {index + 1}"
+    return first_line[:60] if first_line else f"Knowledge topic {index + 1}"
 
 
 def _optional_str(value: Any) -> str | None:

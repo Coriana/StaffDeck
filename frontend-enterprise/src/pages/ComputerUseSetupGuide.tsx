@@ -10,7 +10,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { useI18n } from '@/i18n';
 import {
   MAC_COMPUTER_USE_PERMISSIONS,
   type ComputerUseStatus,
@@ -55,24 +54,24 @@ function GuideStep({
 
 const MAC_PERMISSION_STEPS = {
   accessibility: {
-    title: '开启辅助功能',
-    instruction: '找到当前的 StaffDeck Computer Use，打开开关。如果列表里没有它，点底部的＋，按上一步添加。系统要求时，用 Touch ID 或 Mac 登录密码验证。',
+    title: 'Enable Accessibility',
+    instruction: 'Turn on the switch for the current StaffDeck Computer Use helper. If it is missing, click the plus button at the bottom and add it as shown above. Use Touch ID or your Mac login password if prompted.',
   },
   screen_recording: {
-    title: '开启录屏与系统录音',
-    instruction: '在「录屏与系统录音」列表中打开当前助手的开关。如果没有这份助手，用该列表底部的＋添加。系统提示退出并重新打开时，按提示操作。',
+    title: 'Enable Screen & System Audio Recording',
+    instruction: 'Enable the current helper in the Screen & System Audio Recording list. If the helper is missing, use the plus button below that list. If prompted, quit and reopen it.',
   },
 } as const;
 
 const SETUP_PLATFORMS = [
-  { id: 'darwin', label: 'macOS', title: 'Mac 设置教程' },
-  { id: 'win32', label: 'Windows', title: 'Windows 设置教程' },
-  { id: 'linux', label: 'Linux', title: 'Linux 设置教程' },
+  { id: 'darwin', label: 'macOS', title: 'Mac setup guide' },
+  { id: 'win32', label: 'Windows', title: 'Windows setup guide' },
+  { id: 'linux', label: 'Linux', title: 'Linux setup guide' },
 ] as const;
 
 export function computerUsePermissionLabel(granted: boolean | undefined) {
-  if (granted === undefined) return '待检查';
-  return granted ? '已开启' : '未开启';
+  if (granted === undefined) return 'Pending check';
+  return granted ? 'Enabled' : 'Not enabled';
 }
 
 export default function ComputerUseSetupGuide({
@@ -90,7 +89,6 @@ export default function ComputerUseSetupGuide({
   busy: boolean;
   onCheck: () => void;
 }) {
-  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [selectedPlatform, setSelectedPlatform] = useState<ComputerUseStatus['platform']>();
@@ -127,7 +125,7 @@ export default function ComputerUseSetupGuide({
       <DialogTrigger asChild>
         <Button type="button" variant="outline" className="computer-use-secondary-action">
           <BookOpen size={16} aria-hidden="true" />
-          {t('设置教程')}
+          Setup guide
         </Button>
       </DialogTrigger>
       <DialogContent
@@ -142,21 +140,21 @@ export default function ComputerUseSetupGuide({
             </span>
             <div>
               <DialogTitle className="text-lg font-semibold text-white">
-                {t(platform.title)}
+                {platform.title}
               </DialogTitle>
               <DialogDescription className="mt-1 text-xs leading-relaxed text-[#b8c9df]">
-                {t(mac ? '为当前的 StaffDeck Computer Use 助手配置权限。' : '在要操作的电脑上安装并打开 StaffDeck。')}
+                {mac ? 'Set permissions for the current StaffDeck Computer Use helper.' : 'Install and open StaffDeck on the computer you want to control.'}
               </DialogDescription>
             </div>
           </div>
           <DialogClose asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={t('关闭')} className="absolute top-3.5 right-3.5 text-[#d5e0ef] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ffca91]">
+            <Button type="button" variant="ghost" size="icon" aria-label="Close" className="absolute top-3.5 right-3.5 text-[#d5e0ef] hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ffca91]">
               <X size={18} aria-hidden="true" />
             </Button>
           </DialogClose>
         </header>
 
-        <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#e1eaf5] bg-[#f5f8fc] px-5 py-2.5 sm:px-6" role="group" aria-label={t('查看不同操作系统的设置步骤')}>
+        <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#e1eaf5] bg-[#f5f8fc] px-5 py-2.5 sm:px-6" role="group" aria-label="Setup steps by operating system">
           {SETUP_PLATFORMS.map((item) => (
             <button
               type="button"
@@ -176,30 +174,30 @@ export default function ComputerUseSetupGuide({
           {mac ? (
             <>
               <ol className="m-0 list-none divide-y divide-[#e5edf6] p-0 leading-relaxed">
-                <GuideStep number={1} title={t('找到当前助手')}>
+                <GuideStep number={1} title="Find the current helper">
                   {directory ? (
                     <div className="space-y-2 rounded-[10px] border border-[#e1eaf5] bg-[#f3f7fc] p-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-[#344863]">{t('当前助手授权目录')}</span>
+                        <span className="text-xs font-medium text-[#344863]">Current helper permission folder</span>
                         <Button type="button" variant="outline" size="sm" className="gap-1.5 text-[#233955]" onClick={() => void copyDirectory()}>
                           {copyState === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                          {t(copyState === 'copied' ? '已复制助手目录' : '复制助手目录')}
+                          {copyState === 'copied' ? 'Helper folder copied' : 'Copy helper folder'}
                         </Button>
                       </div>
                       <code className="block select-all break-all text-xs text-[#334d70]">{directory}</code>
-                      <p className="text-xs text-[#526887]">{t('这个目录对应当前安装的 StaffDeck 助手。')}</p>
+                      <p className="text-xs text-[#526887]">This folder belongs to the helper from this StaffDeck installation.</p>
                       {copyState !== 'idle' && (
                         <p role="status" className="text-xs text-[#526887]">
-                          {t(copyState === 'failed' ? '请选中上方目录并手动复制。' : '目录已复制，可以粘贴到文件选择窗口。')}
+                          {copyState === 'failed' ? 'Select and copy the folder path above.' : 'The folder path is ready to paste into the file picker.'}
                         </p>
                       )}
                     </div>
                   ) : (
-                    <p>{t(canCheckPermissions
-                      ? '先点下方的「检查配置」。当前助手启动后，这里会显示需要授权的目录。'
-                      : '在要操作的 Mac 上打开 StaffDeck，进入本页检查配置，即可找到这台 Mac 的助手目录。')}</p>
+                    <p>{canCheckPermissions
+                      ? 'Click Check setup below. When the current helper starts, its permission folder appears here.'
+                      : 'Open StaffDeck on the Mac you want to control. Check the setup from this page to find that Mac\'s helper folder.'}</p>
                   )}
-                  <p>{t('添加权限时，在文件选择窗口按 ⇧⌘G，粘贴助手目录并按回车。选中 StaffDeck Computer Use.app，再点「打开」。')}</p>
+                  <p>In the file picker, press Shift–Command–G, paste the helper folder path, and press Return. Select StaffDeck Computer Use.app and click Open.</p>
                 </GuideStep>
                 {MAC_COMPUTER_USE_PERMISSIONS.map(([key, label], index) => {
                   const step = MAC_PERMISSION_STEPS[key];
@@ -208,7 +206,7 @@ export default function ComputerUseSetupGuide({
                     <GuideStep
                       key={key}
                       number={index + 2}
-                      title={t(step.title)}
+                      title={step.title}
                       status={viewingLocalPlatform ? (
                         <span className={cn(
                           'rounded-full px-2 py-0.5 text-[11px] font-medium',
@@ -216,45 +214,45 @@ export default function ComputerUseSetupGuide({
                           granted === false && 'bg-[#fbedde] text-[#825022]',
                           granted === undefined && 'bg-[#edf2f9] text-[#465c7b]',
                         )}>
-                          {t(computerUsePermissionLabel(granted))}
+                          {computerUsePermissionLabel(granted)}
                         </span>
                       ) : undefined}
                     >
                       <p className="text-xs font-medium text-[#2f496c]">
-                        {t('系统设置')} <span aria-hidden="true">›</span> {t('隐私与安全性')} <span aria-hidden="true">›</span> {t(label)}
+                        System Settings <span aria-hidden="true">›</span> {'Privacy & Security'} <span aria-hidden="true">›</span> {label}
                       </p>
-                      <p>{t(step.instruction)}</p>
+                      <p>{step.instruction}</p>
                     </GuideStep>
                   );
                 })}
-                <GuideStep number={4} title={t('回到 StaffDeck 复检')}>
-                  <p>{t(canCheckPermissions
-                    ? '点下面的「检查配置」。两项权限都开启后，回到工具页，点「在对话中使用」。'
-                    : '在要操作的 Mac 上打开 StaffDeck。回到工具广场的 Computer Use 页面，点「检查配置」。')}</p>
+                <GuideStep number={4} title="Check again in StaffDeck">
+                  <p>{canCheckPermissions
+                    ? 'Click Check setup below. When both permissions are enabled, return to the tool page and click Use in chat.'
+                    : 'Open StaffDeck on the Mac you want to control. Return to the Computer Use page in Tool Marketplace and click Check setup.'}</p>
                 </GuideStep>
               </ol>
               <details className="rounded-[10px] border border-[#e1eaf5] bg-[#f7f9fd] px-3 py-2 text-sm">
-                <summary className="cursor-pointer font-medium text-[#233955]">{t('系统里已开启，为什么检查不到？')}</summary>
-                <p className="mt-2 leading-relaxed">{t('同名开关可能对应旧版助手的签名。确认这是已不再使用的旧条目后，选中它并点「－」。再从上面的当前运行目录用「＋」添加 StaffDeck Computer Use，打开开关后重新检查。只处理提示未开启的那项权限。')}</p>
+                <summary className="cursor-pointer font-medium text-[#233955]">Why is a permission missing even though the switch is on?</summary>
+                <p className="mt-2 leading-relaxed">The switch may belong to an older helper with the same name. Once you confirm the old helper is no longer in use, select its entry and click minus. Use plus to add StaffDeck Computer Use from the running helper folder above, turn on its switch, and check again. Update only the permission marked Off.</p>
               </details>
             </>
           ) : platform.id === 'win32' ? (
             <ol className="m-0 list-none divide-y divide-[#e5edf6] p-0 leading-relaxed">
-              <GuideStep number={1} title={t('安装并启动 StaffDeck')}>
-                <p>{t('在要操作的电脑上运行 StaffDeck Windows 安装程序。安装后登录 Windows 桌面，再从开始菜单打开 StaffDeck。')}</p>
+              <GuideStep number={1} title="Install and open StaffDeck">
+                <p>Run the StaffDeck Windows installer on the computer you want to control. Sign in to the Windows desktop and open StaffDeck from Start.</p>
               </GuideStep>
-              <GuideStep number={2} title={t('打开目标窗口')}>
-                <p>{t('打开要操作的应用，保持 Windows 桌面已解锁。到工具广场打开 Computer Use，再点「在对话中使用」。首次访问应用时，在对话里确认授权。')}</p>
+              <GuideStep number={2} title="Open the target window">
+                <p>Open the target app and keep the Windows desktop unlocked. In Tool Marketplace, open Computer Use and click Use in chat. Approve the first request to access the app in chat.</p>
               </GuideStep>
             </ol>
           ) : (
             <ol className="m-0 list-none divide-y divide-[#e5edf6] p-0 leading-relaxed">
-              <GuideStep number={1} title={t('登录 X11 桌面')}>
-                <p>{t('在 Linux 登录界面选择 X11 或 Xorg。可在桌面终端运行下面的命令确认，输出应是 x11。')}</p>
+              <GuideStep number={1} title="Sign in to an X11 desktop">
+                <p>Choose X11 or Xorg on the Linux sign-in screen. Run the command below in a desktop terminal to confirm that it prints x11.</p>
                 <code className="block select-all rounded-lg bg-[#f1f5fb] px-3 py-2 text-xs text-[#334d70]">echo "$XDG_SESSION_TYPE"</code>
               </GuideStep>
-              <GuideStep number={2} title={t('从这个桌面启动 StaffDeck')}>
-                <p>{t('安装 StaffDeck 的 Linux 安装包，然后从同一个 X11 桌面打开 StaffDeck。在工具广场选择 Computer Use，进入个人对话后按提示授权窗口。')}</p>
+              <GuideStep number={2} title="Open StaffDeck from that desktop">
+                <p>Install the StaffDeck package for Linux and open it from the same X11 desktop. Select Computer Use in Tool Marketplace, then approve a window when prompted in your personal chat.</p>
               </GuideStep>
             </ol>
           )}
@@ -269,12 +267,12 @@ export default function ComputerUseSetupGuide({
           {viewingLocalPlatform && <span role="status" className="text-xs font-medium text-[#526887]">{statusLabel}</span>}
           <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
             <DialogClose asChild>
-              <Button type="button" variant="outline">{t('关闭')}</Button>
+              <Button type="button" variant="outline">Close</Button>
             </DialogClose>
             {viewingLocalPlatform && (!setup?.available || canCheckPermissions) && (
               <Button type="button" className="bg-[#ffca91] text-[#26364e] hover:bg-[#ffdbb6]" onClick={onCheck} disabled={busy}>
                 <RefreshCw size={14} className={busy ? 'animate-spin' : undefined} aria-hidden="true" />
-                {t(canCheckPermissions ? '检查配置' : '重新检测')}
+                {canCheckPermissions ? 'Check setup' : 'Check again'}
               </Button>
             )}
           </div>

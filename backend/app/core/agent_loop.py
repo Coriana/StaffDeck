@@ -11,7 +11,7 @@ from app.agents.branching import (
     model_for_agent,
 )
 from app.channels.service_outbox import stage_channel_delivery
-from app.config import get_settings
+from app.config import LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX, get_settings
 from app.core.agent_identity_prompt import AgentIdentityPrompt
 from app.core.cancellation import clear_chat_turn_cancelled
 from app.core.conversation_context import (
@@ -88,7 +88,7 @@ STREAM_CHUNK_INTERVAL_SECONDS = 0.045
 MAX_TOOL_ACTIONS_PER_TURN = 32
 MAX_TOOL_ACTIONS_PER_TURN_LIMIT = 100
 GRAPH_PENDING_STEPS_SLOT = "_graph_pending_steps"
-CANCELLED_ASSISTANT_REPLY = "已停止生成"
+CANCELLED_ASSISTANT_REPLY = "Generation stopped"
 ExecutionFinalizeState = Literal["continued", "completed", "handoff"]
 
 
@@ -107,10 +107,9 @@ def _knowledge_scope_ids(
 def _find_handoff_node_id_in_skill(
     skill: Skill, active_step_id: str | None = None
 ) -> str | None:
-    """查找 SOP 中从当前节点可达的 handoff 节点。
+    """Find a handoff reachable from the active SOP step.
 
-    使用 GraphRules.find_handoff_node_id 做基于 edges 的 BFS,
-    优先返回从 active_step_id 可达的 handoff 节点,而非数组顺序的第一个。
+    Use breadth-first traversal from active_step_id rather than the node array order.
     """
     content = skill.content_json or {}
     return GraphRules.find_handoff_node_id(content, active_step_id)
@@ -131,7 +130,7 @@ def _metadata_prompt_text(value: object) -> str:
         return str(value)
     if isinstance(value, list):
         items = [_single_line_text(item) for item in value]
-        return "、".join(item for item in items if item)
+        return ", ".join(item for item in items if item)
     return ""
 
 
@@ -234,10 +233,10 @@ class AgentLoop:
             self.db.commit()
             return ChatTurnResponse(
                 reply=format_runtime_failure_reply(
-                    "Harness 并发或重复请求已阻止",
+                    "A concurrent or duplicate request was blocked.",
                     exc,
                     error_code,
-                    "请等待原请求完成，或为新请求使用新的 client_turn_id。",
+                    "Wait for the original request to finish. Use a new client_turn_id for a new request.",
                 ),
                 session_id=chat_session.id,
                 runtime_error_code=error_code,
@@ -285,7 +284,7 @@ class AgentLoop:
             )
             self.db.commit()  # close() rolls back its caller transaction before releasing the lease
             reply = format_runtime_failure_reply(
-                "模型调用失败", exc, "LLM_ERROR", model_failure_suggestion(exc)
+                "Model Call Failed", exc, "LLM_ERROR", model_failure_suggestion(exc)
             )
         except Exception as exc:  # noqa: BLE001 - report any runtime failure through the turn boundary
             if isinstance(exc, EngineStoragePermissionDenied):
@@ -297,7 +296,7 @@ class AgentLoop:
             else:
                 runtime_error_code = EXECUTION_FAILED
                 reply = EXECUTION_FAILURE
-                logger.error("StaffDeck 执行失败 (%s)", type(exc).__name__)
+                logger.error("StaffDeck execution failed (%s)", type(exc).__name__)
             chat_session = engine.session
             user_message_id = engine.user_message_id
             engine.mark_interrupted(runtime_error_code, reply)
@@ -391,7 +390,7 @@ class AgentLoop:
         yield self._stream_status(
             chat_session,
             "planning",
-            "正在规划本轮任务",
+            "Planning for this round of tasks",
             {"execution_engine": "harness_v3"},
             user_message_id=initial_turn_id,
         )
@@ -670,9 +669,7 @@ class AgentLoop:
         active_skill: Skill | None,
         step_result: StepAgentResult,
     ) -> HumanHandoffRequest:
-        # SOP 节点指定的处理人:从当前 step 的 assignee_user_id 字段读取
-        # (handoff 类型节点或 allowed_actions 含 handoff_human 的节点可配置)。
-        # assignee_notify_channel 指定投递渠道:None=默认;"web"=仅网页端;绑定渠道=按渠道转接。
+        # A handoff node or a step allowing handoff_human can specify a reviewer and a notification channel.
         step_assignee_user_id: str | None = None
         step_notify_channel: str | None = None
         current_step = (
@@ -687,7 +684,7 @@ class AgentLoop:
             step_notify_channel = (
                 str(current_step.get("assignee_notify_channel") or "").strip() or None
             )
-        # 当前渠道默认处理人:从会话所属 binding 的 config_json 读取。
+        # Use the channel binding's default reviewer when the current step names none.
         binding_default_assignee_user_id, binding_default_notify_channel = (
             self._binding_default_handoff_assignee(tenant_id, chat_session)
         )
@@ -704,8 +701,7 @@ class AgentLoop:
             step_notify_channel=step_notify_channel,
             binding_default_notify_channel=binding_default_notify_channel,
         )
-        # 给 assignee 发渠道私聊通知。失败仅记日志,不影响 handoff 主流程
-        # (网页收件箱仍可兜底)。
+        # Direct notification is best effort. The reviewer can still use the web inbox.
         self._maybe_notify_handoff_assignee(tenant_id, chat_session, handoff)
         return handoff
 
@@ -714,12 +710,7 @@ class AgentLoop:
         tenant_id: str,
         chat_session: ChatSession,
     ) -> tuple[str | None, str | None]:
-        """会话所属渠道绑定配置的默认人工处理人及其通知渠道。
-
-        从 ChatSession.channel_binding_id 反查 binding(而非 agent 挂载列表取首个),
-        读取 config_json.default_handoff_assignee_user_id 与
-        default_handoff_assignee_channel。无 binding 或未配置返回 (None, None)。
-        """
+        """Read the default reviewer from the channel binding associated with this session."""
         if not chat_session.channel_binding_id:
             return None, None
         binding = self.db.get(ChannelBinding, chat_session.channel_binding_id)
@@ -738,17 +729,7 @@ class AgentLoop:
         chat_session: ChatSession,
         handoff: HumanHandoffRequest,
     ) -> None:
-        """按通知渠道偏好解析投递 binding,给 assignee 登记渠道私聊通知。
-
-        绑定解析规则:
-        - 偏好为具体渠道(如 feishu)时:优先会话所属 binding(渠道匹配且 active);
-          会话无 binding 或渠道不匹配时,在租户内找该渠道的任一 active 员工绑定。
-        - 偏好为 None(默认)时:用会话所属 binding(渠道支持私聊通知即可达)。
-        - 偏好为 "web" 时:仅网页收件箱,直接返回。
-
-        无可用 binding(含日志说明)或 assignee 在该 binding scope 无非群聊身份时,
-        由 notify_handoff_assignee 内部跳过,网页收件箱兜底。
-        """
+        """Resolve the reviewer's notification binding using the requested channel and account scope."""
         from staffdeck_harness.runtime.staff_ownership import handoff_context, selected_registry
 
         if selected_registry(self.db) is not None:
@@ -776,7 +757,7 @@ class AgentLoop:
             return
         binding: ChannelBinding | None = None
         if notify_channel:
-            # 指定渠道:优先会话所属 binding,渠道不匹配时回退租户内该渠道任一 binding。
+            # Prefer the session binding, then look for the requested channel in this tenant.
             if chat_session.channel_binding_id:
                 session_binding = self.db.get(ChannelBinding, chat_session.channel_binding_id)
                 if (
@@ -789,11 +770,11 @@ class AgentLoop:
             binding = binding or resolve_handoff_notify_binding(self.db, tenant_id, notify_channel)
             if binding is None:
                 logger.warning(
-                    "handoff 通知跳过:租户无可用的 %s 绑定 handoff=%s", notify_channel, handoff.id
+                    "Skipping handoff notification: tenant has no available %s binding handoff=%s", notify_channel, handoff.id
                 )
                 return
         else:
-            # 默认投递:用会话所属 binding,渠道支持私聊通知即可达。
+            # By default use the session binding if the channel supports private messages.
             if not chat_session.channel_binding_id:
                 return
             session_binding = self.db.get(ChannelBinding, chat_session.channel_binding_id)
@@ -940,9 +921,9 @@ class AgentLoop:
         if request.model_config_id:
             row = self.db.get(ModelConfig, request.model_config_id)
             if not row or row.tenant_id != request.tenant_id:
-                raise AgentLoopPreconditionError("invalid_model_config", "选中的模型配置不存在。")
+                raise AgentLoopPreconditionError("invalid_model_config", "The selected model configuration does not exist.")
             if not row.enabled:
-                raise AgentLoopPreconditionError("disabled_model_config", "选中的模型配置已停用。")
+                raise AgentLoopPreconditionError("disabled_model_config", "The selected model configuration is disabled.")
             return resolve_model_config_for_runtime(self.db, request.tenant_id, row.id)
         return self._get_default_model(request.tenant_id, agent_id, role)
 
@@ -1011,12 +992,12 @@ class AgentLoop:
             long_summary_prefix=getattr(
                 row,
                 "context_long_summary_prefix",
-                "历史的信息可以被总结为：",
+                LONG_SUMMARY_PREFIX,
             ),
             medium_summary_prefix=getattr(
                 row,
                 "context_medium_summary_prefix",
-                "近期的历史信息总结为：",
+                MEDIUM_SUMMARY_PREFIX,
             ),
         ).normalized()
 
@@ -1087,16 +1068,16 @@ class AgentLoop:
         def summarize(label: str, source: str, token_budget: int) -> str:
             payload = stage_payload(
                 phase="Context Compression",
-                user_message=f"请压缩{label}",
+                user_message=f"Please compress {label}",
                 conversation_context={},
                 memory_context=None,
                 instructions=(
-                    "把输入的历史对话压缩成一段可供后续对话继续使用的中文事实摘要。"
-                    "保留用户身份与偏好、已确认事实、未完成任务、关键约束、工具或知识结论；"
-                    "删除寒暄、重复内容、内部 ID、时间戳和推理过程，不新增原文没有的信息。"
+                    "Summarize the conversation in English so that work can resume from the summary. "
+                    "Preserve identity, preferences, confirmed facts, unfinished work, constraints and findings from tools or knowledge. "
+                    "Omit small talk, repetition, internal IDs, timings and reasoning. Do not invent details."
                 ),
                 stage_data={"history_to_compress": source},
-                output_contract=(f"只输出一段纯文本摘要，控制在约 {token_budget} tokens 以内。"),
+                output_contract=(f"Return only plain text, within {token_budget} tokens."),
             )
             with llm_operation("context.compact"):
                 return (
@@ -1182,7 +1163,7 @@ class AgentLoop:
 
         chat_session.updated_at = utc_now()
         chat_session.status = "active"
-        chat_session.summary = f"最近回复：{CANCELLED_ASSISTANT_REPLY}"
+        chat_session.summary = f"Latest reply: {CANCELLED_ASSISTANT_REPLY}"
         user_visibility = str(
             (user_message.metadata_json or {}).get("message_visibility") or "visible"
         )
@@ -1267,10 +1248,10 @@ class AgentLoop:
         self, chat_session: ChatSession, code: str, message: str
     ) -> ChatTurnResponse:
         reply = format_runtime_failure_reply(
-            "系统配置错误",
+            "System Configuration Error",
             message,
             code,
-            "请在管理端补齐配置后重试。",
+            "Ask an administrator to finish configuration before trying again.",
         )
         self.events.record(
             chat_session.tenant_id,
@@ -1323,7 +1304,7 @@ class AgentLoop:
             fallback_title = self._fallback_session_title_from_message(source_message)
             if fallback_title:
                 chat_session.title = fallback_title
-        chat_session.summary = f"最近回复：{reply[:120]}"
+        chat_session.summary = f"Latest reply: {reply[:120]}"
         assistant_metadata = dict(metadata or {})
         if user_message_id:
             assistant_metadata.setdefault("user_message_id", user_message_id)

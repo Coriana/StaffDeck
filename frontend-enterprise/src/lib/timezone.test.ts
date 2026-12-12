@@ -28,7 +28,7 @@ describe('parseBackendDateTime', () => {
 
 describe('formatClientDateTime', () => {
   it('renders naive UTC timestamps in the client timezone', () => {
-    const expected = new Date(Date.UTC(2026, 7, 11, 9, 0, 0)).toLocaleString('zh-CN', {
+    const expected = new Date(Date.UTC(2026, 7, 11, 9, 0, 0)).toLocaleString('en-US', {
       hour12: false,
     });
     expect(formatClientDateTime('2026-08-11T09:00:00')).toBe(expected);

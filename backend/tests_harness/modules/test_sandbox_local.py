@@ -1,4 +1,4 @@
-"""Per-module tests for ``sandbox.local`` (受控执行环境, kind T, slot staff.capability).
+"""Per-module tests for ``sandbox.local`` (Controlled execution environment, kind T, slot staff.capability).
 
 The provider hands the invocation to the host's ``SandboxFacade``: PEP check on a
 ``capability`` ref (``sandbox:<tool>``), then the legacy ``HarnessExecutor``
@@ -31,7 +31,7 @@ from .conftest import FakeSettings
 MODULE_ID = "sandbox.local"
 OPERATION = "sandbox.execute/v1"
 PROVIDES = ["sandbox.execute/v1", "artifact.publish/v1"]
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -136,8 +136,8 @@ def test_manifest_sandbox_local(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == [OPERATION], "artifact.publish is provided but guarded through the session write path, not a module action"
     assert d["hooks"] == []
-    assert d["name"] == "受控执行环境"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Execution sandbox"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+", d["version"])
     assert d["contract_version"] == "v1"
     assert d["guarded"] is bool(d["policy_actions"]) is True
@@ -206,12 +206,12 @@ def test_provider_sandbox_local_missing_tool_name_is_invalid_arguments(module, h
 def test_provider_sandbox_local_write_then_read_in_workspace(module, host, invocation, tmp_path):
     provider = module(MODULE_ID).provider
     h = host()
-    res = invoke_provider(provider, h, _call(invocation, "write_file", path="notes/out.txt", content="你好，沙箱", create_parents=True))
+    res = invoke_provider(provider, h, _call(invocation, "write_file", path="notes/out.txt", content="Hello, Sandbox", create_parents=True))
     assert res.success is True, res.error
-    assert (tmp_path / "ws" / "notes" / "out.txt").read_text(encoding="utf-8") == "你好，沙箱"
+    assert (tmp_path / "ws" / "notes" / "out.txt").read_text(encoding="utf-8") == "Hello, Sandbox"
     res = invoke_provider(provider, h, _call(invocation, "read_file", path="notes/out.txt"))
     assert res.success is True, res.error
-    assert res.data["content"] == "你好，沙箱"
+    assert res.data["content"] == "Hello, Sandbox"
     res = invoke_provider(provider, h, _call(invocation, "list_directory", path="notes"))
     assert res.success is True, res.error
     names = {Path(str(e.get("path") or e.get("name"))).name for e in res.data.get("entries", [])}
@@ -257,8 +257,8 @@ def test_provider_sandbox_local_cross_tenant_context_is_denied(module, host, inv
 def test_provider_sandbox_local_discover_artifacts(module, host, invocation, tmp_path):
     provider = module(MODULE_ID).provider
     h = host()
-    ctx = _call(invocation, "write_file", path="report.md", content="# 报告\n").context
-    assert invoke_provider(provider, h, _call(invocation, "write_file", path="report.md", content="# 报告\n")).success is True
+    ctx = _call(invocation, "write_file", path="report.md", content="# Report\n").context
+    assert invoke_provider(provider, h, _call(invocation, "write_file", path="report.md", content="# Report\n")).success is True
     found = h._sandbox.discover_artifacts(ctx.task_frame_id or ctx.turn_id)
     assert isinstance(found, list)
     if found:  # artifact discovery is a legacy heuristic; when it reports, the shape is stable

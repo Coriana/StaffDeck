@@ -26,19 +26,19 @@ import { parseBackendDateTime } from '../lib/timezone';
 import type { AgentProfileRead, TeamRead, TeamThreadRead } from '../types';
 
 export function teamStatusLabel(status: string): string {
-  if (status === 'active') return '正常';
-  if (status === 'archived') return '已归档';
+  if (status === 'active') return 'Active';
+  if (status === 'archived') return 'Archived';
   return status;
 }
 
 export function taskStatusLabel(status: string): string {
-  if (status === 'bidding') return '竞标中';
-  if (status === 'pending') return '待认领';
-  if (status === 'in_progress') return '进行中';
-  if (status === 'review') return '待验收';
-  if (status === 'done') return '已完成';
-  if (status === 'rework') return '已退回';
-  if (status === 'escalated') return '已升级';
+  if (status === 'bidding') return 'Bidding';
+  if (status === 'pending') return 'To Claim';
+  if (status === 'in_progress') return 'In Progress';
+  if (status === 'review') return 'In Review';
+  if (status === 'done') return 'Completed';
+  if (status === 'rework') return 'Rework';
+  if (status === 'escalated') return 'Escalated';
   return status;
 }
 
@@ -46,18 +46,18 @@ export function relativeTimeLabel(iso: string): string {
   const time = parseBackendDateTime(iso).getTime();
   if (Number.isNaN(time)) return '';
   const minutes = Math.floor((Date.now() - time) / 60000);
-  if (minutes < 1) return '刚刚';
-  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
+  if (hours < 24) return `${hours} hr ago`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} 天前`;
-  return parseBackendDateTime(iso).toLocaleDateString();
+  if (days < 7) return `${days} d ago`;
+  return parseBackendDateTime(iso).toLocaleDateString('en-US');
 }
 
 export function teamLeaderName(team: TeamRead): string {
   const leader = (team.members || []).find((member) => member.role === 'leader');
-  return leader?.agent_name || '未设置';
+  return leader?.agent_name || 'Not set';
 }
 
 export type TeamThreadTaskGroup = {
@@ -76,13 +76,8 @@ export type TeamThreadTree = {
   tasks: TeamThreadTaskGroup[];
 };
 
-const THREAD_TASK_PREFIXES = ['团队任务验收:', '团队任务验收：', '团队任务:', '团队任务：', '团队竞标:', '团队竞标：'];
-
 function stripThreadPrefix(title: string): string {
-  for (const prefix of THREAD_TASK_PREFIXES) {
-    if (title.startsWith(prefix)) return title.slice(prefix.length);
-  }
-  return title;
+  return title.replace(/^Team (?:task(?: review)?|bidding|bid scores|bid award):\s*/, '');
 }
 
 function latestOf(items: TeamThreadRead[]): string {
@@ -92,7 +87,7 @@ function latestOf(items: TeamThreadRead[]): string {
   }, items[0]?.updated_at ?? '');
 }
 
-/** 把平铺的团队线程组装成 团队 → 任务 → 线程 的树，供动态区树状展示。 */
+/** Group activity threads by team and task. */
 export function buildThreadTree(threads: TeamThreadRead[]): TeamThreadTree[] {
   const byTeam = new Map<string, TeamThreadRead[]>();
   for (const thread of threads) {
@@ -117,7 +112,7 @@ export function buildThreadTree(threads: TeamThreadRead[]): TeamThreadTree[] {
       taskThreads.sort(
         (a, b) => parseBackendDateTime(b.updated_at).getTime() - parseBackendDateTime(a.updated_at).getTime(),
       );
-      const titled = taskThreads.find((thread) => thread.title.startsWith('团队任务')) || taskThreads[0];
+      const titled = taskThreads.find((thread) => thread.title.startsWith('Team task')) || taskThreads[0];
       tasks.push({
         taskId,
         title: stripThreadPrefix(titled.title),
@@ -162,7 +157,7 @@ export default function TeamsPage({
   const navigate = useNavigate();
 
   const threadTree = buildThreadTree(threads);
-  // 每个团队的实时任务概况（threads 按 updated_at 倒序，同任务首次出现即最新状态）
+  // Threads arrive newest first, so the first occurrence gives the current task state.
   const teamTaskCounts = new Map<string, { active: number; attention: number }>();
   {
     const seen = new Set<string>();
@@ -177,7 +172,7 @@ export default function TeamsPage({
       teamTaskCounts.set(thread.team_id, counts);
     }
   }
-  // 默认只展开最新动态的团队，避免动态刷屏
+  // Expand only the most recently active team by default.
   const expanded = expandedTeams ?? new Set(threadTree.slice(0, 1).map((node) => node.teamId));
 
   function toggleTeamExpand(teamId: string) {
@@ -203,7 +198,7 @@ export default function TeamsPage({
               : 'shrink-0 rounded-full bg-[#f2f3f7] text-[12px] font-normal text-[#464c5e]'
           }
         >
-          {thread.kind === 'tl_chat' ? '项目领导对话' : '任务'}
+          {thread.kind === 'tl_chat' ? 'Project Lead Chat' : 'Task'}
         </Badge>
         <span className="min-w-0 flex-1 truncate text-[13px] text-[#18181a]" title={thread.title}>
           {thread.title}
@@ -219,7 +214,7 @@ export default function TeamsPage({
       const rows = await api.get<TeamRead[]>(`/api/enterprise/teams?tenant_id=${TENANT_ID}`);
       setTeams(rows);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载团队失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load teams');
     } finally {
       setLoading(false);
     }
@@ -228,7 +223,7 @@ export default function TeamsPage({
   useEffect(() => {
     void load();
     void loadThreads();
-    // 员工列表仅用于团队卡片的成员头像映射，失败不影响主流程
+    // The employee directory is optional; it only supplies avatars.
     api
       .get<AgentProfileRead[]>(`/api/enterprise/agents?tenant_id=${TENANT_ID}`)
       .then(setAgents)
@@ -261,10 +256,10 @@ export default function TeamsPage({
         `/api/enterprise/teams/${team.id}/tl/session`,
         { tenant_id: TENANT_ID },
       );
-      if (!result.session_id) throw new Error('未返回团队群聊');
+      if (!result.session_id) throw new Error('No team group chat was returned');
       navigate(`${EnterpriseRoute.Chat}/${result.session_id}`);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '开始团队对话失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to start the team conversation');
     } finally {
       setStartingTeamId('');
     }
@@ -273,7 +268,7 @@ export default function TeamsPage({
   async function createTeam() {
     const trimmed = name.trim();
     if (!trimmed) {
-      notify.error('请输入团队名称');
+      notify.error('Enter a team name');
       return;
     }
     setCreating(true);
@@ -283,13 +278,13 @@ export default function TeamsPage({
         name: trimmed,
         description: description.trim() || undefined,
       });
-      notify.success('团队已创建');
+      notify.success('Team created');
       setCreateOpen(false);
       setName('');
       setDescription('');
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '创建团队失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to create team');
     } finally {
       setCreating(false);
     }
@@ -301,11 +296,11 @@ export default function TeamsPage({
     setDeleting(true);
     try {
       await api.delete(`/api/enterprise/teams/${target.id}?tenant_id=${TENANT_ID}`);
-      notify.success('团队已删除');
+      notify.success('Team deleted');
       setDeleteTarget(null);
       await load();
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '删除团队失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to delete team');
     } finally {
       setDeleting(false);
     }
@@ -316,13 +311,13 @@ export default function TeamsPage({
       <AppHeader
         onLogout={onLogout}
         userName={currentUser?.username}
-        title="我的团队"
-        description="在管理端组建团队、设置项目领导并跟踪任务"
+        title="My Teams"
+        description="Build teams, assign project leads, and track tasks in Admin"
       />
 
       {(() => {
         const totalMembers = teams.reduce((sum, team) => sum + (team.members || []).length, 0);
-        // threads 按 updated_at 倒序，task 首次出现即最新状态
+        // The first occurrence is the newest state for this task.
         const latestTaskStatus = new Map<string, string>();
         for (const thread of threads) {
           if (thread.task_id && thread.task_status && !latestTaskStatus.has(thread.task_id)) {
@@ -335,12 +330,12 @@ export default function TeamsPage({
         const summaryCardClass =
           'flex h-[100px] flex-1 basis-[220px] items-center gap-[16px] rounded-[20px] bg-[#f6f6f6] px-[32px] py-[20px] text-left transition-shadow';
         const summaryStats = [
-          { key: 'all', value: teams.length, label: '团队总数', sub: `${totalMembers} 名成员` },
-          { key: 'active', value: activeTasks, label: '进行中任务', sub: '正在推进' },
-          { key: 'attention', value: attentionTasks, label: '待处理', sub: '需要人工介入' },
+          { key: 'all', value: teams.length, label: 'Teams', sub: `${totalMembers} members` },
+          { key: 'active', value: activeTasks, label: 'Active tasks', sub: 'In progress' },
+          { key: 'attention', value: attentionTasks, label: 'Pending', sub: 'Needs human input' },
         ];
         return (
-          <div className="my-[36px] flex flex-wrap items-stretch gap-[20px]" aria-label="团队统计">
+          <div className="my-[36px] flex flex-wrap items-stretch gap-[20px]" aria-label="Team stats">
             {summaryStats.map((stat) => (
               <div key={stat.key} className={summaryCardClass}>
                 <span className="shrink-0 text-[34px] font-semibold leading-none text-[#18181A]">{stat.value}</span>
@@ -360,8 +355,8 @@ export default function TeamsPage({
                 <IconPlus className="size-[38px]" />
               </span>
               <span className="flex min-w-0 flex-col gap-[4px]">
-                <span className="whitespace-nowrap text-[14px] text-[#464C5E]">创建新团队</span>
-                <span className="whitespace-nowrap text-[12px] text-[#757F9C]">几步搭好你的团队</span>
+                <span className="whitespace-nowrap text-[14px] text-[#464C5E]">Create team</span>
+                <span className="whitespace-nowrap text-[12px] text-[#757F9C]">Set up your team in a few steps</span>
               </span>
             </button>
           </div>
@@ -390,7 +385,7 @@ export default function TeamsPage({
               }}
               className="group cursor-pointer rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)] transition-all duration-200 hover:-translate-y-[2px] hover:shadow-[0_18px_36px_-12px_rgba(70,76,94,0.28)] active:translate-y-0 active:scale-[0.99]"
             >
-              {/* 成员合影：项目领导居大带标记，悬浮时成员扇形散开 */}
+              {/* Emphasize the lead and fan out member portraits on hover. */}
               <div className="flex items-end justify-between">
                 <div className="flex items-end">
                   {stacked.map((member, index) => {
@@ -405,7 +400,7 @@ export default function TeamsPage({
                           <EmployeeAvatar agent={memberAgent} size={isLeader ? 64 : 44} />
                           {isLeader && (
                             <span className="absolute bottom-[2px] right-[2px] inline-flex h-[18px] items-center rounded-full bg-[#fff3d6] px-[5px] text-[10px] font-medium leading-none text-[#a16a00] ring-2 ring-white">
-                              项目领导
+                              Project Lead
                             </span>
                           )}
                         </span>
@@ -431,31 +426,31 @@ export default function TeamsPage({
                   {team.name}
                 </span>
                 <p className="line-clamp-2 min-h-[34px] text-[12px] leading-[17px] text-[#757f9c]">
-                  {team.description || '暂无描述'}
+                  {team.description || 'No description'}
                 </p>
                 <div className="flex flex-wrap items-center gap-[6px]">
                   <span className="rounded-full bg-[#f2f3f7] px-[8px] py-[3px] text-[11px] leading-none text-[#464c5e]">
-                    {`${members.length} 名成员`}
+                    {`${members.length} members`}
                   </span>
                   {counts.active > 0 && (
                     <span className="rounded-full bg-[#e8f0ff] px-[8px] py-[3px] text-[11px] leading-none text-[#1a71ff]">
-                      {`${counts.active} 进行中`}
+                      {`${counts.active} in progress`}
                     </span>
                   )}
                   {counts.attention > 0 && (
                     <span className="rounded-full bg-[#fff3d6] px-[8px] py-[3px] text-[11px] leading-none text-[#a16a00]">
-                      {`${counts.attention} 待处理`}
+                      {`${counts.attention} needs attention`}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center justify-between gap-[10px] border-t border-[#f2f4f8] pt-[10px]">
                   <span className="min-w-0 truncate text-[12px] text-[#757f9c]">
-                    {`项目领导：${leader?.agent_name || '未设置'}`}
+                    {`Project Lead: ${leader?.agent_name || 'Not set'}`}
                   </span>
                   <div className="flex shrink-0 items-center gap-[4px]">
                     <button
                       type="button"
-                      aria-label={`开始与团队 ${team.name} 对话`}
+                      aria-label={`Start a conversation with team ${team.name}`}
                       disabled={Boolean(startingTeamId)}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -464,11 +459,11 @@ export default function TeamsPage({
                       className="inline-flex h-[30px] items-center gap-[5px] rounded-[9px] bg-[#18181a] px-[10px] text-[11px] text-white transition-colors hover:bg-[#303030] disabled:cursor-wait disabled:opacity-50"
                     >
                       <MessageCircle className="size-[13px]" />
-                      {startingTeamId === team.id ? '进入中…' : '开始对话'}
+                      {startingTeamId === team.id ? 'Opening…' : 'Start Chatting'}
                     </button>
                     <button
                       type="button"
-                      aria-label={`删除团队 ${team.name}`}
+                      aria-label={`Delete team ${team.name}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         setDeleteTarget(team);
@@ -485,13 +480,13 @@ export default function TeamsPage({
         })}
         {!loading && teams.length === 0 && (
           <div className="col-span-full flex h-[200px] items-center justify-center rounded-[20px] border border-dashed border-[#e4e9f2] bg-[#fbfcfe] text-[14px] text-[#7f879a]">
-            暂无团队，点击上方「创建新团队」开始
+            No teams yet — click "Create team" above to get started
           </div>
         )}
       </div>
 
-      <section aria-label="团队动态" className="mt-[24px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
-        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">团队动态</h2>
+      <section aria-label="Team Activity" className="mt-[24px] rounded-[20px] bg-white p-[20px] shadow-[0_0_6px_rgba(0,0,0,0.05)]">
+        <h2 className="mb-[12px] text-[16px] font-medium text-[#18181a]">Team Activity</h2>
         <div className="flex flex-col gap-[8px]">
           {threadTree.map((node) => {
             const isExpanded = expanded.has(node.teamId);
@@ -501,7 +496,7 @@ export default function TeamsPage({
                 <div className="flex items-center gap-[8px] px-[12px] py-[10px]">
                   <button
                     type="button"
-                    aria-label={isExpanded ? `收起团队 ${node.teamName}` : `展开团队 ${node.teamName}`}
+                    aria-label={isExpanded ? `Collapse team ${node.teamName}` : `Expand team ${node.teamName}`}
                     onClick={() => toggleTeamExpand(node.teamId)}
                     className="inline-grid size-[24px] shrink-0 place-items-center rounded-[8px] text-[#858b9c] transition-colors hover:bg-[#eef1f6]"
                   >
@@ -516,7 +511,7 @@ export default function TeamsPage({
                     {node.teamName}
                   </button>
                   <Badge variant="secondary" className="shrink-0 rounded-full bg-[#f2f3f7] text-[12px] font-normal text-[#464c5e]">
-                    {node.tasks.length} 任务 · {threadCount} 线程
+                    {node.tasks.length} {node.tasks.length === 1 ? 'task' : 'tasks'} · {threadCount} {threadCount === 1 ? 'thread' : 'threads'}
                   </Badge>
                   <span className="shrink-0 text-[12px] text-[#a7adbb]">{relativeTimeLabel(node.latestAt)}</span>
                 </div>
@@ -551,7 +546,7 @@ export default function TeamsPage({
             );
           })}
           {threadTree.length === 0 && (
-            <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">暂无团队动态</p>
+            <p className="py-[12px] text-center text-[12px] text-[#a7adbb]">No team activity yet</p>
           )}
         </div>
       </section>
@@ -559,25 +554,25 @@ export default function TeamsPage({
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="flex max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[16px] p-0 sm:max-w-[480px]">
           <DialogTitle className="shrink-0 px-[24px] py-[16px] text-[16px] font-semibold text-foreground">
-            新建团队
+            New Team
           </DialogTitle>
           <div className="flex min-h-0 flex-1 flex-col gap-[12px] overflow-y-auto px-[24px] pb-[16px]">
             <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-              团队名称
+              Team Name
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="请输入团队名称"
-                aria-label="团队名称"
+                placeholder="Enter a team name"
+                aria-label="Team Name"
               />
             </label>
             <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
-              团队描述
+              Team Description
               <Textarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="请输入团队描述（可选）"
-                aria-label="团队描述"
+                placeholder="Enter a team description (optional)"
+                aria-label="Team Description"
                 rows={3}
               />
             </label>
@@ -590,7 +585,7 @@ export default function TeamsPage({
               onClick={() => setCreateOpen(false)}
               className="h-[32px] rounded-[10px] border-[#e3e7f1] px-[16px] text-[14px] font-normal text-[#464c5e]"
             >
-              取消
+              Cancel
             </Button>
             <Button
               type="button"
@@ -598,7 +593,7 @@ export default function TeamsPage({
               onClick={() => void createTeam()}
               className="h-[32px] rounded-[10px] bg-[#18181a] px-[16px] text-[14px] font-normal text-white hover:bg-[#303030]"
             >
-              {creating ? '创建中…' : '创建'}
+              {creating ? 'Creating…' : 'Create'}
             </Button>
           </div>
         </DialogContent>
@@ -610,8 +605,8 @@ export default function TeamsPage({
           if (!open) setDeleteTarget(null);
         }}
         loading={deleting}
-        title={`删除团队「${deleteTarget?.name || ''}」？`}
-        description="删除后团队及其任务将一并移除，操作不可撤销。"
+        title={`Delete team "${deleteTarget?.name || ''}"?`}
+        description="Deleting removes the team and its tasks. This cannot be undone."
         onConfirm={() => void confirmDelete()}
       />
     </div>

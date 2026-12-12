@@ -173,20 +173,20 @@ class HarnessCapabilityInvoker:
         if descriptor is None:
             return _failure(
                 "TOOL_NOT_AVAILABLE",
-                "当前 TaskFrame 的可见清单中未找到该能力。先通过 capability_search 核对准确名称和绑定；本次未执行业务操作。",
+                "Capability unavailable in this task. Use capability_search to check the name and bindings. No action was taken.",
                 executed=False, next_action="capability_search",
             )
         if name not in self._activated_names:
             return _failure(
                 "CAPABILITY_NOT_ACTIVATED",
-                "该能力已在目录中，但尚未展开。先调用 capability_describe 获取完整 schema，再按定义调用；本次未执行业务操作。",
+                "Call capability_describe to load the full schema before invoking this capability. No action was taken.",
                 executed=False, next_action="capability_describe",
             )
         current_descriptor = self._currently_authorized_descriptor(descriptor)
         if current_descriptor is None:
             return _failure(
                 "CAPABILITY_AUTHORIZATION_REVOKED",
-                "该能力的授权或配置已变化，当前执行被拒绝。请检查权限或绑定后重新装配，不要通过其他工具绕过；本次未执行业务操作。",
+                "Authorization or configuration changed. Check permissions and bindings, then reassemble. Do not bypass this denial with another tool. No action was taken.",
                 executed=False, next_action="check_authorization",
             )
         self._raise_if_cancelled()
@@ -256,7 +256,7 @@ class HarnessCapabilityInvoker:
                 )
             else:
                 result = _failure(
-                    "UNSUPPORTED_CAPABILITY", "不支持的 Harness 能力类型。"
+                    "UNSUPPORTED_CAPABILITY", "Unsupported Harness capability type."
                 )
         except HarnessExecutionCancelled:
             invocation.status = "cancelled"
@@ -396,8 +396,8 @@ class HarnessCapabilityInvoker:
         return _failure(
             "TOOL_CALL_OUTCOME_UNKNOWN",
             (
-                "相同副作用调用已有未完成的持久化记录；为避免重复提交，"
-                "Harness 不会自动重试，请先核对外部系统状态。"
+                "An earlier attempt at this action has no final receipt. To avoid duplicate effects, "
+                "Harness will not retry automatically. Check the external system first."
             ),
         )
 
@@ -462,9 +462,9 @@ class HarnessCapabilityInvoker:
                             else "COMMAND_EXIT_NONZERO"
                         ),
                         "message": (
-                            "受控进程执行超时。"
+                            "Controlled process execution timed out."
                             if timed_out
-                            else "受控进程执行完成，但返回了非零退出码。"
+                            else "The process exited with a nonzero status."
                         ),
                         "retryable": False,
                         "details": visible_data,
@@ -493,8 +493,8 @@ class HarnessCapabilityInvoker:
             elif name in {"write_file", "edit_file", "copy_file", "move_file"}:
                 data["published"] = False
                 data["publication_hint"] = (
-                    "文件已写入隔离工作区；如需提供给用户下载，请在校验完成后"
-                    "显式调用 publish_artifact。"
+                    "The file was written to the sandbox. To make it downloadable, verify it first, "
+                    "then call publish_artifact explicitly."
                 )
             return {
                 "success": True,
@@ -509,7 +509,7 @@ class HarnessCapabilityInvoker:
                 "message": (
                     result.error.message
                     if result.error
-                    else "文件工具执行失败。"
+                    else "File tool execution failed."
                 ),
                 "retryable": bool(result.error.retryable) if result.error else False,
                 "details": dict(result.error.details) if result.error else {},
@@ -545,13 +545,13 @@ class HarnessCapabilityInvoker:
             )
         return _failure(
             "UNSUPPORTED_INTERNAL_CAPABILITY",
-            "不支持的 Harness 内部能力。",
+            "Unsupported internal Harness capability.",
         )
 
     def _list_published_deliverables(self, arguments: dict[str, Any]) -> dict[str, Any]:
         raw_limit = arguments.get("limit", MAX_PUBLISHED_DELIVERABLES)
         if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
-            return _failure("INVALID_ARGUMENTS", "limit 必须是整数。")
+            return _failure("INVALID_ARGUMENTS", "limit must be an integer.")
         rows = list_published_deliverables(
             self.db,
             tenant_id=self.tenant_id,
@@ -566,8 +566,8 @@ class HarnessCapabilityInvoker:
                 "deliverables": rows,
                 "count": len(rows),
                 "notice": (
-                    "使用 read_published_deliverable 读取所需文件，"
-                    "不要用 read_file 猜测旧工作区路径。"
+                    "Use read_published_deliverable to read the file. "
+                    "Do not guess an old workspace path with read_file."
                 ),
             },
         }
@@ -576,7 +576,7 @@ class HarnessCapabilityInvoker:
         task_frame_id = str(arguments.get("task_frame_id") or "").strip()
         path = str(arguments.get("path") or "").strip()
         if not task_frame_id or not path:
-            return _failure("INVALID_ARGUMENTS", "task_frame_id 和 path 不能为空。")
+            return _failure("INVALID_ARGUMENTS", "Both task_frame_id and path are required.")
         artifact = find_published_deliverable(
             self.db,
             tenant_id=self.tenant_id,
@@ -587,7 +587,7 @@ class HarnessCapabilityInvoker:
         if artifact is None:
             return _failure(
                 "PUBLISHED_DELIVERABLE_NOT_FOUND",
-                "当前会话中没有该历史交付物。",
+                "No matching deliverable in this conversation.",
             )
         workspace_root = _workspace_root(
             self.tenant_id,
@@ -607,12 +607,12 @@ class HarnessCapabilityInvoker:
             ):
                 return _failure(
                     "PUBLISHED_DELIVERABLE_CHANGED",
-                    "历史交付物在发布后已发生变化，拒绝读取。",
+                    "This deliverable has changed since publication. Access denied.",
                 )
         except (HarnessArtifactAccessError, OSError):
             return _failure(
                 "PUBLISHED_DELIVERABLE_NOT_FOUND",
-                "历史交付物不存在或无法安全读取。",
+                "The deliverable is missing or cannot be read safely.",
             )
         finally:
             if opened is not None:
@@ -651,7 +651,7 @@ class HarnessCapabilityInvoker:
                         else "PUBLISHED_DELIVERABLE_READ_FAILED"
                     ),
                     "message": (
-                        result.error.message if result.error else "历史交付物读取失败。"
+                        result.error.message if result.error else "Could not read the published file."
                     ),
                     "retryable": bool(result.error.retryable) if result.error else False,
                     "details": dict(result.error.details) if result.error else {},
@@ -670,7 +670,7 @@ class HarnessCapabilityInvoker:
     def _search_capabilities(self, arguments: dict[str, Any]) -> dict[str, Any]:
         query = str(arguments.get("query") or "").strip()
         if not query:
-            return _failure("INVALID_ARGUMENTS", "capability_search query 不能为空。")
+            return _failure("INVALID_ARGUMENTS", "capability_search requires a nonempty query.")
         raw_kinds = arguments.get("kinds")
         allowed_kinds = {"general_skill", "tool", "knowledge", "file"}
         kinds: set[str] | None = None
@@ -681,14 +681,14 @@ class HarnessCapabilityInvoker:
             ):
                 return _failure(
                     "INVALID_ARGUMENTS",
-                    "capability_search kinds 包含不支持的能力类型。",
+                    "Unsupported capability type in capability_search kinds.",
                 )
             kinds = set(raw_kinds)
         raw_limit = arguments.get("limit", 8)
         if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
             return _failure(
                 "INVALID_ARGUMENTS",
-                "capability_search limit 必须是整数。",
+                "capability_search limit must be an integer.",
             )
         limit = max(1, min(raw_limit, CAPABILITY_SEARCH_MAX_RESULTS))
         matches = search_capability_descriptors(
@@ -705,7 +705,7 @@ class HarnessCapabilityInvoker:
             ],
             "match_count": len(matches),
             "notice": (
-                "搜索结果仍未激活；选择后调用 capability_describe 加载完整 schema。"
+                "Choose a search result and call capability_describe to activate it and load the schema."
             ),
         }
         self._emit_trace(
@@ -724,13 +724,13 @@ class HarnessCapabilityInvoker:
         if not isinstance(raw_refs, list) or not raw_refs or len(raw_refs) > 8:
             return _failure(
                 "INVALID_ARGUMENTS",
-                "capability_describe capabilities 必须包含 1 到 8 个能力名称或 ID。",
+                "Provide 1 to 8 capability names or IDs.",
             )
         refs = [str(item or "").strip() for item in raw_refs]
         if any(not item for item in refs) or len(set(refs)) != len(refs):
             return _failure(
                 "INVALID_ARGUMENTS",
-                "capability_describe capabilities 不能包含空值或重复项。",
+                "Capability names and IDs must be nonempty and unique.",
             )
         by_ref = {
             ref: descriptor
@@ -762,7 +762,7 @@ class HarnessCapabilityInvoker:
         if not activated:
             return _failure(
                 "CAPABILITY_AUTHORIZATION_REVOKED" if revoked else "CAPABILITY_NOT_AVAILABLE",
-                "请求能力的授权或配置已失效，请检查权限或绑定后重新装配。" if revoked else "当前可见目录中未找到请求的能力，请通过 capability_search 核对名称或 ID。",
+                "Authorization or configuration expired. Check permissions and bindings, then reassemble." if revoked else "Use capability_search to check the capability name or ID.",
                 executed=False, next_action="check_authorization" if revoked else "capability_search",
                 not_found=not_found, revoked=revoked,
             )
@@ -773,7 +773,7 @@ class HarnessCapabilityInvoker:
                 "activated_capabilities": activated,
                 "not_found": not_found,
                 "revoked": revoked,
-                "notice": "以上能力已在当前 TaskFrame AgentLoop 中激活。",
+                "notice": "These capabilities are now active in the current task.",
             },
         }
 
@@ -791,17 +791,17 @@ class HarnessCapabilityInvoker:
         ):
             return _failure(
                 "SKILL_NOT_AVAILABLE",
-                "通用技能在当前 HarnessRun 中已不可用。",
+                "This skill is unavailable in the current Harness run.",
             )
         digest = general_skill_snapshot_digest(skill)
         if digest != str(metadata.get("content_digest") or ""):
             return _failure(
                 "CAPABILITY_SNAPSHOT_CHANGED",
-                "通用技能内容在当前 HarnessRun 启动后发生变化，请重新规划。",
+                "Skill content changed after the run started. Replan the task.",
             )
         query = str(arguments.get("query") or "").strip()
         if not query:
-            return _failure("INVALID_ARGUMENTS", "通用技能 query 不能为空。")
+            return _failure("INVALID_ARGUMENTS", "A nonempty skill query is required.")
         # GeneralSkill is an instruction package.  Loading it enriches the same
         # isolated AgentLoop transcript; execution remains the responsibility of
         # the regular Harness tools.  Accept legacy ``execute`` calls as a safe
@@ -811,13 +811,13 @@ class HarnessCapabilityInvoker:
         if requested_operation not in {"read", "execute"}:
             return _failure(
                 "INVALID_ARGUMENTS",
-                "通用技能 operation 只能是 read。",
+                "Skills support only the read operation.",
             )
         result = self._read_general_skill_package(skill, metadata, query)
         if requested_operation == "execute":
             result["data"]["requested_operation"] = "execute"
             result["data"]["compatibility_notice"] = (
-                "execute 已弃用并安全降级为 read；请按 SKILL.md 指导调用现有 Harness 工具。"
+                "The execute operation is deprecated and has been downgraded to read. Follow SKILL.md and use existing Harness tools."
             )
         self._emit_trace(
             "general_skill_trace",
@@ -827,7 +827,7 @@ class HarnessCapabilityInvoker:
                 "operation": "read",
                 "requested_operation": requested_operation,
                 "phase": "instructions_loaded",
-                "message": "已加载技能说明，AgentLoop 将按说明选择 Harness 工具",
+                "message": "Skill instructions loaded. Choose a Harness tool based on the instructions.",
             },
         )
         return result
@@ -935,12 +935,10 @@ class HarnessCapabilityInvoker:
                 "sandbox_entrypoint_path": _sandbox_path(entrypoint_path),
                 "file_paths": file_paths,
                 "notice": (
-                    "技能包说明已加载到当前隔离 Harness transcript；"
-                    "包内文件已物化到 package_root，请只使用返回的 entrypoint_path 和"
-                    " file_paths 定位文件；"
-                    "请由 AgentLoop 直接应用其中的 prompt、规则和示例，并按任务需要调用"
-                    "知识库、原装 Tool、exec_command 或 typed 文件工具；Skill 本身不会"
-                    "生成临时代码或启动第二套 runner。"
+                    "Skill instructions are available in the isolated Harness transcript. The package is mounted at package_root. "
+                    "Locate files only through entrypoint_path and file_paths. Follow the prompt, rules and examples directly. "
+                    "Use knowledge retrieval, authorized tools, exec_command or typed file tools as needed. "
+                    "The skill does not generate temporary code or launch another runner."
                 ),
             },
         }
@@ -962,7 +960,7 @@ class HarnessCapabilityInvoker:
     ) -> dict[str, Any]:
         query = str(arguments.get("query") or "").strip()
         if not query:
-            return _failure("INVALID_ARGUMENTS", "知识检索 query 不能为空。")
+            return _failure("INVALID_ARGUMENTS", "Enter a knowledge search query.")
         allowed = {
             str(item)
             for item in metadata.get("allowed_knowledge_base_ids") or []
@@ -977,7 +975,7 @@ class HarnessCapabilityInvoker:
         if requested and not selected:
             return _failure(
                 "KNOWLEDGE_NOT_AVAILABLE",
-                "请求的知识库不在当前 TaskFrame 授权范围内。",
+                "The requested knowledge base is outside the scope of this task.",
             )
         version_by_base = (
             metadata.get("knowledge_version_by_base_id")
@@ -1032,14 +1030,14 @@ class HarnessCapabilityInvoker:
         ):
             return _failure(
                 "TOOL_NOT_AVAILABLE",
-                "工具在当前 HarnessRun 中已不可用。",
+                "This tool is not available in the current run.",
             )
         if tool_snapshot_digest(self.db, tool) != str(
             metadata.get("content_digest") or ""
         ):
             return _failure(
                 "CAPABILITY_SNAPSHOT_CHANGED",
-                "工具配置在当前 HarnessRun 启动后发生变化，请重新规划。",
+                "Tool configuration changed after the run started. Replan the task.",
             )
         try:
             resolved_arguments = self._resolve_json_tool_result_references(
@@ -1184,7 +1182,7 @@ class HarnessCapabilityInvoker:
         if not stored.success:
             return _failure(
                 "TOOL_RESULT_PERSIST_FAILED",
-                "能力已返回结果，但完整 JSON 无法写入当前 TaskFrame 沙箱。",
+                "The action returned a result, but the complete JSON could not be saved in the task workspace.",
                 cause={
                     "code": (
                         stored.error.code
@@ -1194,7 +1192,7 @@ class HarnessCapabilityInvoker:
                     "message": (
                         stored.error.message
                         if stored.error is not None
-                        else "沙箱文件写入失败。"
+                        else "Could not write the file to the sandbox."
                     ),
                 },
             )
@@ -1222,7 +1220,7 @@ class HarnessCapabilityInvoker:
         if depth > 32:
             raise HarnessExecutionError(
                 "INVALID_TOOL_RESULT_REFERENCE",
-                "工具参数中的 JSON 结果引用嵌套过深。",
+                "The JSON references in the tool arguments are nested too deeply.",
             )
         if isinstance(value, list):
             item_schema = (
@@ -1270,7 +1268,7 @@ class HarnessCapabilityInvoker:
         if not sandbox_path.startswith(prefix):
             raise HarnessExecutionError(
                 "INVALID_TOOL_RESULT_REFERENCE",
-                "JSON 结果引用必须使用当前 TaskFrame 的 /workspace 沙箱路径。",
+                "JSON references must use a path under /workspace in the current task sandbox.",
             )
         relative_path = sandbox_path[len(prefix) :]
         expected_prefix = f"{_INTERNAL_TOOL_RESULT_DIRECTORY}/"
@@ -1281,20 +1279,20 @@ class HarnessCapabilityInvoker:
         ):
             raise HarnessExecutionError(
                 "INVALID_TOOL_RESULT_REFERENCE",
-                "JSON 结果引用不属于 Harness 管理的工具结果目录。",
+                "The JSON result reference is outside the managed tool results directory.",
             )
         try:
             opened = open_harness_artifact(self.workspace_root, relative_path)
         except HarnessArtifactAccessError as exc:
             raise HarnessExecutionError(
                 "TOOL_RESULT_REFERENCE_UNAVAILABLE",
-                "引用的 JSON 工具结果文件不存在或不可安全读取。",
+                "The referenced JSON result is missing or cannot be read safely.",
             ) from exc
         try:
             if opened.size > self._file_context.limits.max_file_bytes:
                 raise HarnessExecutionError(
                     "TOOL_RESULT_REFERENCE_TOO_LARGE",
-                    "引用的 JSON 工具结果超过当前 Harness 单文件上限。",
+                    "The referenced JSON result exceeds the file size limit for this run.",
                     details={
                         "actual_bytes": opened.size,
                         "max_bytes": self._file_context.limits.max_file_bytes,
@@ -1305,7 +1303,7 @@ class HarnessCapabilityInvoker:
             if expected_sha256 and expected_sha256 != actual_sha256:
                 raise HarnessExecutionError(
                     "TOOL_RESULT_REFERENCE_CHANGED",
-                    "引用的 JSON 工具结果文件已发生变化。",
+                    "The referenced JSON result has changed.",
                     details={
                         "expected_sha256": expected_sha256,
                         "actual_sha256": actual_sha256,
@@ -1319,7 +1317,7 @@ class HarnessCapabilityInvoker:
         except (UnicodeError, json.JSONDecodeError) as exc:
             raise HarnessExecutionError(
                 "INVALID_TOOL_RESULT_REFERENCE",
-                "引用的工具结果文件不是有效的 UTF-8 JSON。",
+                "The referenced tool result is not valid UTF-8 JSON.",
             ) from exc
 
     def _remaining_step_seconds(self) -> float | None:
@@ -1562,7 +1560,7 @@ def _audit_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def _redact_secret_flag_values(items: list[Any]) -> list[Any]:
-    """argv 风格列表里跟在敏感 flag（如 --app-secret）后的值不落审计记录。"""
+    """Redact values following sensitive argv flags such as --app-secret from the audit log."""
 
     redacted = list(items)
     for index, token in enumerate(redacted[:-1]):

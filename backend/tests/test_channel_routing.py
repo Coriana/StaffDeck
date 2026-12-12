@@ -41,11 +41,13 @@ def _test_engine():
 
 
 def _seed_binding(engine, *, mounts: list[tuple[str, str, bool]] | None = None) -> str:
-    """创建绑定与两个员工;mounts=(agent_id, name, is_default),None 表示存量绑定(无挂载行)。"""
+    """Create a binding with (agent_id, name, is_default) assignments. None simulates a legacy
+    binding without assignment rows.
+    """
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        db.add(AgentProfile(id="agent_xz", tenant_id="tenant_demo", name="行政", metadata_json={}))
-        db.add(AgentProfile(id="agent_cw", tenant_id="tenant_demo", name="财务", metadata_json={}))
+        db.add(AgentProfile(id="agent_xz", tenant_id="tenant_demo", name="Administration", metadata_json={}))
+        db.add(AgentProfile(id="agent_cw", tenant_id="tenant_demo", name="Finance", metadata_json={}))
         binding = ChannelBinding(
             tenant_id="tenant_demo",
             agent_id="agent_xz",
@@ -121,7 +123,7 @@ class RecordingAgentLoop:
                 tenant_id=request.tenant_id,
                 session_id=request.session_id,
                 role="assistant",
-                content=f"{request.agent_id} 的回复",
+                content=f"{request.agent_id} Reply",
                 metadata_json={},
             )
         )
@@ -136,35 +138,35 @@ def _fake_agent_loop(monkeypatch):
     yield
 
 
-# ---------- 指令解析 ----------
+# ---------- Command Parsing ----------
 
 
 def test_parse_command_non_command() -> None:
-    assert parse_command("你好") is None
+    assert parse_command("Hello") is None
     assert parse_command("") is None
     assert parse_command("  ") is None
-    assert parse_command("说 /员工 的事") is None
+    assert parse_command("Ask about /list") is None
 
 
 def test_parse_command_list() -> None:
-    assert parse_command("/员工").kind == "list"
+    assert parse_command("/list").kind == "list"
     assert parse_command("/list").kind == "list"
     assert parse_command("  /LIST  ").kind == "list"
 
 
 def test_parse_command_current_and_help() -> None:
-    assert parse_command("/当前").kind == "current"
-    assert parse_command("/帮助").kind == "help"
+    assert parse_command("/current").kind == "current"
+    assert parse_command("/help").kind == "help"
     assert parse_command("/?").kind == "help"
     assert parse_command("/？").kind == "help"
 
 
 def test_parse_command_switch() -> None:
-    cmd = parse_command("/切换 财务")
-    assert cmd.kind == "switch" and cmd.query == "财务"
-    direct = parse_command("/财务")
-    assert direct.kind == "switch" and direct.query == "财务"
-    empty = parse_command("/切换")
+    cmd = parse_command("/switch Finance")
+    assert cmd.kind == "switch" and cmd.query == "Finance"
+    direct = parse_command("/Finance")
+    assert direct.kind == "switch" and direct.query == "Finance"
+    empty = parse_command("/switch")
     assert empty.kind == "switch" and empty.query == ""
 
 
@@ -173,12 +175,12 @@ def test_parse_command_unknown_slash_goes_help() -> None:
     assert parse_command("/").kind == "help"
 
 
-# ---------- 挂载集与指针 ----------
+# ---------- Employee assignments and routing pointers ----------
 
 
 def test_mounted_agents_legacy_fallback() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine)  # 无挂载行
+    binding_id = _seed_binding(engine)  # No assignment rows.
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         mounts = mounted_agents(db, binding)
@@ -188,7 +190,7 @@ def test_mounted_agents_legacy_fallback() -> None:
 
 def test_mounted_agents_ordering() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_cw", "财务", False), ("agent_xz", "行政", True)])
+    binding_id = _seed_binding(engine, mounts=[("agent_cw", "Finance", False), ("agent_xz", "Administration", True)])
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         mounts = mounted_agents(db, binding)
@@ -196,29 +198,29 @@ def test_mounted_agents_ordering() -> None:
 
 
 def test_mounted_agents_ignores_deleted_agents() -> None:
-    """孤儿挂载行(员工已删除)不应出现在挂载集里。"""
+    """Exclude stale assignments that point to deleted employees."""
     engine = _test_engine()
     binding_id = _seed_binding(
         engine,
-        mounts=[("agent_xz", "行政", True), ("agent_gone", "已删除", False), ("agent_cw", "财务", False)],
+        mounts=[("agent_xz", "Administration", True), ("agent_gone", "Deleted", False), ("agent_cw", "Finance", False)],
     )
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         mounts = mounted_agents(db, binding)
         assert [m.agent_id for m in mounts] == ["agent_xz", "agent_cw"]
 
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/员工"))
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/list"))
         assert "agent_gone" not in reply
-        assert "已删除" not in reply
-        assert "1. 行政（默认/当前）" in reply
-        assert "2. 财务" in reply
+        assert "Deleted" not in reply
+        assert "1. Administration (Default/Current)" in reply
+        assert "2. Finance" in reply
 
 
 def test_mounted_agents_all_deleted_falls_back_to_binding_default() -> None:
-    """挂载行全部指向已删除员工时,按存量绑定回退到 binding.agent_id。"""
+    """If every assigned employee was deleted, fall back to the legacy binding.agent_id."""
     engine = _test_engine()
     binding_id = _seed_binding(
-        engine, mounts=[("agent_gone", "已删除", True), ("agent_gone2", "也删了", False)]
+        engine, mounts=[("agent_gone", "Deleted", True), ("agent_gone2", "And it’s deleted", False)]
     )
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
@@ -229,7 +231,7 @@ def test_mounted_agents_all_deleted_falls_back_to_binding_default() -> None:
 
 def test_resolve_current_agent_creates_pointer_at_default() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         current, reset = resolve_current_agent(db, binding, "wechat_p2p_u1")
@@ -242,7 +244,7 @@ def test_resolve_current_agent_creates_pointer_at_default() -> None:
 
 def test_resolve_current_agent_resets_when_unmounted() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     with Session(engine) as db:
         db.add(
             ChannelConvState(
@@ -259,12 +261,12 @@ def test_resolve_current_agent_resets_when_unmounted() -> None:
         assert reset is True
 
 
-# ---------- 指令执行文本 ----------
+# ---------- Command responses ----------
 
 
 def _command_setup(engine):
     binding_id = _seed_binding(
-        engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)]
+        engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)]
     )
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
@@ -276,58 +278,58 @@ def test_run_command_list_marks_default_and_current() -> None:
     engine = _test_engine()
     binding = _command_setup(engine)
     with Session(engine) as db:
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/员工"))
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/list"))
         lines = reply.splitlines()
-        assert lines[0] == "可调度员工："
-        assert "1. 行政（默认/当前）" in lines
-        assert "2. 财务" in lines
+        assert lines[0] == "Available employees:"
+        assert "1. Administration (Default/Current)" in lines
+        assert "2. Finance" in lines
 
 
 def test_run_command_switch_and_current() -> None:
     engine = _test_engine()
     binding = _command_setup(engine)
     with Session(engine) as db:
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/切换 财务"))
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/switch Finance"))
         db.commit()
-        assert reply == "已切换到「财务」，后续消息由 TA 回复。上下文各自独立，输入 /员工 查看列表。"
+        assert reply == "Switched to Finance. Each employee has a separate history. Use /list to see all."
         current, _ = resolve_current_agent(db, binding, "wechat_p2p_u1")
         assert current == "agent_cw"
 
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/当前"))
-        assert "「财务」" in reply
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/current"))
+        assert "Finance" in reply
 
-        again = run_command(db, binding, "wechat_p2p_u1", parse_command("/财务"))
-        assert again == "当前已经是「财务」。"
+        again = run_command(db, binding, "wechat_p2p_u1", parse_command("/Finance"))
+        assert again == "Already chatting with Finance."
 
 
 def test_run_command_switch_unknown_and_empty() -> None:
     engine = _test_engine()
     binding = _command_setup(engine)
     with Session(engine) as db:
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/切换 保安"))
-        assert "没有找到员工「保安」" in reply
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/切换"))
-        assert reply.startswith("用法：/切换")
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/switch Security"))
+        assert "Employee not found: Security" in reply
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/switch"))
+        assert reply.startswith("Usage: /switch")
 
 
 def test_run_command_help() -> None:
     engine = _test_engine()
     binding = _command_setup(engine)
     with Session(engine) as db:
-        assert run_command(db, binding, "wechat_p2p_u1", parse_command("/帮助")) == HELP_TEXT
+        assert run_command(db, binding, "wechat_p2p_u1", parse_command("/help")) == HELP_TEXT
 
 
 @pytest.mark.parametrize(
     ("channel", "label"),
-    [("wechat", "微信"), ("wecom", "企业微信"), ("feishu", "飞书")],
+    [("wechat", "WeChat"), ("wecom", "WeCom"), ("feishu", "Feishu")],
 )
 def test_help_text_uses_actual_channel_name(channel: str, label: str) -> None:
     text = help_text(channel)
-    assert f"把{label}账号绑定到你的 StaffDeck 账号" in text
-    assert f"解除{label}账号与 StaffDeck 账号的绑定" in text
+    assert f"Link your {label} account to StaffDeck" in text
+    assert f"Unlink your {label} account from StaffDeck" in text
 
 
-# ---------- intake 集成 ----------
+# ---------- intake Integration ----------
 
 
 def _notices(engine) -> list[ChannelDelivery]:
@@ -339,16 +341,16 @@ def _notices(engine) -> list[ChannelDelivery]:
 
 def test_command_message_creates_no_session_and_notices_via_outbox() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_cmd1", "/员工"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_cmd1", "/list"), db_engine=engine) is False
     assert RecordingAgentLoop.calls == []
 
     notices = _notices(engine)
     assert len(notices) == 1
     assert notices[0].session_id == "conv:wechat_p2p_user_ab12cd34@im.wechat"
-    assert "可调度员工" in notices[0].text
+    assert "Available employees" in notices[0].text
     assert notices[0].status == "pending"
 
     with Session(engine) as db:
@@ -359,24 +361,24 @@ def test_command_message_creates_no_session_and_notices_via_outbox() -> None:
 
 def test_switch_then_next_message_routes_to_new_agent_session() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     binding = _load_binding(engine, binding_id)
 
-    # 默认员工会话
-    assert process_inbound(binding, _p2p_message("evt_1", "帮我订会议室"), db_engine=engine) is True
+    # Default employee session
+    assert process_inbound(binding, _p2p_message("evt_1", "Get me a room"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     session_xz = RecordingAgentLoop.calls[-1].session_id
 
-    # 切换到财务
-    assert process_inbound(binding, _p2p_message("evt_2", "/切换 财务"), db_engine=engine) is False
-    assert process_inbound(binding, _p2p_message("evt_3", "报销怎么走"), db_engine=engine) is True
+    # Switch to Finance
+    assert process_inbound(binding, _p2p_message("evt_2", "/switch Finance"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_3", "Where’s the reimbursement"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_cw"
     session_cw = RecordingAgentLoop.calls[-1].session_id
     assert session_cw != session_xz
 
-    # 切回行政:原会话还在(上下文独立保留)
-    assert process_inbound(binding, _p2p_message("evt_4", "/切换 行政"), db_engine=engine) is False
-    assert process_inbound(binding, _p2p_message("evt_5", "会议室订好了吗"), db_engine=engine) is True
+    # Switch back to Administration and recover its separate conversation history.
+    assert process_inbound(binding, _p2p_message("evt_4", "/switch Administration"), db_engine=engine) is False
+    assert process_inbound(binding, _p2p_message("evt_5", "Are the conference rooms ready"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     assert RecordingAgentLoop.calls[-1].session_id == session_xz
 
@@ -386,45 +388,45 @@ def test_switch_then_next_message_routes_to_new_agent_session() -> None:
         by_agent = {s.agent_id: s for s in sessions}
         assert by_agent["agent_xz"].channel_binding_id == binding_id
         assert by_agent["agent_cw"].channel_binding_id == binding_id
-    # 两次切换各产生一条 notice
+    # Each switch generates one notice.
     assert len(_notices(engine)) == 2
 
 
 def test_group_pointer_independent_from_p2p() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     binding = _load_binding(engine, binding_id)
 
-    # 群里切到财务
-    assert process_inbound(binding, _group_message("evt_g1", "/切换 财务"), db_engine=engine) is False
-    assert process_inbound(binding, _group_message("evt_g2", "群里问报销"), db_engine=engine) is True
+    # Switch the group to Finance.
+    assert process_inbound(binding, _group_message("evt_g1", "/switch Finance"), db_engine=engine) is False
+    assert process_inbound(binding, _group_message("evt_g2", "We’ll ask for reimbursement"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_cw"
 
-    # 私聊仍是默认行政
-    assert process_inbound(binding, _p2p_message("evt_p1", "私聊问行政"), db_engine=engine) is True
+    # The direct chat still uses Administration by default.
+    assert process_inbound(binding, _p2p_message("evt_p1", "I’m talking to the executive"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
 
-    # 另一个群独立指针
-    assert process_inbound(binding, _group_message("evt_g3", "新群第一句", group_id="room_999"), db_engine=engine) is True
+    # Another group has an independent routing pointer.
+    assert process_inbound(binding, _group_message("evt_g3", "First sentence of the new cluster", group_id="room_999"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
 
 
 def test_legacy_binding_routes_to_binding_default_agent() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine)  # 无挂载行(存量 v1 绑定)
+    binding_id = _seed_binding(engine)  # A legacy v1 binding has no assignment rows.
     binding = _load_binding(engine, binding_id)
 
-    assert process_inbound(binding, _p2p_message("evt_l1", "你好"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_l1", "Hello"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
 
 
 def test_pointer_reset_notice_when_agent_unmounted() -> None:
     engine = _test_engine()
-    binding_id = _seed_binding(engine, mounts=[("agent_xz", "行政", True), ("agent_cw", "财务", False)])
+    binding_id = _seed_binding(engine, mounts=[("agent_xz", "Administration", True), ("agent_cw", "Finance", False)])
     binding = _load_binding(engine, binding_id)
 
-    # 切到财务后,把财务从挂载集移除
-    assert process_inbound(binding, _p2p_message("evt_r1", "/切换 财务"), db_engine=engine) is False
+    # Remove Finance from the binding after switching to it.
+    assert process_inbound(binding, _p2p_message("evt_r1", "/switch Finance"), db_engine=engine) is False
     with Session(engine) as db:
         row = db.exec(
             select(ChannelBindingAgent).where(
@@ -435,10 +437,10 @@ def test_pointer_reset_notice_when_agent_unmounted() -> None:
         db.delete(row)
         db.commit()
 
-    assert process_inbound(binding, _p2p_message("evt_r2", "还在吗"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_r2", "Hello"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_xz"
     notices = _notices(engine)
-    assert any("已下线" in n.text and "「行政」" in n.text for n in notices)
+    assert any("is offline" in n.text and "Administration" in n.text for n in notices)
 
 
 def test_agent_names_lookup() -> None:
@@ -446,17 +448,17 @@ def test_agent_names_lookup() -> None:
     _seed_binding(engine)
     with Session(engine) as db:
         names = agent_names(db, "tenant_demo", ["agent_xz", "agent_cw", "agent_missing"])
-        assert names == {"agent_xz": "行政", "agent_cw": "财务"}
+        assert names == {"agent_xz": "Administration", "agent_cw": "Finance"}
 
 
-# ---------- staging 直查优先 ----------
+# ---------- Binding selection when staging a delivery ----------
 
 
 def test_staging_prefers_channel_binding_id() -> None:
     engine = _test_engine()
     with Session(engine) as db:
         db.add(Tenant(id="tenant_demo", name="Demo"))
-        # 绑定默认员工是行政,但会话属于财务(账号化路由后的状态)
+        # Administration is the default, but routing has already selected Finance for this chat.
         binding = ChannelBinding(
             tenant_id="tenant_demo",
             agent_id="agent_xz",
@@ -482,7 +484,7 @@ def test_staging_prefers_channel_binding_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_routed",
             role="assistant",
-            content="财务回复",
+            content="Financial response",
         )
         db.add(chat_session)
         db.add(message)
@@ -523,7 +525,7 @@ def test_staging_fallback_without_channel_binding_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_legacy",
             role="assistant",
-            content="回复",
+            content="Reply",
         )
         db.add(chat_session)
         db.add(message)
@@ -557,7 +559,7 @@ def test_staging_skips_when_binding_id_points_to_disabled() -> None:
             tenant_id="tenant_demo",
             session_id="session_disabled",
             role="assistant",
-            content="回复",
+            content="Reply",
         )
         db.add(chat_session)
         db.add(message)
@@ -570,7 +572,7 @@ def test_staging_skips_when_binding_id_points_to_disabled() -> None:
         assert delivery.last_error == "binding_missing_or_inactive"
 
 
-# ---------- API: 删除员工清理渠道挂载 ----------
+# ---------- Cleaning up channel assignments when deleting an employee ----------
 
 
 def _make_agents_client(engine):
@@ -592,7 +594,9 @@ def _make_agents_client(engine):
 
 
 def test_delete_agent_cleans_channel_mounts_and_repoints_default() -> None:
-    """删除员工要移除其渠道挂载;默认挂载被删时 binding.agent_id 重指剩余首个挂载。"""
+    """Removing the default employee promotes the first remaining assignment and updates
+    binding.agent_id.
+    """
     engine = _test_engine()
     users = _seed_api_users(engine)
     with Session(engine) as db:
@@ -632,19 +636,19 @@ def test_delete_agent_cleans_channel_mounts_and_repoints_default() -> None:
             select(ChannelBindingAgent).where(ChannelBindingAgent.binding_id == binding_id)
         ).all()
         assert [m.agent_id for m in mounts] == ["agent_xz"]
-        assert mounts[0].is_default is True  # 首个剩余挂载提升为默认
+        assert mounts[0].is_default is True  # Promote the first remaining employee to default.
         binding = db.get(ChannelBinding, binding_id)
         assert binding.agent_id == "agent_xz"
         assert db.get(AgentProfile, "agent_cw") is None
 
-        # /员工 列表不再出现已删除员工
-        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/员工"))
-        assert "财务" not in reply
-        assert "1. 行政（默认/当前）" in reply
+        # The deleted employee must no longer appear in /list.
+        reply = run_command(db, binding, "wechat_p2p_u1", parse_command("/list"))
+        assert "Finance" not in reply
+        assert "1. Administration (Default/Current)" in reply
 
 
 def test_delete_agent_last_mount_keeps_binding_agent() -> None:
-    """删除绑定唯一挂载员工:挂载行清空,按存量绑定回退仍指向原默认(边界,不造员工)。"""
+    """Removing the final assignment leaves binding.agent_id intact for legacy fallback."""
     engine = _test_engine()
     users = _seed_api_users(engine)
     with Session(engine) as db:
@@ -682,10 +686,10 @@ def test_delete_agent_last_mount_keeps_binding_agent() -> None:
         ).all()
         assert mounts == []
         binding = db.get(ChannelBinding, binding_id)
-        assert binding.agent_id == "agent_cw"  # 无剩余挂载可指,保持原值
+        assert binding.agent_id == "agent_cw"  # Keep the original value when no replacement is available.
 
 
-# ---------- 迁移回填 ----------
+# ---------- Backfilling employee assignments ----------
 
 
 def test_binding_agents_backfill_is_idempotent(monkeypatch, tmp_path) -> None:
@@ -715,7 +719,7 @@ def test_binding_agents_backfill_is_idempotent(monkeypatch, tmp_path) -> None:
         assert rows[0]["agent_id"] == "agent_xz"
         assert rows[0]["is_default"] == 1
 
-    # 重复执行:迁移记录存在,不再插入
+    # An existing migration record prevents duplicate inserts.
     with engine.begin() as conn:
         conn.execute(sa_text("DELETE FROM channel_binding_agents"))
     database._migrate_sqlite_skill_schema()
@@ -729,7 +733,7 @@ def test_binding_agents_backfill_is_idempotent(monkeypatch, tmp_path) -> None:
         assert applied is not None
 
 
-# ---------- API:POST 自动挂载 / GET agents / PUT ----------
+# ---------- Default assignments on POST and assignment management via GET and PUT ----------
 
 
 def _make_api_client(engine):
@@ -757,7 +761,7 @@ def _seed_api_users(engine) -> dict[str, User]:
         other = User(id="user_other", tenant_id="tenant_demo", username="other", password_hash="x")
         db.add(owner)
         db.add(other)
-        for agent_id, name in (("agent_xz", "行政"), ("agent_cw", "财务"), ("agent_rs", "人事")):
+        for agent_id, name in (("agent_xz", "Administration"), ("agent_cw", "Finance"), ("agent_rs", "HR")):
             db.add(
                 AgentProfile(
                     id=agent_id,
@@ -793,7 +797,7 @@ def test_post_binding_auto_mounts_default_agent() -> None:
     binding_id = created.json()["id"]
     agents = created.json()["agents"]
     assert [(a["agent_id"], a["is_default"]) for a in agents] == [("agent_xz", True)]
-    assert agents[0]["name"] == "行政"
+    assert agents[0]["name"] == "Administration"
 
     listed = client.get(
         f"/api/enterprise/channels/{binding_id}/agents?tenant_id=tenant_demo",
@@ -801,7 +805,7 @@ def test_post_binding_auto_mounts_default_agent() -> None:
     )
     assert listed.status_code == 200
     assert [(a["agent_id"], a["name"], a["is_default"]) for a in listed.json()] == [
-        ("agent_xz", "行政", True)
+       ("agent_xz", "Administration", True)
     ]
 
 
@@ -845,7 +849,7 @@ def test_put_agents_replaces_mounts_and_normalizes_default() -> None:
         binding_id = binding.id
 
     client = _make_api_client(engine)
-    # 未标默认 → 取第一个
+    # With no default specified, select the first employee.
     updated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_cw"}, {"agent_id": "agent_xz"}]},
@@ -859,7 +863,7 @@ def test_put_agents_replaces_mounts_and_normalizes_default() -> None:
     ]
     assert payload["agent_id"] == "agent_cw"
 
-    # 多标默认 → 取首个标记
+    # When multiple defaults are specified, select the first marked employee.
     updated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={
@@ -900,7 +904,7 @@ def test_put_agents_validations() -> None:
         binding_id = binding.id
 
     client = _make_api_client(engine)
-    # 非 manager 403
+    # Users without management access receive HTTP 403.
     forbidden = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_xz"}]},
@@ -908,7 +912,7 @@ def test_put_agents_validations() -> None:
     )
     assert forbidden.status_code == 403
 
-    # 空列表 400
+    # Reject an empty list with HTTP 400.
     empty = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": []},
@@ -916,7 +920,7 @@ def test_put_agents_validations() -> None:
     )
     assert empty.status_code == 400
 
-    # 未知 agent 404
+    # An unknown employee returns HTTP 404.
     unknown = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_xz"}, {"agent_id": "agent_nope"}]},
@@ -924,7 +928,7 @@ def test_put_agents_validations() -> None:
     )
     assert unknown.status_code == 404
 
-    # 重复 agent 400
+    # Reject duplicate employees with HTTP 400.
     duplicated = client.put(
         f"/api/enterprise/channels/{binding_id}?tenant_id=tenant_demo",
         json={"agents": [{"agent_id": "agent_xz"}, {"agent_id": "agent_xz"}]},

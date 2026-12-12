@@ -32,7 +32,7 @@ class FeishuProcessManager:
         self._engine = db_engine or engine
         database = self._engine.url.database
         if self._engine.url.get_backend_name() != "sqlite" or not database or database == ":memory:":
-            raise RuntimeError("飞书长连接首版仅支持文件 SQLite")
+            raise RuntimeError("Feishu long connections require a file-backed SQLite database.")
         self._database_path = Path(database).expanduser().resolve()
         self._supervisor_factory = supervisor_factory
         self._supervisor: FeishuProcessSupervisor | None = None
@@ -72,7 +72,7 @@ class FeishuProcessManager:
             try:
                 self.reconcile_once()
             except Exception:
-                logger.exception("飞书绑定 reconcile 失败")
+                logger.exception("Failed to reconcile Feishu bindings")
             self._wake.wait(self._reconcile_seconds)
             self._wake.clear()
 
@@ -102,7 +102,7 @@ class FeishuProcessManager:
                     with self._lock:
                         self._known[binding_id] = revision
                 except Exception:
-                    logger.warning("飞书 binding 启动失败 binding=%s", binding_id, exc_info=True)
+                    logger.warning("Could not start Feishu binding=%s", binding_id, exc_info=True)
             elif supervisor and binding_id in known:
                 if supervisor.stop_binding(binding_id, timeout=2.0):
                     with self._lock:
@@ -174,7 +174,7 @@ class FeishuProcessManager:
         with self._lock:
             stop_done = self._stop_events.get(binding_id)
         if stop_done and not stop_done.wait(timeout=5.0):
-            logger.warning("飞书旧代际尚未停止，拒绝恢复 binding=%s", binding_id)
+            logger.warning("Feishu connector is still running. Refusing to resume binding=%s", binding_id)
             return
         with self._lock:
             self._paused.discard(binding_id)
@@ -186,7 +186,7 @@ class FeishuProcessManager:
             try:
                 self.ensure_binding(binding_id)
             except Exception:
-                logger.warning("飞书 binding 恢复启动失败 binding=%s", binding_id, exc_info=True)
+                logger.warning("Could not restart Feishu binding=%s", binding_id, exc_info=True)
         self._wake.set()
 
     def stop_binding(self, binding_id: str) -> None:

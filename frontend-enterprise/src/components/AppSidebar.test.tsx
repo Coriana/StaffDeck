@@ -4,7 +4,6 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AgentProfileRead, TeamRead } from '@/types';
@@ -19,7 +18,7 @@ vi.mock('@/lib/productFeatures', () => ({
 const agent: AgentProfileRead = {
   id: 'agent-1',
   tenant_id: 'tenant_demo',
-  name: '小艾',
+  name: 'Xiaoai',
   is_overall: false,
   status: 'active',
   metadata: {},
@@ -31,7 +30,7 @@ const agent: AgentProfileRead = {
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
+  name: 'Growth Team',
   description: '',
   owner_user_id: 'user-1',
   config: {},
@@ -79,7 +78,7 @@ function renderSidebar(props: {
   scopeTeams?: TeamRead[];
 }) {
   return render(
-    <I18nProvider>
+    <>
       <TooltipProvider>
         <SidebarProvider>
           <AppSidebar
@@ -94,7 +93,7 @@ function renderSidebar(props: {
           />
         </SidebarProvider>
       </TooltipProvider>
-    </I18nProvider>,
+    </>,
   );
 }
 
@@ -107,15 +106,15 @@ afterEach(() => {
 it('customer builds omit the framework console but keep business management navigation', () => {
   product.frameworkManagement = false;
   renderSidebar({ selectedAgentId: agent.id, isAdmin: true });
-  expect(screen.queryByText('管理后台')).toBeNull();
-  expect(screen.getAllByText('账号管理').length).toBeGreaterThan(0);
-  expect(screen.getAllByText('模型配置').length).toBeGreaterThan(0);
-  expect(screen.getAllByText('我的数字员工').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Admin console')).toBeNull();
+  expect(screen.getAllByText('Accounts').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Models').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('My Employees').length).toBeGreaterThan(0);
 });
 
 it('operator builds retain the framework console', () => {
   renderSidebar({ selectedAgentId: agent.id, isAdmin: true });
-  expect(screen.getAllByText('管理后台').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Admin console').length).toBeGreaterThan(0);
 });
 
 beforeEach(() => {
@@ -128,13 +127,13 @@ describe('AppSidebar agent switcher team group', () => {
     const onSelectAgent = vi.fn();
     renderSidebar({ selectedAgentId: 'agent-1', onSelectAgent });
 
-    await user.click(screen.getByLabelText('切换当前员工'));
+    await user.click(screen.getByLabelText('Switch current employee'));
     const menu = await screen.findByRole('menu');
-    // 分组标签与团队项上的 Badge 都写作「团队」。
-    expect(within(menu).getAllByText('团队').length).toBeGreaterThanOrEqual(2);
+    // Both the group label and team badge display Team.
+    expect(within(menu).getAllByText('Teams').length).toBeGreaterThanOrEqual(2);
     const teamItem = within(menu)
       .getAllByRole('menuitem')
-      .find((item) => item.textContent?.includes('增长团队'));
+      .find((item) => item.textContent?.includes('Growth Team'));
     expect(teamItem).toBeTruthy();
 
     await user.click(teamItem!);
@@ -144,22 +143,22 @@ describe('AppSidebar agent switcher team group', () => {
   it('shows the team name and team caption when a team scope is selected', () => {
     renderSidebar({ selectedAgentId: 'team:team-1' });
 
-    const trigger = screen.getByLabelText('切换当前员工');
-    expect(within(trigger).getByText('当前团队')).toBeTruthy();
-    expect(within(trigger).getByText('增长团队')).toBeTruthy();
+    const trigger = screen.getByLabelText('Switch current employee');
+    expect(within(trigger).getByText('Current Team')).toBeTruthy();
+    expect(within(trigger).getByText('Growth Team')).toBeTruthy();
   });
 
   it('falls back to a bare team label when the selected team is unknown', () => {
     renderSidebar({ selectedAgentId: 'team:missing', scopeTeams: [team] });
 
-    const trigger = screen.getByLabelText('切换当前员工');
-    expect(within(trigger).getByText('当前团队')).toBeTruthy();
-    expect(within(trigger).getByText('团队')).toBeTruthy();
+    const trigger = screen.getByLabelText('Switch current employee');
+    expect(within(trigger).getByText('Current Team')).toBeTruthy();
+    expect(within(trigger).getByText('Teams')).toBeTruthy();
   });
 });
 
 describe('AppSidebar chat variant group conversations', () => {
-  const leaderAgent: AgentProfileRead = { ...agent, id: 'agent-tl', name: '队长' };
+  const leaderAgent: AgentProfileRead = { ...agent, id: 'agent-tl', name: 'Captain' };
   const teamWithLeader: TeamRead = {
     ...team,
     members: [
@@ -168,7 +167,7 @@ describe('AppSidebar chat variant group conversations', () => {
         team_id: 'team-1',
         agent_id: 'agent-tl',
         role: 'leader',
-        agent_name: '队长',
+        agent_name: 'Captain',
         created_at: '2026-08-01T00:00:00Z',
       },
       {
@@ -176,7 +175,7 @@ describe('AppSidebar chat variant group conversations', () => {
         team_id: 'team-1',
         agent_id: 'agent-1',
         role: 'member',
-        agent_name: '小艾',
+        agent_name: 'Xiaoai',
         created_at: '2026-08-01T00:00:00Z',
       },
     ],
@@ -189,7 +188,7 @@ describe('AppSidebar chat variant group conversations', () => {
         tenant_id: 'tenant_demo',
         agent_id: 'agent-tl',
         team_id: 'team-1',
-        title: '团队 增长团队 · TL 对话',
+        title: 'Team Growth Team · TL Chat',
         status: 'active',
         updated_at: '2026-08-01T00:00:00Z',
       },
@@ -197,13 +196,13 @@ describe('AppSidebar chat variant group conversations', () => {
         id: 'session-member',
         tenant_id: 'tenant_demo',
         agent_id: 'agent-1',
-        title: '写公告',
+        title: 'Write an announcement',
         status: 'active',
         updated_at: '2026-08-01T00:00:00Z',
       },
     ];
     return render(
-      <I18nProvider>
+      <>
         <TooltipProvider>
           <SidebarProvider>
             <AppSidebar
@@ -213,7 +212,7 @@ describe('AppSidebar chat variant group conversations', () => {
               scopeTeams={scopeTeams}
               sessionFilter="all"
               onSessionFilterChange={() => {}}
-              sessionFilterOptions={[{ value: 'all', label: '全部员工 · 2' }]}
+              sessionFilterOptions={[{ value: 'all', label: 'All employees · 2' }]}
               isSessionUnread={() => false}
               onOpenSession={() => {}}
               onOpenGallery={() => {}}
@@ -223,37 +222,37 @@ describe('AppSidebar chat variant group conversations', () => {
             />
           </SidebarProvider>
         </TooltipProvider>
-      </I18nProvider>,
+      </>,
     );
   }
 
   it('renders employee sessions and team groups as different conversation types', () => {
     renderChatSidebar();
 
-    expect(screen.getByLabelText('群聊')).toBeTruthy();
-    const groupRow = screen.getByText('增长团队').closest('[role="button"]');
-    expect(groupRow?.textContent).toContain('2 位成员 · 团队群聊');
-    const employeeRow = screen.getByText('写公告').closest('[role="button"]');
-    expect(employeeRow?.textContent).not.toContain('群聊');
+    expect(screen.getByLabelText('Group chat')).toBeTruthy();
+    const groupRow = screen.getByText('Growth Team').closest('[role="button"]');
+    expect(groupRow?.textContent).toContain('2 members · Team group chat');
+    const employeeRow = screen.getByText('Write an announcement').closest('[role="button"]');
+    expect(employeeRow?.textContent).not.toContain('Group chat');
   });
 
   it('keeps a group label while the team roster is still loading', () => {
     renderChatSidebar([]);
 
-    expect(screen.getByText('增长团队')).toBeTruthy();
-    expect(screen.getByLabelText('群聊')).toBeTruthy();
+    expect(screen.getByText('Growth Team')).toBeTruthy();
+    expect(screen.getByLabelText('Group chat')).toBeTruthy();
   });
 
   it('shows the employee name in a styled tooltip on avatar hover', async () => {
     const user = userEvent.setup();
     renderChatSidebar();
 
-    const employeeRow = screen.getByText('写公告').closest('[role="button"]');
+    const employeeRow = screen.getByText('Write an announcement').closest('[role="button"]');
     const avatar = employeeRow?.querySelector('span');
     expect(avatar).toBeTruthy();
     await user.hover(avatar as Element);
 
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent).toContain('小艾');
+    expect(tooltip.textContent).toContain('Xiaoai');
   });
 });

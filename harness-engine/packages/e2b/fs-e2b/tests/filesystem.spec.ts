@@ -352,16 +352,16 @@ describe('E2BFileSystem identity, metadata, and reads', () => {
   it('projects canonical process paths, file URLs, and containment', async () => {
     const remote = new FakeRemote()
     remote.dir('/workspace/nested')
-    remote.file('/workspace/nested/multibyte # file.ts', 'text')
+    remote.file('/workspace/nested/café # file.ts', 'text')
     remote.file('/outside.ts', 'outside')
     const { fs } = await setup(remote)
     const workspace = await fs.resolve('/workspace')
-    const nested = await fs.resolve('/workspace/nested/multibyte # file.ts')
+    const nested = await fs.resolve('/workspace/nested/café # file.ts')
     const outside = await fs.resolve('/outside.ts')
 
-    expect(fs.processPath(nested)).toBe('/workspace/nested/multibyte # file.ts')
+    expect(fs.processPath(nested)).toBe('/workspace/nested/café # file.ts')
     expect(fs.processPathFromHostPath('/Users/alice/.dsh/attachments/object')).toBeUndefined()
-    expect(fs.fileUrl(nested)).toBe('file:///workspace/nested/multibyte%20%23%20file.ts')
+    expect(fs.fileUrl(nested)).toBe('file:///workspace/nested/caf%C3%A9%20%23%20file.ts')
     expect(fs.contains(workspace, workspace)).toBe(true)
     expect(fs.contains(workspace, nested)).toBe(true)
     expect(fs.contains(nested, workspace)).toBe(false)
@@ -372,7 +372,7 @@ describe('E2BFileSystem identity, metadata, and reads', () => {
 
   it('preserves newline and multibyte canonical paths through strict ASCII framing', async () => {
     const remote = new FakeRemote()
-    const path = '/workspace/你好\nfile.ts'
+    const path = '/workspace/café\nfile.ts'
     remote.file(path, 'text')
     const { fs } = await setup(remote)
 

@@ -12,14 +12,14 @@ def test_feedback_analysis_uses_model_bucket(monkeypatch) -> None:
 
     def fake_generate_json(self, system_prompt, payload):  # noqa: ANN001
         assert payload["feedback"]["rating"] == "down"
-        assert payload["target_message"]["content"] == "请稍候"
+        assert payload["target_message"]["content"] == "Please wait"
         return {
             "bucket": "skill_issue",
             "confidence": 0.82,
-            "reason": "技能步骤停在请稍候，没有闭环。",
-            "summary": "下单流程缺少完成回复。",
-            "evidence": ["助手回复没有最终结果"],
-            "suggested_action": "补充最终反馈步骤。",
+            "reason": "The assistant asked the customer to wait but never reported the outcome.",
+            "summary": "The purchase workflow is missing an order confirmation.",
+            "evidence": ["The last reply was “Please wait”."],
+            "suggested_action": "Add a final step that reports the order status.",
         }
 
     monkeypatch.setattr(LLMClient, "__init__", fake_init)
@@ -33,7 +33,7 @@ def test_feedback_analysis_uses_model_bucket(monkeypatch) -> None:
     assert analyzed.analysis_status == "analyzed"
     assert analyzed.analysis_bucket == "skill_issue"
     assert analyzed.analysis_confidence == 0.82
-    assert "下单流程" in (analyzed.analysis_summary or "")
+    assert analyzed.analysis_summary == "The purchase workflow is missing an order confirmation."
 
 
 def test_feedback_analysis_without_model_marks_needs_model() -> None:
@@ -55,7 +55,7 @@ def test_feedback_summary_buckets_downvotes() -> None:
             user_id="user_demo",
             rating="down",
             analysis_bucket="model_issue",
-            analysis_summary="回复理解错了。",
+            analysis_summary="The answer was incorrect.",
         ),
         MessageFeedback(
             tenant_id="tenant_demo",
@@ -81,7 +81,7 @@ def test_feedback_summary_buckets_downvotes() -> None:
     assert summary["up_count"] == 1
     assert summary["bucket_counts"][0]["bucket"] == "model_issue"
     assert summary["bucket_counts"][0]["count"] == 2
-    assert "模型问题" in summary["summary"]
+    assert summary["summary"] == "Most common feedback: Model response (2). The answer was incorrect."
 
 
 def _seed_feedback(db: Session, with_model: bool) -> MessageFeedback:
@@ -94,9 +94,9 @@ def _seed_feedback(db: Session, with_model: bool) -> MessageFeedback:
         password_hash="hash",
     )
     db.add(user)
-    db.add(ChatSession(id="session_1", tenant_id="tenant_demo", user_id=user.id, title="测试会话"))
-    db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="我要买东西"))
-    db.add(Message(id="msg_assistant", tenant_id="tenant_demo", session_id="session_1", role="assistant", content="请稍候"))
+    db.add(ChatSession(id="session_1", tenant_id="tenant_demo", user_id=user.id, title="Test Session"))
+    db.add(Message(id="msg_user", tenant_id="tenant_demo", session_id="session_1", role="user", content="I need to buy something"))
+    db.add(Message(id="msg_assistant", tenant_id="tenant_demo", session_id="session_1", role="assistant", content="Please wait"))
     if with_model:
         db.add(
             ModelConfig(

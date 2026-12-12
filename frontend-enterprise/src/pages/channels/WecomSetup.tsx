@@ -14,9 +14,9 @@ const OUTLINE_BUTTON_CLASS =
   'h-8 gap-1 rounded-[10px] border-[#e3e7f1] px-5 text-[12px] font-normal text-[#464c5e] hover:bg-[#f6f6f6] hover:text-[#18181a]';
 
 const DEFAULT_FIELDS: ChannelCredentialFieldRead[] = [
-  { key: 'bot_id', label: '机器人 ID' },
-  { key: 'secret', label: '机器人 Secret', secret: true },
-  { key: 'corp_id', label: '企业 ID' },
+  { key: 'bot_id', label: 'Bot ID' },
+  { key: 'secret', label: 'Bot Secret', secret: true },
+  { key: 'corp_id', label: 'Corp ID' },
 ];
 
 export default function WecomSetup({
@@ -29,7 +29,7 @@ export default function WecomSetup({
   onChanged: (updated: ChannelBindingRead) => void;
 }) {
   const fields = meta?.credential_fields?.length ? meta.credential_fields : DEFAULT_FIELDS;
-  // bot_id 是 ChannelBindingRead 的顶层字段(后端 DTO 不回传 config_json)
+  // Read bot_id from the top-level DTO; config_json is private.
   const configuredBotId =
     (typeof binding.bot_id === 'string' && binding.bot_id) ||
     (typeof binding.config_json?.bot_id === 'string' ? binding.config_json.bot_id : '');
@@ -45,7 +45,7 @@ export default function WecomSetup({
       (field) => !field.optional && !String(values[field.key] || '').trim(),
     );
     if (incomplete) {
-      notify.error('请填写完整凭证');
+      notify.error('Please complete all credential fields');
       return;
     }
     setSaving(true);
@@ -59,12 +59,12 @@ export default function WecomSetup({
         `/api/enterprise/channels/${binding.id}/wecom/credentials`,
         payload,
       );
-      notify.success('已保存');
+      notify.success('Saved');
       setValues({});
       setEditing(false);
       onChanged(updated);
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存凭证失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save credentials');
     } finally {
       setSaving(false);
     }
@@ -73,13 +73,13 @@ export default function WecomSetup({
   if (configuredBotId && !editing) {
     return (
       <div className="flex flex-wrap items-center gap-[10px] rounded-[10px] bg-[#fafbfc] p-[16px]">
-        <span className="text-[12px] text-[#464c5e]">凭证已配置</span>
-        <span className="text-[12px] text-[#858b9c]">bot_id：{configuredBotId}</span>
+        <span className="text-[12px] text-[#464c5e]">Credentials configured</span>
+        <span className="text-[12px] text-[#858b9c]">bot_id: {configuredBotId}</span>
         {configuredCorpId && (
-          <span className="text-[12px] text-[#858b9c]">{`企业 ID：${configuredCorpId}`}</span>
+          <span className="text-[12px] text-[#858b9c]">{`Corp ID: ${configuredCorpId}`}</span>
         )}
         <StatusBadge tone={binding.connected ? 'green' : 'gray'}>
-          {binding.connected ? '已连接' : '未连接'}
+          {binding.connected ? 'Connected' : 'Disconnected'}
         </StatusBadge>
         <UIButton
           variant="outline"
@@ -92,7 +92,7 @@ export default function WecomSetup({
           }}
           className={OUTLINE_BUTTON_CLASS}
         >
-          重新配置
+          Reconfigure
         </UIButton>
       </div>
     );
@@ -101,7 +101,7 @@ export default function WecomSetup({
   return (
     <div className="flex flex-col gap-[12px] rounded-[10px] bg-[#fafbfc] p-[16px]">
       <span className="text-[12px] leading-[1.6] text-[#858b9c]">
-        凭证获取路径：企业微信管理后台 → 智能机器人。
+        Get credentials: WeCom admin console → Bot.
       </span>
       {fields.map((field) => (
         <label key={field.key} className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
@@ -118,7 +118,7 @@ export default function WecomSetup({
           />
           {field.key === 'corp_id' && (
             <span className="text-[11px] leading-[1.5] text-[#a0a6b8]">
-              企业身份隔离的必要字段，激活后不可在原绑定上修改
+              Required for enterprise identity isolation. It cannot be changed on the existing binding once activated.
             </span>
           )}
         </label>
@@ -130,11 +130,11 @@ export default function WecomSetup({
             onClick={() => setEditing(false)}
             className={OUTLINE_BUTTON_CLASS}
           >
-            取消
+            Cancel
           </UIButton>
         )}
         <UIButton onClick={() => void save()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>
-          保存
+          Save
         </UIButton>
       </div>
     </div>

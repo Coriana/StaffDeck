@@ -275,7 +275,7 @@ def test_admin_and_member_authorize_independently_and_disconnect_blocks_calls(tm
     path, bob_query = callbacks["bob"]
     wrong_user = {**bob_query, "user_id": ["alice"]}
     assert client.get(path, params=wrong_user).status_code == 400
-    invalid_state = client.get(path, params={**bob_query, "state":["无效"]})
+    invalid_state = client.get(path, params={**bob_query, "state":["Invalid"]})
     assert invalid_state.status_code == 400 and invalid_state.headers["cache-control"] == "no-store"
     for path, values in callbacks.values():
         response = client.get(path, params=values)

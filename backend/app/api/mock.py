@@ -55,17 +55,17 @@ PRODUCT_NAME_CATALOG = {
         "currency": "CNY",
         "spec": "128GB",
     },
-    "三星s24": {
+    "samsung s24": {
         "product_id": "PHONE-S24",
-        "display_name": "三星 Galaxy S24",
+        "display_name": "Samsung Galaxy S24",
         "brand": "Samsung",
         "price": Decimal("3999.00"),
         "currency": "CNY",
         "spec": "256GB",
     },
-    "小米14": {
+    "mi 14": {
         "product_id": "PHONE-MI14",
-        "display_name": "小米 14",
+        "display_name": "Mi 14",
         "brand": "Xiaomi",
         "price": Decimal("3299.00"),
         "currency": "CNY",
@@ -73,7 +73,7 @@ PRODUCT_NAME_CATALOG = {
     },
     "a1": {
         "product_id": "A1",
-        "display_name": "A1 标准商品",
+        "display_name": "A1 Standard",
         "brand": "Mock",
         "price": Decimal("129.00"),
         "currency": "CNY",
@@ -81,7 +81,7 @@ PRODUCT_NAME_CATALOG = {
     },
     "a3": {
         "product_id": "A3",
-        "display_name": "A3 高阶商品",
+        "display_name": "A3 Premium",
         "brand": "Mock",
         "price": Decimal("239.00"),
         "currency": "CNY",
@@ -99,27 +99,27 @@ ARCHIVE_ORDER_CENTER = {
         "status": "signed",
         "signed_days": 4,
         "refundable": True,
-        "archive_reason": "订单已归档到历史订单中心",
-        "recommendation": "该历史订单签收 4 天，当前可继续发起售后退款审核。",
+        "archive_reason": "This order is in the order history archive.",
+        "recommendation": "This order was delivered four days ago. A refund review can still be requested.",
     }
 }
 
 EXPENSE_QUOTA_ROSTER = {
     "E1001": {
-        "employee_name": "李明",
-        "department": "销售部",
+        "employee_name": "Li Ming",
+        "department": "Sales Department",
         "total_quota": Decimal("20000.00"),
         "used": Decimal("6350.00"),
     },
     "E1002": {
-        "employee_name": "王芳",
-        "department": "市场部",
+        "employee_name": "Wang Fong",
+        "department": "Marketing",
         "total_quota": Decimal("15000.00"),
         "used": Decimal("0.00"),
     },
     "E1003": {
-        "employee_name": "赵磊",
-        "department": "研发部",
+        "employee_name": "Zhao Qiu",
+        "department": "Department of Research and Development",
         "total_quota": Decimal("8000.00"),
         "used": Decimal("8000.00"),
     },
@@ -224,9 +224,9 @@ def mock_expense_quota_query(request: MockExpenseQuotaQueryRequest) -> dict[str,
         "remaining": float(remaining),
         "currency": "CNY",
         "message": (
-            f"工号 {employee_id}（{record['employee_name']}）{month} 报销总额度 "
-            f"{record['total_quota']:.2f} CNY，已用 {record['used']:.2f} CNY，"
-            f"剩余 {remaining:.2f} CNY。"
+            f"{record['employee_name']} ({employee_id}), {month}: reimbursement limit "
+            f"{record['total_quota']:.2f} CNY, used {record['used']:.2f} CNY, "
+            f"remaining {remaining:.2f} CNY."
         ),
     }
 
@@ -339,12 +339,12 @@ def mock_member_benefit_reconcile(request: MockBenefitReconcileRequest) -> dict[
     order_id = _normalize_id(request.order_id)
     benefit_type = (request.benefit_type or "coupon").strip().lower()
     member_level = (request.member_level or "").strip().lower()
-    eligible = member_level in {"black", "黑金", "vip_black", "black_card"}
+    eligible = member_level in {"black", "black gold", "vip_black", "black_card"}
     expected = [
         {
             "benefit_id": f"{benefit_type}_vip_shipping_delay",
             "benefit_type": benefit_type,
-            "display_name": "会员履约保障券",
+            "display_name": "Member delivery delay voucher",
             "amount": 30,
             "currency": "CNY",
         }
@@ -372,7 +372,7 @@ def mock_member_benefit_reconcile(request: MockBenefitReconcileRequest) -> dict[
 @router.post("/fulfillment/reroute-plan")
 def mock_fulfillment_reroute_plan(request: MockFulfillmentReroutePlanRequest) -> dict[str, Any]:
     order_id = _normalize_id(request.order_id)
-    high_priority = (request.member_level or "").strip().lower() in {"black", "黑金", "vip_black", "black_card"}
+    high_priority = (request.member_level or "").strip().lower() in {"black", "black gold", "vip_black", "black_card"}
     reroutable = bool(request.target_address or request.expected_delivery_time or high_priority)
     plans = []
     if reroutable:
@@ -382,7 +382,7 @@ def mock_fulfillment_reroute_plan(request: MockFulfillmentReroutePlanRequest) ->
                 "plan_type": "upgrade_priority",
                 "carrier": "mock_same_city",
                 "estimated_delivery_time": request.expected_delivery_time or "2026-06-04T21:00:00+08:00",
-                "risk": "可能受同城仓库存和骑手排班影响",
+                "risk": "Delivery depends on local inventory and courier availability.",
                 "extra_fee": 0,
                 "requires_split_package": bool(request.allow_split_package),
             },
@@ -391,7 +391,7 @@ def mock_fulfillment_reroute_plan(request: MockFulfillmentReroutePlanRequest) ->
                 "plan_type": "keep_route_with_urge",
                 "carrier": "mock_standard",
                 "estimated_delivery_time": "2026-06-05T12:00:00+08:00",
-                "risk": "无需改仓，时效较慢但稳定",
+                "risk": "No warehouse change is needed. Delivery is slower but reliable.",
                 "extra_fee": 0,
                 "requires_split_package": False,
             },
@@ -500,7 +500,7 @@ def _product_miss(product_name: str) -> dict[str, Any]:
         "found": False,
         "results": [],
         "miss_reason": "product_not_found",
-        "hint": "可尝试使用 iPhone 15、三星S24、小米14、A1、A3 或 SKU-001/SKU-002/SKU-003 作为 mock 商品名。",
+        "hint": "Try a sample product name or SKU: iPhone 15, Samsung S24, Mi 14, A1, A3, SKU-001, SKU-002 or SKU-003.",
     }
 
 
@@ -528,7 +528,7 @@ def _order_miss(order_id: str, source: str) -> dict[str, Any]:
         "source": source,
         "results": [],
         "miss_reason": "source_miss",
-        "hint": "当前订单中心未命中，可尝试其他已配置的订单查询工具。",
+        "hint": "No matching order was found. Try another configured order lookup tool.",
     }
 
 
@@ -549,9 +549,9 @@ def _normalize_month(value: str | None) -> str:
 
 def _employee_miss(employee_id: str, month: str, miss_reason: str) -> dict[str, Any]:
     if miss_reason == "employee_id_required":
-        message = "未提供员工工号，无法查询报销额度。"
+        message = "Provide an employee ID to check the reimbursement amount."
     else:
-        message = f"未找到工号为 {employee_id} 的员工记录，无法查询报销额度。"
+        message = f"Cannot check the reimbursement limit. No employee has ID {employee_id}."
     return {
         "found": False,
         "source": "mock_expense_quota_roster",
@@ -559,7 +559,7 @@ def _employee_miss(employee_id: str, month: str, miss_reason: str) -> dict[str, 
         "month": month,
         "miss_reason": miss_reason,
         "message": message,
-        "hint": "可尝试使用 E1001、E1002 或 E1003 作为 mock 员工工号。",
+        "hint": "Try sample employee ID E1001, E1002 or E1003.",
     }
 
 
@@ -582,7 +582,7 @@ def _find_dynamic_order(db: object, order_id: str) -> dict[str, Any] | None:
         "total_amount": row.total_amount,
         "currency": row.currency,
         "created_at": row.created_at.isoformat(),
-        "recommendation": "该订单已在 mock 订单中心创建，可继续进行订单查询、取消或售后流程。",
+        "recommendation": "The demo order was created. You can look it up, cancel it or request after-sales service.",
         **(row.metadata_json or {}),
     }
 

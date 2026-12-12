@@ -12,10 +12,10 @@ def selected_bindings(db, request, agent_id):
     item = registry.provider(SlotName.STAFF_SOURCE) if registry else None
     build = getattr(item.provider, 'binding_manager', None) if item else None
     if not callable(build):
-        raise ModuleSdkError('员工来源未提供绑定管理契约', code='BINDING_MANAGEMENT_UNAVAILABLE')
+        raise ModuleSdkError('No binding management contract was provided by the source of the staff', code='BINDING_MANAGEMENT_UNAVAILABLE')
     with build(db, request, agent_id) as manager:
         if any(not callable(getattr(manager, name, None)) for name in ('list', 'require', 'change')):
-            raise ModuleSdkError('员工绑定管理契约无效', code='BINDING_MANAGEMENT_INVALID')
+            raise ModuleSdkError('Staff binding management contracts are invalid', code='BINDING_MANAGEMENT_INVALID')
         yield manager
 
 
@@ -26,7 +26,7 @@ class LocalEmployeeBindings:
         self.db, self.agent_id, self.tenant_id = db, agent_id, request.subject.tenant_id
         self.user = db.get(User, request.subject.user_id)
         if self.user is None or self.user.tenant_id != self.tenant_id:
-            raise PermissionDenied('员工绑定身份不匹配')
+            raise PermissionDenied('The employee identity does not match.')
 
     def list(self, kind=None):
         from app.api.agents import get_agent_resources
@@ -37,7 +37,7 @@ class LocalEmployeeBindings:
         from fastapi import HTTPException
         rows = [row for row in self.list(kind) if row['resource_id'] == resource_id]
         if len(rows) != 1:
-            raise HTTPException(404, '资源未绑定到当前员工')
+            raise HTTPException(404, 'Resources not bound to current staff')
         return rows[0]
 
     def change(self, kind, resource_id, *, active, remove=False):
@@ -57,6 +57,6 @@ class LocalEmployeeBindings:
             table.agent_id == self.agent_id, table.resource_type == kind, table.resource_id == resource_id))
         if result.rowcount != 1:
             self.db.rollback()
-            raise HTTPException(409, '员工绑定已改变，请刷新后重试')
+            raise HTTPException(409, 'The employee binding changed. Refresh and try again.')
         self.db.commit()
         return {'status': 'removed' if remove else 'active' if active else 'inactive'}

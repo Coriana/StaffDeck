@@ -69,7 +69,7 @@ def main():
                 subprocess.run([cli,'login','--password-stdin'],input='admin\n',text=True,env=env,check=True,timeout=90)
                 print('OSS smoke: CLI employee list', flush=True)
                 out = subprocess.check_output([cli,'agent','list'],env=env,text=True,encoding='utf-8',timeout=90)
-                for name in ('IT','人事','行政','财务','法务'):assert name in out,name
+                for name in ('IT','HR','Administration','Finance','Legal'):assert name in out,name
                 stop_server(process)
                 process = start_server(args.cli if args.restart_with_cli else None)
                 # The existing CLI credential must survive restart; its server-side

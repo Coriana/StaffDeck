@@ -1,282 +1,224 @@
+"""Build the long-form English customer service handbook used for ingestion tests."""
+
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
-
 
 OUTPUT = Path("docs/enterprise_service_knowledge_base_longform.docx")
 
 
-def set_east_asia_font(style, font_name: str) -> None:
-    style.font.name = font_name
-    rpr = style.element.get_or_add_rPr()
-    fonts = rpr.rFonts
-    if fonts is None:
-        fonts = OxmlElement("w:rFonts")
-        rpr.append(fonts)
-    fonts.set(qn("w:eastAsia"), font_name)
-
-
-def add_paragraph(doc: Document, text: str, style: str = "Normal") -> None:
-    paragraph = doc.add_paragraph(style=style)
-    run = paragraph.add_run(text)
-    run.font.name = "Arial"
-    run._element.rPr.rFonts.set(qn("w:eastAsia"), "PingFang SC")
+def configure_document(doc: Document) -> None:
+    section = doc.sections[0]
+    section.top_margin = section.bottom_margin = Inches(1)
+    section.left_margin = section.right_margin = Inches(1)
+    for name in ("Normal", "Heading 1", "Heading 2", "Heading 3", "List Bullet"):
+        doc.styles[name].font.name = "Arial"
+    normal = doc.styles["Normal"]
+    normal.font.size = Pt(11)
+    normal.paragraph_format.space_after = Pt(6)
+    normal.paragraph_format.line_spacing = 1.25
 
 
 def add_heading(doc: Document, text: str, level: int) -> None:
-    paragraph = doc.add_heading(level=level)
+    paragraph = doc.add_heading(text, level=level)
     paragraph.alignment = WD_PARAGRAPH_ALIGNMENT.LEFT
-    run = paragraph.add_run(text)
-    run.font.name = "Arial"
-    run._element.rPr.rFonts.set(qn("w:eastAsia"), "PingFang SC")
-    if level == 1:
-        run.font.size = Pt(16)
-        run.font.color.rgb = RGBColor(46, 116, 181)
-    elif level == 2:
-        run.font.size = Pt(13)
-        run.font.color.rgb = RGBColor(46, 116, 181)
-    else:
-        run.font.size = Pt(12)
-        run.font.color.rgb = RGBColor(31, 77, 120)
-
-
-def add_bullet(doc: Document, text: str) -> None:
-    paragraph = doc.add_paragraph(style="List Bullet")
-    run = paragraph.add_run(text)
-    run.font.name = "Arial"
-    run._element.rPr.rFonts.set(qn("w:eastAsia"), "PingFang SC")
-
-
-def configure_document(doc: Document) -> None:
-    section = doc.sections[0]
-    section.top_margin = Inches(1)
-    section.bottom_margin = Inches(1)
-    section.left_margin = Inches(1)
-    section.right_margin = Inches(1)
-    for style_name in ["Normal", "Heading 1", "Heading 2", "Heading 3", "List Bullet"]:
-        style = doc.styles[style_name]
-        set_east_asia_font(style, "PingFang SC")
-        if style_name == "Normal":
-            style.font.name = "Arial"
-            style.font.size = Pt(11)
-            style.paragraph_format.space_after = Pt(6)
-            style.paragraph_format.line_spacing = 1.25
+    run = paragraph.runs[0]
+    run.font.size = Pt({1: 16, 2: 13, 3: 12}[level])
+    run.font.color.rgb = RGBColor(31, 77, 120) if level == 3 else RGBColor(46, 116, 181)
 
 
 CHAPTERS = [
     (
-        "第一章 企业服务定位与沟通原则",
-        "企业服务定位",
-        "品牌承诺、服务语气和解释边界",
-        ["企业能提供什么服务", "客服身份说明", "处理依据解释"],
+        "Service scope and communication",
+        "Service commitments",
+        "brand promises, tone and the limits of our advice",
+        ["available services", "the scope of support", "the basis for an explanation"],
     ),
     (
-        "第二章 用户身份、称呼与隐私保护",
-        "身份与隐私",
-        "用户称呼、账号标识和敏感信息保护",
-        ["用户更改称呼", "用户提供会员账号", "用户要求使用历史地址"],
+        "Customer identity, preferred names and privacy",
+        "Identity and privacy",
+        "preferred names, account verification and the protection of sensitive data",
+        ["a name change", "a membership account", "reuse of a previous address"],
     ),
     (
-        "第三章 商品信息、价格解释与购买咨询",
-        "商品与价格",
-        "价格来源、商品规格和购买意向确认",
-        ["商品价格咨询", "商品规格对比", "购买前确认"],
+        "Product information, pricing and purchase advice",
+        "Products and prices",
+        "price sources, product specifications and confirmation of purchase intent",
+        ["a price inquiry", "a comparison of specifications", "confirmation before purchase"],
     ),
     (
-        "第四章 订单创建、支付确认与取消处理",
-        "订单处理",
-        "下单确认、支付状态和取消窗口",
-        ["创建订单", "支付核对", "取消刚创建的订单"],
+        "Order creation, payment and cancellation",
+        "Order processing",
+        "order confirmation, payment status and cancellation deadlines",
+        ["a new order", "a payment discrepancy", "cancellation of a recent order"],
     ),
     (
-        "第五章 物流履约、配送承诺与改派协同",
-        "物流履约",
-        "发货进度、配送承诺和地址改派",
-        ["订单未发货", "配送晚到", "用户要求改地址"],
+        "Delivery commitments and rerouting",
+        "Delivery",
+        "shipment progress, promised delivery times and changes of address",
+        ["an undelivered order", "a late delivery", "a change of address"],
     ),
     (
-        "第六章 退款、退货与换货处理",
-        "售后处理",
-        "退款条件、退货回收和换货履约",
-        ["申请退款", "申请退货", "换颜色或换规格"],
+        "Refunds, returns and exchanges",
+        "After-sales support",
+        "refund eligibility, return tracking and exchange fulfillment",
+        ["a refund request", "a return", "an exchange for a different color or size"],
     ),
     (
-        "第七章 会员等级、权益发放与补偿",
-        "会员权益",
-        "等级资格、权益发放和补偿边界",
-        ["会员券未到账", "积分缺失", "活动礼品延迟"],
+        "Membership tiers, benefits and compensation",
+        "Membership benefits",
+        "tier eligibility, benefit issuance and limits on compensation",
+        ["a missing coupon", "missing points", "a delayed promotional gift"],
     ),
     (
-        "第八章 投诉、风险与人工介入",
-        "投诉风险",
-        "升级路径、证据保全和响应时限",
-        ["用户投诉", "要求人工", "涉及隐私或扣款风险"],
+        "Complaints, risks and human review",
+        "Escalation",
+        "escalation routes, retention of evidence and response deadlines",
+        ["a complaint", "a request for a human reviewer", "a privacy or payment concern"],
     ),
     (
-        "第九章 企业文化、品牌语气与服务红线",
-        "企业文化",
-        "服务语气、禁用表达和承诺边界",
-        ["用户质疑态度", "要求保证结果", "要求内部规则"],
+        "Company values and customer communication",
+        "Communication standards",
+        "tone, prohibited language and limits on promises",
+        ["the tone of a reply", "a request for a guarantee", "a request for internal rules"],
     ),
     (
-        "第十章 内部运营排查与数据口径",
-        "运营排查",
-        "指标口径、工单归因和复盘字段",
-        ["差评上升", "责任归因", "处理耗时复盘"],
+        "Internal operational reviews and reporting",
+        "Operational review",
+        "metric definitions, ownership of tasks and information needed for reviews",
+        ["a negative rating", "responsibility for an incident", "time spent resolving a case"],
     ),
     (
-        "第十一章 知识维护、工具协作与流程治理",
-        "流程治理",
-        "知识维护、工具调用和流程更新",
-        ["文档更新", "接口能力变化", "流程发布回滚"],
+        "Maintaining knowledge, tools and workflows",
+        "Workflow management",
+        "knowledge updates, tool calls and changes to procedures",
+        ["a revised document", "a change to an API", "a workflow release or rollback"],
     ),
     (
-        "第十二章 服务质量复盘与持续改进",
-        "质量改进",
-        "质量检查、问题复盘和改进闭环",
-        ["处理结果复盘", "服务标准调整", "跨团队协作改进"],
+        "Service quality and continuous improvement",
+        "Quality improvement",
+        "quality checks, incident reviews and follow-up on service improvements",
+        ["the outcome of a case", "a change in service standards", "cross-team coordination"],
     ),
 ]
 
 
 def chapter_paragraphs(chapter: str, domain: str, concern: str, examples: list[str]) -> list[str]:
-    example_text = "、".join(examples)
     return [
-        (
-            f"{chapter}用于统一{domain}相关事项的处理方式。服务人员接到{example_text}等问题时，"
-            f"应先确认用户真实诉求、当前已知事实、可执行动作和需要补充的信息。若用户表达中同时包含多个事项，"
-            f"应区分主诉求与后续诉求，先处理时效更强、风险更高或用户明确要求优先处理的部分。"
-        ),
-        (
-            f"{domain}场景下的回复需要同时满足准确、清楚和可执行三项要求。准确是指结论必须来自已确认事实、"
-            f"已发布规则或可追溯记录；清楚是指用户能理解当前状态和下一步；可执行是指回复后能形成追问、查询、"
-            f"创建、取消、补偿、转人工或结束等明确动作。"
-        ),
-        (
-            f"涉及{concern}时，服务人员应避免过度承诺。能够立即办理的事项，应说明已办理结果和后续影响；"
-            f"需要等待外部处理的事项，应说明预计观察点、责任团队和用户可以采取的下一步；需要补充信息的事项，"
-            f"应一次性列出关键缺口，避免连续多轮只追问一个字段。"
-        ),
-        (
-            f"如果同一问题存在多个规则来源，应优先采用发布时间较新、适用范围较窄、与用户条件更匹配的内容。"
-            f"当规则之间存在明显冲突时，不应自行扩大解释，而应保留冲突点并转给相应负责人确认。"
-            f"对用户侧表达，应使用结论先行的语言，内部原因只在必要时简要说明。"
-        ),
-        (
-            f"{domain}事项处理完成后，应留下能够复盘的摘要，包括用户诉求、关键事实、采取动作、未解决风险和后续责任。"
-            f"若用户继续提出新事项，应在原事项完成状态明确后再进入下一事项，避免把不同事项的字段、工具结果或处理结论混在一起。"
-        ),
+        f"Use the guidance in “{chapter}” for questions about {examples[0]}, {examples[1]} "
+        f"or {examples[2]}. Confirm what the customer wants, which facts are known, what you "
+        "can do and what is missing. Separate the main request from follow-up questions. "
+        "Give priority to time-sensitive issues, significant risks and the customer's stated priorities.",
+        f"{domain} responses must be accurate, clear and actionable. Base conclusions on "
+        "verified facts, published rules or traceable records. Explain the current status "
+        "and the next step. This could mean asking for details, looking up a record, placing "
+        "or canceling an order, arranging compensation, escalating the case or closing it.",
+        f"Be precise about {concern}. For completed actions, describe the result and its "
+        "consequences. If another team must act, identify the team, the next checkpoint "
+        "and what the customer can do in the meantime. Ask for missing details together "
+        "rather than requesting one field at a time.",
+        "When several rules apply, prefer the most recent rule that specifically covers the "
+        "customer's circumstances. If rules conflict, record the conflict and ask the "
+        "responsible team to resolve it. Give the customer the conclusion first and explain "
+        "the reasoning only where it helps them decide what to do.",
+        f"Before closing a case in {domain.lower()}, record the request, key facts, actions "
+        "taken, remaining risks and who owns each follow-up. If the customer raises a new "
+        "issue, clarify the outcome of the original case first. Keep the information, tool "
+        "results and decisions for the two issues separate.",
     ]
 
 
 def build_document() -> Document:
     doc = Document()
     configure_document(doc)
-
     title = doc.add_paragraph()
-    title_run = title.add_run("面壁智能客户服务知识手册")
+    title_run = title.add_run("ModelBest Customer Service Handbook")
     title_run.bold = True
-    title_run.font.name = "Arial"
-    title_run._element.rPr.rFonts.set(qn("w:eastAsia"), "PingFang SC")
     title_run.font.size = Pt(24)
     title_run.font.color.rgb = RGBColor(11, 37, 69)
     title.paragraph_format.space_after = Pt(4)
-
-    subtitle = doc.add_paragraph()
-    subtitle_run = subtitle.add_run("企业介绍、服务原则、订单履约、会员权益与售后处理参考")
-    subtitle_run.font.name = "Arial"
-    subtitle_run._element.rPr.rFonts.set(qn("w:eastAsia"), "PingFang SC")
-    subtitle_run.font.size = Pt(11)
-    subtitle_run.font.color.rgb = RGBColor(85, 85, 85)
-
-    add_paragraph(
-        doc,
-        "版本：2026-06-16。本文档面向客户服务、运营管理、产品支持和服务质量团队，"
-        "汇总企业客户服务中的常见规则、处理原则、沟通边界和跨团队协作方式。"
-        "文档以章节和段落组织，适合长期维护、定期复盘和按业务主题扩展。",
+    subtitle = doc.add_paragraph().add_run(
+        "Company overview, service principles, order fulfillment, membership and after-sales support"
     )
-    add_heading(doc, "文档说明", 1)
+    subtitle.font.color.rgb = RGBColor(85, 85, 85)
+    doc.add_paragraph(
+        "Version: 2026-06-16. This handbook helps customer service, operations, product support "
+        "and quality teams apply common rules, set expectations and work together. Review "
+        "the chapters periodically and add guidance as new business needs arise."
+    )
+    add_heading(doc, "How to use this handbook", 1)
     for item in [
-        "本手册适用于客户服务、运营复盘、流程治理和知识库维护。",
-        "处理用户问题时，应优先区分事实核对、政策解释、执行动作和风险升级。",
-        "涉及敏感信息、补偿承诺或人工介入时，应保留必要依据并避免过度承诺。",
-        "当用户一次提出多个诉求时，应先明确优先级，再按事项形成独立处理结论。",
+        "Use it for customer support, operational reviews, workflow design and knowledge maintenance.",
+        "Distinguish fact checking, policy interpretation, action and escalation.",
+        "Document the basis for handling sensitive information, offering compensation or escalating a case.",
+        "Prioritize multiple requests and give a separate conclusion for each.",
     ]:
-        add_bullet(doc, item)
+        doc.add_paragraph(item, style="List Bullet")
 
-    for chapter_index, (chapter, domain, concern, examples) in enumerate(CHAPTERS, start=1):
-        add_heading(doc, chapter, 1)
-        add_paragraph(
-            doc,
-            f"本章围绕{domain}展开，关注{concern}。相关内容适用于日常客服对话、内部工单流转、"
-            "运营排查和服务质量复盘。服务人员应根据用户当前诉求和已确认事实选择合适处理方式。",
+    sections = ["Customer conversations", "Internal tickets", "Operational checks", "Quality reviews"]
+    for index, (chapter, domain, concern, examples) in enumerate(CHAPTERS, start=1):
+        add_heading(doc, f"Chapter {index}: {chapter}", 1)
+        doc.add_paragraph(
+            f"This chapter covers {concern}. Choose a response based on the customer's "
+            "current request and the facts you can verify."
         )
-        for section_index in range(1, 5):
-            add_heading(doc, f"{chapter_index}.{section_index} {domain}处理原则 {section_index}", 2)
-            for paragraph in chapter_paragraphs(chapter, domain, concern, examples):
-                add_paragraph(
-                    doc,
-                    paragraph
-                    + f"在第 {chapter_index} 章第 {section_index} 节的具体执行中，还应结合当前业务状态、"
-                    f"用户历史偏好、可用工具返回、知识库记录和人工审核要求，形成清晰的处理链路。"
+        for number, section in enumerate(sections, start=1):
+            add_heading(doc, f"{index}.{number} {domain}: {section.lower()}", 2)
+            for text in chapter_paragraphs(chapter, domain, concern, examples):
+                doc.add_paragraph(
+                    f"{text} For section {index}.{number}, check the current case status, "
+                    "the customer's recorded preferences and the latest tool results before acting."
                 )
-            add_heading(doc, f"{chapter_index}.{section_index}.1 常见场景说明", 3)
+            add_heading(doc, f"{index}.{number}.1 Common scenarios", 3)
             for item in [
-                f"当用户直接描述{examples[0]}时，应先确认是否已有可执行信息，再决定查询、办理或解释。",
-                f"当用户同时涉及{examples[1]}和其他事项时，应拆清事项边界，避免把不同处理结果混用。",
-                f"当用户表达{examples[2]}时，应说明当前可做动作、限制条件和下一步责任归属。",
+                f"For {examples[0]}, check the facts before deciding whether to look up a record, act or explain.",
+                f"If {examples[1]} comes up alongside other issues, decide which rules apply to each.",
+                f"For {examples[2]}, explain what can be done, under what conditions and who will follow up.",
             ]:
-                add_bullet(doc, item)
+                doc.add_paragraph(item, style="List Bullet")
 
-    add_heading(doc, "跨章节协作原则", 1)
+    # Repetition keeps this fixture large enough to exercise multi-section ingestion.
+    add_heading(doc, "Coordinating work across teams", 1)
     cross_domain_topics = [
-        (
-            "会员权益与订单售后经常同时出现。例如用户反馈会员券未到账又要求取消订单时，"
-            "应先确认订单状态，再核对权益资格和发放记录，最后说明取消订单对权益的影响。"
-        ),
-        (
-            "物流履约与补偿承诺也经常交叉。用户认为配送晚到时，需要确认承诺来源、发货状态、"
-            "实际签收时间和补偿规则，不应只凭用户口述立即承诺补偿。"
-        ),
-        (
-            "投诉升级与人工介入需要保留完整上下文。转交前应整理用户诉求、已核对字段、已尝试动作、"
-            "未解决风险和建议处理方向，减少用户重复描述。"
-        ),
-        (
-            "服务质量复盘应同时查看对话过程和业务结果。单次负面反馈只能说明用户在该轮体验不满意，"
-            "还需要结合回复是否准确、流程是否完整、工具是否可用和最终问题是否解决。"
-        ),
+        "If a member reports both a missing coupon and a canceled order, confirm the order "
+        "status first. Check eligibility and issuance records before explaining how the "
+        "cancellation affects the benefit.",
+        "Before promising compensation for a late delivery, verify the original commitment, "
+        "shipment status, actual delivery time and compensation rules. The customer's report "
+        "alone is not sufficient to establish eligibility.",
+        "When escalating a complaint, include the request, verified details, attempted actions, "
+        "unresolved risks and recommended next step. Avoid asking the customer to repeat the case.",
+        "Review both the conversation and the outcome. A negative rating indicates dissatisfaction "
+        "but does not explain it. Check accuracy, workflow completion, tool availability and whether "
+        "the original issue was resolved.",
     ]
-    for repeat in range(16):
+    for repeat in range(1, 17):
         for topic in cross_domain_topics:
-            add_paragraph(
-                doc,
-                f"跨章节协作说明 {repeat + 1}：{topic}"
-                "处理跨域事项时，应保持事项独立、证据清楚、结论明确，并在用户可理解的范围内说明下一步。"
+            doc.add_paragraph(
+                f"Coordination exercise {repeat}: {topic} Keep the evidence and conclusion "
+                "for each issue separate. Explain the next step in terms the customer understands."
             )
-
-    add_heading(doc, "服务知识维护原则", 1)
+    add_heading(doc, "Maintaining service knowledge", 1)
     maintenance_topics = [
-        "知识内容应按业务负责人、更新时间、适用范围和例外条件进行维护。过期内容应及时下线，但历史版本仍需保留用于审计。",
-        "工具能力发生变化时，应同步更新相关流程说明、可执行动作和异常处理方式，避免前端说明与后端能力不一致。",
-        "不同智能体可以拥有不同可见范围。分支中的知识或技能改动不应影响整体版本，除非经过负责人确认并推送到整体。",
-        "新规则发布前应检查是否影响现有售后、会员、物流和订单流程，尤其要关注金额、承诺、隐私和人工介入边界。",
+        "Record the owner, update date, scope and exceptions for each policy. Retire expired "
+        "guidance promptly and keep previous versions for audits.",
+        "When a tool changes, update the workflow, available actions and error handling together "
+        "so the interface accurately describes what the service can do.",
+        "Employees can have different access rights. Changes to a local knowledge or skill branch "
+        "must remain local until the owner approves and publishes them to the shared version.",
+        "Before publishing a rule, assess its effect on after-sales support, membership, delivery "
+        "and ordering. Check amounts, commitments, privacy and when to seek human review.",
     ]
-    for repeat in range(12):
+    for repeat in range(1, 13):
         for topic in maintenance_topics:
-            add_paragraph(
-                doc,
-                f"维护说明 {repeat + 1}：{topic}"
-                "维护动作完成后，应记录变更原因、影响范围和回滚方式，便于后续复盘。"
+            doc.add_paragraph(
+                f"Maintenance exercise {repeat}: {topic} Record the reason for the change, "
+                "what it affects and how to roll it back."
             )
-
     return doc
 
 
@@ -284,12 +226,10 @@ def main() -> None:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     doc = build_document()
     doc.save(OUTPUT)
-    text = "\n".join(paragraph.text for paragraph in doc.paragraphs)
-    cjk_count = len(re.findall(r"[\u4e00-\u9fff]", text))
     print(f"written={OUTPUT}")
     print(f"paragraphs={len(doc.paragraphs)}")
     print(f"tables={len(doc.tables)}")
-    print(f"cjk_chars={cjk_count}")
+    print(f"words={sum(len(p.text.split()) for p in doc.paragraphs)}")
 
 
 if __name__ == "__main__":

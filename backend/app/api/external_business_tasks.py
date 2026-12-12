@@ -103,9 +103,9 @@ def resume_external_task_tracking(external_task_id: str, tenant_id: str = Query(
     if task is None or (task.tenant_id, task.user_id) != (tenant_id, current_user.id):
         raise HTTPException(404, 'External business task not found')
     if task.status != 'tracking_blocked' or not task.external_task_id or not task.status_url:
-        raise HTTPException(409, '只能恢复有供应商任务 ID 的已暂停状态跟踪，不会重放提交')
+        raise HTTPException(409, 'Only status tracking for a suspended task with a provider ID can resume. The request cannot be replayed.')
     if (task.status_config_json or {}).get('_result_blocked'):
-        raise HTTPException(409, '结果监管未通过，需要审核结果策略并由供应商重新回调，不能自动重放')
+        raise HTTPException(409, 'The result could not be verified. Automatic replay is unavailable.')
     from staffdeck_harness.runtime.external_tasks import resolve_task_tool
     from staffdeck_harness.contracts.errors import ModuleSdkError
     from app.db.models import utc_now
@@ -121,7 +121,7 @@ def resume_external_task_tracking(external_task_id: str, tenant_id: str = Query(
     db.refresh(task)
     if task.status != 'tracking_blocked' or (task.status_config_json or {}).get('_result_blocked'):
         db.rollback()
-        raise HTTPException(409, '任务状态已变化，请刷新；没有重新提交业务请求')
+        raise HTTPException(409, 'The task status changed. Refresh to see the latest status. No request was resubmitted.')
     task.status = 'accepted'
     task.next_poll_at = utc_now()
     task.error_json = {}

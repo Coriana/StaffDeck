@@ -39,7 +39,7 @@ def validate(root=ROOT, names=None):
         path = Path(name)
         if (path.parts[0] in PRIVATE_ROOTS or name in PRIVATE_FILES
                 or path.suffix in STATE_SUFFIXES or path.name in {'.installation-seed','installation-secrets.json'}
-                or any(part in {'node_modules', '.venv', '__pycache__', '.dsh-home-test'} for part in path.parts)
+                or any(part in {'node_modules', '.venv', '.runtime_venv', '__pycache__', '.dsh-home-test'} for part in path.parts)
                 or any(part.startswith('.env') and part != '.env.example' for part in path.parts)):
             raise ValueError('Non-public or live-state path in OSS checkout: ' + name)
     for name in PRIVATE_FILES:
@@ -54,6 +54,16 @@ def validate(root=ROOT, names=None):
     for file in ('LICENSE', 'harness-engine/LICENSE', 'CLI.md', 'INSTALL.md'):
         if not (root / file).is_file():
             raise ValueError('Missing public release file: ' + file)
+    # The language check scans the source files. Ship exactly those copies
+    # inside the downloadable skills bundle, including its examples.
+    if 'skills.zip' in names:
+        skills = sorted(name for name in names if name.startswith('skills/'))
+        with zipfile.ZipFile(root / 'skills.zip') as bundle:
+            if sorted(bundle.namelist()) != skills:
+                raise ValueError('skills.zip must contain exactly the tracked skills/ files')
+            for name in skills:
+                if bundle.read(name) != (root / name).read_bytes():
+                    raise ValueError('Outdated file in skills.zip: ' + name)
     gate = ast.parse((root / 'backend/src/staffdeck_harness/product_features.py').read_text())
     if not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and
                t.id == 'FRAMEWORK_MANAGEMENT_INCLUDED' for t in n.targets) and

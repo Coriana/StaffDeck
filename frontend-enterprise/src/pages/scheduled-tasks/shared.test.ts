@@ -32,8 +32,8 @@ describe('scheduled task Harness statuses', () => {
   );
 
   it('presents non-terminal Harness outcomes explicitly', () => {
-    expect(RUN_STATUS_BADGE.needs_input.text).toBe('待补充信息');
-    expect(RUN_STATUS_BADGE.incomplete.text).toBe('未完成');
+    expect(RUN_STATUS_BADGE.needs_input.text).toBe('Awaiting information');
+    expect(RUN_STATUS_BADGE.incomplete.text).toBe('Incomplete');
   });
 });
 
@@ -57,8 +57,8 @@ describe('scheduled task SOP selection', () => {
       tenant_id: 'tenant-demo',
       agent_id: 'agent-1',
       created_by_user_id: 'user-1',
-      title: '日报',
-      prompt: '生成日报',
+      title: 'Daily report',
+      prompt: 'Generate daily report',
       schedule_type: 'daily',
       schedule: { time: '09:00' },
       timezone: 'Asia/Shanghai',
@@ -85,8 +85,8 @@ describe('scheduled task SOP selection', () => {
       tenant_id: 'tenant-demo',
       agent_id: 'agent-1',
       created_by_user_id: 'user-1',
-      title: '日报',
-      prompt: '生成日报',
+      title: 'Daily report',
+      prompt: 'Generate daily report',
       schedule_type: 'daily',
       schedule: { time: '09:00' },
       timezone: 'Asia/Shanghai',

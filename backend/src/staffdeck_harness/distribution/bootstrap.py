@@ -151,13 +151,21 @@ def initialize_defaults(db, manifest=None):
     staff = manifest['installation']['default_staff']
     records = (manifest.get('resources') or {}).get('records', {})
     if manifest['assembly'].get('security_profile') == 'OSS_LOCAL' and not external_auth:
+        from app.db.staffdeck_seed import DEFAULT_AGENT_IDS
+
         defaults = default_staff()
         keys = {row['key'] for row in staff}
         names = {row['name'] for row in staff}
         staff = [row for row in defaults if row['key'] not in keys and row['name'] not in names] + staff
         exported_names = {row['name'] for row in records.get('AgentProfile', [])}
-        builtin_names = {row['name'] for row in staff if row in defaults} - exported_names
-        builtin = default_resource_graph(builtin_names)['records'] if builtin_names else {}
+        exported_ids = {row['id'] for row in records.get('AgentProfile', [])}
+        builtin_staff = {
+            DEFAULT_AGENT_IDS[row['key']]: row for row in staff
+            if row['key'] in DEFAULT_AGENT_IDS and row['name'] not in exported_names
+            and DEFAULT_AGENT_IDS[row['key']] not in exported_ids
+        }
+        builtin = default_resource_graph(builtin_staff)['records'] if builtin_staff else {}
+        staff = [row for row in staff if DEFAULT_AGENT_IDS.get(row['key']) not in exported_ids]
         # Explicit employee exports take precedence over a matching starter ID.
         records = {name: list({row['id']: row for row in [*builtin.get(name, []),
                                   *records.get(name, [])]}.values())
@@ -191,7 +199,7 @@ def initialize_defaults(db, manifest=None):
             persona_prompt=spec['persona_prompt'], harness_max_actions=spec['harness_max_actions'],
             metadata_json={'owner_user_id': admin_id, 'owner_username': 'admin' if not external_auth else '',
                            'created_by_user_id': admin_id, 'created_by_username': 'admin' if not external_auth else '',
-                           'role_name': spec['name'].removesuffix('助手'),
+                           'role_name': spec['name'].removesuffix(' Assistant'),
                            'distribution_package_id': manifest['package_id']}))
     db.add(marker)
     db.commit()

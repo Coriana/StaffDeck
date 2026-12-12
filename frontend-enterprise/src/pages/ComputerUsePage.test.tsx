@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import { checkComputerUsePermissions, getComputerUseStatus } from '@/lib/computer-use';
 
 import ComputerUsePage from './ComputerUsePage';
@@ -24,14 +23,14 @@ afterEach(() => {
 
 function renderPage() {
   render(
-    <I18nProvider>
+    <>
       <MemoryRouter>
         <ComputerUsePage
           currentUser={{ id: 'admin', tenant_id: 'tenant_demo', username: 'admin', role: 'admin' }}
           onLogout={vi.fn()}
         />
       </MemoryRouter>
-    </I18nProvider>,
+    </>,
   );
   return userEvent.setup();
 }
@@ -44,10 +43,10 @@ it.each(['not_installed', 'installation_incomplete'] as const)(
       .mockResolvedValueOnce({ available: true, platform: 'win32' });
     const user = renderPage();
 
-    const recheck = await screen.findByRole('button', { name: '重新检测' });
-    expect(screen.queryByRole('button', { name: /下载/ })).toBeNull();
+    const recheck = await screen.findByRole('button', { name: 'Check again' });
+    expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
     await user.click(recheck);
-    await screen.findByRole('link', { name: '在对话中使用' });
+    await screen.findByRole('link', { name: 'Use in chat' });
   },
 );
 
@@ -64,14 +63,14 @@ it('takes an installed Mac directly to permission setup', async () => {
     });
   const user = renderPage();
 
-  await screen.findByText('电脑工具已随 StaffDeck 安装');
-  expect(screen.queryByRole('button', { name: '下载 StaffDeck 安装包' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: '检查配置' }));
-  await screen.findByText('需要配置系统权限');
-  expect(screen.queryByRole('button', { name: '下载 StaffDeck 安装包' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: '检查配置' }));
-  await screen.findByRole('link', { name: '在对话中使用' });
-  expect(screen.queryByRole('button', { name: '下载 StaffDeck 安装包' })).toBeNull();
+  await screen.findByText('Computer Use is installed with StaffDeck');
+  expect(screen.queryByRole('button', { name: 'Download StaffDeck installer' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Check setup' }));
+  await screen.findByText('System permissions required');
+  expect(screen.queryByRole('button', { name: 'Download StaffDeck installer' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Check setup' }));
+  await screen.findByRole('link', { name: 'Use in chat' });
+  expect(screen.queryByRole('button', { name: 'Download StaffDeck installer' })).toBeNull();
 });
 
 it('offers a configuration retry if the installed helper will not start', async () => {
@@ -79,15 +78,15 @@ it('offers a configuration retry if the installed helper will not start', async 
   vi.mocked(checkComputerUsePermissions).mockResolvedValue({ state: 'helper_unavailable' });
   const user = renderPage();
 
-  await user.click(await screen.findByRole('button', { name: '检查配置' }));
-  expect((await screen.findByRole('alert')).textContent).toContain('无法启动桌面助手');
-  expect(screen.getByRole('button', { name: '检查配置' })).toBeDefined();
+  await user.click(await screen.findByRole('button', { name: 'Check setup' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not start the desktop helper');
+  expect(screen.getByRole('button', { name: 'Check setup' })).toBeDefined();
 });
 
 it('offers a status recheck when the StaffDeck service cannot be reached', async () => {
   vi.mocked(getComputerUseStatus).mockRejectedValue(new Error('Offline'));
   renderPage();
 
-  await screen.findByText('无法连接 StaffDeck 服务');
-  expect(screen.getByRole('button', { name: '重新检测' })).toBeDefined();
+  await screen.findByText('Could not connect to StaffDeck');
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeDefined();
 });

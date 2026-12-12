@@ -65,7 +65,7 @@ def preflight_assembly(settings: Any, wanted: RuntimeOverrides, *, tenant_id: st
     - the module set must seal (throwaway registry with exactly the guards the
       registrars declare — the same checks a real build would hit);
     - the security profile must build.
-    Raises ``AssemblyFailed`` with an operator-facing (Chinese) message.
+    Raises ``AssemblyFailed`` with an operator-facing message.
     """
 
     snapshot_env(settings)
@@ -92,7 +92,7 @@ def preflight_assembly(settings: Any, wanted: RuntimeOverrides, *, tenant_id: st
             if item.enabled and callable(preflight):
                 preflight(item.config)
     except Exception as exc:
-        raise AssemblyFailed(f"装配无法启动：{type(exc).__name__}: {exc}") from exc
+        raise AssemblyFailed(f"The assembly cannot start: {type(exc).__name__}: {exc}") from exc
     finally:
         if reg is not None:
             reg.dispose()
@@ -101,14 +101,14 @@ def preflight_assembly(settings: Any, wanted: RuntimeOverrides, *, tenant_id: st
 
         conn = wanted.base.effective(settings)
         if not conn.authz_url or not conn.decision_token:
-            raise AssemblyFailed("无法切换到企业版权限：请先填写权限中心地址和决策令牌，并通过测试连接")
+            raise AssemblyFailed("Configure the authorization URL and decision token, then test the connection.")
         try:
             pre = preflight_base(conn, tenant_id=tenant_id, principal_id=principal_id)
         except InvalidConnection as exc:
-            raise AssemblyFailed(f"无法切换到企业版权限：{exc}") from exc
+            raise AssemblyFailed(f"Could not initialize enterprise authorizations: {exc}") from exc
         report["base"] = pre.to_dict()
         if not pre.ok:
-            raise AssemblyFailed(f"无法切换到企业版权限：{pre.first_failure() or '权限中心连接测试未通过'}")
+            raise AssemblyFailed(f"Could not initialize enterprise authorizations: {pre.first_failure() or 'Could not connect to the authorization service'}")
     return report
 
 
@@ -185,7 +185,7 @@ def restart_harness_runtime(settings: Any, *, tenant_id: str | None = None, prin
 
     global _applied, _started_at, _restart_count, _last_restart_error, _restarting
     if not _restart_lock.acquire(blocking=False):
-        raise AssemblyFailed("已有一次重启正在进行，请稍候")
+        raise AssemblyFailed("A restart is in progress. Please wait.")
     try:
         with _state_lock:
             previous = _applied
@@ -199,7 +199,7 @@ def restart_harness_runtime(settings: Any, *, tenant_id: str | None = None, prin
                 _last_restart_error = str(exc)
             raise
         except Exception as exc:  # noqa: BLE001
-            msg = f"装配无法启动：{type(exc).__name__}: {exc}"
+            msg = f"The assembly cannot start: {type(exc).__name__}: {exc}"
             with _state_lock:
                 _last_restart_error = msg
             raise AssemblyFailed(msg) from exc
@@ -212,7 +212,7 @@ def restart_harness_runtime(settings: Any, *, tenant_id: str | None = None, prin
         channels_were_running = channel_services_running()
         if channels_were_running and not stop_channel_services(timeout_seconds=drain_timeout_seconds):
             reg.dispose()
-            raise AssemblyFailed("渠道后台仍在排空，未切换装配；请待连接器退出后重试")
+            raise AssemblyFailed("The channel connector is still shutting down. Retry the configuration change after it exits.")
         interrupted = _drain_live_turns(drain_timeout_seconds)
         if interrupted:
             from staffdeck_harness.bridge import engine_host
@@ -225,7 +225,7 @@ def restart_harness_runtime(settings: Any, *, tenant_id: str | None = None, prin
             reg.dispose()
             if channels_were_running:
                 start_channel_services()
-            raise AssemblyFailed(f"仍有 {interrupted} 个回合执行中，本次未切换装配，请稍后重试")
+            raise AssemblyFailed(f"Cannot switch providers while turns are running ({interrupted} remaining). Try again later.")
         reset_runtime()
         try:
             info = _activate(settings, wanted, reg, profile)

@@ -42,7 +42,7 @@ def _test_engine():
     return engine
 
 
-def _p2p_message(event_id: str = "evt_1", text: str = "你好") -> dict:
+def _p2p_message(event_id: str = "evt_1", text: str = "Hello") -> dict:
     return {
         "message_id": event_id,
         "from_user_id": "user_ab12cd34@im.wechat",
@@ -58,14 +58,14 @@ def _p2p_message(event_id: str = "evt_1", text: str = "你好") -> dict:
 
 def _seed_team(db: Session, *, with_leader: bool = True) -> Team:
     db.add(Tenant(id="tenant_demo", name="Demo"))
-    db.add(AgentProfile(id="agent_tl", tenant_id="tenant_demo", name="TL 小队长"))
-    db.add(AgentProfile(id="agent_worker", tenant_id="tenant_demo", name="工人甲"))
-    db.add(AgentProfile(id="agent_worker2", tenant_id="tenant_demo", name="工人乙"))
+    db.add(AgentProfile(id="agent_tl", tenant_id="tenant_demo", name="TL Captain"))
+    db.add(AgentProfile(id="agent_worker", tenant_id="tenant_demo", name="Worker A"))
+    db.add(AgentProfile(id="agent_worker2", tenant_id="tenant_demo", name="Worker B"))
     db.commit()
     team = create_team(
         db,
         tenant_id="tenant_demo",
-        name="增长团队",
+        name="Growth Team",
         description=None,
         owner_user_id="user_admin",
     )
@@ -101,10 +101,10 @@ def _load_binding(engine, binding_id: str) -> ChannelBinding:
 
 
 class RecordingAgentLoop:
-    """替代真实 AgentLoop：记录请求、模拟消息落库并返回固定回复。"""
+    """Record incoming turns, persist the user message and return a fixed reply."""
 
     calls: list = []
-    reply_text = "自动回复"
+    reply_text = "Automatic Reply"
 
     def __init__(self, db, *, event_sink=None):
         self.db = db
@@ -138,7 +138,7 @@ class RecordingAgentLoop:
 @pytest.fixture(autouse=True)
 def _fake_agent_loop(monkeypatch):
     RecordingAgentLoop.calls = []
-    RecordingAgentLoop.reply_text = "自动回复"
+    RecordingAgentLoop.reply_text = "Automatic Reply"
     monkeypatch.setattr(agent_loop_module, "AgentLoop", RecordingAgentLoop)
     monkeypatch.setattr(
         intake_module, "_send_wechat_typing", lambda *args, **kwargs: None
@@ -146,7 +146,7 @@ def _fake_agent_loop(monkeypatch):
     yield
 
 
-# ---------- 入站:团队绑定直路由 TL ----------
+# Route team channel messages to the project lead
 
 
 def test_team_binding_inbound_routes_to_tl() -> None:
@@ -160,19 +160,20 @@ def test_team_binding_inbound_routes_to_tl() -> None:
     assert process_inbound(binding, _p2p_message("evt_1"), db_engine=engine) is True
     assert len(RecordingAgentLoop.calls) == 1
     request = RecordingAgentLoop.calls[0]
-    # 团队分支:可见消息保持原文，花名册只进入运行时上下文。
+    # Keep the roster in the runtime context rather than the visible user message.
     assert request.interaction_mode == "team_tl"
     assert request.agent_id == "agent_tl"
-    assert request.message == "你好"
-    assert "团队「增长团队」的 TL" in request.context_injection
-    assert "团队花名册:" in request.context_injection
-    assert request.context_injection.endswith("人的需求:")
+    assert request.message == "Hello"
+    assert "You lead the team “Growth Team”" in request.context_injection
+    assert "Team roster:" in request.context_injection
+    assert request.context_injection.endswith("Human needs:")
 
     with Session(engine) as db:
         chat_session = db.get(ChatSession, request.session_id)
-        # 会话落 team_id 且标题命中 TL 对话识别三条件之一
+        # Associate the leader conversation with both the team and the channel.
         assert chat_session.team_id == team_id
-        assert chat_session.title == "团队 增长团队 · TL 对话"
+        assert chat_session.team_conversation_kind == "tl_chat"
+        assert chat_session.title == "Team Growth Team · TL Chat"
         assert chat_session.channel_binding_id == binding_id
 
 
@@ -187,11 +188,11 @@ def test_team_binding_follows_leader_change() -> None:
     assert process_inbound(binding, _p2p_message("evt_1"), db_engine=engine) is True
     assert RecordingAgentLoop.calls[0].agent_id == "agent_tl"
 
-    # 换帅:新消息路由给新 TL,并按新 agent_id 锚定另起团队会话
+    # Route new messages to a separate session for the new project lead.
     with Session(engine) as db:
         team = db.get(Team, team_id)
         set_leader(db, team, "agent_worker2")
-    assert process_inbound(binding, _p2p_message("evt_2", "新需求"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_2", "New needs"), db_engine=engine) is True
     assert len(RecordingAgentLoop.calls) == 2
     request = RecordingAgentLoop.calls[1]
     assert request.agent_id == "agent_worker2"
@@ -202,7 +203,7 @@ def test_team_binding_follows_leader_change() -> None:
         new_session = db.get(ChatSession, request.session_id)
         assert new_session.team_id == team_id
         assert new_session.agent_id == "agent_worker2"
-        assert "TL 对话" in (new_session.title or "")
+        assert "TL Chat" in (new_session.title or "")
 
 
 def test_team_binding_tl_reply_creates_tasks(monkeypatch) -> None:
@@ -214,24 +215,24 @@ def test_team_binding_tl_reply_creates_tasks(monkeypatch) -> None:
     binding = _load_binding(engine, binding_id)
 
     started: list[str] = []
-    monkeypatch.setattr(wakeup, "start_wakeup_async", started.append)
+    monkeypatch.setattr(wakeup, "start_wakeup_async", lambda wake_id, *, db: started.append(wake_id))
     RecordingAgentLoop.reply_text = (
-        "好的，马上安排。\n"
+        "All right, I’ll arrange it right away.\n"
         "```json\n"
-        '{"team_tasks": [{"title": "调研竞品", "description": "输出调研报告", '
+        '{"team_tasks": [{"title": "Research competition", "description": "Output research report", '
         '"assignee_agent_id": "agent_worker"}]}\n'
         "```"
     )
 
-    assert process_inbound(binding, _p2p_message("evt_1", "帮我调研一下竞品"), db_engine=engine) is True
+    assert process_inbound(binding, _p2p_message("evt_1", "Help me with the competition"), db_engine=engine) is True
 
     with Session(engine) as db:
         tasks = db.exec(select(TeamTask).where(TeamTask.team_id == team_id)).all()
         assert len(tasks) == 1
-        assert tasks[0].title == "调研竞品"
+        assert tasks[0].title == "Research competition"
         assert tasks[0].assignee_agent_id == "agent_worker"
         assert tasks[0].created_by_tl is True
-    # 直派任务触发成员唤醒(测试里同步收集,不起线程)
+    # Capture wake events synchronously instead of launching threads.
     assert len(started) == 1
 
 
@@ -243,7 +244,7 @@ def test_team_binding_without_leader_replies_notice() -> None:
     binding_id = _seed_team_binding(engine, team_id)
     binding = _load_binding(engine, binding_id)
 
-    # 团队未设 TL:回复提示文案,不进 AgentLoop
+    # If no leader is assigned, reply directly without starting the agent loop.
     assert process_inbound(binding, _p2p_message("evt_1"), db_engine=engine) is False
     assert RecordingAgentLoop.calls == []
 
@@ -254,7 +255,7 @@ def test_team_binding_without_leader_replies_notice() -> None:
             select(ChannelDelivery).where(ChannelDelivery.kind == "notice")
         ).all()
         assert len(notices) == 1
-        assert "暂未设置 TL" in notices[0].text
+        assert "No leader is assigned" in notices[0].text
 
 
 def test_team_binding_switch_command_rejected() -> None:
@@ -265,8 +266,8 @@ def test_team_binding_switch_command_rejected() -> None:
     binding_id = _seed_team_binding(engine, team_id)
     binding = _load_binding(engine, binding_id)
 
-    # 员工切换类指令在团队绑定下不可用,只回提示不进对话
-    assert process_inbound(binding, _p2p_message("evt_1", "/员工"), db_engine=engine) is False
+    # Team channels answer employee-switch commands with a notice outside the conversation.
+    assert process_inbound(binding, _p2p_message("evt_1", "/list"), db_engine=engine) is False
     assert RecordingAgentLoop.calls == []
 
     with Session(engine) as db:
@@ -274,10 +275,11 @@ def test_team_binding_switch_command_rejected() -> None:
             select(ChannelDelivery).where(ChannelDelivery.kind == "notice")
         ).all()
         assert len(notices) == 1
-        assert "团队 TL" in notices[0].text
+        assert "All messages go to the project lead" in notices[0].text
+        assert "cannot switch employees" in notices[0].text
 
 
-# ---------- 创建/更新绑定 API ----------
+# ---------- Create/Update binding API ----------
 
 
 def _make_client(engine):
@@ -307,9 +309,9 @@ def _seed_api_users(engine) -> dict[str, User]:
         member = User(
             id="user_member", tenant_id="tenant_demo", username="member", password_hash="x",
         )
-        db.add(AgentProfile(id="agent_tl", tenant_id="tenant_demo", name="TL 小队长"))
-        db.add(AgentProfile(id="agent_worker", tenant_id="tenant_demo", name="工人甲"))
-        db.add(AgentProfile(id="agent_outside", tenant_id="tenant_other", name="外部 TL"))
+        db.add(AgentProfile(id="agent_tl", tenant_id="tenant_demo", name="TL Captain"))
+        db.add(AgentProfile(id="agent_worker", tenant_id="tenant_demo", name="Worker A"))
+        db.add(AgentProfile(id="agent_outside", tenant_id="tenant_other", name="External TL"))
         db.add_all([admin, member])
         db.commit()
         for user in (admin, member):
@@ -323,7 +325,7 @@ def _create_api_team(engine, *, tenant_id: str = "tenant_demo", with_leader: boo
         team = create_team(
             db,
             tenant_id=tenant_id,
-            name=f"团队-{tenant_id}",
+            name=f"Team-{tenant_id}",
             description=None,
             owner_user_id="user_admin",
         )
@@ -347,12 +349,12 @@ def test_create_team_binding_success() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["team_id"] == team_id
-    assert payload["team_name"] == "团队-tenant_demo"
-    # 遗留 agent_id 列回写现任 TL
+    assert payload["team_name"] == "Team-tenant_demo"
+    # Keep the current leader in the legacy agent_id column.
     assert payload["agent_id"] == "agent_tl"
 
     with Session(engine) as db:
-        # 团队绑定不写员工挂载行
+        # Team bindings do not mount employees individually.
         mounts = db.exec(
             select(ChannelBindingAgent).where(
                 ChannelBindingAgent.binding_id == payload["id"]
@@ -399,7 +401,7 @@ def test_create_team_binding_requires_leader() -> None:
         headers=_auth(users["admin"]),
     )
     assert response.status_code == 400
-    assert "TL" in response.json()["detail"]
+    assert "Assign a project lead" in response.json()["detail"]
 
 
 def test_create_team_binding_rejects_cross_tenant_team() -> None:
@@ -422,7 +424,7 @@ def test_create_team_binding_requires_tl_manager_permission() -> None:
     team_id = _create_api_team(engine)
     client = _make_client(engine)
 
-    # 普通成员不是 TL 员工的管理者:复用员工绑定同款守卫,拒绝创建
+    # Require management access to the project lead, as for an individual binding.
     response = client.post(
         "/api/enterprise/channels",
         json={"tenant_id": "tenant_demo", "team_id": team_id, "channel": "wechat"},
@@ -451,17 +453,17 @@ def test_update_team_binding_rejects_agents_replacement() -> None:
         headers=_auth(users["admin"]),
     )
     assert response.status_code == 400
-    assert "团队绑定" in response.json()["detail"]
+    assert "cannot be edited on a team channel" in response.json()["detail"]
 
 
-# ---------- SQLite 迁移 ----------
+# ---------- SQLite Migration ----------
 
 
 def test_channel_binding_team_id_migration_is_idempotent(monkeypatch, tmp_path) -> None:
     db_path = tmp_path / "migrate.db"
     engine = create_engine(f"sqlite:///{db_path}")
     with engine.begin() as conn:
-        # 老库 channel_bindings 无 team_id 列
+        # Simulate the schema before channel_bindings had a team_id column.
         conn.execute(
             text(
                 """
@@ -489,5 +491,5 @@ def test_channel_binding_team_id_migration_is_idempotent(monkeypatch, tmp_path) 
     columns = {column["name"] for column in inspect(engine).get_columns("channel_bindings")}
     assert "team_id" in columns
 
-    # 重复执行不炸(列已存在)
+    # Repeating the migration leaves the column intact.
     database._migrate_sqlite_skill_schema()

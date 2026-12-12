@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.core`` (转人工处理流程) — the trusted HandoffCore state machine."""
+"""Test the trusted handoff.core state machine."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from staffdeck_harness.modules.taxonomy import FIXED_SLOTS, tree
 from .conftest import FakeSettings
 
 MODULE_ID = "handoff.core"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -87,8 +87,8 @@ def test_manifest_handoff_core(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "T" and d["slot"] == "handoff.assignment" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "转人工处理流程"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Human handoff"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.request/v1", "handoff.assign/v1", "handoff.reply/v1"] and d["requires"] == [] and d["hooks"] == []
     assert d["policy_actions"] == ["handoff.request/v1", "handoff.assign/v1", "handoff.reply/v1"]
@@ -109,7 +109,7 @@ def test_placement_handoff_core(registry):
 # --------------------------------------------------------------------------- 3. disable
 
 def test_disable_handoff_core(registry):
-    """Not switchable: the admin API refuses to stop it (``是平台核心组成部分，不能停用``)."""
+    """The admin API cannot disable this core module."""
 
     d = _describe(registry)
     assert d["kind"] == "T" and d["switchable"] is False
@@ -144,20 +144,20 @@ def test_provider_handoff_core_build_assembles_from_registry(module, db, guard):
 def test_provider_handoff_core_state_machine_happy_path(module, db, guard, security_ctx, session):
     core = _built(module, db, guard)
     alice = security_ctx()
-    row = core.create(alice, session, pending_question="需要人工确认退款", context_summary="用户申请退款", trigger_skill_id="sk1", trigger_step_id="st1", metadata={"step": {"name": "审批"}})
+    row = core.create(alice, session, pending_question="A reviewer must approve the refund.", context_summary="The user requested a refund.", trigger_skill_id="sk1", trigger_step_id="st1", metadata={"step": {"name": "Approval"}})
     assert row.status == "assigned" and row.assignee_user_id == "u1"  # a1 is owned by u1
-    assert row.trigger_skill_id == "sk1" and row.trigger_step_id == "st1" and row.metadata_json["step"] == {"name": "审批"}
+    assert row.trigger_skill_id == "sk1" and row.trigger_step_id == "st1" and row.metadata_json["step"] == {"name": "Approval"}
     assert db.get(ChatSession, "s1").status == "handoff"
-    assert db.get(ChatSession, "s1").awaiting_input_json == {"type": "human_handoff", "handoff_id": row.id, "pending_question": "需要人工确认退款"}
+    assert db.get(ChatSession, "s1").awaiting_input_json == {"type": "human_handoff", "handoff_id": row.id, "pending_question": "A reviewer must approve the refund."}
     kinds = [e.event_type for e in db.exec(select(AgentEvent).where(AgentEvent.session_id == "s1")).all()]
     assert kinds == ["human_handoff_created", "human_handoff_assigned", "human_handoff_notified"]
     # idempotent while open, merging metadata
     again = core.create(alice, session, pending_question="q2", context_summary="c", metadata={"extra": 1})
-    assert again.id == row.id and again.metadata_json["extra"] == 1 and again.metadata_json["step"] == {"name": "审批"}
+    assert again.id == row.id and again.metadata_json["extra"] == 1 and again.metadata_json["step"] == {"name": "Approval"}
     # reply by the assignee (owner) → answered via the injected legacy apply path
-    out = core.reply(security_ctx(principal_id="u1"), "web", {"handoff_id": row.id, "reply": "已处理"}, source="web")
+    out = core.reply(security_ctx(principal_id="u1"), "web", {"handoff_id": row.id, "reply": "Processed"}, source="web")
     assert out is not None and out.status == "answered"
-    assert core._applied == [(row.id, "已处理", "u1", "web")]  # type: ignore[attr-defined]
+    assert core._applied == [(row.id, "Processed", "u1", "web")]  # type: ignore[attr-defined]
     core.mark_resumed(row)
     assert row.status == "resumed"
     core.close(security_ctx(principal_id="admin", tenant_role="admin"), row, reason="done")

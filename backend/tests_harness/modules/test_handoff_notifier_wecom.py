@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.notifier.wecom`` (企业微信通知) — ChannelNotifier("wecom")."""
+"""Test WeCom handoff notifications."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .conftest import FakeSettings
 MODULE_ID = "handoff.notifier.wecom"
 CHANNEL = "wecom"
 CORP_ID = "ww123"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -39,7 +39,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned")
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -70,8 +70,8 @@ def test_manifest_handoff_notifier_wecom(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.notifier" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "企业微信通知"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "WeCom Notification"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.request/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     assert d["guarded"] is True
@@ -116,14 +116,14 @@ def test_provider_handoff_notifier_wecom_without_binding_is_noop(module, db, han
 
 def test_provider_handoff_notifier_wecom_enqueues_private_notice(module, db, handoff, wecom_binding):
     notifier = module(MODULE_ID).provider
-    assert notifier.notify(db, handoff, pending_question="需要人工确认", context_summary="用户申请退款") is None
+    assert notifier.notify(db, handoff, pending_question="Need manual confirmation", context_summary="The user requested a refund.") is None
     rows = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")).all()
     assert len(rows) == 1
     d = rows[0]
     assert d.binding_id == wecom_binding.id and d.session_id == "handoff:h1" and d.status == "pending"
     assert d.target_json == {"to_user_id": "wx_admin", "handoff_id": "h1"}
     # non-feishu channels cannot correlate quoted replies, so the notice carries the explicit command
-    assert f"/回复反馈 {handoff.id}" in d.text
+    assert f"/handoff_reply {handoff.id}" in d.text
 
 
 def test_provider_handoff_notifier_wecom_identity_scope_must_match_corp(module, db, handoff):

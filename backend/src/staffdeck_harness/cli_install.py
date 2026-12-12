@@ -128,7 +128,7 @@ def main():
     args = parser.parse_args()
     command = install(args.root, base_url=args.base_url, data_dir=args.data_dir,
                       config_dir=args.config_dir, bin_dir=args.bin_dir)
-    print(f'CLI 已安装：{command}\n现在可运行 staffdeck --help、staffdeck agent list、staffdeck chat。')
+    print(f'CLI Installed: {command}\nNow run staffdeck --help, staffdeck agent list, staffdeck chat.')
 
 
 if __name__ == '__main__':

@@ -350,7 +350,7 @@ def _get_visible_chat_session(
 
 
 def _session_payloads(db: Session, rows: list[ChatSession]) -> list[dict]:
-    """session_read 共享函数不动，这里 dump 后 augment 渠道与对话人展示字段。"""
+    """Add channel and participant details to the shared session representation."""
     user_ids = {row.user_id for row in rows if row.user_id}
     users = (
         {row.id: row for row in db.exec(select(User).where(User.id.in_(user_ids))).all()}

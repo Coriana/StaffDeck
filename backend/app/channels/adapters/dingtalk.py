@@ -47,14 +47,12 @@ DINGTALK_TEXT_LIMIT = 2000
 DINGTALK_WEBHOOK_HOSTS = {"oapi.dingtalk.com", "api.dingtalk.com"}
 TOKEN_REFRESH_SKEW_SECONDS = 300
 
-# 钉钉未开放任意 emoji 的 reaction 接口，只提供固定的“思考中”表情流。
-# 这三个常量取自钉钉机器人实践而非官方文档，真机联调需要复核其是否仍然有效。
-DINGTALK_ACK_EMOTION_NAME = "🤔思考中"
+# DingTalk uses a fixed thinking reaction. The identifiers come from observed bot behavior.
+DINGTALK_ACK_EMOTION_NAME = "🤔 Thinking…"
 DINGTALK_ACK_EMOTION_ID = "2659900"
 DINGTALK_ACK_EMOTION_BACKGROUND_ID = "im_bg_1"
 DINGTALK_ACK_EMOTION_TYPE = 2
-# emotion/recall 与 emotion/reply 参数对称、不返回远端表情 ID，因此本地只需记录
-# 一个“已挂上待撤回”的哨兵值，撤回时按同样参数重发即可。
+# Reply and recall use the same parameters. A local sentinel replaces a remote reaction ID.
 DINGTALK_REACTION_HANDLE = f"emotion:{DINGTALK_ACK_EMOTION_ID}"
 _TRANSIENT_EMOTION_CODES = {"system.err", "system.error"}
 
@@ -72,7 +70,7 @@ class DingTalkTransientError(DingTalkSendError):
 
 
 class DingTalkTokenProvider:
-    """按绑定缓存 access token；sessionWebhook 出站不需要它，服务端 API 才需要。"""
+    """Cache access tokens by binding. Session webhooks use their own authentication."""
 
     def __init__(self, *, client_factory: Callable[[], httpx.Client] | None = None):
         self._client_factory = client_factory or (lambda: httpx.Client(timeout=10.0))
@@ -108,7 +106,7 @@ class DingTalkTokenProvider:
         with key_lock:
             with self._lock:
                 cached = self._cache.get(key)
-                # 并发刷新时只让第一个请求打远端，其余复用新 token。
+                # Coalesce concurrent refresh requests for this binding.
                 if cached and cached[1] > time.monotonic() and (
                     not force_refresh or cached[0] != observed_token
                 ):
@@ -121,19 +119,19 @@ class DingTalkTokenProvider:
                         json={"appKey": client_id, "appSecret": client_secret},
                     )
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise DingTalkTransientError("钉钉 token 请求暂时失败") from exc
+                raise DingTalkTransientError("DingTalk token request temporarily failed.") from exc
             try:
                 data = response.json()
             except ValueError as exc:
-                raise DingTalkTransientError("钉钉 token 响应格式无效") from exc
+                raise DingTalkTransientError("DingTalk token endpoint returned an invalid response.") from exc
             if response.status_code == 429 or response.status_code >= 500:
-                raise DingTalkTransientError("钉钉 token 服务暂时不可用")
+                raise DingTalkTransientError("DingTalk token service is temporarily unavailable.")
             if response.status_code >= 400:
-                raise DingTalkPermanentError("钉钉应用凭证无效或无权限")
+                raise DingTalkPermanentError("DingTalk application credentials are invalid or access was denied.")
             token = str(data.get("accessToken") or "").strip()
             expires_in = int(data.get("expireIn") or 0)
             if not token or expires_in <= 0:
-                raise DingTalkTransientError("钉钉 token 响应缺少必要字段")
+                raise DingTalkTransientError("DingTalk token response is missing required fields.")
             valid_for = max(1, expires_in - TOKEN_REFRESH_SKEW_SECONDS)
             with self._lock:
                 self._cache[key] = (token, time.monotonic() + valid_for)
@@ -148,7 +146,7 @@ def _text_value(raw: dict[str, Any]) -> str:
 
 
 def _richtext_text(raw: dict[str, Any]) -> str:
-    """从 richtext 消息的 content.richText 数组中拼接文本。"""
+    """Collect text spans in content.richText."""
     content = raw.get("content") or {}
     if not isinstance(content, dict):
         return ""
@@ -177,14 +175,7 @@ def _extract_dingtalk_attachments(
     raw: dict[str, Any],
     msgtype: str,
 ) -> list[ChannelInboundAttachment]:
-    """从钉钉消息提取图片/文件附件。
-
-    钉钉 stream SDK 把图片/文件正文放在 raw.content 下:
-    - picture: raw.content.downloadCode + raw.content.pictureDownloadCode
-    - file: raw.content.downloadCode + raw.content.fileName
-    - richtext: raw.content.richText 数组,遍历 type=="picture" 的条目取 downloadCode
-    robotCode 在 download_media 时由适配器从 binding 配置解析(= client_id)。
-    """
+    """Extract image and file download codes, including those embedded in rich messages."""
     attachments: list[ChannelInboundAttachment] = []
     content = raw.get("content") or {}
     if not isinstance(content, dict):
@@ -241,7 +232,6 @@ def normalize_dingtalk_message(raw: dict[str, Any], *, account_scope: str = "") 
     if not isinstance(raw, dict):
         return None
     msgtype = str(raw.get("msgtype") or "").strip().lower()
-    # 放宽 msgtype 过滤:允许 text / picture / file / richtext
     if msgtype not in {"text", "picture", "file", "richtext", "rich_text"}:
         return None
     sender_id = str(raw.get("senderStaffId") or "").strip()
@@ -254,10 +244,8 @@ def normalize_dingtalk_message(raw: dict[str, Any], *, account_scope: str = "") 
     if not message_id or not conversation_id:
         return None
 
-    # 提取图片/文件附件(picture/file 消息)
     attachments = _extract_dingtalk_attachments(raw, msgtype)
 
-    # 文本在 text 类型时从 raw.text 提取,richtext 类型时从 content.richText 数组提取
     text = ""
     if msgtype == "text":
         text = _text_value(raw)
@@ -303,7 +291,7 @@ def validate_dingtalk_credentials(
     client_id = client_id.strip()
     client_secret = client_secret.strip()
     if not client_id or not client_secret:
-        raise DingTalkPermanentError("钉钉 Client ID 与 Client Secret 均不能为空")
+        raise DingTalkPermanentError("DingTalk requires a client ID and secret.")
     factory = client_factory or (lambda: httpx.Client(timeout=10.0))
     body = {
         "clientId": client_id,
@@ -316,14 +304,14 @@ def validate_dingtalk_credentials(
             response = client.post(DINGTALK_OPEN_CONNECTION_API, json=body)
             data = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise DingTalkTransientError("无法验证钉钉应用凭证") from exc
+        raise DingTalkTransientError("Could not verify DingTalk application credentials.") from exc
     if response.status_code == 429 or response.status_code >= 500:
-        raise DingTalkTransientError("钉钉服务暂时不可用")
+        raise DingTalkTransientError("DingTalk is temporarily unavailable.")
     if response.status_code >= 400:
-        raise DingTalkPermanentError("钉钉应用凭证无效或无权限")
+        raise DingTalkPermanentError("DingTalk application credentials are invalid or access was denied.")
     if not data.get("endpoint") or not data.get("ticket"):
-        raise DingTalkPermanentError("钉钉凭证未开通机器人 Stream 能力")
-    return {"bot_name": "钉钉机器人"}
+        raise DingTalkPermanentError("DingTalk bot streaming is not enabled for these credentials.")
+    return {"bot_name": "DingTalk bot"}
 
 
 def _credential(binding: ChannelBinding) -> tuple[str, str]:
@@ -331,7 +319,7 @@ def _credential(binding: ChannelBinding) -> tuple[str, str]:
     client_id = str(config.get("client_id") or "").strip()
     secret = decrypt_channel_secret(binding.credentials_enc or "") if binding.credentials_enc else ""
     if not client_id or not secret:
-        raise DingTalkPermanentError("钉钉绑定缺少应用凭证")
+        raise DingTalkPermanentError("DingTalk binding has no application credentials.")
     return client_id, secret
 
 
@@ -365,8 +353,7 @@ def _emotion_body(
 
 
 class DingTalkAdapter(ManagedIngressLifecycle):
-    # 钉钉不提供“查询我加过的表情”接口，无法在崩溃后回查远端状态；但 emotion/reply
-    # 参数固定且可重复提交，因此重试路径直接重发而不是回查。
+    # DingTalk has no reaction lookup. Replay the same idempotent parameters after a crash.
     reaction_attach_idempotent = True
     reaction_token = DINGTALK_ACK_EMOTION_NAME
 
@@ -389,13 +376,13 @@ class DingTalkAdapter(ManagedIngressLifecycle):
         target: dict[str, Any],
         emotion_name: str,
     ) -> None:
-        # robotCode 取绑定配置里的 client_id，不从可变入站 payload 里推断。
+        # Use the configured client ID as robotCode, never a value from the message.
         robot_code, _ = _credential(binding)
         message_id = str(target.get("message_id") or "").strip()
         conversation_id = str(target.get("conversation_id") or "").strip()
         emotion_name = str(emotion_name or "").strip() or DINGTALK_ACK_EMOTION_NAME
         if not message_id or not conversation_id:
-            raise DingTalkPermanentError("钉钉表情回写缺少消息或会话标识")
+            raise DingTalkPermanentError("DingTalk reactions require both message and conversation IDs.")
         body = _emotion_body(robot_code, message_id, conversation_id, emotion_name)
         url = f"{DINGTALK_EMOTION_API}/{endpoint}"
         force_refresh = False
@@ -413,26 +400,26 @@ class DingTalkAdapter(ManagedIngressLifecycle):
                         },
                     )
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise DingTalkTransientError("钉钉表情回写暂时失败") from exc
+                raise DingTalkTransientError("DingTalk reaction failed temporarily.") from exc
             if response.status_code == 401 and attempt == 0:
                 force_refresh = self._tokens.invalidate(binding, expected_token=token)
                 continue
             if response.status_code == 429 or response.status_code >= 500:
-                raise DingTalkTransientError("钉钉表情服务暂时不可用")
+                raise DingTalkTransientError("DingTalk reactions are temporarily unavailable.")
             if response.status_code == 403:
-                raise DingTalkPermanentError("钉钉应用缺少机器人表情回写权限")
+                raise DingTalkPermanentError("This DingTalk application lacks permission to send bot reactions.")
             if response.status_code >= 400:
                 try:
                     code = str((response.json() or {}).get("code") or "").strip().lower()
                 except ValueError:
                     code = ""
                 if code in _TRANSIENT_EMOTION_CODES:
-                    raise DingTalkTransientError("钉钉表情服务暂时不可用")
+                    raise DingTalkTransientError("DingTalk reactions are temporarily unavailable.")
                 raise DingTalkPermanentError(
-                    f"钉钉拒绝表情回写 HTTP {response.status_code} code={code or '-'}"
+                    f"DingTalk rejected the reaction. HTTP {response.status_code} code={code or '-'}"
                 )
             return
-        raise DingTalkPermanentError("钉钉 token 刷新后仍无法回写表情")
+        raise DingTalkPermanentError("DingTalk reaction failed after refreshing the token.")
 
     def add_reaction(
         self,
@@ -449,7 +436,7 @@ class DingTalkAdapter(ManagedIngressLifecycle):
         target: dict[str, Any],
         handle: str = "",
     ) -> None:
-        # handle 只是本地哨兵，撤回按与 reply 相同的参数提交，重复调用无副作用。
+        # The handle is local. Recall uses the same parameters as the original reaction.
         self._emotion_request(
             binding,
             "recall",
@@ -464,24 +451,14 @@ class DingTalkAdapter(ManagedIngressLifecycle):
         *,
         max_bytes: int = 0,
     ) -> bytes:
-        """钉钉附件下载:先获取下载 URL,再下载文件内容。
-
-        第一步: POST /robot/messageFiles/download
-            body = {"downloadCode": "...", "robotCode": "<client_id>"}
-            返回 {"downloadUrl": "..."}
-        第二步: GET downloadUrl, 超时 15s。
-        robotCode 取 binding 配置的 client_id(_credential 第一个返回值)。
-        复用 DingTalkTokenProvider 的 token 刷新重试模式(401 -> invalidate -> 重试一次)。
-        max_bytes > 0 时第二步流式读取,超过上限立即中止。
-        """
+        """Exchange the download code for a URL, then download the attachment from that URL."""
         download_code = str(
             attachment.download_params.get("download_code") or attachment.media_id
         )
         if not download_code:
-            raise DingTalkPermanentError("钉钉附件下载缺少 downloadCode")
+            raise DingTalkPermanentError("DingTalk attachment is missing downloadCode.")
         robot_code, _ = _credential(binding)  # robotCode = client_id
 
-        # 第一步:获取下载 URL
         url = f"{DINGTALK_API_BASE}/robot/messageFiles/download"
         force_refresh = False
         download_url: str = ""
@@ -499,27 +476,26 @@ class DingTalkAdapter(ManagedIngressLifecycle):
                         },
                     )
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
-                raise DingTalkTransientError("钉钉附件下载暂时失败") from exc
+                raise DingTalkTransientError("DingTalk attachment download temporarily failed.") from exc
             if response.status_code == 401 and attempt == 0:
                 force_refresh = self._tokens.invalidate(binding, expected_token=token)
                 continue
             if response.status_code == 429 or response.status_code >= 500:
-                raise DingTalkTransientError("钉钉附件下载服务暂时不可用")
+                raise DingTalkTransientError("DingTalk attachment service is temporarily unavailable.")
             if response.status_code >= 400:
-                raise DingTalkPermanentError(f"钉钉拒绝附件下载 HTTP {response.status_code}")
+                raise DingTalkPermanentError(f"DingTalk denied the attachment download. HTTP {response.status_code}")
             try:
                 data = response.json()
             except ValueError as exc:
-                raise DingTalkTransientError("钉钉附件下载响应格式无效") from exc
+                raise DingTalkTransientError("Invalid DingTalk attachment download response.") from exc
             download_url = str(data.get("downloadUrl") or "").strip()
             if not download_url:
-                raise DingTalkPermanentError("钉钉附件下载响应缺少 downloadUrl")
+                raise DingTalkPermanentError("DingTalk did not return a downloadUrl.")
             break
         else:
-            raise DingTalkPermanentError("钉钉 token 刷新后仍无法下载附件")
+            raise DingTalkPermanentError("DingTalk attachment download failed after refreshing the token.")
 
-        # 第二步:从 downloadUrl 下载实际文件
-        # downloadUrl 自带签名 query string,不传 params 避免 httpx 重新编码 URL 导致签名失效
+        # Keep the signed download URL intact. Passing params could re-encode the query string.
         try:
             with self._client_factory() as client:
                 if max_bytes > 0:
@@ -528,15 +504,15 @@ class DingTalkAdapter(ManagedIngressLifecycle):
                         max_bytes=max_bytes,
                     )
                     if status != 200:
-                        raise DingTalkTransientError(f"钉钉附件下载失败 HTTP {status}")
+                        raise DingTalkTransientError(f"DingTalk attachment download failed. HTTP {status}")
                     return data
                 response = client.get(download_url, timeout=15.0)
         except ValueError:
             raise
         except (httpx.TimeoutException, httpx.NetworkError) as exc:
-            raise DingTalkTransientError("钉钉附件下载暂时失败") from exc
+            raise DingTalkTransientError("DingTalk attachment download temporarily failed.") from exc
         if response.status_code != 200:
-            raise DingTalkTransientError(f"钉钉附件下载失败 HTTP {response.status_code}")
+            raise DingTalkTransientError(f"DingTalk attachment download failed. HTTP {response.status_code}")
         return response.content
 
     def send(
@@ -549,10 +525,10 @@ class DingTalkAdapter(ManagedIngressLifecycle):
     ) -> None:
         webhook = str(target.get("session_webhook") or target.get("context_token") or "").strip()
         if not webhook or not validate_dingtalk_webhook(webhook) or not text.strip():
-            raise DingTalkPermanentError("钉钉投递目标或文本无效")
+            raise DingTalkPermanentError("Invalid DingTalk recipient or message text.")
         expires_ms = int(target.get("session_webhook_expired_time") or 0)
         if expires_ms and expires_ms <= int(datetime.now(tz=UTC).timestamp() * 1000):
-            raise DingTalkPermanentError("钉钉会话回复地址已过期")
+            raise DingTalkPermanentError("The DingTalk session webhook has expired.")
         rich_enabled = bool(get_settings().channel_rich_render_enabled)
         use_rich = rich_enabled and has_markdown(text)
         if use_rich:
@@ -582,13 +558,13 @@ class DingTalkAdapter(ManagedIngressLifecycle):
                     )
                     data = response.json()
                     if response.status_code == 429 or response.status_code >= 500:
-                        raise DingTalkTransientError("钉钉消息发送暂时失败")
+                        raise DingTalkTransientError("DingTalk could not send the message. Try again later.")
                     if response.status_code >= 400 or int(data.get("errcode", 0) or 0) != 0:
-                        raise DingTalkPermanentError("钉钉消息发送失败")
+                        raise DingTalkPermanentError("Failed to send the DingTalk message.")
         except DingTalkSendError:
             raise
         except (httpx.HTTPError, ValueError) as exc:
-            raise DingTalkTransientError("钉钉消息发送暂时失败") from exc
+            raise DingTalkTransientError("DingTalk could not send the message. Try again later.") from exc
 
     def ingress_manager(self):
         from app.channels import get_dingtalk_stream_manager
@@ -653,7 +629,7 @@ class DingTalkStreamManager:
             client = self._client_factory(client_id, secret, handler)
             asyncio.run(self._run_client(client, stop, lambda value: self._set_connected(binding_id, revision, value)))
         except Exception:
-            logger.exception("钉钉绑定连接退出 binding=%s", binding_id)
+            logger.exception("DingTalk connection closed unexpectedly binding=%s", binding_id)
         finally:
             with self._lock:
                 self._threads.pop(binding_id, None)
@@ -690,7 +666,7 @@ class DingTalkStreamManager:
                         await asyncio.gather(keepalive_task, return_exceptions=True)
             except Exception:
                 if not stop.is_set():
-                    logger.exception("钉钉 Stream 连接断开，准备重连")
+                    logger.exception("DingTalk stream disconnected. Reconnecting…")
                     await asyncio.sleep(1)
             finally:
                 await asyncio.to_thread(on_connected, False)
@@ -769,7 +745,7 @@ class DingTalkStreamManager:
                 for binding_id in stale:
                     self.stop_binding(binding_id)
             except Exception:
-                logger.exception("钉钉绑定 reconcile 失败")
+                logger.exception("Failed to reconcile DingTalk bindings")
 
     def stop(self, timeout_seconds: float = 5.0) -> bool:
         self._reconcile_stop.set()

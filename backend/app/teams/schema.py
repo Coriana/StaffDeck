@@ -203,7 +203,7 @@ class TeamBlackboardWriteResponse(BaseModel):
 
 
 class TeamEventRead(BaseModel):
-    """团队级审计事件(全团队 task_events 聚合视图,含任务标题便于展示)。"""
+    """A team task event with its task title for the audit log."""
 
     id: str
     task_id: str
@@ -219,7 +219,7 @@ class TeamEventRead(BaseModel):
 
 
 class TeamThreadRead(BaseModel):
-    """跨团队统一线程:TL 对话会话(tl_chat)或任务执行会话(task)。"""
+    """A team leader chat or a task execution session in the cross-team view."""
 
     team_id: str
     team_name: str
@@ -249,7 +249,7 @@ TeamConversationKind = Literal["tl_chat", "member_task", "member_bid", "tl_revie
 
 
 class TeamConversationTLRead(BaseModel):
-    """团队 TL 信息:session_id 为已有 TL 对话会话,无则 None(前端再调 tl/session 创建)。"""
+    """The current leader and the existing chat ID, if the team has opened a conversation."""
 
     agent_id: str
     agent_name: str | None = None
@@ -257,7 +257,7 @@ class TeamConversationTLRead(BaseModel):
 
 
 class TeamConversationRead(BaseModel):
-    """团队维度会话条目:kind 由会话标题前缀判定(见 teams.py 注释),preview 为末条消息截取。"""
+    """A team conversation with its session type and a preview of the latest visible reply."""
 
     session_id: str
     kind: TeamConversationKind

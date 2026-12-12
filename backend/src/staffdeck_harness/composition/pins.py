@@ -19,7 +19,7 @@ def pin_sop(snapshot, staff, session, row, skill):
     if saved is None:
         plan = next((s for s in snapshot.sops if s.skill_id == row.skill_id), None)
         if plan is None:
-            raise ModuleSdkError("SOP 执行定义不在装配中", code="SOP_NOT_AVAILABLE")
+            raise ModuleSdkError("The current configuration does not include this SOP.", code="SOP_NOT_AVAILABLE")
         # Respect a server-selected scheduled definition, too.
         plan = replace(plan, version=skill.version, content=deepcopy(skill.content_json))
         saved = {"identity": identity, "plan": asdict(plan),
@@ -27,11 +27,11 @@ def pin_sop(snapshot, staff, session, row, skill):
         pins[row.task_id] = saved
         session.context_state_json = state
     if saved.get("identity") != identity:
-        raise ModuleSdkError("SOP 实例快照身份不匹配", code="SOP_SNAPSHOT_INVALID")
+        raise ModuleSdkError("The saved SOP snapshot belongs to another execution.", code="SOP_SNAPSHOT_INVALID")
     grants = tuple(CapabilityGrant(**g) for g in saved["grants"])
     live = {(c.resource_type, c.resource_id) for c in staff.capabilities}
     if any((g.resource_type, g.resource_id) not in live for g in grants):
-        raise ModuleSdkError("SOP 固定版本所需资源已解绑", code="SOP_BINDING_REVOKED")
+        raise ModuleSdkError("A resource required by the pinned SOP is no longer assigned.", code="SOP_BINDING_REVOKED")
     raw = saved["plan"]
     plan = SopExecutionPlan(**{**raw, "sub_sop_ids": tuple(raw["sub_sop_ids"]),
         "resolved_slots": tuple(ResolvedSlot(**{**s, "declaration": SlotDeclaration(**s["declaration"])})

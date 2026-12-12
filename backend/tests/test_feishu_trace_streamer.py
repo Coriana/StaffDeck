@@ -60,7 +60,7 @@ def _make_streamer(
 
 
 def _wait_for_card(streamer: FeishuTraceStreamer, timeout: float = 1.0) -> None:
-    """等待后台 worker 完成卡片创建（无论成功或失败）。"""
+    """Wait for the background worker to finish the card creation attempt."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if streamer._card_created:
@@ -69,14 +69,14 @@ def _wait_for_card(streamer: FeishuTraceStreamer, timeout: float = 1.0) -> None:
 
 
 def _wait_for_updates(adapter: FakeAdapter, count: int, timeout: float = 2.0) -> None:
-    """等待 adapter 收到指定数量的 update 调用。"""
+    """Wait for the requested number of card updates."""
     deadline = time.monotonic() + timeout
     while len(adapter.update_calls) < count and time.monotonic() < deadline:
         time.sleep(0.005)
 
 
 def _wait_for_worker_done(streamer: FeishuTraceStreamer, timeout: float = 2.0) -> None:
-    """等待 worker 线程退出（draining 完成）。"""
+    """Wait for the worker to drain its queue and exit."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         worker = streamer._worker
@@ -86,7 +86,7 @@ def _wait_for_worker_done(streamer: FeishuTraceStreamer, timeout: float = 2.0) -
 
 
 def _wait_for_card_containing(adapter: FakeAdapter, *needles: str, timeout: float = 2.0) -> dict:
-    """等待出现一张包含全部关键字的最新卡片（节流合并下避免取到早期快照）。"""
+    """Wait for a single card containing every keyword, accounting for batched updates."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for call in reversed(adapter.update_calls):
@@ -111,7 +111,7 @@ def test_start_creates_card_and_saves_message_id() -> None:
     assert call["key"] == "feishu-trace:chan_feishu:turn_1"
     assert call["target"] == {"message_id": "om_source"}
     header = call["card"]["header"]
-    assert "正在" in header["title"]["content"]
+    assert "Thinking…" in header["title"]["content"]
 
 
 def test_start_failure_does_not_raise_and_disables_updates() -> None:
@@ -133,7 +133,7 @@ def test_on_event_renders_line_and_patches_card() -> None:
 
     streamer.on_event(
         "router_decision_created",
-        {"turn_id": "turn_1", "user_intent": "退款", "reason": "匹配退款SOP"},
+        {"turn_id": "turn_1", "user_intent": "Refund", "reason": "Match refunds SOP"},
     )
     streamer.finish()
     _wait_for_worker_done(streamer)
@@ -142,7 +142,7 @@ def test_on_event_renders_line_and_patches_card() -> None:
     last_card = adapter.update_calls[-1]["card"]
     elements = last_card["elements"]
     texts = [el["text"]["content"] for el in elements]
-    assert any("判断意图" in t for t in texts)
+    assert any("Determine Intent" in t for t in texts)
     assert last_card["header"]["template"] == "green"
 
 
@@ -231,29 +231,28 @@ def test_is_feishu_trace_enabled() -> None:
 
 
 def test_on_event_does_not_block_when_card_not_created() -> None:
-    """卡片尚未创建时 on_event 应立即返回，不阻塞 AgentLoop。"""
+    """Events must not block the agent loop while Feishu creates the card."""
     adapter = FakeAdapter()
     streamer = _make_streamer(adapter=adapter, min_update_interval=0.0)
     streamer.start()
-    # 不等待卡片创建——立即发送事件
+    # Send an event immediately, before card creation finishes.
     streamer.on_event("router_decision_created", {"turn_id": "t1"})
     streamer.on_event("step_result", {"turn_id": "t1"})
     streamer.finish()
     _wait_for_worker_done(streamer)
     assert len(adapter.create_calls) == 1
-    # 卡片创建后应有一次最终更新
+    # The worker must flush the buffered event after creating the card.
     assert len(adapter.update_calls) >= 1
     last_card = adapter.update_calls[-1]["card"]
     assert last_card["header"]["template"] == "green"
 
 
 def test_finish_before_card_created_still_sends_final_state() -> None:
-    """finish 在卡片创建前调用：worker 先建卡再发最终状态。"""
+    """A short turn that finishes before card creation still sends the final state."""
     adapter = FakeAdapter()
     streamer = _make_streamer(adapter=adapter)
     streamer.start()
     streamer.on_event("router_decision_created", {"turn_id": "t1"})
-    # 立即 finish，不等卡片创建
     streamer.finish()
     _wait_for_worker_done(streamer)
     assert len(adapter.create_calls) == 1
@@ -263,7 +262,7 @@ def test_finish_before_card_created_still_sends_final_state() -> None:
 
 
 class _SlowAdapter(FakeAdapter):
-    """模拟飞书网络慢：create_card/update_card 阻塞指定秒数。"""
+    """Simulate latency during card creation and updates."""
 
     def __init__(self, *, delay: float, fail_create: bool = False, fail_update: bool = False) -> None:
         super().__init__(fail_create=fail_create, fail_update=fail_update)
@@ -279,26 +278,22 @@ class _SlowAdapter(FakeAdapter):
 
 
 def test_finish_does_not_block_on_slow_network() -> None:
-    """回归：finish 不应因飞书网络慢而阻塞主线程。
-
-    之前的实现 finish 会 join worker 最长 8 秒，飞书网络异常时
-    会拖住会话锁。改为非阻塞后 finish 应在远小于网络延迟的时间内返回。
-    """
+    """A slow Feishu update must not block the caller of finish."""
     adapter = _SlowAdapter(delay=2.0)
     streamer = _make_streamer(adapter=adapter)
     streamer.start()
     _wait_for_card(streamer)
-    # 卡片已创建，finish 会入队最终状态 patch（worker 执行时 sleep 2s）
+    # The final update takes two seconds on the worker.
     start = time.monotonic()
     streamer.finish()
     elapsed = time.monotonic() - start
-    # finish 应立即返回，不应等待 2s 的 update_card 完成
+    # The caller should return before the network request completes.
     assert elapsed < 0.5, f"finish blocked for {elapsed:.2f}s"
     _wait_for_worker_done(streamer, timeout=5.0)
 
 
 def test_abort_does_not_block_on_slow_network() -> None:
-    """回归：abort 不应因飞书网络慢而阻塞主线程。"""
+    """A slow Feishu update must not block the caller of abort."""
     adapter = _SlowAdapter(delay=2.0)
     streamer = _make_streamer(adapter=adapter)
     streamer.start()
@@ -311,14 +306,14 @@ def test_abort_does_not_block_on_slow_network() -> None:
 
 
 def test_finish_then_worker_delivers_final_state() -> None:
-    """finish 非阻塞返回后，worker 仍应异步送达最终状态。"""
+    """The worker must finish delivery even if the caller has already returned."""
     adapter = FakeAdapter()
     streamer = _make_streamer(adapter=adapter)
     streamer.start()
     _wait_for_card(streamer)
     streamer.on_event("tool_call_started", {"turn_id": "t1", "name": "lookup"})
     streamer.finish()
-    # finish 立即返回，此时最终状态可能尚未送达
+    # The terminal state may still be queued.
     _wait_for_worker_done(streamer)
     assert len(adapter.update_calls) >= 1
     last_card = adapter.update_calls[-1]["card"]
@@ -331,18 +326,18 @@ def _card_texts(adapter: FakeAdapter) -> str:
 
 
 def test_card_renders_readable_step_and_status_labels() -> None:
-    """飞书卡片应展示用户可读的步骤名与状态，而不是 step id / 状态码。"""
+    """Show step names and status labels instead of internal IDs and codes."""
     adapter = FakeAdapter()
     streamer = FeishuTraceStreamer(
         _binding(),
         {"message_id": "om_source"},
         "turn_1",
         adapter=adapter,
-        skill_names={"skill_refund": "售后退款流程"},
+        skill_names={"skill_refund": "Refund workflow"},
         step_names={
             "skill_refund": {
-                "handoff_to_repair_specialist": "转交维修专员",
-                "reply_final_result": "反馈最终结果",
+                "handoff_to_repair_specialist": "Transferred to the repair specialist",
+                "reply_final_result": "Final feedback",
             }
         },
         compact_sop=False,
@@ -362,20 +357,20 @@ def test_card_renders_readable_step_and_status_labels() -> None:
 
     joined = _card_texts(adapter)
     assert "step handoff_to_repair_specialist" not in joined
-    assert "当前步骤 转交维修专员" in joined
-    assert "已转人工处理" in joined
-    assert "状态 handoff" not in joined
+    assert "Current step: Transferred to the repair specialist" in joined
+    assert "Handed off for human review" in joined
+    assert "Status handoff" not in joined
 
 
 def test_card_falls_back_to_readable_labels_for_unknown_step_ids() -> None:
-    """技能卡片查不到步骤名时，也应对常见 step id 给出可读文案。"""
+    """Recognize common step IDs even when no display name is configured."""
     adapter = FakeAdapter()
     streamer = FeishuTraceStreamer(
         _binding(),
         {"message_id": "om_source"},
         "turn_1",
         adapter=adapter,
-        skill_names={"skill_refund": "售后退款流程"},
+        skill_names={"skill_refund": "Refund workflow"},
         compact_sop=False,
     )
     streamer.start()
@@ -393,21 +388,21 @@ def test_card_falls_back_to_readable_labels_for_unknown_step_ids() -> None:
 
     joined = _card_texts(adapter)
     assert "handoff_to_repair_specialist" not in joined
-    assert "当前步骤 转人工处理" in joined
-    assert "当前环节 反馈最终结果" in joined
+    assert "Current step: Hand Off to Human" in joined
+    assert "Current step: Final feedback" in joined
 
 
 def test_card_renders_tool_display_names_and_readable_completion_reason() -> None:
-    """能力调用应展示中文能力名；skill_completed 的 reason 不应裸露英文码。"""
+    """Show capability names and readable completion reasons."""
     adapter = FakeAdapter()
     streamer = FeishuTraceStreamer(
         _binding(),
         {"message_id": "om_source"},
         "turn_1",
         adapter=adapter,
-        skill_names={"skill_refund": "售后退款流程"},
+        skill_names={"skill_refund": "Refund workflow"},
         step_names={"skill_refund": {}},
-        tool_names={"hr.balance_query": "假期考勤查询"},
+        tool_names={"hr.balance_query": "Check Leave and Attendance"},
         compact_sop=False,
     )
     streamer.start()
@@ -444,16 +439,16 @@ def test_card_renders_tool_display_names_and_readable_completion_reason() -> Non
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "能力调用完成 假期考勤查询" in joined
+    assert "Capability call completed Check Leave and Attendance" in joined
     assert "hr.balance_query" not in joined
-    assert "能力调用完成 查看能力详情" in joined
+    assert "Capability call completed View Capability Details" in joined
     assert "capability_describe" not in joined
-    assert "完成流程 售后退款流程" in joined
+    assert "Completed workflow Refund workflow" in joined
     assert "step_completed" not in joined
-    assert "全部步骤已完成" in joined
+    assert "All steps completed" in joined
 
 
-def test_streamer_loads_step_names_from_db() -> None:
+def test_streamer_uses_names_from_the_current_composition() -> None:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -466,11 +461,11 @@ def test_streamer_loads_step_names_from_db() -> None:
             Skill(
                 tenant_id="tenant_a",
                 skill_id="skill_refund",
-                name="售后退款流程",
+                name="Unrelated local refund workflow",
                 content_json={
                     "nodes": [
-                        {"node_id": "collect_order_info", "name": "收集订单信息"},
-                        {"node_id": "reply_final_result", "name": "反馈最终结果"},
+                        {"node_id": "collect_order_info", "name": "Unrelated local step"},
+                        {"node_id": "reply_final_result", "name": "Final feedback"},
                     ]
                 },
             )
@@ -479,8 +474,8 @@ def test_streamer_loads_step_names_from_db() -> None:
             Tool(
                 tenant_id="tenant_a",
                 name="hr.balance_query",
-                display_name="假期考勤查询",
-                description="查询假期余额与考勤记录",
+                display_name="Unrelated local tool",
+                description="Check leave balances and attendance records.",
                 tool_type="http",
                 method="POST",
                 url="https://example.com/api/hr/balance_query",
@@ -499,6 +494,17 @@ def test_streamer_loads_step_names_from_db() -> None:
         )
         streamer.start()
         _wait_for_card(streamer)
+        streamer.on_event(
+            "composition_snapshot_compiled",
+            {
+                "turn_id": "t1",
+                "trace_names": {
+                    "skills": {"skill_refund": "Refund workflow"},
+                    "steps": {"skill_refund": {"collect_order_info": "Collect order information"}},
+                    "tools": {"hr.balance_query": "Check Leave and Attendance"},
+                },
+            },
+        )
         streamer.on_event(
             "skill_step_changed",
             {"turn_id": "t1", "to_skill_id": "skill_refund", "to_step_id": "collect_order_info"},
@@ -521,14 +527,16 @@ def test_streamer_loads_step_names_from_db() -> None:
         _wait_for_worker_done(streamer)
 
         joined = _card_texts(adapter)
-        assert "当前步骤 收集订单信息" in joined
+        assert "Unrelated local" not in joined
+        assert "Refund workflow" in joined
+        assert "Current step: Collect order information" in joined
         assert "collect_order_info" not in joined
-        assert "任务执行完成" in joined
-        assert "能力调用完成 假期考勤查询" in joined
+        assert "Task completed" in joined
+        assert "Capability call completed Check Leave and Attendance" in joined
         assert "hr.balance_query" not in joined
 
 
-# ---- SOP 紧凑展示（翻书动画 + 正在推进SOP）----
+# Compact SOP progress cards
 
 
 def _make_compact_streamer(
@@ -543,8 +551,8 @@ def _make_compact_streamer(
         {"message_id": "om_source"},
         "turn_1",
         adapter=adapter or FakeAdapter(),
-        skill_names={"skill_pc": "电脑故障处理"},
-        step_names={"skill_pc": {"collect_info": "收集电脑故障信息", "reply": "反馈处理结果"}},
+        skill_names={"skill_pc": "Computer troubleshooting"},
+        step_names={"skill_pc": {"collect_info": "Collecting information on computer failures", "reply": "Share the result"}},
         min_update_interval=min_update_interval,
         compact_sop=compact_sop,
     )
@@ -553,23 +561,20 @@ def _make_compact_streamer(
 def _run_sop_lifecycle(
     streamer: FeishuTraceStreamer, *, frame_status: str = "awaiting_user"
 ) -> None:
-    """模拟一次完整 SOP 回合：判断意图 → 进入流程 → 中间步骤 → 结束。
-
-    frame_status 默认 awaiting_user（等待用户补充信息 → 暂停）。
-    """
+    """Simulate a turn from routing to completion or a pause for more information."""
     _run_sop_lifecycle_running(streamer)
     _finish_sop_lifecycle(streamer, frame_status=frame_status)
 
 
 def _run_sop_lifecycle_running(streamer: FeishuTraceStreamer) -> None:
-    """SOP 推进阶段：判断意图 → 进入流程 → 中间步骤。"""
+    """Start the workflow and emit intermediate steps."""
     streamer.on_event("stream_status", {"turn_id": "t1", "phase": "routing"})
     streamer.on_event(
         "router_decision_created",
         {
             "turn_id": "t1",
-            "user_intent": "电脑无法开机",
-            "reason": "匹配\"电脑故障处理\"SOP",
+            "user_intent": "Computer will not turn on",
+            "reason": "Matched the computer troubleshooting SOP",
             "target_skill_id": "skill_pc",
         },
     )
@@ -596,7 +601,7 @@ def _run_sop_lifecycle_running(streamer: FeishuTraceStreamer) -> None:
 def _finish_sop_lifecycle(
     streamer: FeishuTraceStreamer, *, frame_status: str = "awaiting_user"
 ) -> None:
-    """SOP 收尾：frame 结束（awaiting_user → 暂停）+ 整理结果动作。"""
+    """Finish the frame and summarize results, pausing if more input is needed."""
     streamer.on_event(
         "task_frame_finished",
         {"turn_id": "t1", "task_frame_id": "f1", "status": frame_status, "action_count": 1},
@@ -608,31 +613,29 @@ def _finish_sop_lifecycle(
 
 
 def test_compact_sop_hides_intermediate_steps_while_running() -> None:
-    """紧凑模式：匹配 SOP 后中间步骤不展示，仅显示翻书动画 + 正在推进SOP。"""
+    """Compact cards replace intermediate steps with an animated status."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
     _wait_for_card(streamer)
     _run_sop_lifecycle_running(streamer)
-    running_card = _wait_for_card_containing(adapter, "判断意图 电脑无法开机", "正在推进SOP")
+    running_card = _wait_for_card_containing(adapter, "Determine Intent Computer will not turn on", "Running workflow")
 
     texts = [el["text"]["content"] for el in running_card["elements"]]
     joined = "\n".join(texts)
-    # 仅保留判断意图（含匹配 SOP 理由），其余中间步骤全部隐藏
-    assert "判断意图 电脑无法开机" in joined
-    assert "匹配\"电脑故障处理\"SOP" in joined
-    # 翻书动画 + 正在推进SOP 合成行
-    assert any("正在推进SOP" in t for t in texts)
-    # 中间步骤全部隐藏
-    assert "进入流程" not in joined
-    assert "推进流程" not in joined
-    assert "当前步骤" not in joined
-    assert "当前环节" not in joined
-    assert "开始执行任务" not in joined
-    assert "调用能力" not in joined
-    assert "等待用户补充信息" not in joined
-    assert "共执行 1 个操作" not in joined
-    assert "整理任务结果" not in joined
+    # Keep the intent visible while the workflow runs.
+    assert "Determine Intent Computer will not turn on" in joined
+    assert "Matched the computer troubleshooting SOP" in joined
+    assert any("Running workflow" in t for t in texts)
+    assert "Starting workflow" not in joined
+    assert "Advance workflow" not in joined
+    assert "current step" not in joined
+    assert "Current step:" not in joined
+    assert "Start task execution" not in joined
+    assert "Call capability" not in joined
+    assert "Waiting for more information" not in joined
+    assert "Actions executed: 1" not in joined
+    assert "Compile task results" not in joined
 
     _finish_sop_lifecycle(streamer)
     streamer.finish()
@@ -640,7 +643,7 @@ def test_compact_sop_hides_intermediate_steps_while_running() -> None:
 
 
 def test_compact_sop_shows_finished_after_skill_completed() -> None:
-    """紧凑模式：SOP 结束后显示"流程已结束"，最终卡片定格绿色。"""
+    """Show a green completion card for a successful workflow."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
@@ -653,44 +656,43 @@ def test_compact_sop_shows_finished_after_skill_completed() -> None:
     last_card = adapter.update_calls[-1]["card"]
     texts = [el["text"]["content"] for el in last_card["elements"]]
     joined = "\n".join(texts)
-    assert "✅ 流程已结束" in joined
-    assert "正在推进SOP" not in joined
-    assert "流程已暂停" not in joined
-    assert "完成流程" not in joined  # skill_completed 行由合成行替代
-    # 判断意图保留，进入流程之后全部隐藏
-    assert "判断意图 电脑无法开机" in joined
-    assert "进入流程" not in joined
+    assert "✅ Processing complete" in joined
+    assert "Running workflow" not in joined
+    assert "Workflow paused" not in joined
+    assert "Completed workflow" not in joined  # Replace the skill_completed event with a single summary line.
+    # Keep the intent and suppress intermediate steps.
+    assert "Determine Intent Computer will not turn on" in joined
+    assert "Starting workflow" not in joined
     assert last_card["header"]["template"] == "green"
 
 
 def test_compact_sop_awaiting_user_shows_paused_with_book_icon() -> None:
-    """紧凑模式：等待用户补充信息时定格为"📖 流程已暂停"，跟书不跟对号。"""
+    """Waiting for user input should show a paused workflow with a stationary book."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
     _wait_for_card(streamer)
-    _run_sop_lifecycle(streamer)  # frame 以 awaiting_user 结束
+    _run_sop_lifecycle(streamer)  # End this frame with awaiting_user.
     streamer.finish()
     _wait_for_worker_done(streamer)
 
     last_card = adapter.update_calls[-1]["card"]
     texts = [el["text"]["content"] for el in last_card["elements"]]
     joined = "\n".join(texts)
-    assert "📖 流程已暂停" in joined
-    assert "等待用户补充信息后继续" in joined
-    # 不显示"已结束"，也不带对号
-    assert "流程已结束" not in joined
-    assert "✅ 流程已暂停" not in joined
-    assert "正在推进SOP" not in joined
-    # 判断意图保留，中间步骤隐藏
-    assert "判断意图 电脑无法开机" in joined
-    assert "共执行 1 个操作" not in joined
-    # 本轮 turn 正常结束，卡片头仍为绿色
+    assert "📖 Workflow paused" in joined
+    assert "Provide the missing information to continue." in joined
+    # Pausing is distinct from completing a workflow.
+    assert "Processing complete" not in joined
+    assert "✅ Workflow paused" not in joined
+    assert "Running workflow" not in joined
+    assert "Determine Intent Computer will not turn on" in joined
+    assert "Actions executed: 1" not in joined
+    # The turn itself completed normally.
     assert last_card["header"]["template"] == "green"
 
 
 def test_compact_sop_finish_without_completion_still_shows_finished() -> None:
-    """紧凑模式：SOP 未收到 skill_completed 就 finish 且未挂起时，仍定格为已结束。"""
+    """Closing the turn without a skill_completed event still ends an unpaused workflow."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
@@ -700,13 +702,13 @@ def test_compact_sop_finish_without_completion_still_shows_finished() -> None:
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "✅ 流程已结束" in joined
-    assert "流程已暂停" not in joined
-    assert "正在推进SOP" not in joined
+    assert "✅ Processing complete" in joined
+    assert "Workflow paused" not in joined
+    assert "Running workflow" not in joined
 
 
 def test_compact_sop_suspended_skill_state_shows_paused() -> None:
-    """紧凑模式：skill_state 报 suspended（SOP 挂起）同样定格为已暂停。"""
+    """A suspended skill state also pauses the animation."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
@@ -720,7 +722,7 @@ def test_compact_sop_suspended_skill_state_shows_paused() -> None:
         {
             "turn_id": "t1",
             "currentSkills": [
-                {"skillId": "skill_pc", "name": "电脑故障处理", "state": "suspended",
+                {"skillId": "skill_pc", "name": "Computer troubleshooting", "state": "suspended",
                  "stepId": "collect_info"},
             ],
         },
@@ -729,17 +731,17 @@ def test_compact_sop_suspended_skill_state_shows_paused() -> None:
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "📖 流程已暂停" in joined
-    assert "流程已结束" not in joined
+    assert "📖 Workflow paused" in joined
+    assert "Processing complete" not in joined
 
 
 def test_compact_sop_resumes_animation_after_new_frame() -> None:
-    """紧凑模式：暂停后 frame 重新开始即恢复翻书动画行。"""
+    """A new frame resumes the animation after a pause."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
     _wait_for_card(streamer)
-    _run_sop_lifecycle(streamer)  # 以暂停结束
+    _run_sop_lifecycle(streamer)  # Pause the workflow.
     assert streamer._sop_paused is True
     assert streamer._should_animate() is False
 
@@ -749,18 +751,18 @@ def test_compact_sop_resumes_animation_after_new_frame() -> None:
     )
     assert streamer._sop_paused is False
     assert streamer._should_animate() is True
-    resumed_card = _wait_for_card_containing(adapter, "正在推进SOP")
+    resumed_card = _wait_for_card_containing(adapter, "Running workflow")
     resumed_joined = "\n".join(el["text"]["content"] for el in resumed_card["elements"])
-    assert "流程已暂停" not in resumed_joined
+    assert "Workflow paused" not in resumed_joined
 
     streamer.finish()
     _wait_for_worker_done(streamer)
     joined = _card_texts(adapter)
-    assert "✅ 流程已结束" in joined
+    assert "✅ Processing complete" in joined
 
 
 def test_compact_sop_abort_shows_unfinished() -> None:
-    """紧凑模式：异常中止显示"流程未完成"，失败行仍透出。"""
+    """An aborted workflow must remain visibly failed."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter)
     streamer.start()
@@ -768,19 +770,19 @@ def test_compact_sop_abort_shows_unfinished() -> None:
     _run_sop_lifecycle(streamer)
     streamer.on_event(
         "error_occurred",
-        {"turn_id": "t1", "code": "tool_failed", "message": "能力调用失败"},
+        {"turn_id": "t1", "code": "tool_failed", "message": "Capability call failed"},
     )
     streamer.abort("boom")
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "❌ 流程未完成" in joined
+    assert "❌ Workflow failed" in joined
     last_card = adapter.update_calls[-1]["card"]
     assert last_card["header"]["template"] == "red"
 
 
 def test_compact_sop_animation_rotates_frames() -> None:
-    """紧凑模式：无事件期间 worker 周期性 PATCH，翻书 emoji 帧应轮换。"""
+    """Rotate the book icon on idle ticks even when no new event arrives."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter, min_update_interval=0.1)
     streamer.start()
@@ -789,7 +791,7 @@ def test_compact_sop_animation_rotates_frames() -> None:
         "skill_started",
         {"turn_id": "t1", "to_skill_id": "skill_pc", "to_step_id": "collect_info"},
     )
-    # 等待动画 tick 产生多帧
+    # Allow enough time for several frames.
     _wait_for_updates(adapter, 3, timeout=3.0)
     streamer.finish()
     _wait_for_worker_done(streamer)
@@ -798,13 +800,13 @@ def test_compact_sop_animation_rotates_frames() -> None:
     for call in adapter.update_calls:
         for el in call["card"]["elements"]:
             content = el["text"]["content"]
-            if "正在推进SOP" in content:
+            if "Running workflow" in content:
                 frames.add(content.split(" ")[0])
     assert len(frames) >= 2, f"expected rotating flip frames, got {frames}"
 
 
 def test_compact_sop_animation_stops_after_finish() -> None:
-    """紧凑模式：finish 后 worker 退出，不再产生动画 PATCH。"""
+    """No more animation updates should run after the worker exits."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter, min_update_interval=0.1)
     streamer.start()
@@ -822,7 +824,7 @@ def test_compact_sop_animation_stops_after_finish() -> None:
 
 
 def test_compact_sop_disabled_keeps_legacy_step_lines() -> None:
-    """回滚开关：compact_sop=False 时保留原有逐行样式。"""
+    """Setting compact_sop=False retains the detailed view."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(adapter=adapter, compact_sop=False)
     streamer.start()
@@ -832,17 +834,17 @@ def test_compact_sop_disabled_keeps_legacy_step_lines() -> None:
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "进入流程 电脑故障处理" in joined
-    assert "推进流程 电脑故障处理" in joined
-    assert "当前步骤 反馈处理结果" in joined
-    assert "开始执行任务" in joined
-    assert "等待用户补充信息" in joined
-    assert "整理任务结果" in joined
-    assert "正在推进SOP" not in joined
+    assert "Starting workflow Computer troubleshooting" in joined
+    assert "Advance workflow Computer troubleshooting" in joined
+    assert "Current step: Share the result" in joined
+    assert "Start task execution" in joined
+    assert "Waiting for more information" in joined
+    assert "Compile task results" in joined
+    assert "Running workflow" not in joined
 
 
 def test_compact_sop_disabled_by_binding_config() -> None:
-    """回滚开关：binding config_json.compact_trace=False 时走旧样式。"""
+    """A binding can disable compact cards independently of the global setting."""
     adapter = FakeAdapter()
     streamer = _make_compact_streamer(
         adapter=adapter,
@@ -857,5 +859,5 @@ def test_compact_sop_disabled_by_binding_config() -> None:
     _wait_for_worker_done(streamer)
 
     joined = _card_texts(adapter)
-    assert "推进流程 电脑故障处理" in joined
-    assert "正在推进SOP" not in joined
+    assert "Advance workflow Computer troubleshooting" in joined
+    assert "Running workflow" not in joined

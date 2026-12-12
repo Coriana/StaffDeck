@@ -25,7 +25,7 @@ function renderCard(onUnpublish?: () => void) {
 describe('PlatformEmployeeCard gallery governance', () => {
   it('does not expose the unpublish action without admin callback', () => {
     renderCard();
-    expect(screen.queryByRole('button', { name: '从广场下线' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unpublish from Marketplace' })).toBeNull();
   });
 
   it('runs the unpublish action without opening employee details', async () => {
@@ -33,7 +33,7 @@ describe('PlatformEmployeeCard gallery governance', () => {
     const onUnpublish = vi.fn();
     const { onOpen } = renderCard(onUnpublish);
 
-    await user.click(screen.getByRole('button', { name: '从广场下线' }));
+    await user.click(screen.getByRole('button', { name: 'Unpublish from Marketplace' }));
 
     expect(onUnpublish).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();

@@ -236,7 +236,7 @@ def test_anthropic_json_uses_prompt_instead_of_openai_response_format(monkeypatc
     monkeypatch.setattr(client, "generate_text", fake_generate_text)
 
     assert client.generate_json("system", {"task": "json"}) == {"ok": True}
-    assert "只返回一个合法 JSON object" in calls[0][0]
+    assert "Return one valid JSON object" in calls[0][0]
     assert calls[0][2] is None
 
 

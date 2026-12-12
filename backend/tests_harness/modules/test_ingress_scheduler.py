@@ -1,4 +1,4 @@
-"""Module tests for ``ingress.scheduler`` (定时任务触发): scheduled tasks surfaced as an A ingress module."""
+"""Test scheduled tasks as an ingress module."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from staffdeck_harness.modules.registry import SEMVER_RE, ModuleRegistry, discov
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "ingress.scheduler"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -43,8 +43,8 @@ def test_manifest_ingress_scheduler(registry, module):
     assert m.hooks == ()
     assert SEMVER_RE.match(m.version)
     d = _described(registry)
-    assert d["name"] == "定时任务触发"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Scheduled tasks"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert d["kind"] == "A" and d["slot"] == "staff.ingress" and d["enabled"] is True
     assert d["guarded"] is True and bool(d["policy_actions"]) is True
     assert d["source"] == "builtin"

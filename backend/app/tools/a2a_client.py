@@ -146,10 +146,10 @@ class A2AClient:
                 error = run.error_json or {}
                 raise A2AClientError(
                     str(error.get("code") or "A2A_TASK_FAILED"),
-                    str(error.get("message") or f"A2A Task {run.status}。"),
+                    str(error.get("message") or f"A2A task status: {run.status}."),
                 )
             if run.status in {"canceled", "cancelled"}:
-                raise A2AClientError("A2A_CANCELLED", "A2A Task 已取消。")
+                raise A2AClientError("A2A_CANCELLED", "A2A Task Canceled.")
             return self._response_from_run(run)
 
         request = run.request_json if isinstance(run.request_json, dict) else {}
@@ -157,7 +157,7 @@ class A2AClient:
         if not isinstance(message, dict):
             arguments = request.get("arguments")
             if not isinstance(arguments, dict):
-                raise A2AClientError("A2A_RECOVERY_INVALID", "A2A 恢复记录缺少原始请求。")
+                raise A2AClientError("A2A_RECOVERY_INVALID", "A2A Restore record missing original request.")
             message = self._message(arguments, self._continuation(arguments))
 
         run.recovery_attempts += 1
@@ -226,7 +226,7 @@ class A2AClient:
                 raise A2AClientError("A2A_AGENT_CARD_ERROR", str(exc)) from exc
             return
         if not isinstance(card, dict):
-            raise A2AClientError("A2A_AGENT_CARD_INVALID", "Agent Card 必须是 JSON 对象。")
+            raise A2AClientError("A2A_AGENT_CARD_INVALID", "The agent card must be a JSON object.")
         self.agent_card = card
         interfaces = card.get("supportedInterfaces") or card.get("supported_interfaces")
         if isinstance(interfaces, list):
@@ -296,7 +296,7 @@ class A2AClient:
         if state in _TERMINAL_STATES | _INTERRUPTED_STATES:
             return task
         if not run.remote_task_id:
-            raise A2AClientError("A2A_TASK_INVALID", "working Task 缺少 task id。")
+            raise A2AClientError("A2A_TASK_INVALID", "A running task must have a task ID.")
 
         capabilities = self.agent_card.get("capabilities")
         can_stream = isinstance(capabilities, dict) and bool(capabilities.get("streaming"))
@@ -319,7 +319,7 @@ class A2AClient:
             self.db.refresh(run)
             if run.cancel_requested:
                 self._cancel_remote(run, deadline=deadline)
-                raise A2AClientError("A2A_CANCELLED", "A2A 任务已取消。")
+                raise A2AClientError("A2A_CANCELLED", "A2A Task canceled.")
             polled = self._rpc("GetTask", {"id": run.remote_task_id}, deadline=deadline)
             self._record_result(run, polled, event_type="task_polled")
             task = _task_from_event(polled) or polled
@@ -328,7 +328,7 @@ class A2AClient:
                 return task
             time.sleep(min(self.poll_interval, max(deadline - time.monotonic(), 0.0)))
         self._cancel_remote(run, deadline=deadline, best_effort=True)
-        raise A2AClientError("A2A_TIMEOUT", f"A2A Task 超过 {self.timeout_seconds:g} 秒未完成。")
+        raise A2AClientError("A2A_TIMEOUT", f"The A2A task did not finish within {self.timeout_seconds:g} seconds.")
 
     def _stream_method(
         self,
@@ -361,7 +361,7 @@ class A2AClient:
                     if isinstance(envelope, dict) and isinstance(envelope.get("error"), dict):
                         error = envelope["error"]
                         raise A2AClientError(
-                            "A2A_ERROR", str(error.get("message") or "A2A 流返回错误。")
+                            "A2A_ERROR", str(error.get("message") or "A2A Flowback Error.")
                         )
                     result = envelope.get("result") if isinstance(envelope, dict) else None
                     if not isinstance(result, dict):
@@ -388,13 +388,13 @@ class A2AClient:
             response.raise_for_status()
             envelope = response.json()
         if not isinstance(envelope, dict):
-            raise A2AClientError("A2A_RESPONSE_INVALID", "A2A 响应不是 JSON 对象。")
+            raise A2AClientError("A2A_RESPONSE_INVALID", "The A2A response must be a JSON object.")
         if isinstance(envelope.get("error"), dict):
             error = envelope["error"]
-            raise A2AClientError("A2A_ERROR", str(error.get("message") or "A2A Agent 返回错误。"))
+            raise A2AClientError("A2A_ERROR", str(error.get("message") or "The A2A agent returned an error."))
         result = envelope.get("result")
         if not isinstance(result, dict):
-            raise A2AClientError("A2A_RESPONSE_INVALID", "A2A 响应缺少 result 对象。")
+            raise A2AClientError("A2A_RESPONSE_INVALID", "A2A Response missing result Object.")
         return result
 
     def _cancel_remote(
@@ -424,10 +424,10 @@ class A2AClient:
         self.db.commit()
         self._event(run, state, {"task": task, "artifacts": artifacts})
         if state in {"failed", "rejected"}:
-            message = _status_message(task) or f"A2A Task {state}。"
+            message = _status_message(task) or f"A2A task status: {state}."
             raise A2AClientError("A2A_TASK_FAILED", message)
         if state in {"canceled", "cancelled"}:
-            raise A2AClientError("A2A_CANCELLED", "A2A Task 已取消。")
+            raise A2AClientError("A2A_CANCELLED", "A2A Task Canceled.")
         return {
             "a2a_run_id": run.id,
             "task_id": run.remote_task_id,
@@ -572,7 +572,7 @@ class A2AClient:
                     response.raise_for_status()
                     content = response.content
                 if len(content) > max_bytes:
-                    raise A2AClientError("A2A_ARTIFACT_TOO_LARGE", "A2A Artifact 超过大小限制。")
+                    raise A2AClientError("A2A_ARTIFACT_TOO_LARGE", "The A2A artifact exceeds the size limit.")
                 file_part["bytes"] = base64.b64encode(content).decode("ascii")
             hydrated.append(value)
         return hydrated

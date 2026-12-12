@@ -9,23 +9,23 @@ AUTO_ROUTE_CONFIDENCE_THRESHOLD = 0.75
 SOP_ACTIVE_CONFIDENCE_THRESHOLD = 0.9
 
 SYSTEM_PROMPT = (
-    "你是企业数字员工调度员。根据用户消息与候选员工名单，选择最合适的员工应答。\n"
-    '只输出 JSON：{"agent_id": "<候选 agent_id 或 stay>", "confidence": 0到1之间的小数, "reason": "一句话原因"}。\n'
-    "规则：消息意图不明确、或属于当前员工职责范围时选 stay；只有明确属于其他候选员工领域时才选该员工的 agent_id。"
+    "Route this message to the most suitable digital employee from the list of candidates.\n"
+    'Return only JSON, for example {"agent_id":"stay","confidence":0.85,"reason":"The current employee handles this request."}. '
+    "Use a numeric confidence between 0 and 1 and a brief reason in English.\n"
+    "Use stay if the request is unclear or within the current employee's scope. Select another candidate's exact agent_id only when the request clearly belongs to them."
 )
 
 
 @dataclass
 class RouteDecision:
-    """意图分类结果;任何失败都回退为保持当前员工。"""
+    """Record the routing decision and any error that kept the current employee selected."""
 
     agent_id: str
     switched: bool
     confidence: float
     reason: str
-    target_agent_id: str | None = None  # 分类器原始命中(未命中/被阈值拦下为 None)
-    threshold: float = AUTO_ROUTE_CONFIDENCE_THRESHOLD  # 本次生效阈值(随决策落事件,便于复盘)
-    # 回退失败原因(异常摘要/解析失败类型,截断 200 字);正常决策为空
+    target_agent_id: str | None = None
+    threshold: float = AUTO_ROUTE_CONFIDENCE_THRESHOLD
     error: str = ""
 
 
@@ -39,7 +39,7 @@ def classify_intent(
     *,
     threshold: float = AUTO_ROUTE_CONFIDENCE_THRESHOLD,
 ) -> RouteDecision:
-    """LLM 意图分类;超时/异常/坏 JSON/低于生效阈值一律回退"保持当前"(绝不抛错)。"""
+    """Stay with the current employee on inference failure or insufficient confidence."""
     stay = RouteDecision(
         agent_id=current_agent_id, switched=False, confidence=0.0, reason="", threshold=threshold
     )
@@ -50,11 +50,11 @@ def classify_intent(
     def validate(data):
         target, confidence, reason = data.get("agent_id"), data.get("confidence"), data.get("reason", "")
         if not isinstance(target, str) or not target.strip():
-            raise ValueError("agent_id 必须是非空字符串")
+            raise ValueError("agent_id must be a nonempty string.")
         if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) or not 0 <= confidence <= 1:
-            raise ValueError("confidence 必须是 0 到 1 之间的有限数值")
+            raise ValueError("confidence must be a finite number between 0 and 1.")
         if not isinstance(reason, str):
-            raise ValueError("reason 必须是字符串")
+            raise ValueError("reason must be a string.")
         return target.strip(), float(confidence), reason[:200]
     try:
         target, confidence, reason = RuntimeInference(db).structured(tenant_id=tenant_id,

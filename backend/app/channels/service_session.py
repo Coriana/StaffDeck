@@ -14,7 +14,7 @@ def migrate_binding_session_account_key(
     old_account_key: str | None,
     new_account_key: str,
 ) -> int:
-    """首次补 corp_id 时把同一 Bot 的 legacy 会话锚点升级为复合账号键。"""
+    """Upgrade the same bot's legacy session anchor when its corporate ID first becomes available."""
     if old_account_key == new_account_key:
         return 0
     rows = db.exec(
@@ -31,15 +31,12 @@ def migrate_binding_session_account_key(
 
 
 def adopt_orphan_channel_sessions(db: Session, binding: ChannelBinding) -> int:
-    """仅按稳定外部账号键认领孤儿会话;无法确定归属的 legacy 会话保持孤立。"""
+    """Require a stable matching account key before reclaiming an orphan session."""
     from app.db.models import ChannelBindingAgent
 
     if not binding.external_account_key:
         return 0
-    # 认领按挂载表原始行取 agent 集,不过滤已删除员工的孤儿挂载:
-    # 历史会话的 agent 可能已删除,但会话归属仍应迁移到新绑定,
-    # 后续路由由 mounted_agents 的过滤 + 指针重置兜底。
-    # 无挂载行(存量 v1 绑定)回退为 [binding.agent_id],与挂载集语义一致。
+    # Preserve historical employee IDs for attribution, even for deleted employees. Routing checks current availability separately.
     agent_ids = [
         row.agent_id
         for row in db.exec(
@@ -98,16 +95,11 @@ def find_or_create_channel_session(
     team_id: str | None = None,
     team_title: str | None = None,
 ) -> ChatSession:
-    """按 (agent_id, channel, external_conv_id) 锚定渠道会话，无则创建。
-
-    团队绑定传 team_id/team_title:创建时落 team_id 并以「团队 X · TL 对话」为题,
-    命中 api/chat 的 TL 会话三条件识别;TL 换帅后按新 agent_id 锚定自然另起会话。
-    """
+    """Find or create an employee session scoped to the channel and external conversation."""
     chat_session = find_channel_session(db, binding, agent_id, external_conv_id)
     if chat_session:
         if chat_session.user_id != user.id:
-            # 身份重绑或旧跨租户/跨企业污染：历史会话不可直接挂到新 User。
-            # 改写 key 解除唯一约束后保留旧记录，新会话从干净上下文开始。
+            # Isolate stale and cross-tenant anchors before creating a new conversation.
             chat_session.external_conv_id = (
                 f"legacy_identity_mismatch:{chat_session.id}:{external_conv_id}"
             )
@@ -135,12 +127,13 @@ def find_or_create_channel_session(
         channel_binding_id=binding.id,
         channel_account_key=binding.external_account_key,
         team_id=team_id,
+        team_conversation_kind="tl_chat" if team_id else None,
     )
     db.add(chat_session)
     try:
         db.flush()
     except IntegrityError:
-        # 并发下另一线程已建会话：回滚后重查兜底
+        # A concurrent insert won the race. Reload the saved session.
         db.rollback()
         chat_session = find_channel_session(db, binding, agent_id, external_conv_id)
         if chat_session:

@@ -61,9 +61,9 @@ from app.session.session_schema import ChatTurnRequest
 
 logger = logging.getLogger(__name__)
 
-ERROR_NOTICE_TEXT = "处理出错，请稍后再试。"
-INTERRUPTED_NOTICE_TEXT = "上一条消息处理中断，请重新发送。"
-# handoff_reply 命令成功时返回此哨兵,跳过通用 _stage_notice(已自行创建 handoff_ack)
+ERROR_NOTICE_TEXT = "Please try again later."
+INTERRUPTED_NOTICE_TEXT = "Processing was interrupted. Please resend your last message."
+# A successful handoff reply queues its own receipt. Suppress the generic notice.
 _HANDOFF_REPLY_HANDLED: object = object()
 _DEDUP_LOOKBACK = 50
 _processor_run_pid: int | None = None
@@ -93,28 +93,22 @@ def current_processor_run_id() -> str:
             _processor_run_id = new_id("chnrun")
         return _processor_run_id
 
-# 进程级会话串行锁：同一渠道会话的入站消息顺序处理（拉模式天然有序）
+# Serialize inbound events for each conversation within this process.
 _session_locks: dict[str, threading.Lock] = {}
 _session_locks_guard = threading.Lock()
 
-# /绑定 校验失败限流:按完整身份键 (tenant_id, channel, external_account_scope,
-# external_user_id) 进程内计数(单进程够用,重启清零可接受)——其他租户/企业的失败
-# 不影响本企业;连续 5 次失败冷却 10 分钟;1 小时无再失败淘汰,最多 10000 条
-# (超出淘汰最旧),避免无界增长
+# Count failed /bind attempts separately for each tenant, channel, account scope and user.
 _BIND_FAILURE_LIMIT = 5
 _BIND_FAILURE_COOLDOWN_SECONDS = 600.0
 _BIND_FAILURE_TTL_SECONDS = 3600.0
 _BIND_FAILURE_MAX_ENTRIES = 10000
-_BIND_COOLDOWN_TEXT = "尝试次数过多，请 10 分钟后再试。"
+_BIND_COOLDOWN_TEXT = "Too many attempts. Try again in 10 minutes."
 _bind_failures: dict[tuple[str, str, str, str], tuple[int, float]] = {}
 _bind_failures_lock = threading.Lock()
 
 
 def _prune_bind_failures(now: float) -> None:
-    """淘汰 1 小时无再失败的条目;仍超硬上限则按最后失败时间淘汰最旧。
-
-    调用方必须持有 _bind_failures_lock。
-    """
+    """Expire stale counters and evict the oldest entries when the table exceeds its limit."""
     expired = [
         key
         for key, (_failures, since) in _bind_failures.items()
@@ -132,7 +126,7 @@ def _prune_bind_failures(now: float) -> None:
 def _bind_cooldown_remaining(
     tenant_id: str, channel: str, account_scope: str, external_id: str
 ) -> float:
-    """冷却剩余秒数;冷却结束自动清零重新计数。"""
+    """Return the remaining cooldown in seconds. Reset the counter when the cooldown ends."""
     now = time.monotonic()
     with _bind_failures_lock:
         key = (tenant_id, channel, account_scope, external_id)
@@ -152,7 +146,7 @@ def _record_bind_failure(tenant_id: str, channel: str, account_scope: str, exter
         key = (tenant_id, channel, account_scope, external_id)
         failures, _since = _bind_failures.get(key, (0, 0.0))
         _bind_failures[key] = (failures + 1, now)
-        # 插入后淘汰:刚写入的 key 时间最新,不会被 TTL/上限误淘汰
+        # Evict after insertion so a newly recorded failure is not selected for removal.
         _prune_bind_failures(now)
 
 
@@ -162,7 +156,7 @@ def _reset_bind_failures(tenant_id: str, channel: str, account_scope: str, exter
 
 
 def _claim_stale_event(db: Session, event_id: str) -> bool:
-    """原子认领旧进程事件；当前进程持有的事件永不被墙钟接管。"""
+    """Claim the event atomically. Do not use elapsed time to reclaim a live process's event."""
     run_id = current_processor_run_id()
     result = db.exec(
         update(ChannelInboundEvent)
@@ -362,7 +356,7 @@ def _find_turn_user_message_in_conv(
     external_conv_id: str,
     client_turn_id: str,
 ) -> Message | None:
-    """在该 binding 的渠道会话(tenant 限定)内找此 client_turn_id 的用户消息。"""
+    """Find the turn's user message in this tenant's bound conversation."""
     sessions = db.exec(
         select(ChatSession).where(
             ChatSession.tenant_id == binding.tenant_id,
@@ -408,12 +402,12 @@ def _client_turn_seen_in_conv(
     external_conv_id: str,
     client_turn_id: str,
 ) -> bool:
-    """该外部会话(任意员工会话)是否已有此 client_turn_id 的用户消息(崩溃完成度判定)。"""
+    """Check for an existing message across employees during crash recovery."""
     return _find_turn_user_message_in_conv(db, binding, external_conv_id, client_turn_id) is not None
 
 
 def _turn_reply_exists(db: Session, binding: ChannelBinding, user_message: Message) -> bool:
-    """该用户消息对应的 assistant 回复是否已落库(turn_id/user_message_id 关联)。"""
+    """Check whether a reply referencing the user message has been persisted."""
     rows = db.exec(
         select(Message)
         .where(
@@ -494,7 +488,7 @@ def _stage_notice(
     final_for_event: bool = False,
     idempotency_key: str | None = None,
 ) -> None:
-    """系统提示投递(指令回复/员工下线提示);session_id 用 conv: 前缀占位。"""
+    """Queue a command response or system notice using a conv: placeholder for the session."""
     if not _valid_notice_target(binding.channel, target):
         return
     delivery_target = dict(target)
@@ -522,12 +516,7 @@ _negative_name_cache_lock = threading.Lock()
 
 
 def _build_name_resolver(binding: ChannelBinding):
-    """返回一个 name_resolver 回调,用于向渠道 API 查询用户真实姓名。
-
-    仅飞书渠道支持;其他渠道返回 None。
-    对查询返回 None 的 open_id 做负缓存(_NEGATIVE_NAME_CACHE_TTL 秒),
-    避免每条消息都同步请求飞书 Contact API。
-    """
+    """Resolve Feishu display names, caching misses briefly to avoid repeated contact requests."""
     if binding.channel != "feishu":
         return None
 
@@ -546,7 +535,7 @@ def _build_name_resolver(binding: ChannelBinding):
                 with _negative_name_cache_lock:
                     _negative_name_cache.pop(open_id, None)
                 return name
-            # 负缓存:TTL 内不再重试
+            # Skip recently failed lookups until the negative cache entry expires.
             with _negative_name_cache_lock:
                 _negative_name_cache[open_id] = now + _NEGATIVE_NAME_CACHE_TTL
             return None
@@ -568,7 +557,7 @@ def _valid_notice_target(channel: str, target: dict) -> bool:
 
 
 def _reaction_staging_enabled(channel: str) -> bool:
-    """钉钉 emotion 常量与权限真机验证通过前默认不登记,避免堆积失败投递。"""
+    """Enable DingTalk reactions only after verifying the reaction IDs and permissions."""
     if channel == "dingtalk":
         return get_settings().channel_dingtalk_reaction_enabled
     return True
@@ -579,7 +568,7 @@ def _stage_received_reaction(
     binding: ChannelBinding,
     event: ChannelInboundEvent,
 ) -> None:
-    """给已收到的入站事件登记"处理中"标记;渠道不支持 reaction 时直接跳过。"""
+    """Queue the processing reaction only when the channel supports it."""
     token = channel_reaction_token(binding.channel)
     if not token or not _reaction_staging_enabled(binding.channel):
         return
@@ -608,7 +597,7 @@ def _stage_received_reaction(
 def _message_text(binding: ChannelBinding, inbound: ChannelInbound) -> str:
     text = inbound.text.strip()
     if not text and inbound.attachments:
-        text = "请读取并用一句话概括。"
+        text = "Read and summarize in one sentence."
     if not inbound.is_group:
         return text
     sender_label = inbound.sender_name or external_identity_for_message(
@@ -617,7 +606,7 @@ def _message_text(binding: ChannelBinding, inbound: ChannelInbound) -> str:
         conv_key="",
         from_user_id=inbound.from_user_id,
     )[1]
-    return f"[发送者: {sender_label}]\n{text}"
+    return f"[Sender: {sender_label}]\n{text}"
 
 
 def _run_bind_command(
@@ -626,9 +615,9 @@ def _run_bind_command(
     inbound: ChannelInbound,
     cmd: ChannelCommand,
 ) -> str:
-    """/绑定 <码> 与 /解绑:仅私聊生效,群聊提示不支持。"""
+    """Only direct messages can link or unlink an account."""
     if inbound.is_group:
-        return "绑定/解绑只能在私聊中进行，群聊不支持该操作。"
+        return "Direct messages only. Send /bind or /unbind in a private chat."
     if cmd.kind == "bind":
         return _bind_external_identity(db, binding, inbound, cmd.query)
     return _unbind_external_identity(db, binding, inbound)
@@ -642,7 +631,7 @@ def _migrate_sessions(
     to_user: User,
     external_conv_id: str | None = None,
 ) -> set[str]:
-    """把渠道会话迁到目标账号(群会话属于群账号,天然不受影响),返回迁移的 session_id 集。"""
+    """Transfer direct conversations to the linked user and return the affected session IDs."""
     conditions = [ChatSession.user_id == from_user_id, ChatSession.channel == binding.channel]
     if external_conv_id is not None:
         conditions.append(ChatSession.external_conv_id == external_conv_id)
@@ -662,7 +651,7 @@ def _migrate_memories(
     to_user: User,
     session_ids: set[str] | None = None,
 ) -> None:
-    """迁移记忆并同步 username;session_ids=None 表示整账号迁移(用于绑定)。"""
+    """Transfer memory and update the username. A missing session filter selects all memories."""
     conditions = [MemoryRecord.user_id == from_user_id]
     if session_ids is not None:
         if not session_ids:
@@ -704,10 +693,10 @@ def _bind_external_identity(
 ) -> str:
     code = (code or "").strip()
     if not code:
-        return "用法：/绑定 <6位绑定码>。绑定码请在 StaffDeck 网页端生成。"
+        return "Usage: /bind <6-digit code>. Generate a code in the StaffDeck web app."
     external_id = inbound.from_user_id
     scope = external_account_scope(db, binding)
-    # 限流:按完整身份键计数,连续错码/过期码达上限后冷却,冷却期内连正确码也拒绝
+    # Apply the cooldown to the full identity so unrelated accounts remain independent.
     if _bind_cooldown_remaining(binding.tenant_id, binding.channel, scope, external_id) > 0:
         return _BIND_COOLDOWN_TEXT
     now = utc_now()
@@ -720,18 +709,18 @@ def _bind_external_identity(
     ).first()
     if not record or record.used_at is not None or record.expires_at <= now:
         _record_bind_failure(binding.tenant_id, binding.channel, scope, external_id)
-        return "绑定码无效或已过期，请在 StaffDeck 网页端重新生成后再试。"
+        return "Invalid or expired code. Generate a new code in the StaffDeck web app."
     from fastapi import HTTPException
     from staffdeck_harness.runtime.identity_directory import require_internal_member
     try:
         owner = require_internal_member(db, binding.tenant_id, record.user_id, materialize=True)
     except HTTPException as exc:
         if exc.status_code == 503:
-            return "成员身份服务暂不可用，绑定码尚未使用，请稍后重试。"
+            return "The identity service is unavailable. Your code is still valid. Try again later."
         if isinstance(exc.detail, dict) and exc.detail.get('code') == 'MEMBER_DISABLED':
-            return "该成员已停用，不能绑定渠道身份。"
+            return "This member account is disabled and cannot be linked."
         _record_bind_failure(binding.tenant_id, binding.channel, scope, external_id)
-        return "绑定对象已不可用，请在 StaffDeck 网页端重新生成绑定码。"
+        return "Account unavailable. Generate a new code in the StaffDeck web app."
 
     identity = find_channel_identity(db, binding.tenant_id, binding.channel, external_id, scope)
     old_user_id = identity.staffdeck_user_id if identity else None
@@ -740,16 +729,15 @@ def _bind_external_identity(
         if is_internal_actor(current):
             display = current.display_name or current.username
             label = channel_label(binding.channel)
-            return f"该{label}账号已绑定到 StaffDeck 账号「{display}」，请先发送 /解绑 解除后再绑定。"
+            return f"Linked to “{display}”. Send /unbind before linking another {label} account."
 
     if not _claim_bind_code(db, binding, record, code, now):
         db.rollback()
         _record_bind_failure(binding.tenant_id, binding.channel, scope, external_id)
-        return "绑定码无效或已过期，请在 StaffDeck 网页端重新生成后再试。"
+        return "Invalid or expired code. Generate a new code in the StaffDeck web app."
     _reset_bind_failures(binding.tenant_id, binding.channel, scope, external_id)
 
-    # ① 身份指针改指码主账号(无记录则新建);显示名同步为码主账号名,
-    # 避免残留懒建期占位名(如"飞书用户 xxx")在绑定列表里显示成另一个身份。
+    # Point the identity at the linked account and replace its generated display name.
     if identity:
         identity.staffdeck_user_id = owner.id
         identity.display_name = owner.display_name or owner.username
@@ -764,13 +752,13 @@ def _bind_external_identity(
             display_name=owner.display_name or owner.username,
         )
     db.add(identity)
-    # ② 历史迁移:原懒建账号名下的渠道会话与全部记忆迁到码主账号
+    # Transfer conversations and memories belonging to the original account.
     if old_user_id and old_user_id != owner.id:
         _migrate_sessions(db, binding, from_user_id=old_user_id, to_user=owner)
         _migrate_memories(db, from_user_id=old_user_id, to_user=owner)
     display = owner.display_name or owner.username
     label = channel_label(binding.channel)
-    return f"绑定成功，{label}对话将与你的 StaffDeck 账号「{display}」共享记忆与对话记录。"
+    return f"Linked {label} to “{display}”. Chat history and memory are now shared with StaffDeck."
 
 
 def _unbind_external_identity(
@@ -784,9 +772,9 @@ def _unbind_external_identity(
     )
     label = channel_label(binding.channel)
     if not current:
-        return f"当前{label}账号未绑定 StaffDeck 账号，无需解绑。"
+        return f"Not bound. This {label} account is already separate from StaffDeck."
     display = current.display_name or current.username
-    return f"已解绑 StaffDeck 账号「{display}」，后续对话将使用独立的{label}访客身份。"
+    return f"Unlinked “{display}”. Future chats will use a separate {label} guest account."
 
 
 def _send_wechat_typing(
@@ -798,7 +786,7 @@ def _send_wechat_typing(
     db_engine=None,
     client_factory=None,
 ) -> None:
-    """经适配器协议发送 typing(协议可选,无则跳过);保留原名与签名便于测试注入。"""
+    """Send a typing indicator when supported; retain the WeChat compatibility path."""
     try:
         adapter = get_channel_adapter(binding.channel)
         send_typing = getattr(adapter, "send_typing", None)
@@ -812,11 +800,11 @@ def _send_wechat_typing(
             client_factory=client_factory,
         )
     except Exception:
-        logger.debug("渠道 typing 状态发送失败(忽略) binding=%s status=%s", binding.id, status, exc_info=True)
+        logger.debug("Ignoring typing indicator failure binding=%s status=%s", binding.id, status, exc_info=True)
 
 
 def _normalize_compat(binding: ChannelBinding, raw: dict) -> ChannelInbound | None:
-    """原始帧兼容入口归一化(适配器入口侧应直接传 ChannelInbound)。"""
+    """Normalize legacy raw events. New adapters pass ChannelInbound directly."""
     if binding.channel == "wechat":
         config = dict(binding.config_json or {})
         return normalize_wechat_message(raw, ilink_bot_id=str(config.get("ilink_bot_id") or ""))
@@ -850,7 +838,7 @@ def _stage_feishu_assignee_reply(
     session_id: str,
     text: str,
 ) -> None:
-    """给处理人回一条 handoff 流程消息并结束入站事件(经 outbox 投递)。"""
+    """Queue a handoff acknowledgement and finish processing the inbound event."""
     db.add(
         ChannelDelivery(
             tenant_id=binding.tenant_id,
@@ -882,16 +870,7 @@ def _try_handle_feishu_handoff_reply(
     event: ChannelInboundEvent,
     target: dict,
 ) -> bool:
-    """飞书 handoff 回复分支:处理人引用回复通知消息即完成人工答复,无需指令前缀。
-
-    匹配条件:飞书 p2p 消息引用的 parent_id/root_id 命中本 binding 已投递的
-    handoff_notice/handoff_ack,且发送者 open_id == 投递目标 receive_id(严格校验
-    发送者就是实际通知目标,防止转发/截图场景下的越权回复)。
-    - 引用待处理通知:复用 _apply_handoff_reply 置 answered + 恢复 SOP,并回确认。
-    - 引用已处理的通知/确认消息:回提示并消费该消息,不进入数字员工会话,
-      避免处理人误触发与数字员工的新对话。
-    返回 True 表示已处理(短路 process_inbound);False 表示非 handoff 回复,继续正常流程。
-    """
+    """Match a quoted Feishu notification to its intended recipient before recording the reply."""
     reply_ids = _feishu_reply_message_ids(inbound)
     if not reply_ids:
         return False
@@ -918,33 +897,33 @@ def _try_handle_feishu_handoff_reply(
         return False
     reply_text = (inbound.text or "").strip()
     if handoff.status != "pending":
-        # 引用的是已处理/已失效的通知或确认消息:消费并提示,不进入数字员工会话。
+        # Consume invalid or already handled replies rather than starting a new chat.
         _stage_feishu_assignee_reply(
             db,
             binding,
             inbound,
             event,
             delivery.session_id,
-            "该人工转接请求已处理，无需再次回复。",
+            "Processed already. This request no longer needs a reply.",
         )
         logger.info(
-            "飞书 handoff 回复命中已处理 handoff=%s from=%s",
+            "Processed Feishu handoff reply handoff=%s from=%s",
             handoff.id,
             inbound.from_user_id,
         )
         return True
     if not reply_text:
-        # 引用通知但无文本(纯图片等):提示用文字答复,不进入数字员工会话。
+        # Ask for a text reply when the quoted message contains only attachments.
         _stage_feishu_assignee_reply(
             db,
             binding,
             inbound,
             event,
             delivery.session_id,
-            "请以文字内容回复本条通知消息，作为人工答复。",
+            "Please reply to the handoff notification with a text message.",
         )
         return True
-    # assignee 的 StaffDeck 用户 id:从 ChannelIdentity 反查(同 binding scope)。
+    # Resolve the assignee within the binding's account scope.
     scope = external_account_scope(db, binding)
     identity = db.exec(
         select(ChannelIdentity).where(
@@ -964,17 +943,17 @@ def _try_handle_feishu_handoff_reply(
         answered_by_user_id=answered_by,
         source="feishu",
     )
-    # 给处理人回一条确认(经 outbox 投递)
+    # Acknowledge the handler through the outbox.
     _stage_feishu_assignee_reply(
         db,
         binding,
         inbound,
         event,
         delivery.session_id,
-        f"已收到你的回复，正在恢复 SOP 执行。回复预览：{reply_text[:120]}",
+        f"Reply received. Resuming the SOP. Preview: {reply_text[:120]}",
     )
     logger.info(
-        "飞书 handoff 回复命中 handoff=%s assignee=%s",
+        "Matched Feishu handoff reply handoff=%s assignee=%s",
         handoff.id,
         answered_by,
     )
@@ -989,29 +968,18 @@ def _run_handoff_reply_command(
     *,
     target: dict | None = None,
 ) -> str:
-    """处理人通过渠道发送 /回复反馈 <内容> 回复人工转接通知。
-
-    匹配策略(按优先级):
-    1. 引用通知(parent_id):按 handoff.notify_message_id == parent_id 精确匹配。
-    2. 非引用:查发送者在当前 binding scope 下的 ChannelIdentity → staffdeck_user_id,
-       再查该 user 名下 status=pending 的 handoff。恰好一个时直接使用;多个时拒绝,
-       提示处理人回复对应通知消息。
-    命中后复用 _apply_handoff_reply 置 answered + 恢复 SOP,并给处理人回确认。
-    无 ChannelIdentity 时拒绝。
-    """
+    """Match a /handoff_reply to a pending request assigned to the sender. Require a specific match when more than one request is open."""
     reply_text = command.query.strip()
     if not reply_text:
         return (
-            "用法：/回复反馈 <答复内容>；企业微信也可使用 /回复反馈 <handoff_id> <答复内容>\n"
-            "回复内容将作为人工答复并恢复 SOP 执行。\n"
-            "也可以直接回复（引用）人工转接通知消息进行答复。"
+            "Usage: /handoff_reply <message>. On WeCom, use /handoff_reply <handoff_id> <message>.\n"
+            "Your reply resumes the SOP. On Feishu, you can reply directly to the notification."
         )
-    if "<答复内容>" in reply_text:
+    if "<message>" in reply_text:
         return (
-            "请把 <答复内容> 替换成实际回复文本，例如："
-            " /回复反馈 handoff_xxx 您好，我来为您处理。"
+            "Replace <message> with your reply. Example: /handoff_reply The issue is resolved."
         )
-    # 查发送者身份(用当前 binding scope 隔离)
+    # Resolve the sender in the current binding's account scope.
     scope = external_account_scope(db, binding)
     identity = db.exec(
         select(ChannelIdentity).where(
@@ -1024,13 +992,11 @@ def _run_handoff_reply_command(
     assignee_user_id = identity.staffdeck_user_id if identity else None
     if not assignee_user_id:
         return (
-            "未找到待处理的人工转接请求。"
-            "或当前渠道账号未绑定到 StaffDeck 处理人身份。"
+            "Not bound to an assignee. Link your account to StaffDeck before replying."
         )
 
     handoff: HumanHandoffRequest | None = None
-    # 企业微信没有可靠的引用消息 ID。通知中展示 handoff ID，处理人可显式
-    # 指定请求，避免多个 pending 请求时依赖猜测。
+    # WeCom lacks a reliable quoted message ID. Include the handoff ID to disambiguate requests.
     command_parts = reply_text.split(maxsplit=1)
     explicit_handoff_id = (
         command_parts[0].strip()
@@ -1045,10 +1011,10 @@ def _run_handoff_reply_command(
             or candidate.status != "pending"
             or candidate.assignee_user_id != assignee_user_id
         ):
-            return "未找到分配给你的待处理人工转接请求。请检查 handoff ID。"
+            return "Not found. Check the handoff ID and make sure the request is assigned to you."
         reply_text = command_parts[1].strip()
         if not reply_text:
-            return "请在 handoff ID 后提供人工答复内容。"
+            return "Enter your reply after the handoff ID."
         notice = db.exec(
             select(ChannelDelivery)
             .where(
@@ -1061,9 +1027,9 @@ def _run_handoff_reply_command(
             .order_by(ChannelDelivery.created_at.desc())
         ).first()
         if not notice or str((notice.target_json or {}).get("to_user_id") or "").strip() != inbound.from_user_id:
-            return "该人工转接请求未投递给你的当前企业微信账号。"
+            return "This handoff was not sent to your current WeCom account."
         handoff = candidate
-    # 策略 1:引用通知 — 按 parent_id -> notify_message_id 精确匹配
+    # First match the referenced notification by the parent message ID.
     reply_ids = _feishu_reply_message_ids(inbound)
     if reply_ids:
         handoff = db.exec(
@@ -1074,7 +1040,7 @@ def _run_handoff_reply_command(
             )
         ).first()
         if not handoff:
-            return "未找到该引用消息对应的待处理人工转接请求。"
+            return "Not found. The quoted notification has no pending handoff."
         notice = db.exec(
             select(ChannelDelivery).where(
                 ChannelDelivery.tenant_id == binding.tenant_id,
@@ -1092,12 +1058,10 @@ def _run_handoff_reply_command(
             != inbound.from_user_id
             or handoff.assignee_user_id != assignee_user_id
         ):
-            # 同时校验通知实际目标与当前 StaffDeck 身份，防止引用或身份变更后越权。
-            return "该人工转接请求不是分配给你的，无法代为回复。"
+            # Check both the intended recipient and the current linked StaffDeck account.
+            return "Only the assigned handler can reply to this handoff."
 
-    # 策略 2:企业微信没有统一的引用消息字段,按当前绑定下最近一次已投递的
-    # handoff 通知匹配。这样处理人可以直接发送 /回复反馈,同时仍限制在自己的
-    # 身份和当前企业账号作用域内。
+    # For WeCom, find the most recent notification to this identity in the current account.
     if not handoff and binding.channel == "wecom":
         notices = db.exec(
             select(ChannelDelivery)
@@ -1124,8 +1088,7 @@ def _run_handoff_reply_command(
                 handoff = candidate
                 break
 
-    # 策略 3:非引用 — 按 assignee 查 pending handoff。飞书/无可用企微通知
-    # 时保留原有的单请求和多请求保护，避免误回错人工请求。
+    # Without a matching notification, proceed only if the assignee has one pending request.
     if not handoff:
         pending = db.exec(
             select(HumanHandoffRequest).where(
@@ -1135,11 +1098,10 @@ def _run_handoff_reply_command(
             ).order_by(HumanHandoffRequest.created_at.desc())
         ).all()
         if not pending:
-            return "未找到待处理的人工转接请求。可能已被处理或已过期。"
+            return "Not found. The handoff may have been resolved or expired."
         if len(pending) > 1:
             return (
-                "你有多个待处理的人工转接请求，请直接回复对应的通知消息"
-                "以指定要回复的请求。"
+                "Multiple pending handoffs. Reply directly to the relevant notification."
             )
         handoff = pending[0]
 
@@ -1161,9 +1123,9 @@ def _run_handoff_reply_command(
         ack_target = {"receive_id_type": "open_id", "receive_id": inbound.from_user_id}
     else:
         ack_target = dict(target or {})
-    ack_text = "已收到你的回复，正在恢复 SOP 执行。"
+    ack_text = "Reply received. Resuming the SOP."
     if not inbound.is_group or binding.channel in {"feishu", "wecom"}:
-        ack_text += f"回复预览：{reply_text[:120]}"
+        ack_text += f" Preview: {reply_text[:120]}"
     db.add(
         ChannelDelivery(
             tenant_id=binding.tenant_id,
@@ -1180,7 +1142,7 @@ def _run_handoff_reply_command(
     )
     db.commit()
     logger.info(
-        "/回复反馈 命中 handoff=%s from=%s",
+        "/handoff_reply Hit handoff=%s from=%s",
         handoff.id,
         inbound.from_user_id,
     )
@@ -1229,7 +1191,7 @@ def _recover_preparation_failure(binding, state, exc, *, db_engine=None):
         if denied:
             if _finish_owned_inbound(db, event.id, status='failed', error='CHANNEL_PREPARATION_DENIED', processed=True):
                 _stage_notice(db, binding, inbound.external_conv_id, dict(event.target_json or {}),
-                    '当前渠道无法处理该请求，请联系管理员检查渠道挂载与访问权限。错误码：CHANNEL_PREPARATION_DENIED',
+                    'This channel cannot process the request. Ask an administrator to check employee assignments and access. Error code: CHANNEL_PREPARATION_DENIED',
                     final_for_event=True, idempotency_key=f'channel-preparation:{event.id}')
                 db.commit()
             return
@@ -1251,10 +1213,7 @@ def _process_inbound(
     staged_event_pk: str | None = None,
     _failure_context: dict | None = None,
 ) -> bool:
-    """处理一条渠道入站消息：幂等登记 → 身份/会话锚定 → 串行执行对话轮。
-
-    在 ingress 线程内同步调用；返回是否真正执行了对话轮。
-    """
+    """Deduplicate an inbound event, resolve the sender and process a turn in conversation order."""
     use_engine = db_engine or engine
     if isinstance(msg, ChannelInbound):
         inbound = msg
@@ -1264,7 +1223,7 @@ def _process_inbound(
         return False
     if _failure_context is not None:
         _failure_context['inbound'] = inbound
-    # 作用域以绑定配置为准(适配器侧可能拿的是启动时旧值):统一覆盖后再使用
+    # Refresh the account scope because the adapter may still have its startup settings.
     scope = external_account_scope(None, binding)
     if binding.channel == "wechat_kf":
         corp_id = str((binding.config_json or {}).get("corp_id") or "").strip()
@@ -1334,7 +1293,7 @@ def _process_inbound(
             try:
                 db.commit()
             except IntegrityError:
-            # (binding_id, event_id) 唯一冲突:默认已处理跳过
+            # A duplicate binding and event ID usually means the message has already been processed.
                 db.rollback()
                 stale = db.exec(
                     select(ChannelInboundEvent).where(
@@ -1354,9 +1313,9 @@ def _process_inbound(
                             db, binding, inbound.external_conv_id, inbound.event_id
                         )
                         if not turn_message:
-                        # 消息未落库(崩溃在登记后):删除旧行接管重跑
+                        # If no message was saved before a crash, reclaim the event.
                             logger.warning(
-                                "接管卡死的入站事件 binding=%s event=%s(status=%s,updated_at=%s)",
+                                "Reclaiming stalled inbox event binding=%s event=%s (status=%s, updated_at=%s)",
                                 binding.id,
                                 inbound.event_id,
                                 stale.status,
@@ -1366,10 +1325,9 @@ def _process_inbound(
                             db.commit()
                             return process_inbound(binding, inbound, db_engine=db_engine)
                         if not _turn_reply_exists(db, binding, turn_message):
-                        # 消息已落库但 turn 未完成:不重跑(避免工具副作用重复),
-                        # 标 failed + 向该会话发中断通知
+                        # Never repeat a partially executed turn. Mark it failed and notify the sender.
                             logger.warning(
-                                "入站事件 turn 未完成(崩溃窗口),标记失败 binding=%s event=%s",
+                                "Unfinished inbox turn after interruption. Marking as failed binding=%s event=%s",
                                 binding.id,
                                 inbound.event_id,
                             )
@@ -1402,18 +1360,18 @@ def _process_inbound(
                         raise
                 return False
 
-        # 指令拦截:早于身份解析与会话创建,指令消息不进 AgentLoop
+        # Handle commands before session creation so they never reach the agent.
         if command:
             if command.kind in {"bind", "unbind"}:
                 reply = _run_bind_command(db, binding, inbound, command)
             elif command.kind == "handoff_reply":
                 reply = _run_handoff_reply_command(db, binding, inbound, command, target=target)
             elif binding.team_id:
-                # 团队绑定:消息直路由团队 TL,员工列表/切换等指令无意义
-                reply = "该渠道已接入团队，消息由团队 TL 统一接收，员工切换类指令不可用。"
+                # Team bindings go to the current leader and do not allow individual employee switches.
+                reply = "This channel is linked to a team. All messages go to the project lead, so you cannot switch employees."
             else:
                 reply = run_command(db, binding, inbound.external_conv_id, command)
-            # handoff_reply 成功时已自行创建 handoff_ack 投递,跳过通用 notice 避免重复
+            # Successful replies have already queued a handoff acknowledgement.
             if reply is not _HANDOFF_REPLY_HANDLED:
                 _stage_notice(
                     db,
@@ -1430,9 +1388,7 @@ def _process_inbound(
             db.commit()
             return False
 
-        # 阶段 4:飞书 handoff 回复分支。处理人用飞书"回复"功能引用通知消息即可
-        # 完成人工答复,无需 /回复反馈 前缀;引用已处理的通知/确认消息时回提示。
-        # 两种情况均短路返回(不走 AgentLoop),不会触发处理人与数字员工的新对话。
+        # On Feishu a quoted reply can complete a handoff without the command prefix.
         if (
             binding.channel == "feishu"
             and not inbound.is_group
@@ -1472,8 +1428,7 @@ def _process_inbound(
             db.add(event)
             db.commit()
             return False
-        # 先在仍保持原 external_conv_id 的历史会话中去重。身份不一致会在后续
-        # session 创建时隔离旧会话，若等隔离后再查会漏掉已落库的 turn。
+        # Find prior sessions by external conversation ID before applying account isolation.
         if _client_turn_seen_in_conv(
             db,
             binding,
@@ -1491,7 +1446,7 @@ def _process_inbound(
         route_team_id = kf_account.team_id if kf_account else binding.team_id
         route_agent_id = kf_account.agent_id if kf_account else None
         if route_team_id:
-            # 团队绑定:跳过路由指针/自动分发,消息直路由团队现任 TL(换帅自动跟随)
+            # Team bindings always route to the current leader, bypassing employee auto-routing.
             from app.teams.service import get_team_leader
 
             team_row = db.get(Team, route_team_id)
@@ -1499,11 +1454,11 @@ def _process_inbound(
                 team = team_row
             team_notice: str | None = None
             if team is None:
-                team_notice = "该渠道绑定的团队已解散或停用，请联系管理员调整渠道绑定。"
+                team_notice = "The team linked to this channel is unavailable. Ask an administrator to update the binding."
             else:
                 leader = get_team_leader(db, team.id)
                 if leader is None:
-                    team_notice = f"团队「{team.name}」暂未设置 TL，请先在 StaffDeck 网页端设置 TL 后再试。"
+                    team_notice = f"No leader is assigned to “{team.name}”. Select a team leader in StaffDeck and try again."
                 else:
                     team_leader_agent_id = leader.agent_id
             if team_notice is not None:
@@ -1533,7 +1488,7 @@ def _process_inbound(
                 inbound.external_conv_id,
                 inbound.text,
                 team_id=team.id,
-                team_title=f"团队 {team.name} · TL 对话",
+                team_title=f"Team {team.name} · TL Chat",
             )
         elif route_agent_id:
             current_agent_id = route_agent_id
@@ -1560,7 +1515,7 @@ def _process_inbound(
                         routing_session = find_or_create_channel_session(
                             db, binding, user, current_agent_id, inbound.external_conv_id, inbound.text)
                     prepare_channel_execution(db, binding, event, routing_session, user, inbound)
-            # 智能前台:LLM 意图分类自动分发(开关/挂载数/粘性保护由 maybe_auto_route 把关,异常全部回退当前)
+            # Attempt intent-based routing subject to the current lock and assignment rules.
             route_decision = maybe_auto_route(db, binding, current_agent_id, inbound.external_conv_id, inbound.text)
             if route_decision and route_decision.switched:
                 current_agent_id = route_decision.agent_id
@@ -1575,7 +1530,7 @@ def _process_inbound(
         ):
             _stage_notice(
                 db, binding, inbound.external_conv_id, target,
-                "个人分身仅支持本人通过私聊交办。",
+                "Only the owner can message a personal twin in a private chat.",
                 final_for_event=True,
             )
             event.status = "done"
@@ -1584,7 +1539,7 @@ def _process_inbound(
             db.add(event)
             db.commit()
             return False
-        # 群聊回复投递到群会话，私聊投递到发言人
+        # Reply in the group conversation and identify the original sender.
         chat_session.channel_target_json = target
         db.add(chat_session)
         if route_decision and route_decision.switched:
@@ -1595,12 +1550,12 @@ def _process_inbound(
                 binding,
                 inbound.external_conv_id,
                 target,
-                f"已为你转接「{routed_name}」，输入 /员工 查看全部",
+                f"Switched to {routed_name}. Send /list to see all employees."
             )
         if route_decision:
             record_auto_route_event(db, binding, chat_session.id, route_decision, pre_route_agent_id)
         if pointer_reset:
-            # 指针员工已下线,随本次回复前先补一条系统提示
+            # Notify the sender when the selected employee is no longer available.
             names = agent_names(db, binding.tenant_id, [current_agent_id])
             fallback_name = names.get(current_agent_id) or current_agent_id
             _stage_notice(
@@ -1608,10 +1563,10 @@ def _process_inbound(
                 binding,
                 inbound.external_conv_id,
                 target,
-                f"当前员工已下线，已为你切回默认员工「{fallback_name}」。",
+                f"The current employee is offline. Switched back to {fallback_name}."
             )
         if _user_message_with_client_turn_exists(db, chat_session.id, inbound.event_id, binding.tenant_id):
-            # 崩溃恢复去重：同一 event 的用户消息已落库
+            # Crash recovery: the user message for this event already exists.
             event.status = "done"
             event.processed_at = utc_now()
             event.updated_at = utc_now()
@@ -1652,17 +1607,17 @@ def _process_inbound(
                     )
                 except Exception:
                     logger.exception(
-                        "渠道附件下载失败 binding=%s event=%s",
+                        "Download of channel attachment failed binding=%s event=%s",
                         binding.id,
                         inbound.event_id,
                     )
-            # 团队绑定:重新挂到当前会话(跨 Session 边界只带 id)
+            # Reload the team in this database session.
             team = db.get(Team, turn_team_id) if turn_team_id else None
             user_message = _message_text(binding, inbound)
             context_injection = None
             interaction_mode = "normal"
             if team is not None:
-                # 注入团队上下文(花名册/未闭环任务/黑板/派任务格式),与主聊天端 TL 会话同语义
+                # Include the team roster, open tasks, shared notes and assignment format.
                 from app.teams.wakeup import build_tl_chat_context
 
                 context_injection = build_tl_chat_context(db, team, user_message)
@@ -1689,7 +1644,7 @@ def _process_inbound(
                         stream_sink = create_stream_reply(binding, inbound.raw)
                     except Exception:
                         logger.exception(
-                            "企微流式回复初始化失败 binding=%s event=%s",
+                            "Microflow response initialization failed binding=%s event=%s",
                             binding.id,
                             inbound.event_id,
                         )
@@ -1735,7 +1690,7 @@ def _process_inbound(
                         agent_loop_kwargs["stream_sink"] = stream_sink
                     response = AgentLoop(db, **agent_loop_kwargs).handle_turn(request)
             except Exception as exc:
-                logger.exception("渠道入站处理失败 binding=%s event=%s", binding.id, inbound.event_id)
+                logger.exception("Channel entry station processing failed binding=%s event=%s", binding.id, inbound.event_id)
                 if trace_streamer:
                     trace_streamer.abort(str(exc)[:200])
                 if stream_sink is not None:
@@ -1813,8 +1768,7 @@ def _process_inbound(
             ):
                 return False
             if team is not None:
-                # TL 回复后处理:解析派任务块并创建任务(与主聊天端同语义);
-                # 后处理失败不影响本轮回复
+                # Process task assignments from the leader's reply without blocking delivery on failure.
                 from app.teams.wakeup import process_tl_reply
 
                 try:
@@ -1830,7 +1784,7 @@ def _process_inbound(
                             client_turn_id=inbound.event_id,
                         )
                 except Exception:
-                    logger.exception("渠道团队 TL 回复后处理失败 binding=%s", binding.id)
+                    logger.exception("Failed to process the team lead reply binding=%s", binding.id)
             return True
 
 
@@ -1960,7 +1914,7 @@ def run_staged_inbound_daemon(
             for event_id in event_ids:
                 process_staged_inbound(event_id, db_engine=use_engine)
         except Exception:
-            logger.exception("durable 入站事件轮询失败")
+            logger.exception("Durable inbox turn failed")
         if once or _staged_inbound_stop.is_set():
             return
         _staged_inbound_wake.wait(max(0.2, poll_seconds))
@@ -2118,10 +2072,7 @@ def _recover_stale_durable_event(event_pk: str, *, db_engine=None) -> bool:
 
 
 def sweep_stale_inbound_events(*, db_engine=None) -> int:
-    """启动恢复:接管其他进程代次遗留的 processing 事件,返回重跑数。
-
-    事件 payload 即原始帧,交给 process_inbound(其内部陈旧接管逻辑会删旧行重走)。
-    """
+    """Recover abandoned inbound events from earlier processor generations."""
     use_engine = db_engine or engine
     run_id = current_processor_run_id()
     taken = 0
@@ -2164,7 +2115,7 @@ def sweep_stale_inbound_events(*, db_engine=None) -> int:
             if process_inbound(binding, inbound_payload, db_engine=use_engine):
                 taken += 1
         except Exception:
-            logger.exception("陈旧入站事件接管失败 binding=%s event=%s", binding_id, event_id)
+            logger.exception("Failed to take over the old entry incident binding=%s event=%s", binding_id, event_id)
             with channel_session(use_engine) as db:
                 claimed = db.exec(
                     select(ChannelInboundEvent).where(
@@ -2176,5 +2127,5 @@ def sweep_stale_inbound_events(*, db_engine=None) -> int:
             if claimed_id:
                 _release_stale_event_claim(use_engine, claimed_id)
     if taken:
-        logger.info("启动恢复:接管重跑 %s 个卡死入站事件", taken)
+        logger.info("Reclaimed %s interrupted events during startup", taken)
     return taken

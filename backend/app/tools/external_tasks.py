@@ -115,7 +115,7 @@ def apply_task_event(
             next_status = 'tracking_blocked'
             review_failed = True
             data = {'error': {'code':exc.code if isinstance(exc, ModuleSdkError) else 'RESULT_POLICY_UNAVAILABLE',
-                'message':'异步结果未通过当前身份或结果监管，已停止跟踪；不会重放业务调用。',
+                'message':'The result failed identity or outcome validation. Tracking stopped without replaying the business request.',
                 'retryable':False, 'business_replay_allowed':False}, 'result_reviewed':False}
     elif modular:
         # Transport progress without a result is not a final capability output.
@@ -746,7 +746,7 @@ def _poll_task(db: Session, task: ExternalBusinessTask, *, owner: str) -> None:
             task.status = 'tracking_blocked'
             task.next_poll_at = None
         task.error_json = {'code':exc.code if module_error else 'POLL_ERROR',
-            'message':exc.message if module_error else '外部任务状态查询暂不可用，稍后重试。',
+            'message':exc.message if module_error else 'Could not retrieve the external task status. Try again later.',
             'retryable':not permanent, 'business_replay_allowed':False,
             'next_action':'restore_module_or_permission' if permanent else 'retry_status_query'}
         task.updated_at = utc_now()

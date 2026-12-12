@@ -123,7 +123,7 @@ def test_current_sop_namespace_is_checked_after_selecting_its_provider(registry,
         cap = replace(cap, metadata={**cap.metadata, **overrides})
         overrides = {}
     value = staff([sop("a", capability("first")), sop("b", cap, slot_metadata=overrides)])
-    with pytest.raises(ContractIncompatible, match="命名空间"):
+    with pytest.raises(ContractIncompatible, match="does not support resource namespace base"):
         scoped_grants(value)
 
 

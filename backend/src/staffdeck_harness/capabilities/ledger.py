@@ -141,7 +141,7 @@ class InvocationLedger:
             )
             return result, receipt
         raise OutcomeUnknown(
-            "相同副作用调用已有未完成的持久化记录；为避免重复提交，不会自动重试，请先核对外部系统状态。",
+            "An identical action has an unfinished execution record. Check the external system before retrying. Automatic replay is disabled to prevent duplicate writes.",
             details={"side_effect_key": key, "prior_invocation_id": prior.id, "prior_status": prior.status},
         )
 

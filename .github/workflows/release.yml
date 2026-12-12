@@ -36,7 +36,7 @@ jobs:
           - os: macos-15        # Apple Silicon (arm64)
             script: bash packaging/build_macos.sh
             macos_arch: arm64
-          - os: macos-15-intel  # Intel (x86_64) — 无本地机器，靠 CI 出包
+          - os: macos-15-intel  # Build the x86_64 package on a native Intel runner.
             script: bash packaging/build_macos.sh
             macos_arch: x86_64
           - os: ubuntu-latest
@@ -216,8 +216,8 @@ jobs:
               }
             }
             if (-not $health) { throw "health check timed out" }
-            if ($health.status -ne "ok") { throw "health 异常: $($health.status)" }
-            # 深层导入回归（401 需登录属正常，只要不是 5xx / 连接失败）
+            if ($health.status -ne "ok") { throw "Health check failed: $($health.status)" }
+            # Exercise the agents endpoint. A 401 is expected before login; connection errors and 5xx responses fail the build.
             try { Invoke-RestMethod "http://127.0.0.1:5178/api/enterprise/agents" | Out-Null }
             catch {
               if (-not $_.Exception.Response) { throw }

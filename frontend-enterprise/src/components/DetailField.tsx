@@ -9,8 +9,8 @@ export type DetailFieldProps = {
 };
 
 /**
- * Labelled read-only field used inside detail dialogs (员工记忆 / 对话日志 /
- * SOP 版本详情 …): a bordered light card with an 11px caption and its value.
+ * Labelled read-only field used inside detail dialogs (Employee memory / Conversation log /
+ * SOP Version details …): a bordered light card with an 11px caption and its value.
  */
 export function DetailField({ label, children, className }: DetailFieldProps) {
   return (

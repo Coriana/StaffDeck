@@ -56,7 +56,7 @@ describe('Session open', () => {
 
   it('installs the tail page: cold → loading → open with window and nodes in place', async () => {
     const { api, session } = makeSession()
-    const page = plainTurn(10, 3, '问', '答')
+    const page = plainTurn(10, 3, 'Ask', 'Answer')
     api.onHistory = () => histResponse(page, true)
     expect(session.getSnapshot().openState).toBe('cold')
     const opening = session.open()
@@ -136,10 +136,10 @@ describe('Session open', () => {
     api.onHistory = () => gate.promise
     const opening = session.open()
     // Three live frames land while the opening snapshot is pending; seq 15 overlaps its tail.
-    const page = plainTurn(10, 0, '早', '安')
+    const page = plainTurn(10, 0, 'Morning', 'Ann')
     const deliveries = [
       follow(api, ev.turnStart(15, 1)),
-      follow(api, ev.user(16, '插进来的')),
+      follow(api, ev.user(16, 'It’s in here')),
     ]
     gate.resolve(ok({
       records: entries(page) as never[],
@@ -165,7 +165,7 @@ describe('live event path', () => {
   it('drops replayed frames at or below the window tail', async () => {
     const { api, session } = await opened()
     const before = session.eventSource.getSnapshot()
-    await follow(api, ev.user(3, '重放'))
+    await follow(api, ev.user(3, 'Replay'))
     expect(session.eventSource.getSnapshot()).toBe(before)
   })
 
@@ -200,8 +200,8 @@ describe('live event path', () => {
 
 describe('paging', () => {
   it('prepends an older page and keeps seq continuity', async () => {
-    const older = plainTurn(0, 0, '旧问', '旧答')
-    const newer = plainTurn(6, 1, '新问', '新答')
+    const older = plainTurn(0, 0, 'Old question', 'Old answer')
+    const newer = plainTurn(6, 1, 'New Question', 'New Answer')
     const { api, session } = makeSession()
     api.onHistory = payload => payload.beforeSeq === undefined
       ? histResponse(newer, true)
@@ -220,9 +220,9 @@ describe('paging', () => {
   it('installs a page without interpreting business replacement metadata', async () => {
     const { api, session } = makeSession()
     api.onHistory = () => histResponse([
-      ev.compactSummary(80, '窗外范围的摘要', 3, 40),
+      ev.compactSummary(80, 'Summary of the outside window range', 3, 40),
       ev.compactCheckpoint(81, 80, 3, 40),
-      ev.user(82, '压缩后的新问题'),
+      ev.user(82, 'New issues after compression'),
     ], true)
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
@@ -239,8 +239,8 @@ describe('paging', () => {
   it('drops a discontinuous older page fail-soft (window unchanged, hasMore cleared)', async () => {
     const { api, session } = makeSession()
     api.onHistory = payload => payload.beforeSeq === undefined
-      ? histResponse(plainTurn(10, 1, '新', '页'), true)
-      : histResponse(plainTurn(0, 0, '断', '层'), true) // tail seq 5, but baseSeq is 10 → hole
+      ? histResponse(plainTurn(10, 1, 'New', 'Page'), true)
+      : histResponse(plainTurn(0, 0, 'Break', 'Layer'), true) // tail seq 5, but baseSeq is 10 → hole
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       await session.open()
@@ -281,7 +281,7 @@ describe('prompt and cancel errors', () => {
       parentAvailable: true,
     })
     await session.open()
-    const prompted = await session.prompt([{ type: 'text', text: '继续' }], 'queue')
+    const prompted = await session.prompt([{ type: 'text', text: 'Continue' }], 'queue')
     const cancelled = await session.cancel()
 
     expect(prompted).toEqual({ ok: true, value: { accepted: true } })
@@ -300,7 +300,7 @@ describe('prompt and cancel errors', () => {
         requestId: expect.any(String) as unknown as string,
         parentSessionId: PARENT, childSessionId: SID,
         mode: 'continuable',
-        content: [{ type: 'text', text: '继续' }],
+        content: [{ type: 'text', text: 'Continue' }],
         clientTimeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
     ])
@@ -342,7 +342,7 @@ describe('prompt and cancel errors', () => {
       address: { parentSessionId: PARENT, childSessionId: SID, mode: 'one-shot' },
     })
     await session.open()
-    const prompted = await session.prompt([{ type: 'text', text: '继续' }], 'queue')
+    const prompted = await session.prompt([{ type: 'text', text: 'Continue' }], 'queue')
     const cancelled = await session.cancel()
 
     // The Host reads the durable descriptor; the wire marker stays 'continuable'.
@@ -378,7 +378,7 @@ describe('prompt and cancel errors', () => {
     })
     await session.open()
     const prompted = await session.prompt(
-      [{ type: 'text', text: '看图' }, { type: 'image', mediaType: 'image/png', data: 'AA==' }],
+      [{ type: 'text', text: 'Look at this' }, { type: 'image', mediaType: 'image/png', data: 'AA==' }],
       'queue',
     )
 
@@ -398,7 +398,7 @@ describe('prompt and cancel errors', () => {
     expect(session.getSnapshot()).toMatchObject({
       blank: true, promptAttempted: false, awaitingFirstTurn: false,
     })
-    const inFlight = session.prompt([{ type: 'text', text: '要发的' }], 'queue')
+    const inFlight = session.prompt([{ type: 'text', text: 'It’s for you' }], 'queue')
     expect(session.getSnapshot()).toMatchObject({
       blank: true, promptAttempted: true, awaitingFirstTurn: true,
     })
@@ -410,7 +410,7 @@ describe('prompt and cancel errors', () => {
     expect(api.callsOf('session.prompt')).toMatchObject([{
       sessionId: SID,
       mode: 'queue',
-      content: [{ type: 'text', text: '要发的' }],
+      content: [{ type: 'text', text: 'It’s for you' }],
       clientTimeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
     }])
     session.handleRunning(true)
@@ -421,7 +421,7 @@ describe('prompt and cancel errors', () => {
     const { api, session } = makeSession()
     session.handleBlank(true)
     api.onPrompt = () => Promise.resolve(err(new RemoteError('session/agent-busy', 'busy', { reason: 'x' })))
-    const result = await session.prompt([{ type: 'text', text: '失败的' }], 'queue')
+    const result = await session.prompt([{ type: 'text', text: 'Failed' }], 'queue')
     expect(result.ok).toBe(false)
     expect(session.getSnapshot().promptError).toMatchObject({ op: 'send', error: { code: 'session/agent-busy' } })
     expect(session.getSnapshot()).toMatchObject({
@@ -455,15 +455,15 @@ describe('prompt and cancel errors', () => {
 describe('rename', () => {
   it('settles the title projection cell from the unary response (higher-seq-wins vs the push frame)', async () => {
     const { api, session } = makeSession()
-    api.onRename = () => Promise.resolve(ok({ title: '正名', seq: 7 }))
-    const result = await session.rename('  正名  ')
-    expect(result).toMatchObject({ ok: true, value: { title: '正名', seq: 7 } })
-    expect(api.callsOf('session.rename')).toMatchObject([{ sessionId: SID, title: '  正名  ' }])
-    expect(session.projections.faceOf('title').getSnapshot()).toBe('正名')
+    api.onRename = () => Promise.resolve(ok({ title: 'True name', seq: 7 }))
+    const result = await session.rename('  True name  ')
+    expect(result).toMatchObject({ ok: true, value: { title: 'True name', seq: 7 } })
+    expect(api.callsOf('session.rename')).toMatchObject([{ sessionId: SID, title: '  True name  ' }])
+    expect(session.projections.faceOf('title').getSnapshot()).toBe('True name')
     // A stale lower-seq apply (the push-frame path routes into this same
     // store) must not roll the settled value back.
-    session.projections.apply('title', '旧名', 3)
-    expect(session.projections.faceOf('title').getSnapshot()).toBe('正名')
+    session.projections.apply('title', 'Old name', 3)
+    expect(session.projections.faceOf('title').getSnapshot()).toBe('True name')
   })
 
   it('returns the business error untouched and folds a transport throw to internal', async () => {
@@ -570,11 +570,11 @@ describe('remaining branches', () => {
 
   it('drops live events while cold/error (no window upkeep)', async () => {
     const { api, session } = makeSession()
-    await follow(api, ev.user(0, '冷态帧'))
+    await follow(api, ev.user(0, 'Cold frame'))
     expect(eventSeqs(session)).toEqual([])
     api.onHistory = () => Promise.resolve(err(new RemoteError('gateway/internal', 'x', {})))
     await session.open()
-    await follow(api, ev.user(0, '错态帧'))
+    await follow(api, ev.user(0, 'Wrong Frame'))
     expect(eventSeqs(session)).toEqual([])
   })
 
@@ -603,8 +603,8 @@ describe('remaining branches', () => {
       return gate.promise
     }
     const deliveries = Promise.all([
-      follow(api, ev.user(9, '洞一')),
-      follow(api, ev.user(10, '洞二')),
+      follow(api, ev.user(9, 'Hole One')),
+      follow(api, ev.user(10, 'Hole Two')),
     ])
     await vi.waitFor(() => { expect(repairs).toBe(1) })
     gate.reject(new RemoteError('gateway/internal', 'repair wire down', {}))
@@ -631,15 +631,15 @@ describe('remaining branches', () => {
     const stale = deferred<Awaited<ReturnType<FakeApiClient['onHistory']>>>()
     api.onHistory = () => stale.promise
     const opening = session.open()
-    api.onHistory = () => histResponse(plainTurn(6, 1, '新', '代'))
+    api.onHistory = () => histResponse(plainTurn(6, 1, 'New', 'Subtitles'))
     const resynced = session.resync()
     stale.resolve(ok({
-      records: entries(plainTurn(0, 0, '旧', '代')) as never[],
+      records: entries(plainTurn(0, 0, 'Old', 'Subtitles')) as never[],
       hasMore: false,
       modelSelection: { provider: 'deepseek-official', model: 'stale' },
     })) // success, but its generation is gone
     await Promise.all([opening, resynced])
-    expect(eventSeqs(session)).toEqual(plainTurn(6, 1, '新', '代').map(event => event.seq))
+    expect(eventSeqs(session)).toEqual(plainTurn(6, 1, 'New', 'Subtitles').map(event => event.seq))
   })
 
   it('drops a gap repair superseded by a full resync while its pull was in flight', async () => {
@@ -648,12 +648,12 @@ describe('remaining branches', () => {
     await session.open()
     const repairPull = deferred<Awaited<ReturnType<FakeApiClient['onHistory']>>>()
     api.onHistory = () => repairPull.promise
-    const delivery = follow(api, ev.user(9, '洞'))
+    const delivery = follow(api, ev.user(9, 'Hole'))
     await vi.waitFor(() => { expect(api.callsOf('session.history')).toHaveLength(1) })
     api.onHistory = () => histResponse(plainTurn(6, 1, 'c', 'd'))
     const resynced = session.resync() // bumps the generation
     repairPull.resolve(ok({
-      records: entries(plainTurn(0, 0, '旧', '页')) as never[],
+      records: entries(plainTurn(0, 0, 'Old', 'Page')) as never[],
       hasMore: false,
       modelSelection: { provider: 'deepseek-official', model: 'stale' },
     })) // repair result: stale, dropped
@@ -705,7 +705,7 @@ describe('remaining branches', () => {
 describe('resync', () => {
   it('keeps the old feed until the reconnect snapshot, then repairs queued live gaps', async () => {
     const { api, session } = makeSession()
-    api.onHistory = () => histResponse(plainTurn(0, 0, '旧', '窗'))
+    api.onHistory = () => histResponse(plainTurn(0, 0, 'Old', 'Window'))
     await session.open()
     const oldWindow = session.eventSource.getSnapshot()
     const replacement = deferred<Awaited<ReturnType<FakeApiClient['onHistory']>>>()
@@ -722,17 +722,17 @@ describe('resync', () => {
     expect(publications).toEqual([])
 
     api.onHistory = () => histResponse([
-      ...plainTurn(10, 2, '终', '页'),
-      ev.user(16, '后到低位'),
-      ev.user(17, '后到高位'),
+      ...plainTurn(10, 2, 'End', 'Page'),
+      ev.user(16, 'Back to low'),
+      ev.user(17, 'Back to high ground'),
     ])
     const liveDeliveries = Promise.all([
-      follow(api, ev.user(17, '后到高位')),
-      follow(api, ev.user(16, '后到低位')),
+      follow(api, ev.user(17, 'Back to high ground')),
+      follow(api, ev.user(16, 'Back to low')),
     ])
     expect(session.eventSource.getSnapshot()).toBe(oldWindow)
     replacement.resolve(ok({
-      records: entries(plainTurn(10, 2, '终', '页')) as never[],
+      records: entries(plainTurn(10, 2, 'End', 'Page')) as never[],
       hasMore: false,
       modelSelection: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
     }))
@@ -772,14 +772,14 @@ describe('resync', () => {
     const stale = deferred<Awaited<ReturnType<FakeApiClient['onHistory']>>>()
     api.onHistory = () => stale.promise
     const firstOpen = session.open()
-    api.onHistory = () => histResponse(plainTurn(6, 1, '新', '代'))
+    api.onHistory = () => histResponse(plainTurn(6, 1, 'New', 'Subtitles'))
     const resynced = session.resync()
     stale.reject(new Error('dead connection')) // the doomed pre-disconnect request fails late
     await firstOpen
     await resynced
     const snapshot = session.getSnapshot()
     expect(snapshot.openState).toBe('open') // stale failure did not settle the fresh generation into error
-    expect(eventSeqs(session)).toEqual(plainTurn(6, 1, '新', '代').map(event => event.seq))
+    expect(eventSeqs(session)).toEqual(plainTurn(6, 1, 'New', 'Subtitles').map(event => event.seq))
   })
 
 })
@@ -787,12 +787,12 @@ describe('resync', () => {
 describe('snapshot ownership', () => {
   it('publishes event-window appends without changing an unrelated Session snapshot', async () => {
     const { api, session } = makeSession()
-    api.onHistory = () => histResponse(plainTurn(0, 0, '稳', '定'))
+    api.onHistory = () => histResponse(plainTurn(0, 0, 'Steady', 'Freeze'))
     await session.open()
     const sessionBefore = session.getSnapshot()
     const windowBefore = session.eventSource.getSnapshot()
     const firstEntry = windowBefore.entries[0]
-    await follow(api, ev.user(6, '追加'))
+    await follow(api, ev.user(6, 'Append'))
     const windowAfter = session.eventSource.getSnapshot()
     expect(session.getSnapshot()).toBe(sessionBefore)
     expect(windowAfter).not.toBe(windowBefore)

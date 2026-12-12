@@ -34,12 +34,10 @@ import { getClientTimeZone } from '@/lib/timezone';
 import { COMPUTER_USE_CATALOG_ENTRY, COMPUTER_USE_TOOL_ROUTE, getComputerUseStatus } from '@/lib/computer-use';
 import {
   agentResourceCount,
-  employeeDisplayName,
   employeeProfile,
   visibleChatEmployees,
 } from '@/employee';
 import { notify } from '@/components/ui/app-toast';
-import { useI18n } from '@/i18n';
 import type {
   AgentProfileRead,
   ChatAttachmentRead,
@@ -151,12 +149,12 @@ const CHAT_BASE_PATH = '/workspace/chat';
 const STREAM_TEXT_EVENTS = new Set(['stream_replace', 'stream_delta', 'token']);
 const STREAM_RELAY_RECOVERY_POLL_INTERVAL_MS = 5 * 1000;
 const DEFAULT_SCHEDULE_TIME = '09:00';
-const SCHEDULE_WEEKDAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const;
+const SCHEDULE_WEEKDAY_LABELS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 // Shared with the management shell (App.tsx `ENTERPRISE_SIDEBAR_STORAGE_KEY`) so
-// the collapse state is preserved when switching between 管理端 and 对话端.
+// keep the collapsed state when switching consoles.
 // Stored as '1' (expanded) / '0' (collapsed); unset defaults to expanded.
 const ENTERPRISE_SIDEBAR_STORAGE_KEY = 'ultrarag_enterprise_sidebar_expanded';
-const MISSING_MODEL_CONFIG_PATTERN = /missing_model_config|missing model config|没有默认模型配置|没有可用模型|模型配置不存在|模型未配置/i;
+const MISSING_MODEL_CONFIG_PATTERN = /missing_model_config|missing model config|No default model configured|No models available|Model configuration does not exist|Model not configured/i;
 const MODEL_CONFIGS_UPDATED_EVENT = 'ultrarag-enterprise-model-configs-updated';
 const ONBOARDING_SEEN_KEY = 'staffdeck_onboarding_guide_seen';
 const QUICK_START_SEEN_KEY = 'staffdeck_quick_start_guide_seen';
@@ -199,10 +197,10 @@ type DraftScheduleType = 'once' | 'daily' | 'weekly' | 'monthly';
 type DraftScheduleFormatter = (schedule: Record<string, unknown>) => string;
 
 const DRAFT_SCHEDULE_FORMATTERS: Record<DraftScheduleType, DraftScheduleFormatter> = {
-  once: (schedule) => `一次性 ${typeof schedule.run_at === 'string' ? schedule.run_at : '待确认时间'}`,
-  weekly: (schedule) => `每周 ${formatScheduleWeekdays(schedule.weekdays)} ${scheduleTime(schedule)}`,
-  monthly: (schedule) => `每月 ${schedule.day_of_month || 1} 号 ${scheduleTime(schedule)}`,
-  daily: (schedule) => `每天 ${scheduleTime(schedule)}`,
+  once: (schedule) => `One-time ${typeof schedule.run_at === 'string' ? schedule.run_at : 'Time to be confirmed'}`,
+  weekly: (schedule) => `Weekly ${formatScheduleWeekdays(schedule.weekdays)} ${scheduleTime(schedule)}`,
+  monthly: (schedule) => `Monthly ${schedule.day_of_month || 1} at ${scheduleTime(schedule)}`,
+  daily: (schedule) => `Daily ${scheduleTime(schedule)}`,
 };
 
 function scheduleTime(schedule: Record<string, unknown>): string {
@@ -220,7 +218,7 @@ function formatScheduleWeekdays(value: unknown): string {
     .map((item) => Number(item))
     .filter((item) => Number.isInteger(item) && item >= 0 && item < SCHEDULE_WEEKDAY_LABELS.length)
     .map((item) => SCHEDULE_WEEKDAY_LABELS[item]);
-  return labels.length ? labels.join('、') : SCHEDULE_WEEKDAY_LABELS[0];
+  return labels.length ? labels.join(', ') : SCHEDULE_WEEKDAY_LABELS[0];
 }
 
 function formatScheduledTaskDraftSchedule(draft?: Partial<ScheduledTaskDraftRead> | Record<string, unknown>): string {
@@ -233,7 +231,7 @@ function formatScheduledTaskDraftSchedule(draft?: Partial<ScheduledTaskDraftRead
 
 function scheduledTaskDraftTraceDetail(draft?: Partial<ScheduledTaskDraftRead> | Record<string, unknown>): string | undefined {
   const title = typeof draft?.title === 'string' ? draft.title.trim() : '';
-  return [title, formatScheduledTaskDraftSchedule(draft), '等待确认后启用'].filter(Boolean).join(' · ');
+  return [title, formatScheduledTaskDraftSchedule(draft), 'Enable after confirmation.'].filter(Boolean).join(' · ');
 }
 
 function scheduledTaskTraceLines(draft?: Partial<ScheduledTaskDraftRead> | Record<string, unknown>): TraceLine[] {
@@ -241,23 +239,23 @@ function scheduledTaskTraceLines(draft?: Partial<ScheduledTaskDraftRead> | Recor
     {
       id: 'scheduled_task_intent',
       kind: 'decision',
-      text: '识别定时任务需求',
-      detail: '用户选择了创建定时任务模式',
+      text: 'Identify scheduling requirements',
+      detail: 'The user chose to create a scheduled task.',
       state: 'completed',
       icon: 'judge',
     },
     {
       id: 'scheduled_task_parse',
       kind: 'decision',
-      text: '解析执行计划',
-      detail: `计划：${formatScheduledTaskDraftSchedule(draft)}`,
+      text: 'Parse the schedule',
+      detail: `Plan: ${formatScheduledTaskDraftSchedule(draft)}`,
       state: 'completed',
       icon: 'advance',
     },
     {
       id: 'scheduled_task_draft',
       kind: 'decision',
-      text: '生成定时任务草案',
+      text: 'Draft the scheduled task',
       detail: scheduledTaskDraftTraceDetail(draft),
       state: 'completed',
       icon: 'advance',
@@ -270,8 +268,8 @@ function scheduledTaskStatusTraceLine(phase: string, data: Record<string, unknow
     return {
       id: 'scheduled_task_intent',
       kind: 'decision',
-      text: '识别定时任务需求',
-      detail: '用户选择了创建定时任务模式',
+      text: 'Identify scheduling requirements',
+      detail: 'The user chose to create a scheduled task.',
       state: 'running',
       icon: 'judge',
     };
@@ -280,7 +278,7 @@ function scheduledTaskStatusTraceLine(phase: string, data: Record<string, unknow
     return {
       id: 'scheduled_task_parse',
       kind: 'decision',
-      text: '解析执行计划',
+      text: 'Parse the schedule',
       state: 'running',
       icon: 'advance',
     };
@@ -289,7 +287,7 @@ function scheduledTaskStatusTraceLine(phase: string, data: Record<string, unknow
     return {
       id: 'scheduled_task_draft',
       kind: 'decision',
-      text: '生成定时任务草案',
+      text: 'Draft the scheduled task',
       detail: scheduledTaskDraftTraceDetail(data),
       state: 'completed',
       icon: 'advance',
@@ -316,7 +314,6 @@ export type UseChatSessionOptions = {
 
 export function useChatSession(options: UseChatSessionOptions = {}) {
   const { anonymous = false, embedded = false } = options;
-  const { t } = useI18n();
   const { sessionId: routeSessionId, draftAgentId } = useParams<{ sessionId?: string; draftAgentId?: string }>();
   const sessionId = options.sessionId || routeSessionId;
   const navigate = useNavigate();
@@ -417,8 +414,8 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     context_long_summary_token_budget: 4_000,
     context_medium_summary_token_budget: 4_000,
     context_allowed_roles: ['user', 'assistant'],
-    context_long_summary_prefix: '历史的信息可以被总结为：',
-    context_medium_summary_prefix: '近期的历史信息总结为：',
+    context_long_summary_prefix: 'Earlier context:',
+    context_medium_summary_prefix: 'Recent context:',
     sandbox_enabled: false,
     harness_storage_path: '',
     effective_harness_storage_path: '',
@@ -501,7 +498,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     const lastShownAt = loadErrorNoticeRef.current[noticeKey] || 0;
     if (now - lastShownAt < 12000) return false;
     loadErrorNoticeRef.current[noticeKey] = now;
-    notify.error(isNetworkError ? '接口连接失败，请检查本地服务或稍后重试' : (rawMessage || fallback), {
+    notify.error(isNetworkError ? 'Could not connect. Check the local service or try again later.' : (rawMessage || fallback), {
       id: noticeKey,
       duration: 3000,
     });
@@ -589,7 +586,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
   const sessionAgent = currentSession?.agent_id
     ? agents.find((agent) => agent.id === currentSession.agent_id) || null
     : null;
-  // 团队会话（team_id 非空）时，ChatEmptyState 改渲染团队名片
+  // Team sessions show a team profile in the empty state.
   const displayedTeam = currentSession?.team_id
     ? teams.find((team) => team.id === currentSession.team_id) || null
     : null;
@@ -597,20 +594,18 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
   const displayedProfile = displayedAgent ? employeeProfile(displayedAgent) : null;
   const emptyProfileTags = displayedProfile?.workStyles.length
     ? displayedProfile.workStyles.slice(0, 3)
-    : ['结构化整理', '可追溯', '可追溯'];
-  const emptyRoleSummary = displayedProfile
-    ? `#角色：${displayedProfile.roleName}「${displayedAgent ? employeeDisplayName(displayedAgent) : '--'}」一名经验丰富的${displayedProfile.roleName}`
-    : '--';
+    : ['Organized', 'Traceable actions'];
+  const emptyRoleSummary = displayedProfile?.roleName || 'Digital Employee';
   const emptyStats = displayedAgent
     ? [
-      { label: '资料', value: agentResourceCount(displayedAgent, 'knowledge_base') },
-      { label: '技能', value: agentResourceCount(displayedAgent, 'general_skill') },
-      { label: 'SOP', value: agentResourceCount(displayedAgent, 'skill') },
+      { label: 'Knowledge', value: agentResourceCount(displayedAgent, 'knowledge_base') },
+      { label: 'Skills', value: agentResourceCount(displayedAgent, 'general_skill') },
+      { label: 'SOPs', value: agentResourceCount(displayedAgent, 'skill') },
     ]
     : [
-      { label: '资料', value: 0 },
-      { label: '技能', value: 0 },
-      { label: 'SOP', value: 0 },
+      { label: 'Knowledge', value: 0 },
+      { label: 'Skills', value: 0 },
+      { label: 'SOPs', value: 0 },
     ];
   const sessionFilterOptions = useMemo(() => {
     return buildSessionFilterOptions(availableAgents, sessions, activeDraftAgentId);
@@ -634,8 +629,8 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
   const canConfigureModels = auth?.user.role === 'admin';
   const showModelSetupNotice = !modelConfigsLoading && !modelConfigsLoadError && !selectedModelConfig;
   const modelSetupNoticeText = canConfigureModels
-    ? t('还没有可用模型配置，发送消息前请先完成模型配置。')
-    : t('系统管理员尚未配置可用模型，暂时无法发送消息。请联系管理员完成模型配置。');
+    ? 'Set up or enable a model before starting a chat.'
+    : 'No model is available. Ask an administrator to configure one.';
 
   useEffect(() => {
     if (!auth || !displayedAgent?.id) {
@@ -687,24 +682,24 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
 
   const ensureModelAvailable = useCallback(() => {
     if (modelConfigsLoading) {
-      notify.warning(t('模型配置正在加载，请稍后再发送'));
+      notify.warning('Model configuration is still loading. Please try sending again shortly.');
       return false;
     }
     if (modelConfigsLoadError) {
       setModelConfigsRevision((current) => current + 1);
-      notify.warning(t('正在重新读取模型配置，请稍后再发送'));
+      notify.warning('Reloading model configuration. Please wait before sending.');
       return false;
     }
     if (!selectedModelConfig) {
       if (canConfigureModels) {
         setModelSetupOpen(true);
       } else {
-        notify.warning(t('系统管理员尚未配置可用模型，请联系管理员完成模型配置'));
+        notify.warning(modelSetupNoticeText);
       }
       return false;
     }
     return true;
-  }, [canConfigureModels, modelConfigsLoadError, modelConfigsLoading, selectedModelConfig, t]);
+  }, [canConfigureModels, modelConfigsLoadError, modelConfigsLoading, modelSetupNoticeText, selectedModelConfig]);
 
   const loadAgents = useCallback(async (preferredAgentId?: string) => {
     setAgentsLoaded(false);
@@ -731,7 +726,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     void loadAgents();
   }, [loadAgents]);
 
-  // 团队花名册：用于侧栏团队会话行标明 TL 身份
+  // Resolve team leads for sidebar conversations.
   useEffect(() => {
     let cancelled = false;
     api
@@ -747,7 +742,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     };
   }, [tenantId]);
 
-  // 团队名片统计：任务数 + 黑板条目数，随当前会话 team_id 加载；失败静默为 0
+  // Load task and blackboard counts for the active team.
   const displayedTeamId = currentSession?.team_id || '';
   useEffect(() => {
     if (!displayedTeamId) {
@@ -784,7 +779,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
 
   useEffect(() => {
     if (!invalidDraftAgentId) return;
-    notify.error('Cannot access this agent', {
+    notify.error('You do not have access to this employee.', {
       id: `chat-invalid-draft-agent-${explicitDraftAgentId}`,
       duration: 3000,
     });
@@ -820,8 +815,8 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     return () => window.removeEventListener('ultrarag-enterprise-agent-scope-change', onScopeChange);
   }, [userId]);
 
-  // 进入团队会话（如画廊团队卡片点开即聊）时，把共享作用域同步为 team:{team_id}，
-  // 让管理端导航栏的"当前员工"切换器跟随显示当前团队。
+  // Synchronize team:{team_id} when entering a team conversation.
+  // The admin scope switcher follows the current team.
   useEffect(() => {
     if (embedded) return;
     const teamId = currentSession?.team_id;
@@ -837,10 +832,10 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     if (
       embedded
       || !currentSession?.team_id
-      || /TL 对话/.test(currentSession.title || '')
+      || currentSession.team_conversation_kind === 'tl_chat'
     ) return;
     navigate(`/enterprise/teams/${currentSession.team_id}`, { replace: true });
-  }, [currentSession?.team_id, currentSession?.title, embedded, navigate]);
+  }, [currentSession?.team_id, currentSession?.team_conversation_kind, embedded, navigate]);
 
   useEffect(() => {
     if (!auth) {
@@ -873,7 +868,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           redirectToLogin();
           return;
         }
-        setModelConfigsLoadError(error instanceof Error ? error.message : '模型配置加载失败');
+        setModelConfigsLoadError(error instanceof Error ? error.message : 'Failed to load model configs');
       })
       .finally(() => { if (request.valid) setModelConfigsLoading(false); });
     return () => {
@@ -1185,7 +1180,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         notifyStream();
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '无法提交电脑操作授权');
+      notify.error(error instanceof Error ? error.message : 'Could not answer the Computer Use request');
     }
   }
 
@@ -1249,7 +1244,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
 
   useEffect(() => {
     if (!agentsLoaded || sessionsLoading || !sessionsInitializedRef.current) return;
-    // 团队作用域不在员工过滤项里，但它是合法的会话过滤值，不能重置。
+    // Team scopes are valid conversation filters even when absent from the employee list.
     if (isTeamScope(sessionAgentFilter)) return;
     if (!sessionFilterOptions.some((item) => item.value === sessionAgentFilter)) {
       persistChatSessionAgentFilter('all');
@@ -1317,7 +1312,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         }
       })
       .catch((error) => {
-        notifyRequestError('sessions', error, '会话加载失败');
+        notifyRequestError('sessions', error, 'Failed to load conversation');
       })
       .finally(() => {
         setSessionsLoading(false);
@@ -1355,7 +1350,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           handleMissingSession(id);
           return [];
         }
-        notifyRequestError('messages', error, '消息加载失败');
+        notifyRequestError('messages', error, 'Failed to load message');
         return [];
       });
   }, [clearStreamSlot, getSlot, getStreamSlot, handleMissingSession, notifyRequestError, notifyStore, pruneRealtime, tenantId]);
@@ -1451,7 +1446,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           streamChanged = streamChanged || stream.turnId !== recoveredRunningTurnId || !stream.loading || !stream.phase;
           stream.turnId = recoveredRunningTurnId;
           stream.loading = true;
-          stream.phase = stream.phase || '正在思考';
+          stream.phase = stream.phase || 'Thinking';
           const recoveredTrace = turnTraceRef.current.get(recoveredRunningTurnId);
           const hasVisibleTrace = Boolean(recoveredTrace?.lines.some((line) => (
             !line.provisional && !line.placeholder && Boolean(normalizeMessageText(line.text))
@@ -1481,7 +1476,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           handleMissingSession(id);
           return;
         }
-        notifyRequestError('trace', error, '轨迹加载失败');
+        notifyRequestError('trace', error, 'Failed to load trace');
       });
   }, [getSlot, getStreamSlot, handleMissingSession, notifyRequestError, notifyStore, notifyStream, notifyTrace, tenantId]);
 
@@ -1544,7 +1539,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       .get<HumanHandoffRead[]>(`/api/chat/handoffs?tenant_id=${tenantId}&status=pending`)
       .then(setHandoffs)
       .catch((error) => {
-        notifyRequestError('handoffs', error, '待回答加载失败');
+        notifyRequestError('handoffs', error, 'Failed to load awaiting reply');
       })
       .finally(() => setHandoffsLoading(false));
   }, [auth, notifyRequestError, tenantId]);
@@ -1552,7 +1547,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
   const replyToHandoff = useCallback(async (handoff: HumanHandoffRead, reply: string): Promise<boolean> => {
     try {
       await api.post<HumanHandoffRead>(`/api/chat/handoffs/${handoff.id}/reply`, { tenant_id: tenantId, reply });
-      notify.success('已回复，原会话会继续执行');
+      notify.success('Reply sent. The original conversation will resume.');
       setHandoffs((rows) => rows.filter((item) => item.id !== handoff.id));
       setHandoffReplies((prev) => {
         const next = { ...prev };
@@ -1569,7 +1564,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         redirectToLogin();
         return false;
       }
-      notify.error(error instanceof Error ? error.message : '回复失败');
+      notify.error(error instanceof Error ? error.message : 'Could not send your reply.');
       return false;
     }
   }, [getSlot, loadMessages, loadSessions, loadTraces, redirectToLogin, tenantId]);
@@ -1577,7 +1572,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
   const submitHandoffReply = useCallback((handoff: HumanHandoffRead) => {
     const reply = (handoffReplies[handoff.id] || '').trim();
     if (!reply) {
-      notify.warning('请输入回复内容');
+      notify.warning('Enter your reply');
       return;
     }
     if (!ensureModelAvailable()) return;
@@ -1626,9 +1621,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     const persisted = persistQueuedTurns();
     appendQueuedTurnPreview(turn);
     notifyQueue();
-    notify.info('已加入发送队列');
+    notify.info('Message queued');
     if (!persisted) {
-      notify.warning('排队内容过大，刷新页面后可能无法恢复');
+      notify.warning('The queued content is too large to restore after a page refresh');
     }
   }, [appendQueuedTurnPreview, notifyQueue, persistQueuedTurns]);
 
@@ -1924,7 +1919,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     if (!renameSession) return;
     const title = renameTitle.trim();
     if (!title) {
-      notify.warning('请输入会话名称');
+      notify.warning('Enter a conversation name');
       return;
     }
     const updated = await api.put<ChatSession>(`/api/chat/sessions/${renameSession.id}`, {
@@ -1934,7 +1929,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     setSessions((items) => items.map((item) => (item.id === updated.id ? updated : item)));
     setRenameSession(null);
     setRenameTitle('');
-    notify.success('已重命名');
+    notify.success('Conversation renamed.');
   }, [renameSession, renameTitle, tenantId]);
 
   const requestDelete = useCallback((session: ChatSession) => {
@@ -1955,13 +1950,13 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       if (target.id === sessionId) {
         navigate(CHAT_BASE_PATH);
       }
-      notify.success('已删除');
+      notify.success('Conversation deleted.');
     } catch (error) {
       if (isAuthError(error)) {
         redirectToLogin();
         return;
       }
-      notify.error(error instanceof Error ? error.message : '删除失败');
+      notify.error(error instanceof Error ? error.message : 'Could not delete the conversation.');
     }
   }, [forgetMissingSession, getStreamSlot, navigate, pendingDelete, redirectToLogin, sessionId, tenantId]);
 
@@ -1991,7 +1986,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       upsertTraceLine(cancelledTurnId, {
         id: 'generation_stopped',
         kind: 'decision',
-        text: '用户已停止生成',
+        text: 'Stopped by user',
         state: 'completed',
       });
       finishTrace(cancelledTurnId);
@@ -2050,7 +2045,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         redirectToLogin();
         return;
       }
-      notify.error(error instanceof Error ? error.message : '反馈提交失败');
+      notify.error(error instanceof Error ? error.message : 'Could not submit feedback.');
     }
   }, [redirectToLogin, sessionId, tenantId, updateMessageFeedback]);
 
@@ -2084,13 +2079,13 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         delete next[sessionId];
         return next;
       });
-      notify.success(`定时任务「${saved.title}」已启用`);
+      notify.success(`Scheduled task "${saved.title}" enabled`);
     } catch (error) {
       if (isAuthError(error)) {
         redirectToLogin();
         return;
       }
-      notify.error(error instanceof Error ? error.message : '创建定时任务失败');
+      notify.error(error instanceof Error ? error.message : 'Could not create the scheduled task');
     }
   }, [redirectToLogin, sessionId, tenantId]);
 
@@ -2184,7 +2179,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             id: `skill_state_${skill.skillId}_${skill.state || 'active'}_${stateKey}`,
             kind: 'skill',
             text: `${label} ${skill.name || skill.skillId}`,
-            detail: skill.stepId ? `当前步骤 ${skill.stepId}` : undefined,
+            detail: skill.stepId ? `Current Step ${skill.stepId}` : undefined,
             state: skill.state === 'suspended' ? 'completed' : 'running',
             icon: 'advance',
           });
@@ -2197,7 +2192,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       upsertVisibleTraceLine({
         id: `general_skill_${skillSlug || skillName || 'selected'}`,
         kind: 'skill',
-        text: `选择通用技能 ${skillName || skillSlug || ''}`.trim(),
+        text: `Select General Skill ${skillName || skillSlug || ''}`.trim(),
         detail: skillSlug || undefined,
         state: 'running',
         icon: 'advance',
@@ -2210,7 +2205,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         notifyStream();
         return;
       }
-      const text = typeof item.data.message === 'string' ? item.data.message : '执行通用技能';
+      const text = typeof item.data.message === 'string' ? item.data.message : 'Execute General Skill';
       const code = typeof item.data.code === 'string' ? item.data.code : '';
       const runtime = typeof item.data.runtime === 'string' ? item.data.runtime : '';
       const attempt = typeof item.data.attempt === 'number' || typeof item.data.attempt === 'string'
@@ -2253,7 +2248,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       upsertVisibleTraceLine({
         id: knowledgeTraceLineId(item.data),
         kind: 'knowledge',
-        text: '读取知识库',
+        text: 'Searched the knowledge base',
         detail: knowledgeResultTraceDetail(item.data),
         state: 'completed',
         icon: 'advance',
@@ -2267,11 +2262,11 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         upsertVisibleTraceLine({
           id: `tool_${tool.toolCallId || tool.rawToolName || tool.toolId}`,
           kind: 'tool',
-          text: `${tool.isError ? '工具调用失败' : '调用工具'} ${tool.toolName}`,
+          text: `${tool.isError ? 'Tool call failed' : 'Called tool'}: ${tool.toolName}`,
           detail: toolTraceDetail(tool),
           output: output || undefined,
           outputLanguage: output ? 'json' : undefined,
-          outputTitle: output ? '查看工具结果' : undefined,
+          outputTitle: output ? 'View tool result' : undefined,
           state: tool.isError ? 'failed' : 'completed',
           icon: 'tool',
         });
@@ -2284,10 +2279,10 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       upsertVisibleTraceLine({
         id: `decision_stepping_tool_continuation_${iteration}`,
         kind: 'decision',
-        text: '重新分析',
+        text: 'Reviewed the tool result',
         detail: item.event === 'agent_loop_continued'
-          ? (targetTool ? `决定继续调用 ${targetTool}` : '决定继续调用工具')
-          : '判断无需继续调用工具',
+          ? (targetTool ? `Call ${targetTool} again` : 'Call the tool again')
+          : 'No further tool calls needed',
         state: 'completed',
         icon: 'loading',
       });
@@ -2299,7 +2294,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       upsertVisibleTraceLine({
         id: 'reflection',
         kind: 'decision',
-        text: skipped ? '反思已关闭' : needsRetry ? '反思后继续尝试' : '反思通过',
+        text: skipped ? 'Review skipped' : needsRetry ? 'Retry after review' : 'Review passed',
         detail: reflectionTraceDetail(item.data),
         state: 'completed',
         icon: 'loading',
@@ -2326,9 +2321,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         finishTrace(traceTurnId, true);
       } else if (phase === 'tool' && typeof item.data.tool_name === 'string') {
         const toolCallId = typeof item.data.tool_call_id === 'string' ? item.data.tool_call_id : item.data.tool_name;
-        upsertVisibleTraceLine({ id: `tool_${toolCallId}`, kind: 'tool', text: `正在调用 ${item.data.tool_name}`, state: 'running', icon: 'tool' });
+        upsertVisibleTraceLine({ id: `tool_${toolCallId}`, kind: 'tool', text: `Call ${item.data.tool_name}`, state: 'running', icon: 'tool' });
       } else if (phase === 'routing') {
-        upsertVisibleTraceLine({ id: 'decision_router', kind: 'decision', text: '判断意图', state: 'running', icon: 'judge' });
+        upsertVisibleTraceLine({ id: 'decision_router', kind: 'decision', text: 'Identifying intent', state: 'running', icon: 'judge' });
       } else if (isKnowledgeTracePhase(phase)) {
         upsertVisibleTraceLine({
           id: knowledgeTraceLineId(item.data),
@@ -2344,12 +2339,12 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         upsertVisibleTraceLine({
           id: `decision_stepping_${repairReason}${iteration}`,
           kind: 'decision',
-          text: repairReason === 'main' ? '决定下一步' : '重新分析',
+          text: repairReason === 'main' ? 'Choose the next step' : 'Reassessing the next step',
           state: 'running',
           icon: repairReason === 'main' ? 'advance' : 'loading',
         });
       } else if (phase === 'reflecting') {
-        upsertVisibleTraceLine({ id: 'reflection', kind: 'decision', text: '正在反思', state: 'running', icon: 'loading' });
+        upsertVisibleTraceLine({ id: 'reflection', kind: 'decision', text: 'Review', state: 'running', icon: 'loading' });
       } else if (phase !== 'received') {
         upsertVisibleTraceLine({
           id: `decision_status_${phase}`,
@@ -2502,7 +2497,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         upsertVisibleTraceLine({
           id: 'decision_router',
           kind: 'decision',
-          text: userIntent ? `判断意图 ${userIntent}` : '完成SOP判断',
+          text: userIntent ? `Intent: ${userIntent}` : 'SOP evaluation complete',
           detail: decisionReason || undefined,
           state: 'completed',
         });
@@ -2555,7 +2550,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         id: `scheduled_error_${Date.now()}`,
         turnId: errorTurnId,
         role: 'assistant',
-        content: typeof item.data.message === 'string' ? item.data.message : '定时任务执行失败。',
+        content: typeof item.data.message === 'string' ? item.data.message : 'The scheduled task failed.',
         created_at: new Date().toISOString(),
         isError: true,
       });
@@ -2665,7 +2660,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     );
     stream.turnId = turnId;
     stream.loading = true;
-    stream.phase = stream.phase || '执行中';
+    stream.phase = stream.phase || 'Running';
     stream.accumulated = text;
     stream.relayRecoveryStartedAt = stream.relayRecoveryStartedAt || Date.now();
     stream.relayRecoveryTurnId = turnId;
@@ -2748,8 +2743,8 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             upsertTraceLine(recoveringTurnId, {
               id: 'stream_relay_timeout',
               kind: 'thinking',
-              text: '响应同步超时',
-              detail: '前端已从事件日志持续同步，但服务端没有写入完成事件。',
+              text: 'Timed out while syncing the reply',
+              detail: 'The frontend kept syncing the event log, but the server did not write a completion event.',
               state: 'failed',
               icon: 'loading',
             });
@@ -2758,7 +2753,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
               id: `stream_relay_timeout_${recoveringTurnId}_${Date.now()}`,
               turnId: recoveringTurnId,
               role: 'assistant',
-              content: '本次响应同步超时，请重试发送。',
+              content: 'Response synchronization timed out. Please send again.',
               created_at: new Date().toISOString(),
               isError: true,
             });
@@ -2819,7 +2814,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
               return;
             }
             stream.loading = true;
-            stream.phase = '执行中';
+            stream.phase = 'Running';
             if (hasRenderableStreamingText(stream.accumulated)) {
               updateStreaming(id, stream.accumulated, eventTurnId);
             }
@@ -2874,7 +2869,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         {
           id: uploadKey,
           uploadKey,
-          filename: file.name || '剪贴板文件',
+          filename: file.name || 'Clipboard File',
           content_type: file.type || 'application/octet-stream',
           size: file.size,
           kind: file.type.startsWith('image/') ? 'image' : 'binary',
@@ -2884,7 +2879,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       uploadChatAttachments<ChatAttachmentRead[]>(tenantId, [file], controller.signal)
         .then((items) => {
           const parsed = items[0];
-          if (!parsed) throw new Error('文件解析结果为空');
+          if (!parsed) throw new Error('The file contained no readable text.');
           setComposerAttachments((current) =>
             current.map((item) => (item.uploadKey === uploadKey ? { ...parsed, uploadKey, uploadStatus: 'ready' } : item)),
           );
@@ -2894,7 +2889,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           setComposerAttachments((current) =>
             current.map((item) => (
               item.uploadKey === uploadKey
-                ? { ...item, uploadStatus: 'error', error: error instanceof Error ? error.message : '上传失败' }
+                ? { ...item, uploadStatus: 'error', error: error instanceof Error ? error.message : 'Upload Failed' }
                 : item
             )),
           );
@@ -3009,11 +3004,11 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       },
       created_at: options.queued ? new Date().toISOString() : prepared.createdAt,
     });
-    upsertTraceLine(turnId, { id: 'decision_router', kind: 'decision', text: '判断意图', state: 'running', icon: 'judge', provisional: true });
+    upsertTraceLine(turnId, { id: 'decision_router', kind: 'decision', text: 'Identifying intent', state: 'running', icon: 'judge', provisional: true });
     setCollapsedTraceIds((current) => current.filter((item) => item !== turnId));
     setExpandedTraceIds((current) => (current.includes(turnId) ? current : [...current, turnId]));
     stream.loading = true;
-    stream.phase = '正在思考';
+    stream.phase = 'Thinking';
     setRunningTurn({ sessionId: currentConversationId, turnId });
     notifyStream();
 
@@ -3163,14 +3158,14 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       }
       const targetSessionId = liveConversationId;
       if (!targetSessionId || isDraftConversationKey(targetSessionId)) {
-        appendInterruptedResponse('本次响应连接中断，未能确认服务端会话。请重试发送。');
+        appendInterruptedResponse('The connection was interrupted and the server session could not be confirmed. Please send again.');
         return;
       }
       const activeStream = getStreamSlot(targetSessionId);
       const activeTurnId = activeStream.turnId || turnId;
       activeStream.abortController = null;
       activeStream.loading = true;
-      activeStream.phase = activeStream.phase || '执行中';
+      activeStream.phase = activeStream.phase || 'Running';
       activeStream.turnId = activeTurnId;
       activeStream.relayRecoveryStartedAt = activeStream.relayRecoveryStartedAt || Date.now();
       activeStream.relayRecoveryTurnId = activeTurnId;
@@ -3335,12 +3330,12 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     const resolvedInteractionMode = interactionMode || composerIntent || 'normal';
     if (!activeConversationId) return;
     if (resolvedInteractionMode === 'scheduled_task' && !input.trim()) {
-      notify.warning('请输入要创建的定时任务内容');
+      notify.warning('Enter the scheduled task instructions');
       return;
     }
     if (!input.trim() && readyComposerAttachments.length === 0) return;
     if (uploadingComposerAttachment) {
-      notify.warning('文件还在解析中，请稍后发送');
+      notify.warning('The file is still being parsed. Send again later.');
       return;
     }
     if (!ensureModelAvailable()) return;
@@ -3350,16 +3345,16 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     ));
     if (pendingHandoff) {
       if (resolvedInteractionMode !== 'normal') {
-        notify.warning('待回答会话仅支持发送人工回复');
+        notify.warning('This conversation is waiting for a human reply. Send a text message to continue.');
         return;
       }
       if (readyComposerAttachments.length > 0) {
-        notify.warning('待回答暂不支持附件，请发送文字回复');
+        notify.warning('Attachments are not supported for awaiting replies; send a text reply instead');
         return;
       }
       const reply = input.trim();
       if (!reply) {
-        notify.warning('请输入回复内容');
+        notify.warning('Enter your reply');
         return;
       }
       if (await replyToHandoff(pendingHandoff, reply)) {
@@ -3372,15 +3367,15 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     const activeSession = sessionId ? sessions.find((item) => item.id === sessionId) || null : null;
     if (!isDraftConversation && !activeSession && !optimisticSessionIdsRef.current.has(currentConversationId)) {
       if (sessionsLoading || handoffsLoading) {
-        notify.warning('任务信息还在加载，请稍后再发送');
+        notify.warning('Task details are still loading; try sending again shortly');
       } else {
-        notify.warning('当前账号不能直接向该会话发送消息，请从待回答列表回复');
+        notify.warning('This account cannot message the conversation directly; reply from the Awaiting Reply list');
       }
       return;
     }
     const sessionAgentId = activeSession?.agent_id || activeDraftAgentId || selectedAgentId || displayedAgent?.id || '';
     if (!sessionAgentId) {
-      notify.warning('该任务没有绑定数字员工，请新建任务后再发送');
+      notify.warning('This task has no digital employee assigned. Create a new task before sending.');
       return;
     }
     const prepared: PreparedChatTurn = {
@@ -3407,7 +3402,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       computerTurnIdRef.current || stream.loading || currentSessionRunning
       || sessionReportsRunning || hasQueuedTurnForConversation
     )) {
-      notify.warning('请等当前任务完成后再操作电脑');
+      notify.warning('Wait for the current task to finish before using the desktop');
       return;
     }
     setInput('');

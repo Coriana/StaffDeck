@@ -14,7 +14,7 @@ import httpx
 from openai import OpenAI
 from anthropic import Anthropic
 
-from app.config import get_settings
+from app.config import LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX, get_settings
 from app.db.models import ModelConfig
 from app.llm.model_protocols import ModelApiProtocol
 from app.llm.output_policy import (
@@ -616,8 +616,8 @@ class LLMClient:
                     "previous_output": _preview(text),
                     "parser_error": str(exc),
                     "instruction": (
-                        "上一轮输出不是合法 JSON。请基于原始任务上下文重新输出完整、可解析的 JSON object。"
-                        "字符串内部的双引号必须转义；不要输出 Markdown、解释、代码块或额外文本。"
+                        "The previous response was not valid JSON. Use the original task context and return a complete, parseable JSON object. "
+                        "Escape double quotes inside strings. Do not include Markdown, explanations, code fences or extra text."
                     ),
                 }
         previews = "; ".join(
@@ -667,7 +667,7 @@ class LLMClient:
         ):
             return call_generate_text(
                 system_prompt.rstrip()
-                + "\n\n只返回一个合法 JSON object；不要输出 Markdown、代码围栏、解释或额外文本。",
+                + "\n\nReturn one valid JSON object without Markdown, code fences, explanations or extra text.",
                 user_payload,
             )
         if not json_mode_supported:
@@ -978,7 +978,7 @@ def _request_messages(
             and not isinstance(serialized_payload, _CurrentStageText)
         ):
             current_input = (
-                "本轮输入（仅用于当前调用，不写入对话历史）：\n"
+                "Input for this call only. Do not add it to the conversation history:\n"
                 f"{serialized_payload}"
             )
         messages.append(
@@ -1041,7 +1041,7 @@ def _without_image_parts(messages: list[dict[str, Any]]) -> list[dict[str, Any]]
         message["content"] = text_parts or [
             {
                 "type": "text",
-                "text": "图片参数不受当前模型支持；请改用任务中提供的沙箱文件路径。",
+                "text": "This model does not accept images. Use the sandbox file path supplied with the task.",
             }
         ]
     return stripped
@@ -1073,8 +1073,7 @@ def _image_parameter_unsupported(exc: BaseException) -> bool:
         "image parameter",
         "vision",
         "multimodal",
-        "图片",
-        "图像",
+        "image",
     )
     unsupported_markers = (
         "not support",
@@ -1084,8 +1083,6 @@ def _image_parameter_unsupported(exc: BaseException) -> bool:
         "invalid parameter",
         "unknown parameter",
         "not allowed",
-        "不支持",
-        "无效参数",
     )
     return any(marker in detail for marker in image_markers) and any(
         marker in detail for marker in unsupported_markers
@@ -1147,9 +1144,7 @@ def _request_tokens(messages: list[dict[str, Any]]) -> int:
 
 def _is_history_summary_message(message: dict[str, Any]) -> bool:
     content = _content_text(message.get("content")).lstrip()
-    return content.startswith(
-        ("历史的信息可以被总结为：", "近期的历史信息总结为：")
-    )
+    return content.startswith((LONG_SUMMARY_PREFIX, MEDIUM_SUMMARY_PREFIX))
 
 
 def _is_turn_stage_message(message: dict[str, Any]) -> bool:
@@ -1228,7 +1223,7 @@ def _trim_request_text(text: str, byte_budget: int) -> str:
     encoded = text.encode("utf-8")
     if len(encoded) <= byte_budget:
         return text
-    marker = "\n...<输入超过 32k，已省略中间部分>...\n"
+    marker = "\n...<Input exceeds 32K. Middle section omitted.>...\n"
     marker_bytes = len(marker.encode("utf-8"))
     available = max(8, byte_budget - marker_bytes)
     head_size = int(available * 0.7)
@@ -1723,7 +1718,7 @@ def _project_context_messages(
                 {
                     "role": role,
                     "content": [
-                        {"type": "text", "text": content or "（用户上传了图片附件）"},
+                        {"type": "text", "text": content or " (User uploaded photo attachments)"},
                         *images,
                     ],
                 }
@@ -1817,7 +1812,7 @@ def _project_messages_from_context(context: Any) -> list[dict[str, Any]]:
                 {
                     "role": role,
                     "content": [
-                        {"type": "text", "text": content or "（用户上传了图片附件）"},
+                        {"type": "text", "text": content or " (User uploaded photo attachments)"},
                         *images,
                     ],
                 }

@@ -57,7 +57,7 @@ def _text_frame(**overrides) -> dict:
             "chattype": "single",
             "from": {"userid": "zhangsan"},
             "msgtype": "text",
-            "text": {"content": "你好"},
+            "text": {"content": "Hello"},
         },
     }
     body = frame["body"]
@@ -148,7 +148,7 @@ def test_access_tokens_are_cached_per_binding_and_revision() -> None:
     assert calls == ["secret-first", "secret-second", "secret-first"]
 
 
-# ---------- 帧归一化 ----------
+# ---------- Frame normalization ----------
 
 
 def test_normalize_text_frame() -> None:
@@ -157,17 +157,17 @@ def test_normalize_text_frame() -> None:
     assert inbound.channel == "wecom"
     assert inbound.event_id == "msg_1"
     assert inbound.from_user_id == "zhangsan"
-    assert inbound.text == "你好"
+    assert inbound.text == "Hello"
     assert inbound.is_group is False
     assert inbound.external_conv_id == "wecom_p2p_zhangsan"
     assert inbound.context_token == "zhangsan"
 
 
 def test_normalize_voice_frame_uses_transcript() -> None:
-    frame = _text_frame(msgtype="voice", text=None, voice={"content": "我下午三点到"})
+    frame = _text_frame(msgtype="voice", text=None, voice={"content": "I’m free on Wednesday afternoon"})
     inbound = normalize_wecom_frame(frame)
     assert inbound is not None
-    assert inbound.text == "我下午三点到"
+    assert inbound.text == "I’m free on Wednesday afternoon"
 
 
 def test_normalize_image_and_file_frames() -> None:
@@ -217,14 +217,14 @@ def test_normalize_mixed_frame_extracts_text_and_image() -> None:
                             "aeskey": "image-key",
                         },
                     },
-                    {"msgtype": "text", "text": {"content": "图片里是什么"}},
+                    {"msgtype": "text", "text": {"content": "What’s in the picture"}},
                 ]
             },
         )
     )
 
     assert inbound is not None
-    assert inbound.text == "图片里是什么"
+    assert inbound.text == "What’s in the picture"
     assert inbound.attachments[0].kind == "image"
 
 
@@ -247,7 +247,7 @@ def test_url_download_uses_content_disposition_filename(monkeypatch) -> None:
 
     def run_coroutine_threadsafe(coroutine, _loop):
         coroutine.close()
-        return SimpleNamespace(result=lambda timeout: (b"# document", "项目文档.md"))
+        return SimpleNamespace(result=lambda timeout: (b"# document", "Item documents.md"))
 
     monkeypatch.setattr(app.channels, "get_wecom_stream_manager", lambda: manager)
     monkeypatch.setattr(
@@ -259,7 +259,7 @@ def test_url_download_uses_content_disposition_filename(monkeypatch) -> None:
     data = WeComAdapter().download_media(binding, attachment)
 
     assert data == b"# document"
-    assert attachment.filename == "项目文档.md"
+    assert attachment.filename == "Item documents.md"
 
 
 def test_file_message_with_image_bytes_is_promoted_to_image(monkeypatch) -> None:
@@ -342,7 +342,7 @@ def test_normalize_group_frame() -> None:
     frame = _text_frame(
         chatid="wrQoP7CwAAA",
         chattype="group",
-        **{"from": {"userid": "zhangsan", "name": "张三"}},
+        **{"from": {"userid": "zhangsan", "name": "Sam Lee"}},
     )
     inbound = normalize_wecom_frame(frame)
     assert inbound is not None
@@ -350,40 +350,40 @@ def test_normalize_group_frame() -> None:
     assert inbound.conv_key == "wrQoP7CwAAA"
     assert inbound.external_conv_id == "wecom_group_wrQoP7CwAAA"
     assert inbound.context_token == "wrQoP7CwAAA"
-    assert inbound.sender_name == "张三"
+    assert inbound.sender_name == "Sam Lee"
 
 
-@pytest.mark.parametrize("mention", ["@StaffDeck", "@机器人", "<@bot-id>"])
+@pytest.mark.parametrize("mention", ["@StaffDeck", "@Assistant", "<@bot-id>"])
 def test_normalize_group_frame_strips_leading_bot_mention(mention: str) -> None:
     frame = _text_frame(
         chatid="wr_group",
         chattype="group",
-        text={"content": f"{mention} /帮助"},
+        text={"content": f"{mention} /help"},
     )
     inbound = normalize_wecom_frame(frame)
     assert inbound is not None
-    assert inbound.text == "/帮助"
+    assert inbound.text == "/help"
 
 
 def test_normalize_single_frame_preserves_leading_mention() -> None:
     inbound = normalize_wecom_frame(
-        _text_frame(text={"content": "@StaffDeck /帮助"})
+        _text_frame(text={"content": "@StaffDeck /help"})
     )
     assert inbound is not None
-    assert inbound.text == "@StaffDeck /帮助"
+    assert inbound.text == "@StaffDeck /help"
 
 
 def test_normalize_drops_self_and_invalid_frames() -> None:
     self_frame = _text_frame(**{"from": {"userid": "aib_bot1"}})
     assert is_self_frame(self_frame) is True
     assert normalize_wecom_frame(self_frame) is None
-    # 非受信媒体 URL 不进入附件处理。
+    # Exclude media URLs from untrusted hosts.
     image_frame = _text_frame(msgtype="image", text=None, image={"url": "x"})
     assert normalize_wecom_frame(image_frame) is None
-    # 缺 msgid/req_id
+    # Missing msgid or req_id.
     no_id = _text_frame(msgid=None, headers={})
     assert normalize_wecom_frame(no_id) is None
-    # 缺发送者
+    # Missing sender.
     no_sender = _text_frame(**{"from": {}})
     assert normalize_wecom_frame(no_sender) is None
 
@@ -647,9 +647,9 @@ def test_send_mentions_original_group_sender(monkeypatch) -> None:
                 "context_token": "group_chat_1",
                 "is_group": True,
                 "reply_to_user_id": "zhangsan",
-                "reply_quote": {"sender_name": "张三", "text": "转人工"},
+                "reply_quote": {"sender_name": "Sam Lee", "text": "Hand off to a person"},
             },
-            "人工回复内容",
+            "Manual Response",
         )
     finally:
         loop.call_soon_threadsafe(loop.stop)
@@ -659,7 +659,7 @@ def test_send_mentions_original_group_sender(monkeypatch) -> None:
             "group_chat_1",
             {
                 "msgtype": "markdown",
-                "markdown": {"content": "> 张三：转人工\n\n人工回复内容"},
+                "markdown": {"content": "> Sam Lee: Hand off to a person\n\nManual Response"},
             },
         )
     ]
@@ -686,8 +686,8 @@ def test_stream_reply_updates_one_stream_and_finishes() -> None:
     }
     reply = WeComStreamReply(binding, frame, (client, loop))
     try:
-        reply.on_delta("你好")
-        reply.on_delta("，世界")
+        reply.on_delta("Hello")
+        reply.on_delta(", world")
         assert reply.finish() is True
     finally:
         loop.call_soon_threadsafe(loop.stop)
@@ -695,12 +695,12 @@ def test_stream_reply_updates_one_stream_and_finishes() -> None:
     assert client.sent
     assert client.sent[-2][1] == {
         "stream_id": "staffdeck:binding-1:incoming-1:progress",
-        "content": "✅ 流程已结束",
+        "content": "✅ Processing complete",
         "finish": True,
     }
     assert client.sent[-1][1] == {
         "stream_id": "staffdeck:binding-1:incoming-1:answer",
-        "content": "你好，世界",
+        "content": "Hello, world",
         "finish": True,
     }
     assert {
@@ -712,9 +712,9 @@ def test_stream_reply_updates_one_stream_and_finishes() -> None:
 
 
 def test_split_wecom_text_respects_utf8_mobile_limit() -> None:
-    chunks = _split_wecom_text("年假余额查询" * 500)
+    chunks = _split_wecom_text("Annual leave balance queries" * 500)
     assert len(chunks) > 1
-    assert "".join(chunks) == "年假余额查询" * 500
+    assert "".join(chunks) == "Annual leave balance queries" * 500
     assert all(len(chunk.encode("utf-8")) <= 1800 for chunk in chunks)
 
 
@@ -735,7 +735,7 @@ def test_stream_reply_marks_failed_when_sdk_rejects_update() -> None:
         (client, loop),
     )
     try:
-        reply.on_delta("失败")
+        reply.on_delta("Failed")
         assert reply.finish() is False
         assert reply.failed is True
     finally:
@@ -755,8 +755,8 @@ def test_stream_reply_renders_safe_progress_events() -> None:
         (client, loop),
     )
     try:
-        reply.on_event("capability_started", {"tool_display_name": "查询订单"})
-        reply.on_delta("结果已整理")
+        reply.on_event("capability_started", {"tool_display_name": "Query orders"})
+        reply.on_delta("The results are sorted")
         assert reply.finish() is True
     finally:
         loop.call_soon_threadsafe(loop.stop)
@@ -766,10 +766,10 @@ def test_stream_reply_renders_safe_progress_events() -> None:
         for item in client.sent
         if item[1].get("stream_id", "").endswith(":progress")
     )
-    assert "调用工具：查询订单…" in progress_content
-    assert "结果已整理" not in progress_content
+    assert "Calling tool: Query orders…" in progress_content
+    assert "The results are sorted" not in progress_content
     final_content = client.sent[-1][1]["content"]
-    assert final_content == "结果已整理"
+    assert final_content == "The results are sorted"
 
 
 def test_stream_reply_renders_intent_skill_and_capability_names() -> None:
@@ -778,33 +778,33 @@ def test_stream_reply_renders_intent_skill_and_capability_names() -> None:
     reply._step_names = {}
     reply._tool_names = {}
     assert reply._event_message(
-        "router_decision_created", {"user_intent": "查询订单状态"}
-    ) == "✅ 已判断意图：查询订单状态"
+        "router_decision_created", {"user_intent": "Query order status"}
+    ) == "✅ Intent: Query order status"
     assert reply._event_message(
-        "skill_started", {"skill_name": "订单查询流程"}
-    ) == "⏳ 进入流程：订单查询流程…"
+        "skill_started", {"skill_name": "Order query process"}
+    ) == "⏳ Starting workflow: Order query process…"
     assert reply._event_message(
-        "skill_step_changed", {"to_step_name": "核对订单信息"}
-    ) == "⏳ 推进流程：核对订单信息…"
+        "skill_step_changed", {"to_step_name": "Reconcile order information"}
+    ) == "⏳ Next step: Reconcile order information…"
     assert reply._event_message(
-        "tool_call_started", {"toolName": "订单查询能力", "arguments": {"order_id": "secret"}}
-    ) == "⏳ 调用工具：订单查询能力…"
+        "tool_call_started", {"toolName": "Order query capacity", "arguments": {"order_id": "secret"}}
+    ) == "⏳ Calling tool: Order query capacity…"
     assert reply._event_message(
-        "tool_call_finished", {"toolName": "订单查询能力", "success": True}
-    ) == "✅ 能力调用完成：订单查询能力"
-    reply._skill_names = {"skill_leave_balance_query": "查询年假余额"}
-    reply._step_names = {"skill_leave_balance_query": {"step_1": "核对员工身份"}}
-    reply._tool_names = {"leave.get_balance": "查询假期余额"}
+        "tool_call_finished", {"toolName": "Order query capacity", "success": True}
+    ) == "✅ Capability call completed: Order query capacity"
+    reply._skill_names = {"skill_leave_balance_query": "Query annual leave balances"}
+    reply._step_names = {"skill_leave_balance_query": {"step_1": "Checking employee identity"}}
+    reply._tool_names = {"leave.get_balance": "Ask for leave balance"}
     assert reply._event_message(
         "skill_started", {"to_skill_id": "skill_leave_balance_query"}
-    ) == "⏳ 进入流程：查询年假余额…"
+    ) == "⏳ Starting workflow: Query annual leave balances…"
     assert reply._event_message(
         "task_frame_started",
         {"skill_id": "skill_leave_balance_query", "step_id": "step_1"},
-    ) == "⏳ 正在处理：核对员工身份…"
+    ) == "⏳ Processing: Checking employee identity…"
     assert reply._event_message(
         "tool_call_started", {"name": "leave.get_balance"}
-    ) == "⏳ 调用工具：查询假期余额…"
+    ) == "⏳ Calling tool: Ask for leave balance…"
 
 
 def test_group_stream_reply_keeps_one_event_driven_progress_line() -> None:
@@ -818,20 +818,20 @@ def test_group_stream_reply_keeps_one_event_driven_progress_line() -> None:
     reply = WeComStreamReply(binding, frame, (client, loop))
     try:
         assert reply._animation_enabled is False
-        reply.on_event("skill_started", {"skill_name": "订单查询流程"})
-        reply.on_event("task_frame_started", {"name": "核对订单信息"})
-        assert reply._progress == [("status", "⏳ 正在处理：核对订单信息…")]
+        reply.on_event("skill_started", {"skill_name": "Order query process"})
+        reply.on_event("task_frame_started", {"name": "Reconcile order information"})
+        assert reply._progress == [("status", "⏳ Processing: Reconcile order information…")]
 
-        reply.on_delta("结果已整理")
-        reply.on_event("tool_call_started", {"name": "查询订单"})
-        assert reply._progress == [("status", "⏳ 正在处理：核对订单信息…")]
-        assert reply._render_content().endswith("结果已整理")
+        reply.on_delta("The results are sorted")
+        reply.on_event("tool_call_started", {"name": "Query orders"})
+        assert reply._progress == [("status", "⏳ Processing: Reconcile order information…")]
+        assert reply._render_content().endswith("The results are sorted")
     finally:
         reply.abort()
         loop.call_soon_threadsafe(loop.stop)
 
 
-# ---------- StreamManager 生命周期 ----------
+# ---------- StreamManager lifecycle ----------
 
 
 class FakeWSClient:
@@ -894,7 +894,7 @@ def test_stream_manager_ingress_requires_credentials() -> None:
 
     manager.ensure_binding(binding_id)
     time.sleep(0.3)
-    # 缺凭证:线程直接退出,不创建 client
+    # Without credentials, exit the thread before creating a client.
     assert fake.connect_calls == 0
     assert manager.get_stream(binding_id) is None
 
@@ -960,9 +960,9 @@ def test_frame_handler_returns_immediately_without_blocking(monkeypatch) -> None
     started = time.monotonic()
     fake.emit_local("message", _text_frame())
     elapsed = time.monotonic() - started
-    # handler 只入队:loop 线程不被 process_inbound 阻塞,立即返回继续心跳
+    # Enqueue work immediately so process_inbound cannot block the heartbeat.
     assert elapsed < 0.5
-    # 消息随后仍在 worker 线程被完整处理
+    # The worker thread still processes the complete message.
     assert _wait_for(lambda: len(processed) == 1, timeout=5.0)
     manager.stop_binding(binding_id)
 
@@ -988,7 +988,7 @@ def test_inbound_messages_are_processed_in_order(monkeypatch) -> None:
 
     fake.emit_local("message", _text_frame(msgid="msg_first"))
     assert first_started.wait(timeout=5.0)
-    # 第一条还在处理时投入第二条:单 worker 保证顺序
+    # A single worker preserves ordering when the second message arrives mid-processing.
     fake.emit_local("message", _text_frame(msgid="msg_second"))
     assert _wait_for(lambda: len(processed) == 2, timeout=5.0)
     assert processed == ["msg_first", "msg_second"]
@@ -1219,7 +1219,7 @@ def test_reconcile_does_not_stop_stream_while_revision_initializes(monkeypatch) 
     assert manager.wait_binding_stopped(binding_id, timeout_seconds=5.0)
 
 
-# ---------- intake 集成(企微会话/身份/路由) ----------
+# ---------- WeCom intake: sessions, identity and routing ----------
 
 
 class RecordingAgentLoop:
@@ -1259,7 +1259,7 @@ def test_wecom_p2p_inbound_full_chain() -> None:
         assert chat_session.channel_binding_id == binding_id
         user = db.get(User, chat_session.user_id)
         assert user.username == channel_username("tenant_demo", "wecom", "zhangsan", "aib_bot1")
-        assert user.display_name == "企业微信用户 zhangsan"
+        assert user.display_name == "WeCom user zhangsan"
         assert user.source == "wecom"
         event = db.exec(select(ChannelInboundEvent)).one()
         assert event.status == "done"
@@ -1274,17 +1274,17 @@ def test_wecom_group_inbound_uses_sender_name_prefix() -> None:
         msgid="msg_g1",
         chatid="wr_group1",
         chattype="group",
-        **{"from": {"userid": "zhangsan", "name": "张三"}},
+        **{"from": {"userid": "zhangsan", "name": "Sam Lee"}},
     )
     inbound = normalize_wecom_frame(frame)
     assert process_inbound(binding, inbound, db_engine=engine) is True
     request = RecordingAgentLoop.calls[0]
-    assert request.message.startswith("[发送者: 张三]\n")
+    assert request.message.startswith("[Sender: Sam Lee]\n")
 
     with Session(engine) as db:
         chat_session = db.get(ChatSession, request.session_id)
         assert chat_session.external_conv_id == "wecom_aib_bot1_group_wr_group1"
-        # 群聊回复投递到群 chatid
+        # Send the reply to the group's chatid.
         assert chat_session.channel_target_json["to_user_id"] == "wr_group1"
         group_user = db.get(User, chat_session.user_id)
         assert group_user.username == channel_username(
@@ -1295,8 +1295,8 @@ def test_wecom_group_inbound_uses_sender_name_prefix() -> None:
 def test_wecom_switch_command_routes_agents() -> None:
     engine = _test_engine()
     with Session(engine) as db:
-        db.add(AgentProfile(id="agent_1", tenant_id="tenant_demo", name="行政", metadata_json={}))
-        db.add(AgentProfile(id="agent_2", tenant_id="tenant_demo", name="财务", metadata_json={}))
+        db.add(AgentProfile(id="agent_1", tenant_id="tenant_demo", name="Administration", metadata_json={}))
+        db.add(AgentProfile(id="agent_2", tenant_id="tenant_demo", name="Finance", metadata_json={}))
         db.commit()
     binding_id = _seed_wecom_binding(engine)
     with Session(engine) as db:
@@ -1311,9 +1311,9 @@ def test_wecom_switch_command_routes_agents() -> None:
         db.commit()
     binding = _load_binding(engine, binding_id)
 
-    cmd = normalize_wecom_frame(_text_frame(msgid="msg_c1", text={"content": "/切换 财务"}))
+    cmd = normalize_wecom_frame(_text_frame(msgid="msg_c1", text={"content": "/switch Finance"}))
     assert process_inbound(binding, cmd, db_engine=engine) is False
-    msg = normalize_wecom_frame(_text_frame(msgid="msg_c2", text={"content": "报销流程?"}))
+    msg = normalize_wecom_frame(_text_frame(msgid="msg_c2", text={"content": "Reimbursement process?"}))
     assert process_inbound(binding, msg, db_engine=engine) is True
     assert RecordingAgentLoop.calls[-1].agent_id == "agent_2"
 
@@ -1352,7 +1352,7 @@ def _seed_api_users(engine) -> dict[str, User]:
             AgentProfile(
                 id="agent_1",
                 tenant_id="tenant_demo",
-                name="客服员工",
+                name="Client service staff",
                 metadata_json={"owner_user_id": owner.id},
             )
         )
@@ -1469,7 +1469,7 @@ def test_channel_meta_endpoint() -> None:
     )
     assert response.status_code == 200
     rows = {item["channel"]: item for item in response.json()}
-    assert rows["wechat"]["name"] == "微信"
+    assert rows["wechat"]["name"] == "WeChat"
     assert rows["wechat"]["setup"] == "qrcode"
     assert "typing" in rows["wechat"]["capabilities"]
     wecom = rows["wecom"]
@@ -1479,7 +1479,7 @@ def test_channel_meta_endpoint() -> None:
     assert fields["secret"]["secret"] is True
 
 
-# ---------- connected 状态对账 ----------
+# ---------- Reconciling connection status ----------
 
 
 class _ConnectedFakeClient(FakeWSClient):
@@ -1490,7 +1490,7 @@ class _ConnectedFakeClient(FakeWSClient):
 
 def test_reconcile_aligns_connected_from_sdk_truth() -> None:
     engine = _test_engine()
-    binding_id = _seed_wecom_binding(engine)  # connected 默认 False
+    binding_id = _seed_wecom_binding(engine)  # The connected flag defaults to False.
     fake = _ConnectedFakeClient(is_connected=True)
     manager = WeComStreamManager(db_engine=engine, client_factory=lambda bot_id, secret: fake)
     manager.ensure_binding(binding_id)
@@ -1499,7 +1499,7 @@ def test_reconcile_aligns_connected_from_sdk_truth() -> None:
     manager.reconcile_once()
     assert _load_binding(engine, binding_id).connected is True
 
-    # 实况翻转后,下一轮对账回 False
+    # Reconciliation resets the flag after a disconnect.
     fake.is_connected = False
     manager.reconcile_once()
     assert _load_binding(engine, binding_id).connected is False
@@ -1510,7 +1510,7 @@ def test_reconcile_marks_not_running_binding_disconnected() -> None:
     engine = _test_engine()
     binding_id = _seed_wecom_binding(engine, connected=True)
     manager = WeComStreamManager(db_engine=engine, client_factory=lambda bot_id, secret: FakeWSClient())
-    # 不真正拉起线程,直接验证未运行分支
+    # Test the stopped branch without starting a thread.
     manager.ensure_binding = lambda binding_id: None
 
     manager.reconcile_once()
@@ -1534,13 +1534,13 @@ def test_reconcile_skips_write_when_connected_unchanged(monkeypatch) -> None:
 
     monkeypatch.setattr(Session, "commit", counting_commit)
     manager.reconcile_once()
-    # DB 与 SDK 实况一致:_set_connected 内部无变化不写库
+    # Skip the database update if its status already matches the SDK.
     assert commits["count"] == 0
     assert _load_binding(engine, binding_id).connected is True
     manager.stop_binding(binding_id)
 
 
-# ---------- 重配凭证真正重启 ingress ----------
+# ---------- Restarting the stream when credentials change ----------
 
 
 def test_wecom_credentials_change_restarts_stream_with_new_client() -> None:
@@ -1559,7 +1559,7 @@ def test_wecom_credentials_change_restarts_stream_with_new_client() -> None:
     assert _wait_for(lambda: manager.get_stream(binding_id) is not None)
     first = created[0][2]
 
-    # 换凭证:stop+wait 后旧 stream 退出,新 client 以新凭证接管
+    # Wait for the old stream to stop before starting a client with the new credentials.
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
         binding.credentials_enc = encrypt_channel_secret("secret_2")
@@ -1589,17 +1589,18 @@ def test_wecom_endpoint_restart_flow_via_spy_manager(monkeypatch) -> None:
     observed_sessions: list[Session] = []
 
     class SpyManager:
-        def stop_binding(self, bid):
+        def pause_binding(self, bid):
             assert observed_sessions
             assert observed_sessions[-1].in_transaction() is False
-            calls.append(f"stop:{bid}")
+            calls.append(f"pause:{bid}")
 
         def wait_binding_stopped(self, bid, timeout_seconds=5.0):
             calls.append(f"wait:{bid}")
             return True
 
-        def ensure_binding(self, bid):
-            calls.append(f"ensure:{bid}")
+        def resume_binding(self, bid, *, start=True):
+            assert start
+            calls.append(f"resume:{bid}")
 
     monkeypatch.setattr(app.channels, "get_wecom_stream_manager", lambda: SpyManager())
     monkeypatch.setattr(channels_api, "channel_services_enabled", lambda: True)
@@ -1616,8 +1617,7 @@ def test_wecom_endpoint_restart_flow_via_spy_manager(monkeypatch) -> None:
         headers=_auth(users["owner"]),
     )
     assert response.status_code == 200
-    # stop → wait → start 顺序
-    assert calls == [f"stop:{binding_id}", f"wait:{binding_id}", f"ensure:{binding_id}"]
+    assert calls == [f"pause:{binding_id}", f"wait:{binding_id}", f"resume:{binding_id}"]
 
 
 def test_wecom_credentials_rejects_bot_change_without_stopping_ingress(monkeypatch) -> None:
@@ -1653,7 +1653,7 @@ def test_wecom_credentials_rejects_bot_change_without_stopping_ingress(monkeypat
     )
 
     assert response.status_code == 400
-    assert "删除后重新创建绑定" in response.json()["detail"]
+    assert "delete and recreate this binding" in response.json()["detail"]
     assert calls == []
     with Session(engine) as db:
         binding = db.get(ChannelBinding, binding_id)
@@ -2055,7 +2055,7 @@ def test_delete_rejects_while_durable_turn_is_running(monkeypatch) -> None:
     assert deleted.status_code == 204
 
 
-# ---------- worker 退役收尾与群 chatid 降级 ----------
+# ---------- Worker shutdown and missing group IDs ----------
 
 
 def test_worker_retirement_and_reconcile_rebuild(monkeypatch) -> None:
@@ -2080,7 +2080,7 @@ def test_worker_retirement_and_reconcile_rebuild(monkeypatch) -> None:
     fake.emit_local("message", _text_frame(msgid="msg_slow"))
     assert started.wait(timeout=5.0)
 
-    # 长任务中 stop:join 超时 → retired 置位,worker 完成当前条后自动退出清理
+    # A join timeout retires the worker. It cleans up after finishing its current job.
     manager.stop_binding(binding_id)
     state = manager._streams.get(binding_id)
     assert not manager.wait_binding_stopped(binding_id, timeout_seconds=0.2)
@@ -2089,10 +2089,10 @@ def test_worker_retirement_and_reconcile_rebuild(monkeypatch) -> None:
     release.set()
     assert _wait_for(lambda: not (state.worker and state.worker.is_alive()))
     assert processed == ["msg_slow"]
-    # 退出路径已从注册表清除死 state,无残留
+    # The worker removes its state from the registry on exit.
     assert manager._streams.get(binding_id) is None
 
-    # 下轮 reconcile 正常重建且只有一份 state
+    # The next reconciliation recreates exactly one worker state.
     manager.reconcile_once()
     assert _wait_for(lambda: manager.get_stream(binding_id) is not None)
     assert len(list(manager._streams.values())) == 1
@@ -2106,18 +2106,18 @@ def test_group_without_chatid_degrades_to_p2p_with_warning(caplog) -> None:
     with caplog.at_level(logging.WARNING, logger="app.channels.adapters.wecom"):
         inbound = normalize_wecom_frame(frame)
     assert inbound is not None
-    # chattype=group 但缺 chatid:降级私聊,不退化为"每人一个群会话"
+    # Without chatid, fall back to a direct chat instead of a separate group per sender.
     assert inbound.is_group is False
     assert inbound.external_conv_id == "wecom_p2p_zhangsan"
-    assert any("缺少 chatid" in record.message for record in caplog.records)
+    assert any("Missing WeCom group chatid" in record.message for record in caplog.records)
 
-    # 有 chatid 的群形态不变
+    # Keep the group conversation when chatid is available.
     group = normalize_wecom_frame(_text_frame(chatid="wr_1", chattype="group"))
     assert group is not None and group.is_group is True
     assert group.external_conv_id == "wecom_group_wr_1"
 
 
-# ---------- 断开超时主动告警 ----------
+# ---------- Alerts for prolonged disconnections ----------
 
 
 def _seed_disconnect_alert_binding(engine, *, age_minutes: float) -> str:
@@ -2161,7 +2161,7 @@ def test_disconnect_timeout_alerts_once_and_clears_on_reconnect() -> None:
     binding_id = _seed_disconnect_alert_binding(engine, age_minutes=20)
     manager = WeComStreamManager(db_engine=engine, client_factory=lambda bot_id, secret: FakeWSClient())
 
-    # 阻止 reconcile 热拉起线程,专注告警判定
+    # Suppress the automatic restart so only the alert logic runs.
     manager.ensure_binding = lambda binding_id: None  # noqa: E731
     manager.reconcile_once()
 
@@ -2170,19 +2170,19 @@ def test_disconnect_timeout_alerts_once_and_clears_on_reconnect() -> None:
             select(ChannelDelivery).where(ChannelDelivery.kind == "admin_alert")
         ).all()
         assert len(alerts) == 1
-        assert "断开超过 15 分钟" in alerts[0].text
+        assert "disconnected for more than 15 minutes" in alerts[0].text
         assert alerts[0].target_json["to_user_id"] == "owner_uid"
         config = db.get(ChannelBinding, binding_id).config_json
         assert config["disconnect_alerted_at"]
 
-        # 防重复:再次 reconcile 不再告警
+        # Repeated reconciliation must not duplicate the alert.
         manager.reconcile_once()
         assert (
             db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "admin_alert")).all()
             == alerts
         )
 
-        # 重连:清除告警标记并记录 last_connected_at,允许下次断连再告警
+        # Reconnection updates last_connected_at and allows a new alert on the next outage.
         manager._set_connected(binding_id, True)
         binding = db.get(ChannelBinding, binding_id)
         assert binding.connected is True

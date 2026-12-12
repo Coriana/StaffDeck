@@ -96,7 +96,7 @@ def clear_my_memories(
 
 
 def _call_memory(db: Session, tenant_id: str, agent_id: str | None, call, actor_id: str, local):
-    """记忆模块的拒绝/不可用要按 HTTP 状态返回，否则 ModuleSdkError 会冒成 500。"""
+    """Map memory module rejections and service failures to their corresponding HTTP status codes."""
     from staffdeck_harness.contracts.errors import ModuleSdkError, PermissionDenied
     from staffdeck_harness.memory import for_staff
 

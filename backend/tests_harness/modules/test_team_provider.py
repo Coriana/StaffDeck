@@ -1,4 +1,4 @@
-"""Module tests: ``team.provider`` (团队协作) — TeamProviderModule over the legacy team planner context."""
+"""Module tests: ``team.provider`` (Team collaboration) — TeamProviderModule over the legacy team planner context."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from staffdeck_harness.modules.taxonomy import tree
 from .conftest import FakeSettings
 
 MODULE_ID = "team.provider"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -39,7 +39,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 def team(db) -> Team:
     row = Team(id="team1", tenant_id="t1", name="Support", owner_user_id="u1")
     db.add(row)
-    db.add(AgentProfile(id="a2", tenant_id="t1", name="Researcher", status="active", description="查资料", metadata_json={"capabilities": ["search", " ", "search", "summarize"]}))
+    db.add(AgentProfile(id="a2", tenant_id="t1", name="Researcher", status="active", description="Search Knowledge", metadata_json={"capabilities": ["search", " ", "search", "summarize"]}))
     db.add(AgentProfile(id="a3", tenant_id="t1", name="Retired", status="archived", metadata_json={}))
     db.add(AgentProfile(id="a_t2", tenant_id="t2", name="Foreign", status="active", metadata_json={}))
     db.add(TeamMember(team_id="team1", agent_id="a1", role="leader"))
@@ -68,8 +68,8 @@ def test_manifest_team_provider(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "staff.team" and d["enabled"] is True and d["source"] == "builtin"
-    assert d["name"] == "团队协作"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Team collaboration"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["team.delegate/v1"] and d["requires"] == [] and d["hooks"] == []
     assert d["policy_actions"] == ["team.delegate/v1"]
@@ -117,7 +117,7 @@ def test_provider_team_provider_planner_context(module, db, team):
     # archived, foreign-tenant and dangling members are dropped; capabilities are trimmed, de-duplicated, description first
     assert [(m.agent_id, m.name, m.role) for m in ctx.members] == [("a1", "Agent One", "leader"), ("a2", "Researcher", "member")]
     assert ctx.members[0].capabilities == []
-    assert ctx.members[1].capabilities == ["查资料", "search", "summarize"]
+    assert ctx.members[1].capabilities == ["Search Knowledge", "search", "summarize"]
     assert ctx.model_dump()["members"][1]["agent_id"] == "a2"
 
 

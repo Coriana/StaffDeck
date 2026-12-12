@@ -68,22 +68,22 @@ class ScriptedModel:
         text = json.dumps(body.get("messages") or [], ensure_ascii=False)
         cid = f"chatcmpl-{len(self.requests)}"
         if '"phase": "TurnPlanner"' in text or "TurnPlanner" in text and "output_contract" in text:
-            plan = {"decision": "answer_only", "confidence": 0.9, "user_intent": "询问退货期限", "reason": "咨询，无匹配 SOP", "task_frames": [{"kind": "conversation", "decision": "answer_only", "user_intent": "询问退货期限", "requirements": ["回答退货期限"]}], "task_updates": []}
+            plan = {"decision": "answer_only", "confidence": 0.9, "user_intent": "Check the return window", "reason": "This is a policy question. No SOP applies.", "task_frames": [{"kind": "conversation", "decision": "answer_only", "user_intent": "Check the return window", "requirements": ["Explain how long the customer has to return an item."]}], "task_updates": []}
             return [_chunk(cid, {"role": "assistant", "content": json.dumps(plan, ensure_ascii=False)}), _chunk(cid, {}, "stop", {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15})]
         has_tool_result = any(m.get("role") == "tool" for m in body.get("messages") or [])
         tools = {t["function"]["name"] for t in body.get("tools") or [] if isinstance(t, dict) and t.get("function")}
         if any(m.get("role") == "tool" and m.get("tool_call_id") == "call_fin" for m in body.get("messages") or []):
-            return [_chunk(cid, {"role": "assistant", "content": "已完成。"}), _chunk(cid, {}, "stop")]
+            return [_chunk(cid, {"role": "assistant", "content": "Completed."}), _chunk(cid, {}, "stop")]
         if not has_tool_result and "mcp__staffdeck__knowledge_search" in tools:
-            args = json.dumps({"query": "退货期限"}, ensure_ascii=False)
+            args = json.dumps({"query": "Return policy"}, ensure_ascii=False)
             return [
                 _chunk(cid, {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_kb", "type": "function", "function": {"name": "mcp__staffdeck__knowledge_search", "arguments": ""}}]}),
                 _chunk(cid, {"tool_calls": [{"index": 0, "id": None, "function": {"name": getattr(self, 'continuation_name', None), "arguments": args}}]}),
                 _chunk(cid, {}, "tool_calls", {"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}),
             ]
         if has_tool_result:
-            return [_chunk(cid, {"role": "assistant", "content": "自签收之日起 7 天内可无理由退货 [1]。"}), _chunk(cid, {}, "stop")]
-        return [_chunk(cid, {"role": "assistant", "content": "好的。"}), _chunk(cid, {}, "stop")]
+            return [_chunk(cid, {"role": "assistant", "content": "You can return an item for any reason within 7 days of delivery [1]."}), _chunk(cid, {}, "stop")]
+        return [_chunk(cid, {"role": "assistant", "content": "Okay."}), _chunk(cid, {}, "stop")]
 
 
 class _ModelHandler(BaseHTTPRequestHandler):
@@ -166,14 +166,14 @@ def _seed(db: Session, model_base: str) -> tuple[AgentProfile, User]:
     user = User(id="user_1", tenant_id="tenant_demo", username="alice", role="member", password_hash="x")
     db.add(user)
     db.add(ModelConfig(id="model_1", tenant_id="tenant_demo", name="Fake", provider="openai_compatible", base_url=model_base, api_key_encrypted=encrypt_secret("fake-key"), model="fake", is_default=True, enabled=True))
-    agent = AgentProfile(id="agent_1", tenant_id="tenant_demo", name="客服小助", description="电商客服", status="active", harness_max_actions=10, metadata_json={"owner_user_id": "user_1"})
+    agent = AgentProfile(id="agent_1", tenant_id="tenant_demo", name="KIDSAI", description="Online store support", status="active", harness_max_actions=10, metadata_json={"owner_user_id": "user_1"})
     db.add(agent)
-    db.add(KnowledgeBase(id="kb_1", tenant_id="tenant_demo", name="售后政策", status="active", metadata_json={"scope": "agent_private"}))
+    db.add(KnowledgeBase(id="kb_1", tenant_id="tenant_demo", name="Returns and exchanges", status="active", metadata_json={"scope": "agent_private"}))
     db.commit()
-    doc = KnowledgeDocument(id="doc_1", tenant_id="tenant_demo", knowledge_base_id="kb_1", filename="policy.md", file_type="md", title="退货政策", status="ready")
+    doc = KnowledgeDocument(id="doc_1", tenant_id="tenant_demo", knowledge_base_id="kb_1", filename="policy.md", file_type="md", title="Return policy", status="ready")
     db.add(doc)
     db.commit()
-    KnowledgeService(db).replace_document_content(doc, "# 退货政策\n\n自签收之日起 7 天内可无理由退货。\n", title="退货政策", status="ready")
+    KnowledgeService(db).replace_document_content(doc, "# Return policy\n\nYou can return an item for any reason within 7 days of delivery.\n", title="Return policy", status="ready")
     ensure_private_resource_binding(db, "tenant_demo", "agent_1", "knowledge_base", "kb_1")
     db.commit()
     return agent, user
@@ -194,7 +194,7 @@ def test_unknown_engine_tools_are_visible_and_stop_after_three_attempts(db, fake
     monkeypatch.setattr(model, 'reply', reply)
     agent, user = _seed(db, base)
     response = AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id='tenant_demo', agent_id=agent.id,
-        user_id=user.id, message='退货期限是几天？', channel='web', client_turn_id='unknown-tool-test'))
+        user_id=user.id, message='How long do I have to return an item?', channel='web', client_turn_id='unknown-tool-test'))
     rows = db.exec(select(AgentEvent).where(AgentEvent.session_id == response.session_id)).all()
     frames = [row.payload_json for row in rows if row.event_type == 'task_frame_finished']
     failures = [row.payload_json for row in rows if row.event_type == 'harness_tool_result']
@@ -210,7 +210,7 @@ def test_sealed_turn_on_real_engine_with_scripted_model(db: Session, fake_model,
     model.continuation_name = continuation_name
     agent, user = _seed(db, base)
     loop = AgentLoop(db)
-    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="退货期限是几天？", channel="web", client_turn_id="turn-1")
+    req = ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id, message="How long do I have to return an item?", channel="web", client_turn_id="turn-1")
     resp = loop.handle_turn(req)
     assert resp.runtime_error_code is None, resp.reply
     assert "7" in resp.reply and "[1]" in resp.reply, resp.reply
@@ -262,20 +262,20 @@ def test_real_engine_repairs_bad_tool_json_without_replaying_business_action(db,
             return original(body)
         phase_calls.append(body)
         cid = f"json-{len(phase_calls)}"
-        repairing = "上一条工具请求因参数 JSON/schema 无效" in text
+        repairing = "The previous tool call failed JSON or schema validation before execution." in text
         submitted = any(m.get("role") == "tool" and m.get("tool_call_id") == "fixed-call" for m in body.get("messages", []))
         if submitted:
-            return [_chunk(cid, {"role":"assistant", "content":"提交成功。"}), _chunk(cid, {}, "stop")]
+            return [_chunk(cid, {"role":"assistant", "content":"The task succeeded."}), _chunk(cid, {}, "stop")]
         if len(phase_calls) == 1 or repairing:
             args = json.dumps({"tool_id":tool.id,"arguments":{"value":"once"}}) if repairing else '{"tool_id":'
             return [_chunk(cid, {"role":"assistant","tool_calls":[{"index":0,"id":"fixed-call" if repairing else "bad-call",
                 "type":"function","function":{"name":"mcp__staffdeck__tool_invoke","arguments":args}}]}), _chunk(cid, {}, "tool_calls")]
-        return [_chunk(cid, {"role":"assistant", "content":"参数错误，无法提交。"}), _chunk(cid, {}, "stop")]
+        return [_chunk(cid, {"role":"assistant", "content":"I could not submit the request because the arguments were invalid."}), _chunk(cid, {}, "stop")]
     model.reply = scripted
     response = AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id=user.tenant_id, agent_id=agent.id,
-        user_id=user.id, message="请提交 once", client_turn_id="json-repair"))
+        user_id=user.id, message="Please submit once", client_turn_id="json-repair"))
     assert response.runtime_error_code is None, response.reply
-    assert any("上一条工具请求因参数 JSON/schema 无效" in json.dumps(r, ensure_ascii=False) for r in phase_calls)
+    assert any("The previous tool call failed JSON or schema validation before execution." in json.dumps(r, ensure_ascii=False) for r in phase_calls)
     tasks = db.exec(select(ExternalBusinessTask)).all()
     if detached:
         assert len(tasks) == 1 and tasks[0].status == "queued"
@@ -323,15 +323,15 @@ def test_async_sop_waits_then_resumes_same_checkpoint_without_resubmission(db, f
         text = json.dumps(body.get("messages", []), ensure_ascii=False)
         done = "ASYNC-COMPLETE-NONCE" in text
         name = "submit_step_result" if done else "tool_invoke"
-        args = {"status":"completed", "reply_fragment":"ASYNC-COMPLETE-NONCE 已完成"} if done else {"tool_id":tool.id,"arguments":{}}
+        args = {"status":"completed", "reply_fragment":"ASYNC-COMPLETE-NONCE Completed"} if done else {"tool_id":tool.id,"arguments":{}}
         if any(m.get("role")=="tool" and m.get("tool_call_id")=="finish-async" for m in body.get("messages", [])):
-            return [_chunk("end", {"content":"ASYNC-COMPLETE-NONCE 已完成"}), _chunk("end", {}, "stop")]
+            return [_chunk("end", {"content":"ASYNC-COMPLETE-NONCE Completed"}), _chunk("end", {}, "stop")]
         return [_chunk("async", {"tool_calls":[{"index":0,"id":"finish-async" if done else "submit-async","type":"function",
             "function":{"name":"mcp__staffdeck__"+name,"arguments":json.dumps(args)}}]}), _chunk("async", {}, "tool_calls")]
     model.reply = reply
     def turn(index, sid=None):
         return AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id=user.tenant_id, agent_id=agent.id,
-            user_id=user.id, session_id=sid, message="继续", client_turn_id=f"async-turn-{index}"))
+            user_id=user.id, session_id=sid, message="Continue", client_turn_id=f"async-turn-{index}"))
     first = turn(1)
     assert first.runtime_error_code is None, first.reply
     frame = db.exec(select(HarnessTaskFrameRecord).where(HarnessTaskFrameRecord.session_id==first.session_id)).one()
@@ -408,9 +408,9 @@ def test_real_engine_uses_external_staff_and_catalog_without_local_resource_rows
     ref = ResourceRef("agent", "remote-agent", "tenant_demo", {"owner_user_id": user.id})
     kb_ref = ResourceRef("knowledge_base", "remote-kb", "tenant_demo",
                          {"binding_status": "active", "private_to_agent": True})
-    composition = StaffComposition("tenant_demo", "remote-agent", "Remote staff", False, "active", "客服",
+    composition = StaffComposition("tenant_demo", "remote-agent", "Remote staff", False, "active", "Customer service",
         {"default": "model_1"}, SessionPolicy(),
-        (CapabilityBindingView("knowledge_base", "remote-kb", "install-kb", kb_ref, "售后政策",
+       (CapabilityBindingView("knowledge_base", "remote-kb", "install-kb", kb_ref, "Returns and exchanges",
             metadata={"provider_module_id": "sealed.knowledge", "resource_digest": "kb-v1"}),),
         (), (), None, (), ref)
     calls = []
@@ -429,12 +429,12 @@ def test_real_engine_uses_external_staff_and_catalog_without_local_resource_rows
     class Catalog:
         def resolve(self, context, resource_type, resource_id, operation):
             assert (resource_type, resource_id) == ("knowledge_base", "remote-kb")
-            return ResourceDescriptor(kb_ref, "售后政策", operation, digest="kb-v1")
+            return ResourceDescriptor(kb_ref, "Returns and exchanges", operation, digest="kb-v1")
 
     class Knowledge:
         def invoke(self, context, inv):
             calls.append(inv.context.agent_id)
-            return ModuleResult.ok({"text": "自签收之日起 7 天内可无理由退货。"})
+            return ModuleResult.ok({"text": "You can return an item for any reason within 7 days of delivery."})
 
     plugin = ModuleType("sealed_sources_plugin")
     def register(registry, ctx):
@@ -463,7 +463,7 @@ def test_real_engine_uses_external_staff_and_catalog_without_local_resource_rows
     monkeypatch.setattr(LocalResourceCatalog, "resolve", forbidden)
     from app.api.chat import chat_turn
     response = chat_turn(ChatTurnRequest(tenant_id="tenant_demo", agent_id="remote-agent",
-        user_id=user.id, message="退货期限是几天？", channel="web", client_turn_id="external-turn"),
+        user_id=user.id, message="How long do I have to return an item?", channel="web", client_turn_id="external-turn"),
         current_user=user, db=db)
     assert response.runtime_error_code is None, response.reply
     assert "7" in response.reply and calls == ["remote-agent"]
@@ -488,7 +488,7 @@ def test_web_sse_entry_projects_only_public_reply_before_completion(db, fake_mod
             if "TurnPlanner" in json.dumps(body.get("messages"), ensure_ascii=False):
                 return original(body)
             model.requests.append(body)
-            text = json.dumps({"action": "finish", "status": "awaiting_user", "reply_fragment": "请补充订单日期。", "slot_updates": {}}, ensure_ascii=False)
+            text = json.dumps({"action": "finish", "status": "awaiting_user", "reply_fragment": "When did you place your order?", "slot_updates": {}}, ensure_ascii=False)
             return [_chunk("native", {"content": c}) for c in text] + [_chunk("native", {}, "stop")]
 
         model.reply = reply
@@ -496,7 +496,7 @@ def test_web_sse_entry_projects_only_public_reply_before_completion(db, fake_mod
     monkeypatch.setattr(chat, "_schedule_session_title_summary", lambda *a, **k: None)
     response = chat.chat_stream(ChatTurnRequest(
         tenant_id="tenant_demo", agent_id=agent.id, user_id=user.id,
-        message="退货期限是几天？", channel="web", client_turn_id="web-stream-regression",
+        message="How long do I have to return an item?", channel="web", client_turn_id="web-stream-regression",
     ), current_user=user, db=db)
 
     async def consume():
@@ -525,7 +525,7 @@ def test_web_sse_entry_projects_only_public_reply_before_completion(db, fake_mod
     finished = next(r for r in rows if r.event_type == "task_frame_finished")
     assert deltas
     if native:
-        assert public == "请补充订单日期。"
+        assert public == "When did you place your order?"
         assert len(deltas) == 1
     else:
         assert min(r.created_at for r in deltas) < finished.created_at
@@ -541,7 +541,7 @@ def test_web_stream_projects_computer_approval_without_recording_it(db, fake_mod
     agent, user = _seed(db, base)
     tenant_id, user_id = user.tenant_id, user.id
     turn_id = "web-computer-approval"
-    approval = {"id": "approval-id", "message": "允许临时测试窗口？"}
+    approval = {"id": "approval-id", "message": "Allow Temporary Test Window?"}
     pending = approval
 
     def lookup(turn):
@@ -553,7 +553,7 @@ def test_web_stream_projects_computer_approval_without_recording_it(db, fake_mod
     monkeypatch.setattr(chat, "_schedule_session_title_summary", lambda *a, **k: None)
     response = chat.chat_stream(ChatTurnRequest(
         tenant_id=tenant_id, agent_id=agent.id, user_id="ignored-input",
-        message="退货期限是几天？", channel="web", client_turn_id=turn_id, use_computer=True,
+        message="How long do I have to return an item?", channel="web", client_turn_id=turn_id, use_computer=True,
     ), current_user=user, db=db)
 
     async def approvals_from_stream():
@@ -594,8 +594,8 @@ def test_real_engine_interrupts_unavailable_capability_loop_and_keeps_checkpoint
 
     model.reply = unavailable
     response = AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id,
-        user_id=user.id, message="执行模拟任务", channel="web", client_turn_id="stuck-loop"))
-    assert "暂停自动重试" in response.reply
+        user_id=user.id, message="Run the simulated task.", channel="web", client_turn_id="stuck-loop"))
+    assert "Automatic retries are paused." in response.reply
     assert response.runtime_error_code is None
     assert len(model.requests) <= 5, "do not burn 32 model calls on an unavailable operation"
     assert not db.exec(select(HarnessInvocationRecord)).all(), "no external business action was executed"
@@ -618,14 +618,14 @@ def test_image_turn_uses_v3_for_planning_and_execution_without_legacy_fallback(d
     encoded = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     data_url = "data:image/png;base64," + encoded
     response = AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id="tenant_demo", agent_id=agent.id,
-        user_id=user.id, message="根据这张图片回答问题", channel="web", client_turn_id="image-v3",
+        user_id=user.id, message="Answer the question from this picture", channel="web", client_turn_id="image-v3",
         attachments=[ChatAttachmentRead(id="image1", filename="pixel.png", kind="image", content_type="image/png",
                                        size=len(base64.b64decode(encoded)), data_url=data_url)]))
     assert response.runtime_error_code is None, response.reply
     assert len(model.requests) >= 2
     phase_requests = [request for request in model.requests if any(
         marker in json.dumps(request["messages"], ensure_ascii=False)
-        for marker in ("TurnPlanner", "平台系统工具")
+        for marker in ("TurnPlanner", "StaffDeck system tools")
     )]
     assert len(phase_requests) >= 2
     for index, request in enumerate(phase_requests):
@@ -706,15 +706,15 @@ class ContinuityModel:
         text = json.dumps(messages, ensure_ascii=False)
         # The engine also appends a role=user runtime-policy snapshot. Select the actual SD
         # execution input, not whichever auxiliary context block happens to be last.
-        user = next((m for m in reversed(messages) if m.get("role") == "user" and "# 本次用户输入" in json.dumps(m.get("content", ""), ensure_ascii=False)), {})
+        user = next((m for m in reversed(messages) if m.get("role") == "user" and "# Current user input" in json.dumps(m.get("content", ""), ensure_ascii=False)), {})
         current = json.dumps(user.get("content", ""), ensure_ascii=False)
         tools = {t["function"]["name"] for t in body.get("tools", [])}
         if messages and messages[-1].get("role") == "tool":
-            return [_chunk("done", {"role": "assistant", "content": "已提交。"}), _chunk("done", {}, "stop")]
+            return [_chunk("done", {"role": "assistant", "content": "Submitted."}), _chunk("done", {}, "stop")]
         is_sop = "mcp__staffdeck__submit_step_result" in tools
         if "SECOND_INPUT" in current:
             assert "NONCE-731" in text, "prior execution context was lost"
-            self.restored.append("恢复的执行上下文" in current)
+            self.restored.append("Recovered execution context" in current)
             status, reply = "completed", "confirmed NONCE-731"
         elif "OTHER_SOP" in current:
             assert "NONCE-731" not in text, "another SOP's history leaked"
@@ -777,7 +777,7 @@ def test_sop_tool_receipt_survives_next_node_serialization(db, fake_model, monke
             answer = raw if submission_mode=='repair_exhausted' or (
                 submission_mode in {'resume_repair','resume_legacy'} and not resumed) else raw.replace(': reply', ': "reply"')
             return [_chunk('repaired',{'role':'assistant','content':answer}),_chunk('repaired',{},'stop')]
-        actual=next((m for m in reversed(messages) if m.get("role")=="user" and "# 本次用户输入" in str(m.get("content"))),{})
+        actual=next((m for m in reversed(messages) if m.get("role")=="user" and "# Current user input" in str(m.get("content"))),{})
         current=json.dumps(actual.get("content",""),ensure_ascii=False).replace('\\','')
         final_node="SERIALIZED-RECEIPT-REPLY-NODE" in current
         script_trace.append({"final_node":final_node,"roles":[m.get("role") for m in messages],
@@ -803,10 +803,10 @@ def test_sop_tool_receipt_survives_next_node_serialization(db, fake_model, monke
         if any(m.get("role")=="tool" and m.get("tool_call_id")=="tool-call" for m in messages):
             if submission_mode == 'supervised_exhaust' and not supervised:
                 supervised.append(True)
-                return [_chunk('stop-before-submit',{'content':'已获得执行结果。'}),_chunk('stop-before-submit',{},'stop')]
-            if (submission_mode == 'pause_then_repair' and bad_submissions
-                    and '当前 SOP 业务执行结果已保留，只修正步骤完成 JSON' not in json.dumps(messages,ensure_ascii=False)):
-                return [_chunk('pause',{'content':'结果 JSON 格式错误。'}),_chunk('pause',{},'stop')]
+                return [_chunk('stop-before-submit',{'content':'The tool returned a result.'}),_chunk('stop-before-submit',{},'stop')]
+            # The dedicated repair phase is handled above, before any tool dispatch.
+            if submission_mode == 'pause_then_repair' and bad_submissions:
+                return [_chunk('pause',{'content':'The result is not valid JSON.'}),_chunk('pause',{},'stop')]
             if submission_mode in {'exhaust','supervised_exhaust','repair_exhausted','resume_repair','resume_legacy'} or (submission_mode in {'repair','pause_then_repair'} and not bad_submissions):
                 bad_submissions.append(True)
                 chunks=call("mcp__staffdeck__submit_step_result",{},"bad-submit-"+str(len(bad_submissions)))
@@ -825,7 +825,7 @@ def test_sop_tool_receipt_survives_next_node_serialization(db, fake_model, monke
         assert frame.result_json['error']['code'] == 'SOP_RESULT_REPAIR_EXHAUSTED'
         assert 'real-receipt' in json.dumps(db.get(HarnessAgentLoopRecord,frame.agent_loop_id).checkpoint_json)
         assert calls == [tool.name]
-        assert '能力绑定' not in response.reply and '补充信息' not in response.reply
+        assert 'capability binding' not in response.reply and 'Additional information' not in response.reply
         assert len(repair_requests)==2, 'Counter exhaustion must enter dedicated Runtime repair'
         if submission_mode=='repair_exhausted':
             return
@@ -842,7 +842,7 @@ def test_sop_tool_receipt_survives_next_node_serialization(db, fake_model, monke
                 target_skill_id=sop.skill_id,target_step_id='invoke')]))
         resumed.append(True)
         response=AgentLoop(db).handle_turn(ChatTurnRequest(tenant_id=user.tenant_id,agent_id=agent.id,user_id=user.id,
-            session_id=response.session_id,message='继续修正结果',client_turn_id='resume-result-only'))
+            session_id=response.session_id,message='Continue correcting the result.',client_turn_id='resume-result-only'))
         assert len(repair_requests)==3
     if submission_mode in {'exhaust','supervised_exhaust','pause_then_repair'}:
         assert len(repair_requests)==1
@@ -1129,7 +1129,7 @@ def test_guarded_sop_stops_after_ambiguous_write_without_trying_a_second_tool(db
             for message in body.get("messages", []) if message.get("role") == "tool"
         }
         if "alternate-call" in results:
-            return [_chunk("end", {"content": "等待核对"}), _chunk("end", {}, "stop")]
+            return [_chunk("end", {"content": "Pending verification"}), _chunk("end", {}, "stop")]
         attempted = "original-call" in results
         call = {"index": 0, "id": "alternate-call" if attempted else "original-call",
                 "type": "function", "function": {
@@ -1141,7 +1141,7 @@ def test_guarded_sop_stops_after_ambiguous_write_without_trying_a_second_tool(db
     model.reply = reply
     response = AgentLoop(db).handle_turn(ChatTurnRequest(
         tenant_id=user.tenant_id, agent_id=agent.id, user_id=user.id,
-        message="提交审批", client_turn_id="guarded-turn",
+        message="Submit the request for approval.", client_turn_id="guarded-turn",
     ))
     assert response.runtime_error_code is None, response.reply
     assert sends == ["guarded-submit"]
@@ -1150,4 +1150,5 @@ def test_guarded_sop_stops_after_ambiguous_write_without_trying_a_second_tool(db
     assert db.get(ChatSession, response.session_id).status == "handoff"
     assert db.exec(select(HarnessTaskFrameRecord)).one().status == "handoff"
     assert db.exec(select(HarnessInvocationRecord)).one().status == "outcome_unknown"
-    assert "可能已执行" in response.reply
+    assert "may already have taken effect" in response.reply
+    assert "paused until the owner verifies the result" in response.reply

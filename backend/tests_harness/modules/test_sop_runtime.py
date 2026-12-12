@@ -1,4 +1,4 @@
-"""Module tests for ``sop.runtime`` (流程执行推进, kind T, slot runtime.sop).
+"""Module tests for ``sop.runtime`` (Process implementation advances, kind T, slot runtime.sop).
 
 The provider builds the independent SOP lifecycle and preserves a storage accessor.
 """
@@ -19,7 +19,7 @@ from staffdeck_harness.modules.registry import ModuleRegistry, discover_and_inst
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "sop.runtime"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -56,7 +56,7 @@ def test_manifest_sop_runtime(registry, module):
     assert m.kind.value == "T"
     assert item.slot is SlotName.RUNTIME_SOP
     assert m.attaches_to == (SlotName.RUNTIME_SOP,)
-    assert m.provides_operations == ("sop.lifecycle/v1",)
+    assert m.provides_operations == ("sop.lifecycle/v2",)
     assert m.requires_operations == ()
     assert m.policy_actions == ("sop.execute/v1",)
     assert m.hooks == ()
@@ -64,8 +64,8 @@ def test_manifest_sop_runtime(registry, module):
     assert item.provider.module_id == MODULE_ID
 
     d = _described(registry)
-    assert d["name"] == "流程执行推进"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Workflow execution"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["contract_version"] == "v1"
     assert d["enabled"] is True

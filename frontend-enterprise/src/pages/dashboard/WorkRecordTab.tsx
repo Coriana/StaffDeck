@@ -18,6 +18,7 @@ import capabilityTasks from '../../assets/staffdeck/capabilityTasks.png';
 import capabilityTools from '../../assets/staffdeck/capabilityTools.png';
 import StaffdeckIcon from '../../components/StaffdeckIcon';
 import { staffdeckDisplayText } from '../../employee';
+import { formatCount } from '@/lib/utils';
 import type {
   AgentProfileRead,
   AgentWorkRecordEventRead,
@@ -101,57 +102,57 @@ export default function WorkRecordTab({
   const capabilityCards = [
     {
       route: '/enterprise/knowledge',
-      title: '知识库',
+      title: 'Knowledge Bases',
       tone: 'knowledge',
       count: activeKnowledge.length,
-      body: activeKnowledge.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || '暂无知识库',
+      body: activeKnowledge.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || 'No knowledge bases',
       icon: <IconCapFolder className={capabilityGlyphClass} />,
       dark: false,
     },
     {
       route: '/enterprise/general-skills',
-      title: '技能',
+      title: 'Skills',
       tone: 'skill',
       count: activeGeneralSkills.length,
-      body: activeGeneralSkills.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || '暂无启用技能',
+      body: activeGeneralSkills.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || 'No skills enabled',
       icon: <IconCapMagicWand className={capabilityGlyphClass} />,
       dark: false,
     },
     {
       route: '/enterprise/skills',
-      title: 'SOP',
+      title: 'SOPs',
       tone: 'sop',
       count: activeSkills.length,
-      body: activeSkills.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || '暂无启用 SOP',
+      body: activeSkills.slice(0, 3).map((item) => staffdeckDisplayText(item.name)).join(' / ') || 'No SOPs enabled',
       icon: <IconCapClipboard className={capabilityGlyphClass} />,
       dark: false,
     },
     {
       route: '/enterprise/tools',
-      title: '工具',
+      title: 'Tools',
       tone: 'tools',
       count: activeTools.length,
-      body: activeTools.slice(0, 3).map((item) => staffdeckDisplayText(item.display_name || item.name)).join(' / ') || '暂无启用工具',
+      body: activeTools.slice(0, 3).map((item) => staffdeckDisplayText(item.display_name || item.name)).join(' / ') || 'No tools enabled',
       icon: <IconCapBriefcase className={capabilityGlyphClass} />,
       dark: true,
       illustration: capabilityTools,
     },
     {
       route: '/enterprise/scheduled-tasks',
-      title: '定时任务',
+      title: 'Scheduled Tasks',
       tone: 'tasks',
       count: activeScheduledTasks.length,
-      body: activeScheduledTasks.slice(0, 2).map((item) => staffdeckDisplayText(item.title)).join(' / ') || '暂无启用定时任务',
+      body: activeScheduledTasks.slice(0, 2).map((item) => staffdeckDisplayText(item.title)).join(' / ') || 'No scheduled tasks enabled',
       icon: <IconProfileAlarm className={capabilityGlyphClass} />,
       dark: true,
       illustration: capabilityTasks,
     },
     {
       route: `/enterprise/feedback?agent_id=${encodeURIComponent(selectedAgent.id)}`,
-      title: '对话日志',
+      title: 'Conversation Logs',
       tone: 'logs',
       count: conversationCount,
-      body: staffdeckDisplayText(employeeSessions[0]?.summary || employeeSessions[0]?.last_agent_question || '暂无对话任务'),
+      body: staffdeckDisplayText(employeeSessions[0]?.summary || employeeSessions[0]?.last_agent_question || 'No conversation summary'),
       icon: <IconProfileCalendar className={capabilityGlyphClass} />,
       dark: true,
       illustration: capabilityLogs,
@@ -160,7 +161,7 @@ export default function WorkRecordTab({
     const key = ['knowledge', 'generalSkills', 'skills', 'tools', 'tasks', 'sessions'][index];
     const state = panelStates[key] || 'ready';
     return { ...item, key, state, count: state === 'ready' ? item.count : '—',
-      body: state === 'error' ? '加载失败，请重试' : state === 'loading' ? '加载中' : item.body };
+      body: state === 'error' ? 'Failed to load. Please retry.' : state === 'loading' ? 'Loading' : item.body };
   });
 
   const growthItems = growthTimeline(activeSkills, activeGeneralSkills, activeTools);
@@ -168,16 +169,16 @@ export default function WorkRecordTab({
   return (
     <section className="relative flex w-full min-w-0 max-w-full mt-[-2px] flex-col gap-[24px] overflow-hidden rounded-[18px] shadow-[0_20px_42px_rgba(21,26,38,0.045)] bg-white p-[14px] *:min-w-0 min-[521px]:p-[18px] in-data-[theme=dark]:border-[#343741] in-data-[theme=dark]:bg-[#202126] in-data-[theme=dark]:text-[#f0f2f6]">
       <div className="flex w-full items-stretch gap-[16px]">
-        <ClickableMetric label="对话次数" value={metric('sessions', conversationCount)} onClick={goToLogs} />
-        <ClickableMetric label="反馈次数" value={metric('feedback', feedbackCount)} onClick={goToLogs} />
-        <ClickableMetric label="好评率" value={metric('feedback', positiveRate)} suffix={panelStates.feedback === 'error' || panelStates.feedback === 'loading' ? '' : '%'} tone="positive" onClick={goToLogs} />
-        <ClickableMetric label="差评率" value={metric('feedback', negativeRate)} suffix={panelStates.feedback === 'error' || panelStates.feedback === 'loading' ? '' : '%'} tone="negative" onClick={goToLogs} />
+        <ClickableMetric label="Conversations" value={metric('sessions', conversationCount)} onClick={goToLogs} />
+        <ClickableMetric label="Feedback" value={metric('feedback', feedbackCount)} onClick={goToLogs} />
+        <ClickableMetric label="Positive Rate" value={metric('feedback', positiveRate)} suffix={panelStates.feedback === 'error' || panelStates.feedback === 'loading' ? '' : '%'} tone="positive" onClick={goToLogs} />
+        <ClickableMetric label="Negative Rate" value={metric('feedback', negativeRate)} suffix={panelStates.feedback === 'error' || panelStates.feedback === 'loading' ? '' : '%'} tone="negative" onClick={goToLogs} />
       </div>
       <ActivityTimeline events={activityEvents} />
       <div className="flex w-full min-w-0 max-w-full flex-col gap-[10px] mt-[20px]">
         <div className="inline-flex items-center gap-[6px] self-start text-[14px] capitalize leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
           <IconGrowthArrow className="size-[14px] shrink-0" />
-          成长记录
+          Capability History
         </div>
         {growthItems.length ? (
           <div className="relative w-full min-w-0 max-w-full overflow-x-auto">
@@ -201,7 +202,7 @@ export default function WorkRecordTab({
             </div>
           </div>
         ) : (
-          <div className="employee-memory-empty">暂无成长轨迹</div>
+          <div className="employee-memory-empty">No growth history</div>
         )}
       </div>
       <div className="w-full min-w-0 max-w-full overflow-x-auto">
@@ -298,7 +299,6 @@ type TrackEvent = { time: number; name: string };
 type TimelineTrackConfig = {
   key: string;
   label: string;
-  unit: string;
   dot: string;
   bar: string;
 };
@@ -306,43 +306,37 @@ type TimelineTrackConfig = {
 const TIMELINE_TRACKS: TimelineTrackConfig[] = [
   {
     key: 'chat',
-    label: '对话',
-    unit: '次对话',
+    label: 'Conversations',
     dot: ACTIVITY_DOT.chat,
     bar: 'bg-[#e8f0ff] in-data-[theme=dark]:bg-[#1d2c47]',
   },
   {
     key: 'task',
-    label: '定时任务',
-    unit: '个任务',
+    label: 'Scheduled tasks',
     dot: ACTIVITY_DOT.task,
     bar: 'bg-[#fff1e3] in-data-[theme=dark]:bg-[#3a2c1a]',
   },
   {
     key: 'sop',
-    label: '新增SOP',
-    unit: '个 SOP',
+    label: 'SOPs added',
     dot: ACTIVITY_DOT.sop,
     bar: 'bg-[#e9f7ef] in-data-[theme=dark]:bg-[#173a29]',
   },
   {
     key: 'tool',
-    label: '新增工具',
-    unit: '个工具',
+    label: 'Tools added',
     dot: ACTIVITY_DOT.tool,
     bar: 'bg-[#f1ecff] in-data-[theme=dark]:bg-[#2c2544]',
   },
   {
     key: 'knowledge',
-    label: '新增知识',
-    unit: '个知识',
+    label: 'Knowledge bases added',
     dot: ACTIVITY_DOT.knowledge,
     bar: 'bg-[#e2f6f9] in-data-[theme=dark]:bg-[#123037]',
   },
   {
     key: 'skill',
-    label: '新增技能',
-    unit: '个技能',
+    label: 'Skills added',
     dot: ACTIVITY_DOT.skill,
     bar: 'bg-[#fde8f1] in-data-[theme=dark]:bg-[#3d1e2e]',
   },
@@ -407,7 +401,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
             type="button"
             onClick={() => shift(-1)}
             className="flex size-[14px] items-center justify-center text-[#464c5e] transition-colors hover:text-[#18181a] in-data-[theme=dark]:text-[#c9cede]"
-            aria-label="上一个周期"
+            aria-label="Previous period"
           >
             <TimelineChevron direction="left" />
           </button>
@@ -421,7 +415,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
             type="button"
             onClick={() => shift(1)}
             className="flex size-[14px] items-center justify-center text-[#464c5e] transition-colors hover:text-[#18181a] in-data-[theme=dark]:text-[#c9cede]"
-            aria-label="下一个周期"
+            aria-label="Next period"
           >
             <TimelineChevron direction="right" />
           </button>
@@ -449,7 +443,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
       ) : mode === 'week' ? (
         <WeekCalendar anchor={anchor} itemsByDay={itemsByDay} />
       ) : activeTracks.length === 0 ? (
-        <TimelineEmptyState text="当日暂无活动记录" />
+        <TimelineEmptyState text="No activity for the day" />
       ) : (
         <div className="flex min-h-[178px] w-full flex-col gap-[16px]">
           <div className="relative flex flex-1 w-full flex-col justify-center overflow-hidden rounded-[20px] px-[12px] py-[16px]">
@@ -471,7 +465,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
                             style={{ left: `${segment.left}%`, width: `${segment.width}%` }}
                           >
                             <span className={`size-[6px] shrink-0 rounded-full ${track.dot}`} />
-                            <span className="truncate text-[10px] leading-none capitalize text-[#464c5e] in-data-[theme=dark]:text-[#f0f2f6]">
+                            <span className="truncate text-[10px] leading-none text-[#464c5e] in-data-[theme=dark]:text-[#f0f2f6]">
                               {label}
                             </span>
                           </div>
@@ -483,8 +477,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
                               {track.label}
                             </span>
                             <span className="text-[11px] text-[#858b9c]">
-                              共{segment.count}
-                              {track.unit}
+                              Total: {segment.count}
                             </span>
                           </div>
                           <div className="flex flex-col gap-[4px]">
@@ -502,7 +495,7 @@ function ActivityTimeline({ events }: ActivityTimelineProps) {
                               </div>
                             ))}
                             {segment.events.length > 12 && (
-                              <div className="text-[11px] text-[#858b9c]">…等{segment.events.length}项</div>
+                              <div className="text-[11px] text-[#858b9c]">…and {segment.events.length - 12} more</div>
                             )}
                           </div>
                         </HoverCardContent>
@@ -559,7 +552,7 @@ function WeekCalendar({
 
   const hasActivity = days.some((date) => (itemsByDay[dateKey(date)] || []).length > 0);
   if (!hasActivity) {
-    return <TimelineEmptyState text="本周暂无活动记录" />;
+    return <TimelineEmptyState text="No activity this week" />;
   }
 
   return (
@@ -591,7 +584,7 @@ function WeekCalendar({
                     <HoverCardTrigger asChild>
                       <div className="flex cursor-default items-center gap-[6px] rounded-[8px] p-[4px] transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]">
                         <span className={`size-[6px] shrink-0 rounded-full ${item.dot}`} />
-                        <span className="truncate text-[10px] leading-none capitalize text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
+                        <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
                           {item.label}
                         </span>
                       </div>
@@ -616,7 +609,7 @@ function WeekCalendar({
                     className="flex items-center gap-[6px] rounded-[8px] p-[4px] text-left transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]"
                   >
                     <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
-                      还有{overflow}项
+                      + {overflow}P
                     </span>
                   </button>
                 )}
@@ -627,7 +620,7 @@ function WeekCalendar({
                     className="flex items-center gap-[6px] rounded-[8px] p-[4px] text-left transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]"
                   >
                     <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
-                      收起
+                      Collapse
                     </span>
                   </button>
                 )}
@@ -654,7 +647,7 @@ function MonthCalendar({
   return (
     <div className="w-full overflow-hidden rounded-[20px] border border-[#eef1f7] in-data-[theme=dark]:border-[#2c2f38]">
       <div className="grid grid-cols-7">
-        {['周日', '周一', '周二', '周三', '周四', '周五', '周六'].map((day) => (
+        {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day) => (
           <div
             key={day}
             className="px-[12px] py-[8px] text-[12px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]"
@@ -675,7 +668,7 @@ function MonthCalendar({
             const visible = isExpanded || items.length <= 4 ? items : items.slice(0, 3);
             const overflow = items.length - visible.length;
             const inMonth = date.getMonth() === month;
-            const dayLabel = date.getDate() === 1 ? `${date.getMonth() + 1}月1日` : `${date.getDate()}`;
+            const dayLabel = date.getDate() === 1 ? `${date.getMonth() + 1}/1` : `${date.getDate()}`;
             return (
               <div
                 key={key}
@@ -690,7 +683,7 @@ function MonthCalendar({
                       <HoverCardTrigger asChild>
                         <div className="flex cursor-default items-center gap-[6px] rounded-[8px] p-[4px] transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]">
                           <span className={`size-[6px] shrink-0 rounded-full ${item.dot}`} />
-                          <span className="truncate text-[10px] leading-none capitalize text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
+                          <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
                             {item.label}
                           </span>
                         </div>
@@ -715,7 +708,7 @@ function MonthCalendar({
                       className="flex items-center gap-[6px] rounded-[8px] p-[4px] text-left transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]"
                     >
                       <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
-                        还有{overflow}项
+                        + {overflow}P
                       </span>
                     </button>
                   )}
@@ -726,7 +719,7 @@ function MonthCalendar({
                       className="flex items-center gap-[6px] rounded-[8px] p-[4px] text-left transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:hover:bg-[#2b2d33]"
                     >
                       <span className="truncate text-[10px] leading-none text-[#757f9c] in-data-[theme=dark]:text-[#8b93a6]">
-                        收起
+                        Collapse
                       </span>
                     </button>
                   )}
@@ -795,10 +788,10 @@ function trackBarLabel(
   track: TimelineTrackConfig,
   bar: { count: number; names: string[] },
 ): string {
-  if (track.key === 'chat') return `对话${bar.count}条`;
+  if (track.key === 'chat') return formatCount(bar.count, 'conversation');
   if (!bar.names.length) return track.label;
-  const suffix = bar.names.length > 1 ? ` 等${bar.names.length}项` : '';
-  return `${track.label} ${bar.names[0]}${suffix}`;
+  const suffix = bar.names.length > 1 ? ` and ${bar.names.length - 1} more` : '';
+  return `${track.label}: ${bar.names[0]}${suffix}`;
 }
 
 type DaySegment = { left: number; width: number; count: number; names: string[]; events: TrackEvent[] };
@@ -868,7 +861,7 @@ function formatHour(hour: number): string {
 function formatTimelineDate(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
-  return `${date.getFullYear()}/${month}/${day}`;
+  return `${month}/${day}/${date.getFullYear()}`;
 }
 
 function formatTimelineRange(mode: TimelineMode, range: { start: number; end: number }): string {
@@ -877,7 +870,7 @@ function formatTimelineRange(mode: TimelineMode, range: { start: number; end: nu
   const last = new Date(range.end - 24 * 60 * 60 * 1000);
   const short = (date: Date) => `${date.getMonth() + 1}/${date.getDate()}`;
   if (mode === 'week') return `${short(start)} - ${short(last)}`;
-  return `${start.getFullYear()}/${`${start.getMonth() + 1}`.padStart(2, '0')}`;
+  return start.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
 function TimelineDatePicker({
@@ -912,17 +905,17 @@ function TimelineDatePicker({
   const shortcuts: { label: string; date: Date }[] =
     mode === 'day'
       ? [
-          { label: '今天', date: now },
-          { label: '昨天', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) },
+          { label: 'Today', date: now },
+          { label: 'Yesterday', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1) },
         ]
       : mode === 'week'
         ? [
-            { label: '本周', date: now },
-            { label: '上周', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7) },
+            { label: 'This Week', date: now },
+            { label: 'Last Week', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7) },
           ]
         : [
-            { label: '本月', date: now },
-            { label: '上月', date: new Date(now.getFullYear(), now.getMonth() - 1, 1) },
+            { label: 'This Month', date: now },
+            { label: 'Last Month', date: new Date(now.getFullYear(), now.getMonth() - 1, 1) },
           ];
 
   return (
@@ -941,20 +934,20 @@ function TimelineDatePicker({
             type="button"
             onClick={() => shiftView(mode === 'month' ? 0 : -1, mode === 'month' ? -1 : 0)}
             className="flex size-[24px] items-center justify-center rounded-[6px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:text-[#c9cede] in-data-[theme=dark]:hover:bg-[#2b2d33]"
-            aria-label="上一页"
+            aria-label="Previous Page"
           >
             <TimelineChevron direction="left" />
           </button>
           <span className="text-[13px] font-medium text-[#18181a] in-data-[theme=dark]:text-[#f0f2f6]">
             {mode === 'month'
-              ? `${viewDate.getFullYear()}年`
-              : `${viewDate.getFullYear()}年${viewDate.getMonth() + 1}月`}
+              ? `${viewDate.getFullYear()}`
+              : `${viewDate.getFullYear()}/${viewDate.getMonth() + 1}`}
           </span>
           <button
             type="button"
             onClick={() => shiftView(mode === 'month' ? 0 : 1, mode === 'month' ? 1 : 0)}
             className="flex size-[24px] items-center justify-center rounded-[6px] text-[#464c5e] transition-colors hover:bg-[#f6f6f6] in-data-[theme=dark]:text-[#c9cede] in-data-[theme=dark]:hover:bg-[#2b2d33]"
-            aria-label="下一页"
+            aria-label="Next Page"
           >
             <TimelineChevron direction="right" />
           </button>
@@ -975,7 +968,7 @@ function TimelineDatePicker({
                       : 'text-[#464c5e] hover:bg-[#f6f6f6] in-data-[theme=dark]:text-[#c9cede] in-data-[theme=dark]:hover:bg-[#2b2d33]'
                   }`}
                 >
-                  {index + 1}月
+                  {index + 1}mo
                 </button>
               );
             })}
@@ -983,7 +976,7 @@ function TimelineDatePicker({
         ) : (
           <>
             <div className="grid grid-cols-7">
-              {['日', '一', '二', '三', '四', '五', '六'].map((day) => (
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
                 <span
                   key={day}
                   className="flex size-[32px] items-center justify-center text-[11px] text-[#a7adbd] in-data-[theme=dark]:text-[#6b7080]"
@@ -1091,20 +1084,13 @@ function buildDayActivities(events: AgentWorkRecordEventRead[]): Record<string, 
     chatByDay[key] = (chatByDay[key] || 0) + 1;
   });
   Object.entries(chatByDay).forEach(([dayKey, count]) => {
-    (map[dayKey] ||= []).unshift({ label: `对话${count}条`, dot: ACTIVITY_DOT.chat });
+    (map[dayKey] ||= []).unshift({ label: formatCount(count, 'conversation'), dot: ACTIVITY_DOT.chat });
   });
 
   events.filter((item) => item.kind !== 'chat').forEach((item) => {
-    const prefix = item.kind === 'sop'
-      ? '新增SOP '
-      : item.kind === 'tool'
-        ? '新增工具 '
-        : item.kind === 'knowledge'
-          ? '新增知识 '
-          : item.kind === 'skill'
-            ? '新增技能 '
-            : '';
-    push(item, `${prefix}${staffdeckDisplayText(item.label)}`);
+    const track = TIMELINE_TRACKS.find((entry) => entry.key === item.kind);
+    const label = staffdeckDisplayText(item.label);
+    push(item, track ? `${track.label}: ${label}` : label);
   });
 
   return map;
@@ -1128,11 +1114,11 @@ function growthTimeline(
     const evolved = Boolean(item.branch_head_version && item.branch_head_version !== item.branch_base_version);
     events.push({
       id: `sop-${item.id}`,
-      kind: evolved ? 'SOP 进化' : '新增 SOP',
+      kind: evolved ? 'SOP updated' : 'SOP added',
       title: item.name,
       description: evolved
-        ? `本地版本从 ${item.branch_base_version || item.version} 进化到 ${item.branch_head_version || item.version}`
-        : `新增 ${item.version} 版业务流程`,
+        ? `Updated the local SOP from ${item.branch_base_version || item.version} to ${item.branch_head_version || item.version}.`
+        : `Added SOP version ${item.version}.`,
       timestamp: stableGrowthTimestamp(item),
       icon: <StaffdeckIcon name="filter" />,
       tone: 'mint',
@@ -1143,9 +1129,9 @@ function growthTimeline(
     const upgraded = isMeaningfullyUpdated(item.created_at, item.updated_at);
     events.push({
       id: `general-${item.id}`,
-      kind: upgraded ? '技能升级' : '新增技能',
+      kind: upgraded ? 'Skill updated' : 'Skill added',
       title: item.name,
-      description: upgraded ? '技能说明、权限或运行配置有更新' : `新增 ${item.slug} 通用能力`,
+      description: upgraded ? 'The skill description, permissions or runtime settings changed.' : `Added the ${item.slug} skill.`,
       timestamp: stableGrowthTimestamp(item),
       icon: <StaffdeckIcon name="spark" />,
       tone: 'teal',
@@ -1155,9 +1141,9 @@ function growthTimeline(
   tools.forEach((item) => {
     events.push({
       id: `tool-${item.id}`,
-      kind: '新增工具',
+      kind: 'Tool added',
       title: item.display_name || item.name,
-      description: `${item.bucket || '工具'} · ${item.tool_type.toUpperCase()} 调用能力`,
+      description: `${item.bucket || 'Tools'} · ${item.tool_type.toUpperCase()}`,
       timestamp: stableGrowthTimestamp(item),
       icon: <StaffdeckIcon name="tool" />,
       tone: 'green',

@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import TwinFeishuConnection, { type TwinFeishuStatus } from './TwinFeishuConnection';
 
 afterEach(() => {
@@ -29,7 +28,7 @@ it('sets up personal document access before there is a twin or a bot binding', a
     } else if (path.includes('/feishu/connect?')) {
       body = { verification_url: 'https://accounts.feishu.cn/device/mock' };
     } else if (path.includes('/feishu/confirm?')) {
-      body = { connected: true, can_connect: true, name: '测试账号' };
+      body = { connected: true, can_connect: true, name: 'Test account' };
     } else {
       body = { connected: false, can_connect: configured, code: configured ? undefined : 'FEISHU_AUTH_REQUIRED' };
     }
@@ -42,15 +41,15 @@ it('sets up personal document access before there is a twin or a bot binding', a
   }
 
   const user = userEvent.setup();
-  render(<I18nProvider><Creation /></I18nProvider>);
-  await user.click(await screen.findByRole('button', { name: '开通个人连接' }));
-  const openSetup = await screen.findByRole('link', { name: '在飞书完成开通' });
+  render(<><Creation /></>);
+  await user.click(await screen.findByRole('button', { name: 'Set up my Feishu connection' }));
+  const openSetup = await screen.findByRole('link', { name: 'Finish setup in Feishu' });
   expect(openSetup.getAttribute('href')).toBe('https://open.feishu.cn/app/mock');
-  await user.click(screen.getByRole('button', { name: '我已开通' }));
-  await user.click(await screen.findByRole('button', { name: '授权读取资料' }));
-  await screen.findByRole('link', { name: '在飞书授权' });
-  await user.click(screen.getByRole('button', { name: '我已授权' }));
-  expect(await screen.findByText('已授权 · 测试账号')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'I have finished setup' }));
+  await user.click(await screen.findByRole('button', { name: 'Authorize document access' }));
+  await screen.findByRole('link', { name: 'Authorize in Feishu' });
+  await user.click(screen.getByRole('button', { name: 'I have authorized' }));
+  expect(await screen.findByText('Authorized · Test account')).toBeTruthy();
   expect(calls.every((path) => path.includes('/personal-twin/feishu') && !path.includes('agent_id='))).toBe(true);
-  expect(screen.queryByRole('link', { name: '配置飞书应用' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Configure a Feishu app' })).toBeNull();
 });

@@ -100,13 +100,13 @@ export default function PersonaPage() {
         return rows.find((agent) => agent.is_overall)?.id || rows[0]?.id || '';
       });
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '加载员工域失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to load employee scope');
     }
   }
 
   async function save() {
     if (!form.system_prompt.trim() || (selectedAgent && !form.agent_name.trim())) {
-      notify.error('请填写必填项');
+      notify.error('Complete all required fields');
       return;
     }
     setLoading(true);
@@ -128,17 +128,17 @@ export default function PersonaPage() {
           });
         }
         window.dispatchEvent(new CustomEvent('ultrarag-enterprise-agent-scope-change', { detail: { agentId: row.id } }));
-        notify.success('岗位人设已保存');
+        notify.success('Employee persona saved');
       } else {
         const row = await api.put<PersonaRead>('/api/enterprise/persona', {
           tenant_id: TENANT_ID,
           system_prompt: form.system_prompt,
         });
         setUpdatedAt(row.updated_at);
-        notify.success('组织默认岗位人设已保存');
+        notify.success('Default organization persona saved');
       }
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存失败');
+      notify.error(error instanceof Error ? error.message : 'Could not save the persona');
     } finally {
       setLoading(false);
     }
@@ -148,34 +148,34 @@ export default function PersonaPage() {
     <>
       <div className="page-title">
         <div>
-          <h3>岗位人设</h3>
+          <h3>Role Persona</h3>
         </div>
         <UIButton disabled={loading} onClick={() => void save()}>
           <SaveOutlined />
-          保存
+          Save
         </UIButton>
       </div>
       <Card className="editor-card">
         <CardHeader>
-          <CardTitle className="flex items-center gap-[6px]"><UserOutlined /> 岗位人设</CardTitle>
+          <CardTitle className="flex items-center gap-[6px]"><UserOutlined /> Role Persona</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-[14px]">
-          <LabeledField label="名称">
-            <Input value={form.agent_name} placeholder="数字员工姓名" onChange={(event) => updatePersona({ agent_name: event.target.value })} />
+          <LabeledField label="Name">
+            <Input value={form.agent_name} placeholder="Digital Employee Name" onChange={(event) => updatePersona({ agent_name: event.target.value })} />
           </LabeledField>
-          <LabeledField label="描述">
-            <Textarea rows={2} value={form.agent_description} placeholder="员工岗位描述" onChange={(event) => updatePersona({ agent_description: event.target.value })} />
+          <LabeledField label="Description">
+            <Textarea rows={2} value={form.agent_description} placeholder="Employee Role Description" onChange={(event) => updatePersona({ agent_description: event.target.value })} />
           </LabeledField>
-          <LabeledField label="岗位 Prompt">
+          <LabeledField label="Role Prompt">
             <Textarea
               className="persona-editor"
               rows={12}
               value={form.system_prompt}
-              placeholder={isOverallPersona ? '输入组织默认岗位人设' : '输入仅当前员工可见的岗位人设'}
+              placeholder={isOverallPersona ? 'Describe the default persona for your organization' : 'Describe the persona for this employee only'}
               onChange={(event) => updatePersona({ system_prompt: event.target.value })}
             />
           </LabeledField>
-          {updatedAt && <span className="text-[12px] text-muted-foreground">最后更新：{formatDateOnly(updatedAt)}</span>}
+          {updatedAt && <span className="text-[12px] text-muted-foreground">Last updated: {formatDateOnly(updatedAt)}</span>}
         </CardContent>
       </Card>
     </>

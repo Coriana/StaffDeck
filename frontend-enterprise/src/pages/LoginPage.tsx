@@ -16,7 +16,7 @@ export type LoginPageProps = {
 /**
  * Signed-out landing / login page. Mirrors Figma node 68:201 (`Login_light`):
  * a full-bleed hero with the StaffDeck wordmark and a product-preview placeholder
- * anchored to the bottom. Clicking "登录" slides the credentials form (node 68:1563)
+ * anchored to the bottom. Clicking "Log in" slides the credentials form (node 68:1563)
  * down into view in place of the call-to-action button.
  */
 export default function LoginPage({ onLogin }: LoginPageProps) {
@@ -31,8 +31,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
   async function login() {
     const trimmedUsername = username.trim();
     const trimmedPassword = password.trim();
-    setUsernameError(trimmedUsername ? '' : '请输入账号');
-    setPasswordError(trimmedPassword ? '' : '请输入密码');
+    setUsernameError(trimmedUsername ? '' : 'Enter your username');
+    setPasswordError(trimmedPassword ? '' : 'Enter your password');
     if (!trimmedUsername || !trimmedPassword) return;
 
     setLoading(true);
@@ -45,9 +45,9 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       setEnterpriseAuthSession(session);
       onLogin(session);
     } catch (error) {
-      const messageText = error instanceof Error ? error.message : '登录失败';
-      setUsernameError('账号输入错误');
-      setPasswordError(messageText || '密码输入错误');
+      const messageText = error instanceof Error ? error.message : 'Login failed';
+      setUsernameError('Check your username');
+      setPasswordError(messageText || 'Check your password');
     } finally {
       setLoading(false);
     }
@@ -71,12 +71,12 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       <main className="flex flex-1 flex-col items-center px-[32px]">
         <div className="flex flex-col items-center pt-[60px]">
           <span className="flex items-center justify-center rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-[#f6f6f6] px-[20px] py-[6px] text-[14px] text-[#464c5e]">
-            我们来做什么？
+            What will we build today?
           </span>
           <h1 className="mt-[6px] text-center text-[54px] font-semibold leading-[80px] tracking-[1.08px] text-[#18181a]">
             StaffDeck
             <br />
-            数字员工运营平台
+            Digital employee platform
           </h1>
 
           {!showForm ? (
@@ -85,7 +85,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               onClick={() => setShowForm(true)}
               className="mt-[24px] flex items-center justify-center rounded-[10px] bg-[#18181a] px-[36px] py-[10px] text-[16px] font-normal text-white transition-colors hover:bg-[#18181a]/90"
             >
-              登录
+              Log in
             </button>
           ) : (
             <form
@@ -101,8 +101,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 <input
                   value={username}
                   autoComplete="username"
-                  placeholder="请输入账号"
-                  aria-label="账号"
+                  placeholder="Enter your username"
+                  aria-label="Username"
                   onChange={(event) => {
                     setUsername(event.target.value);
                     if (usernameError) setUsernameError('');
@@ -113,7 +113,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 {username && (
                   <button
                     type="button"
-                    aria-label="清空账号"
+                    aria-label="Clear username"
                     onClick={() => {
                       setUsername('');
                       setUsernameError('');
@@ -132,8 +132,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   value={password}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  placeholder="请输入密码"
-                  aria-label="密码"
+                  placeholder="Enter your password"
+                  aria-label="Password"
                   onChange={(event) => {
                     setPassword(event.target.value);
                     if (passwordError) setPasswordError('');
@@ -143,7 +143,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                  aria-label={showPassword ? 'Hide Password' : 'Show Password'}
                   onClick={() => setShowPassword((prev) => !prev)}
                   className="grid size-[18px] shrink-0 place-items-center text-[#677185] outline-none transition-colors hover:text-[#464c5e]"
                 >
@@ -160,7 +160,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 disabled={loading}
                 className="mt-[24px] flex h-[40px] w-[120px] items-center justify-center self-center rounded-[10px] bg-[#18181a] text-[16px] font-normal text-white transition-colors hover:bg-[#18181a]/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? '登录中…' : '登录'}
+                {loading ? 'Logging in…' : 'Log in'}
               </button>
             </form>
           )}
@@ -169,7 +169,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         <div className="mt-[32px] flex w-full justify-center">
           <img
             src={loginPreview}
-            alt="StaffDeck 产品预览"
+            alt="StaffDeck Product Preview"
             className="h-auto w-full max-w-[1200px] select-none object-contain"
             draggable={false}
           />

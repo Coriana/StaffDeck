@@ -79,7 +79,7 @@ class ToolExecutor:
                 select(Tool).where(Tool.tenant_id == tenant_id, Tool.name == tool_call.name)
             ).first()
         if not tool:
-            return self._error(tool_call.name, "NOT_FOUND", "工具不存在或未配置。")
+            return self._error(tool_call.name, "NOT_FOUND", "Tools do not exist or are not configured.")
         denied = self.scope_error(tool, agent_id=agent_id, active_skill_id=active_skill_id)
         if denied is not None:
             return denied
@@ -105,7 +105,7 @@ class ToolExecutor:
             )
         if (tool.tool_type or "http") != "http":
             return self._error(
-                tool.name, "UNSUPPORTED_TOOL_TYPE", f"不支持的工具类型：{tool.tool_type}"
+                tool.name, "UNSUPPORTED_TOOL_TYPE", f"Unsupported tool type: {tool.tool_type}"
             )
 
         execution = (
@@ -134,13 +134,13 @@ class ToolExecutor:
     def scope_error(self, tool: Tool, *, agent_id=None, active_skill_id=None) -> ToolResult | None:
         """Same local resource restrictions before synchronous and deferred transport."""
         if not tool.enabled:
-            return self._error(tool.name, "DISABLED", "工具当前未启用。")
+            return self._error(tool.name, "DISABLED", "Tools are currently not enabled.")
         if agent_id and tool.id not in {
             row.id for row in visible_tool_rows(self.db, tool.tenant_id, agent_id, include_inactive=False)
         }:
-            return self._error(tool.name, "NOT_ALLOWED", "当前员工未启用该工具。")
+            return self._error(tool.name, "NOT_ALLOWED", "The tool is not enabled by the current employee.")
         if active_skill_id and tool.allowed_skills_json and active_skill_id not in tool.allowed_skills_json:
-            return self._error(tool.name, "NOT_ALLOWED", "当前技能不允许调用该工具。")
+            return self._error(tool.name, "NOT_ALLOWED", "This skill is not allowed to call the tool.")
         return None
 
     def execute_sync_http(
@@ -224,10 +224,10 @@ class ToolExecutor:
                 from app.core.execution_failure import NOT_SENT_CODE
 
                 error = self._error(
-                    tool.name, NOT_SENT_CODE, "连接未建立，本次业务请求未发送。请检查连接后重试。",
+                    tool.name, NOT_SENT_CODE, "Could not connect. The request was not sent. Check the connection and try again.",
                 )
             elif isinstance(exc, httpx.ConnectTimeout):
-                error = self._error(tool.name, "TIMEOUT", f"工具调用超过 {policy.timeout_seconds:g} 秒未返回。")
+                error = self._error(tool.name, "TIMEOUT", f"Tool call timed out after {policy.timeout_seconds:g} seconds.")
             else:
                 error = self._error(tool.name, "EXECUTION_ERROR", str(exc))
             return HttpExecutionResponse(result=error)
@@ -236,7 +236,7 @@ class ToolExecutor:
                 result=self._error(
                     tool.name,
                     "TIMEOUT",
-                    f"工具调用超过 {policy.timeout_seconds:g} 秒未返回。",
+                    f"Tool call timed out after {policy.timeout_seconds:g} seconds.",
                 )
             )
         except httpx.HTTPStatusError as exc:
@@ -244,7 +244,7 @@ class ToolExecutor:
                 result=self._error(
                     tool.name,
                     "HTTP_ERROR",
-                    f"工具返回异常状态码：{exc.response.status_code}",
+                    f"The tool returned HTTP status {exc.response.status_code}",
                 ),
                 status_code=exc.response.status_code,
             )
@@ -290,7 +290,7 @@ class ToolExecutor:
             ).first()
             if existing is not None:
                 if existing.user_id != user_id or existing.request_json != arguments:
-                    return self._error(tool.name, "IDEMPOTENCY_CONFLICT", "该调用标识已经用于其他请求，本次未执行。")
+                    return self._error(tool.name, "IDEMPOTENCY_CONFLICT", "This invocation ID belongs to another request. No action was taken.")
                 return self._detached_acceptance_result(tool, existing)
         if invalid := self._validate_http_arguments(tool, arguments):
             return invalid
@@ -367,8 +367,8 @@ class ToolExecutor:
                     ),
                 },
                 "user_reply": (
-                    f"已经帮您提交任务，任务号 #{task.id}，正在后台处理。"
-                    f"您随时可以对我说 “查询 #{task.id} 状态” 查看结果。"
+                    f"Task #{task.id} is running in the background. "
+                    f"Ask “Check task #{task.id}” to see the result."
                 ),
             },
             error=None,
@@ -412,7 +412,7 @@ class ToolExecutor:
             return self._error(
                 tool.name,
                 "A2A_HTTP_ERROR",
-                f"A2A Agent 返回异常状态码：{exc.response.status_code}",
+                f"The A2A agent returned HTTP status {exc.response.status_code}",
             )
         except Exception as exc:
             return self._error(tool.name, "A2A_EXECUTION_ERROR", str(exc))
@@ -529,12 +529,12 @@ class ToolExecutor:
             str(tool_config.get("tool") or tool_config.get("tool_name") or "").strip() or None
         )
         if not tool.mcp_server_id:
-            raise MCPClientError("MCP 工具未关联 Server。")
+            raise MCPClientError("This MCP tool has no associated server.")
         server = self.db.get(MCPServer, tool.mcp_server_id)
         if server is None or server.tenant_id != tool.tenant_id:
-            raise MCPClientError("MCP 工具关联的 Server 不存在或已删除。")
+            raise MCPClientError("The MCP server is unavailable or has been deleted.")
         if not server.enabled:
-            raise MCPClientError("MCP 工具关联的 Server 当前已停用。")
+            raise MCPClientError("The MCP server is disabled.")
         return self._server_client_config(server), tool_name
 
     def _server_client_config(self, server: MCPServer) -> dict[str, Any]:
@@ -648,7 +648,7 @@ class ToolExecutor:
         if not errors:
             return None
         details = ", ".join(f"{error.json_path} ({error.validator})" for error in errors)
-        return self._error(tool.name, "SCHEMA_INVALID", f"工具参数不符合 input_schema：{details}。")
+        return self._error(tool.name, "SCHEMA_INVALID", f"Tool parameters do not match input_schema: {details}.")
 
     def _error(self, tool_name: str, code: str, message: str) -> ToolResult:
         return ToolResult(

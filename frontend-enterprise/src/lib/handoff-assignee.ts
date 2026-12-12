@@ -1,10 +1,10 @@
 const HANDOFF_ASSIGNEE_SEPARATOR = '::';
 
 /**
- * 处理人下拉框取值规则:
- * - 空串表示未配置/未指定;
- * - 纯 user_id 表示网页端投递;
- * - `${user_id}::${channel}` 表示按成员已绑定的渠道身份投递(如飞书)。
+ * Assignee option values:
+ * An empty string means no assignment.
+ * A user ID routes to the web console.
+ * `${user_id}::${channel}` routes through a linked channel identity.
  */
 export function formatHandoffAssigneeValue(
   userId?: string | null,

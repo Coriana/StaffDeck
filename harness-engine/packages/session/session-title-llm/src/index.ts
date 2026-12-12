@@ -50,9 +50,9 @@ export const SESSION_TITLE_TIMEOUT_CODE = 'SESSION_TITLE_TIMEOUT'
 
 /** Required deployment policy for one model-backed title plugin. */
 export interface SessionTitleLlmConfig {
-  /** Target word count for non-CJK titles. */
+  /** Target word count for English titles. */
   readonly targetWords: number
-  /** Target character count for Chinese, Japanese, or Korean titles. */
+  /** Retained for compatibility with existing provider configurations. */
   readonly targetCjkCharacters: number
   /** Maximum UTF-8 bytes in the final JSON-framed user prompt. */
   readonly maxInputBytes: number
@@ -183,13 +183,12 @@ function resolveRoute(
   return request.route
 }
 
-/** Stable language-aware system instruction shared by both provider plugins. */
+/** English title instruction shared by both provider plugins. */
 function systemPrompt(config: ResolvedSessionTitleLlmConfig): string {
   return [
     'Create a concise title for an AI coding-assistant session from the supplied human messages.',
     'Return only the title on one line, **in plain text of natural language**, with no quotes, prefix, explanation, Markdown, XML, or terminal control codes. No code is allowed.',
-    'Use the language of the messages.',
-    `Aim for about ${config.targetWords} words in non-CJK languages or ${config.targetCjkCharacters} CJK characters.`,
+    `Write the title in English. Aim for about ${config.targetWords} words.`,
   ].join('\n')
 }
 

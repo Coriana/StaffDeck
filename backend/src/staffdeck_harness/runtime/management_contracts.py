@@ -61,9 +61,9 @@ class ManagementOperation:
             value = json.loads(request.body) if request.body else None
             _, errors = field.validate(value, {}, loc=('body',))
         except (ValueError, TypeError):
-            raise HTTPException(422, '管理请求不是合法 JSON') from None
+            raise HTTPException(422, 'The management request is not valid JSON.') from None
         if errors:
-            raise HTTPException(422, '管理请求不符合公共接口契约')
+            raise HTTPException(422, 'Management requests do not conform to the public interface contract')
 
     def validate_response(self, reply):
         from staffdeck_harness.contracts.runtime_services import ServiceResponse, StreamingServiceResponse
@@ -83,7 +83,7 @@ class ManagementOperation:
             # Never include the upstream payload (which may contain credentials).
             # A committed mutation is not retried on a response contract failure.
             raise HTTPException(502, {'code': 'MANAGEMENT_RESPONSE_INVALID',
-                'message': '模块返回不符合公共接口契约，请查询资源确认结果，勿重复提交',
+                'message': 'The module returned an invalid response. Check the resource before resubmitting the request.',
                 'operation': self.id}) from None
         headers = {k: v for k, v in reply.headers.items() if k.lower() not in {'content-length', 'content-type'}}
         return ServiceResponse(reply.status, {**headers, 'content-type': 'application/json'}, body)

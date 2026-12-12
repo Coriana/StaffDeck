@@ -102,15 +102,15 @@ def test_artifacts_are_published_explicitly_with_safe_metadata(tmp_path: Path) -
         "publish_artifact",
         {
             "path": "reports/result.txt",
-            "display_name": "最终报告\n.txt",
-            "description": "给用户下载的结果",
+            "display_name": "Final report\n.txt",
+            "description": "Download results to users",
         },
     )
 
     assert published == {
         "path": "reports/result.txt",
-        "display_name": "最终报告.txt",
-        "description": "给用户下载的结果",
+        "display_name": "Final report.txt",
+        "description": "Download results to users",
         "size": 5,
         "sha256": final["sha256"],
         "content_type": "text/plain",
@@ -148,7 +148,7 @@ def test_extract_document_text_persists_docx_for_bounded_reading(tmp_path: Path)
             "word/document.xml",
             """<?xml version="1.0" encoding="UTF-8"?>
             <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-              <w:body><w:p><w:r><w:t>合同审查内容</w:t></w:r></w:p></w:body>
+              <w:body><w:p><w:r><w:t>Contents of contract review</w:t></w:r></w:p></w:body>
             </w:document>""",
         )
     source = context.workspace_root / "attachments" / "contract.docx"
@@ -173,7 +173,7 @@ def test_extract_document_text_persists_docx_for_bounded_reading(tmp_path: Path)
         "read_file",
         {"path": extracted["extracted_text_path"]},
     )
-    assert "合同审查内容" in str(read["content"])
+    assert "Contents of contract review" in str(read["content"])
 
 
 def test_extract_document_text_rejects_unsupported_binary(tmp_path: Path) -> None:
@@ -540,7 +540,7 @@ def test_read_chunks_on_utf8_boundaries_and_rejects_binary(tmp_path: Path) -> No
         executor,
         context,
         "write_file",
-        {"path": "unicode.txt", "content": "你好吗"},
+        {"path": "unicode.txt", "content": "☃★♥"},
     )
 
     first = _execute(
@@ -549,7 +549,7 @@ def test_read_chunks_on_utf8_boundaries_and_rejects_binary(tmp_path: Path) -> No
         "read_file",
         {"path": "unicode.txt", "max_bytes": 4},
     )
-    assert first["content"] == "你"
+    assert first["content"] == "♠"
     assert first["next_offset"] == 3
     assert first["continuation_token"]
     second = _execute(
@@ -562,7 +562,7 @@ def test_read_chunks_on_utf8_boundaries_and_rejects_binary(tmp_path: Path) -> No
             "max_bytes": 6,
         },
     )
-    assert second["content"] == "好吗"
+    assert second["content"] == "Okay"
     assert second["truncated"] is False
     assert second["eof"] is True
 
@@ -575,7 +575,7 @@ def test_read_chunks_on_utf8_boundaries_and_rejects_binary(tmp_path: Path) -> No
         {"path": "unicode.txt", "offset": 1, "max_bytes": 6},
     )
     assert aligned["offset"] == 3
-    assert aligned["content"] == "好吗"
+    assert aligned["content"] == "Okay"
 
     eof = _execute(
         executor,

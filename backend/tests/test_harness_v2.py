@@ -132,20 +132,20 @@ def test_team_tl_turn_keeps_leader_sops_routable() -> None:
         tenant_id="tenant-demo",
         skill_id="purchase",
         version="1.0.0",
-        name="购买商品流程",
+        name="Purchase flow",
         content_json={
             "skill_id": "purchase",
             "version": "1.0.0",
-            "name": "购买商品流程",
-            "description": "完成商品购买",
+            "name": "Purchase flow",
+            "description": "Complete the purchase",
             "business_domain": "commerce",
-            "triggers": ["购买商品"],
+            "triggers": ["Buy a product"],
             "slots": [],
             "nodes": [
                 {
                     "node_id": "collect_product",
-                    "name": "收集商品",
-                    "description": "确认需要购买的商品",
+                    "name": "Collect product details",
+                    "description": "Identify the product the customer wants to buy",
                     "node_type": "collect_info",
                     "expected_user_info": [],
                     "allowed_actions": ["ask_user"],
@@ -172,15 +172,15 @@ def test_team_planner_receives_only_visible_user_message() -> None:
         tenant_id="tenant-demo",
         session_id="session-team",
         user_id="user-1",
-        message="查询请假制度和采购制度",
+        message="Check the leave and procurement policies",
         interaction_mode="team_tl",
-        context_injection="服务端团队目录与调度说明",
+        context_injection="Team directory and scheduling instructions",
     )
 
     planner_message = _turn_planner_message(request)
 
-    assert planner_message == "查询请假制度和采购制度"
-    assert "调度说明" not in planner_message
+    assert planner_message == "Check the leave and procurement policies"
+    assert "scheduling instructions" not in planner_message
 
 
 def test_agent_loop_has_no_legacy_runtime_switch(monkeypatch) -> None:
@@ -203,23 +203,23 @@ def test_agent_loop_has_no_legacy_runtime_switch(monkeypatch) -> None:
             loop.handle_turn(
                 ChatTurnRequest(
                     tenant_id="tenant-demo",
-                    message="普通对话",
+                    message="Ordinary conversation",
                     channel="web",
                     interaction_mode="normal",
                 )
             )
-            == "普通对话"
+            == "Ordinary conversation"
         )
         assert (
             loop.handle_turn(
                 ChatTurnRequest(
                     tenant_id="tenant-demo",
-                    message="执行自动任务",
+                    message="Run a scheduled task",
                     channel="scheduled_task",
                     interaction_mode="scheduled_task",
                 )
             )
-            == "执行自动任务"
+            == "Run a scheduled task"
         )
 
     assert calls == [("web", "normal"), ("scheduled_task", "scheduled_task")]
@@ -324,13 +324,13 @@ def test_turn_planner_falls_back_to_an_isolated_conversation_frame() -> None:
     session = _chat_session()
     plan = TurnPlan(
         decision="answer_only",
-        user_intent="解释退款规则",
+        user_intent="Interpretation of refund rules",
         task_frames=[],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "请解释退款规则",
+        "Please explain the refund rules",
         session,
         available_skills=[],
     )
@@ -341,8 +341,8 @@ def test_turn_planner_falls_back_to_an_isolated_conversation_frame() -> None:
     assert frame.kind == "conversation"
     assert frame.decision == "answer_only"
     assert frame.task_id
-    assert frame.requirements == ["解释退款规则"]
-    assert frame.source_message == "请解释退款规则"
+    assert frame.requirements == ["Interpretation of refund rules"]
+    assert frame.source_message == "Please explain the refund rules"
     assert frame.target_skill_id is None
     assert frame.target_step_id is None
 
@@ -350,14 +350,14 @@ def test_turn_planner_falls_back_to_an_isolated_conversation_frame() -> None:
 def test_turn_planner_keeps_team_delegation_as_separate_remote_frames() -> None:
     plan = TurnPlan(
         decision="answer_only",
-        user_intent="并行安排人事和行政查询制度",
+        user_intent="Ask HR and Administration to check their policies in parallel",
         task_frames=[
             PlannedTaskFrame(
                 task_id="hr-policy",
                 kind="conversation",
                 decision="answer_only",
-                user_intent="安排人事查询请假制度",
-                requirements=["人事查询公司请假制度"],
+                user_intent="Ask HR to check the leave policy",
+                requirements=["Have HR look up the company leave policy"],
                 execution_target="team_member",
                 assignee_agent_id="agent-hr",
             ),
@@ -365,8 +365,8 @@ def test_turn_planner_keeps_team_delegation_as_separate_remote_frames() -> None:
                 task_id="admin-policy",
                 kind="conversation",
                 decision="answer_only",
-                user_intent="安排行政查询采购制度",
-                requirements=["行政查询办公用品采购制度"],
+                user_intent="Ask Administration to check the procurement policy",
+                requirements=["Have Administration check the office supplies purchasing policy"],
                 execution_target="team_member",
                 assignee_agent_id="agent-admin",
             ),
@@ -375,7 +375,7 @@ def test_turn_planner_keeps_team_delegation_as_separate_remote_frames() -> None:
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "请并行安排人事和行政查询制度",
+        "The user asked HR and Administration to work in parallel",
         _chat_session(),
         available_skills=[],
         interaction_mode="team_tl",
@@ -383,9 +383,9 @@ def test_turn_planner_keeps_team_delegation_as_separate_remote_frames() -> None:
             team_id="team-1",
             leader_agent_id="agent-tl",
             members=[
-                TeamPlannerMember(agent_id="agent-tl", name="负责人", role="leader"),
-                TeamPlannerMember(agent_id="agent-hr", name="人事", role="member"),
-                TeamPlannerMember(agent_id="agent-admin", name="行政", role="member"),
+                TeamPlannerMember(agent_id="agent-tl", name="Team lead", role="leader"),
+                TeamPlannerMember(agent_id="agent-hr", name="HR", role="member"),
+                TeamPlannerMember(agent_id="agent-admin", name="Administration", role="member"),
             ],
         ),
     )
@@ -405,31 +405,31 @@ def test_turn_planner_keeps_team_delegation_as_separate_remote_frames() -> None:
 def test_turn_planner_does_not_merge_normal_conversation_frames() -> None:
     plan = TurnPlan(
         decision="answer_only",
-        user_intent="完成两个独立查询",
+        user_intent="Two independent inquiries completed",
         task_frames=[
             PlannedTaskFrame(
                 kind="conversation",
                 decision="answer_only",
-                requirements=["查询甲"],
+                requirements=["Query A"],
             ),
             PlannedTaskFrame(
                 kind="conversation",
                 decision="answer_only",
-                requirements=["查询乙"],
+                requirements=["Query B"],
             ),
         ],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "完成两个独立查询",
+        "Two independent inquiries completed",
         _chat_session(),
         available_skills=[],
     )
 
     assert [frame.requirements for frame in normalized.task_frames] == [
-        ["查询甲"],
-        ["查询乙"],
+        ["Query A"],
+        ["Query B"],
     ]
 
 
@@ -441,22 +441,22 @@ def test_single_task_reply_uses_harness_finish_reply(status: str) -> None:
     result = TaskExecutionResult(
         task_frame_id="task-1",
         status=status,
-        reply_fragment="  Harness 已生成的用户回复。  ",
+        reply_fragment="  Harness reply.  ",
     )
 
-    assert _single_task_reply([result]) == "Harness 已生成的用户回复。"
+    assert _single_task_reply([result]) == "Harness reply."
 
 
 def test_single_task_reply_keeps_multi_task_and_empty_reply_on_synthesis_path() -> None:
     completed = TaskExecutionResult(
         task_frame_id="task-1",
         status="completed",
-        reply_fragment="第一个任务结果",
+        reply_fragment="Outcome of the first task",
     )
     awaiting = TaskExecutionResult(
         task_frame_id="task-2",
         status="awaiting_user",
-        reply_fragment="请补充第二个任务的信息",
+        reply_fragment="Please provide the details for the second task.",
     )
     empty = TaskExecutionResult(
         task_frame_id="task-3",
@@ -470,7 +470,7 @@ def test_single_task_reply_keeps_multi_task_and_empty_reply_on_synthesis_path() 
 
 def test_single_task_reply_synthesizes_incomplete_structured_projection() -> None:
     structured_result = {
-        "requirements": ["需求分析", "FS 草稿", "追踪矩阵"],
+        "requirements": ["Needs analysis", "FS Draft", "Tracking Matrix"],
         "status": "complete",
     }
     incomplete = TaskExecutionResult(
@@ -488,15 +488,15 @@ def test_single_task_reply_synthesizes_incomplete_structured_projection() -> Non
             )
         }
     )
-    markdown = incomplete.model_copy(update={"reply_fragment": "完整结果如下。"})
+    markdown = incomplete.model_copy(update={"reply_fragment": "The complete results are as follows."})
 
     assert _single_task_reply([incomplete]) is None
     assert _single_task_reply([matching]) == matching.reply_fragment
-    assert _single_task_reply([markdown]) == "完整结果如下。"
+    assert _single_task_reply([markdown]) == "The complete results are as follows."
 
 
 def test_response_task_payload_keeps_structured_result_for_synthesis() -> None:
-    structured_result = {"fs": {"title": "ClickHouse 分析面板"}}
+    structured_result = {"fs": {"title": "ClickHouse analytics dashboard"}}
     result = TaskExecutionResult(
         task_frame_id="task-structured",
         status="completed",
@@ -506,7 +506,7 @@ def test_response_task_payload_keeps_structured_result_for_synthesis() -> None:
 
     payload = _response_task_payload(
         SimpleNamespace(
-            user_intent="生成完整需求结果",
+            user_intent="Generate the complete requirements report",
             task_id="task-structured",
             step_id="generate",
             slots_json={},
@@ -522,27 +522,27 @@ def test_response_task_payload_keeps_structured_result_for_synthesis() -> None:
 def test_harness_finish_prompt_requires_user_visible_markdown_layout() -> None:
     prompt = harness_agent_module.PROMPT_PATH.read_text(encoding="utf-8")
 
-    assert "用户可见回复排版规则（适用于 `finish.reply_fragment`）" in prompt
-    assert "必须用 `##` 或 `###` 小标题分组" in prompt
-    assert "每一项独立成行" in prompt
-    assert "不要添加“结构化完成报告”" in prompt
-    assert "不要在 JSON 对象之外输出 Markdown" in prompt
+    assert "Write user-facing English Markdown." in prompt
+    assert "use ## or ### headings" in prompt
+    assert "Give each step, condition, rule or list item its own line" in prompt
+    assert "use a report title or force a fixed report outline" in prompt
+    assert "Markdown belongs only inside finish.reply_fragment" in prompt
 
 
 def test_combine_results_exposes_only_terminal_sop_step_reply() -> None:
     collected_name = TaskExecutionResult(
         task_frame_id="task-purchase",
         status="completed",
-        reply_fragment="已记录姓名，请确认是否继续进入下单确认环节？",
-        task_summary="已记录购买人姓名",
+        reply_fragment="I have your name. Shall we review the order?",
+        task_summary="Saved the buyer’s name",
         slot_updates={"user_name": "hm"},
         action_count=1,
     )
     awaiting_confirmation = TaskExecutionResult(
         task_frame_id="task-purchase",
         status="awaiting_user",
-        reply_fragment="请确认商品 a1、数量 1 是否正确，以便生成订单。",
-        task_summary="等待用户确认订单",
+        reply_fragment="Please confirm that you want to order one A1.",
+        task_summary="Awaiting order confirmation",
         action_count=1,
     )
 
@@ -552,8 +552,8 @@ def test_combine_results_exposes_only_terminal_sop_step_reply() -> None:
     )
 
     assert combined.status == "awaiting_user"
-    assert combined.reply_fragment == "请确认商品 a1、数量 1 是否正确，以便生成订单。"
-    assert combined.task_summary == "已记录购买人姓名；等待用户确认订单"
+    assert combined.reply_fragment == "Please confirm that you want to order one A1."
+    assert combined.task_summary == "Saved the buyer’s name; Awaiting order confirmation"
     assert combined.slot_updates == {"user_name": "hm"}
     assert combined.action_count == 2
 
@@ -567,20 +567,20 @@ def test_turn_planner_routes_handoff_human_to_sop_handoff_node() -> None:
         id="skill-repair",
         tenant_id="tenant-demo",
         skill_id="repair_sop",
-        name="维修流程",
+        name="Maintenance process",
         status="published",
         content_json={
             "start_node_id": "collect_issue",
             "nodes": [
                 {
                     "node_id": "collect_issue",
-                    "name": "收集故障信息",
-                    "instruction": "了解电脑故障详情。",
+                    "name": "Collect issue details",
+                    "instruction": "Get the details of the computer failure.",
                     "expected_user_info": ["issue_description"],
                 },
                 {
                     "node_id": "handoff_to_specialist",
-                    "name": "转接维修专家",
+                    "name": "Transferred to maintenance specialist",
                     "type": "handoff",
                     "assignee_user_id": "user_specialist_001",
                     "allowed_actions": ["handoff_human"],
@@ -601,13 +601,13 @@ def test_turn_planner_routes_handoff_human_to_sop_handoff_node() -> None:
     )
     plan = TurnPlan(
         decision="handoff_human",
-        user_intent="电脑开不了机",
+        user_intent="The computer doesn’t work",
         task_frames=[],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "我的电脑开不了机了",
+        "I can’t get my computer on",
         session,
         available_skills=[skill],
     )
@@ -630,15 +630,15 @@ def test_turn_planner_handoff_human_falls_back_to_conversation_without_handoff_n
         id="skill-refund",
         tenant_id="tenant-demo",
         skill_id="refund",
-        name="退款流程",
+        name="Refund workflow",
         status="published",
         content_json={
             "start_node_id": "collect",
             "nodes": [
                 {
                     "node_id": "collect",
-                    "name": "收集退款信息",
-                    "instruction": "核对订单号并收集退款原因。",
+                    "name": "Collect refund details",
+                    "instruction": "Check the order number and reason for the refund.",
                     "expected_user_info": ["order_id"],
                 }
             ],
@@ -651,13 +651,13 @@ def test_turn_planner_handoff_human_falls_back_to_conversation_without_handoff_n
     )
     plan = TurnPlan(
         decision="handoff_human",
-        user_intent="我要找人工客服",
+        user_intent="I want to talk to a support representative.",
         task_frames=[],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "我要找人工客服",
+        "I want to talk to a support representative.",
         session,
         available_skills=[skill],
     )
@@ -678,26 +678,26 @@ def test_turn_planner_handoff_human_picks_reachable_handoff_node() -> None:
         id="skill-multi-handoff",
         tenant_id="tenant-demo",
         skill_id="multi_handoff_sop",
-        name="多分支转人工",
+        name="Route a request to a specialist",
         status="published",
         content_json={
             "start_node_id": "intake",
             "nodes": [
                 {
                     "node_id": "intake",
-                    "name": "接待",
-                    "instruction": "了解需求。",
+                    "name": "Reception",
+                    "instruction": "Understanding needs.",
                 },
                 {
                     "node_id": "handoff_sales",
-                    "name": "转销售",
+                    "name": "Transfers",
                     "type": "handoff",
                     "assignee_user_id": "user_sales",
                     "allowed_actions": ["handoff_human"],
                 },
                 {
                     "node_id": "handoff_tech",
-                    "name": "转技术",
+                    "name": "Transfer to technical support",
                     "type": "handoff",
                     "assignee_user_id": "user_tech",
                     "allowed_actions": ["handoff_human"],
@@ -715,13 +715,13 @@ def test_turn_planner_handoff_human_picks_reachable_handoff_node() -> None:
     )
     plan = TurnPlan(
         decision="handoff_human",
-        user_intent="技术问题",
+        user_intent="Technical issues",
         task_frames=[],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "遇到技术问题",
+        "Technical problems encountered",
         session,
         available_skills=[skill],
     )
@@ -766,12 +766,12 @@ def test_turn_planner_retries_schema_invalid_json(monkeypatch) -> None:
             },
             {
                 "decision": "answer_only",
-                "user_intent": "打招呼",
+                "user_intent": "Say hello",
                 "task_frames": [
                     {
                         "kind": "conversation",
                         "decision": "answer_only",
-                        "requirements": ["友好回复用户问候"],
+                        "requirements": ["Friendly reply to user greeting"],
                         "slot_hints": {},
                         "depends_on_task_ids": [],
                     }
@@ -794,7 +794,7 @@ def test_turn_planner_retries_schema_invalid_json(monkeypatch) -> None:
     monkeypatch.setattr(turn_planner_module, "LLMClient", FakeLLMClient)
 
     plan = TurnPlanner().plan(
-        "你好",
+        "Hello",
         _chat_session(),
         available_skills=[],
         model_config=_model_config(),
@@ -834,14 +834,14 @@ def test_turn_planner_exposes_sops_but_not_runtime_capabilities(monkeypatch) -> 
             payloads.append(deepcopy(payload))
             return {
                 "decision": "start_new_task",
-                "user_intent": "申请退款",
-                "reason": "匹配退款 SOP。",
+                "user_intent": "Request for refunds",
+                "reason": "Match the refund SOP.",
                 "task_frames": [
                     {
                         "kind": "sop",
                         "decision": "start_new_task",
                         "target_skill_id": "refund",
-                        "requirements": ["完成退款申请"],
+                        "requirements": ["Complete the refund request"],
                     }
                 ],
             }
@@ -849,7 +849,7 @@ def test_turn_planner_exposes_sops_but_not_runtime_capabilities(monkeypatch) -> 
     monkeypatch.setattr(turn_planner_module, "LLMClient", FakeLLMClient)
 
     plan = TurnPlanner().plan(
-        "我要退款",
+        "I want a refund",
         _chat_session(),
         available_skills=[_refund_skill()],
         model_config=_model_config(),
@@ -858,7 +858,7 @@ def test_turn_planner_exposes_sops_but_not_runtime_capabilities(monkeypatch) -> 
     assert payloads[0]["available_sops"] == [
         {
             "skill_id": "refund",
-            "name": "退款流程",
+            "name": "Refund workflow",
         }
     ]
     assert "available_skills" not in payloads[0]
@@ -869,7 +869,7 @@ def test_turn_planner_discards_an_unknown_sop_target() -> None:
     session = _chat_session()
     plan = TurnPlan(
         decision="start_new_task",
-        user_intent="处理未知流程",
+        user_intent="Run an unknown workflow",
         task_frames=[
             PlannedTaskFrame(
                 task_id="invalid-sop",
@@ -877,14 +877,14 @@ def test_turn_planner_discards_an_unknown_sop_target() -> None:
                 decision="start_new_task",
                 target_skill_id="missing-skill",
                 target_step_id="missing-step",
-                requirements=["执行不存在的 SOP"],
+                requirements=["Run an SOP that does not exist"],
             )
         ],
     )
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "处理未知流程",
+        "Run an unknown workflow",
         session,
         available_skills=[_refund_skill()],
     )
@@ -895,21 +895,21 @@ def test_turn_planner_discards_an_unknown_sop_target() -> None:
     assert frame.kind == "conversation"
     assert frame.task_id != "invalid-sop"
     assert frame.target_skill_id is None
-    assert frame.requirements == ["处理未知流程"]
+    assert frame.requirements == ["Run an unknown workflow"]
 
 
 def test_turn_planner_and_store_bound_task_frames_per_turn() -> None:
     session = _chat_session()
     plan = TurnPlan(
         decision="answer_only",
-        user_intent="批量处理任务",
+        user_intent="Batch processing tasks",
         task_frames=[
             PlannedTaskFrame(
                 task_id=f"model-task-{index}",
                 kind="conversation",
                 decision="answer_only",
-                user_intent=f"任务 {index}",
-                requirements=[f"完成任务 {index}"],
+                user_intent=f"Task {index}",
+                requirements=[f"I’ll do my job {index}"],
             )
             for index in range(MAX_TASK_FRAMES_PER_TURN + 4)
         ],
@@ -917,7 +917,7 @@ def test_turn_planner_and_store_bound_task_frames_per_turn() -> None:
 
     normalized = TurnPlanner()._normalize(
         plan,
-        "批量处理任务",
+        "Batch processing tasks",
         session,
         available_skills=[],
     )
@@ -950,8 +950,8 @@ def test_task_request_compiler_builds_a_composite_requirement_without_outer_cont
         decision="continue_active",
         target_skill_id="refund",
         target_step_id="collect",
-        user_intent="申请退款并查询物流",
-        requirements=["同时查询当前物流状态", "以短信发送处理结果"],
+        user_intent="Request a refund and check shipping status",
+        requirements=["Check the current shipping status", "Send the result by text message"],
         source_message="OUTER_CONTEXT_MUST_NOT_LEAK",
     )
     manifest = CapabilityManifest(
@@ -971,11 +971,11 @@ def test_task_request_compiler_builds_a_composite_requirement_without_outer_cont
         _refund_skill(),
         manifest,
         memory_context=[
-            {"kind": "preference", "content": " 用户偏好短信通知。 "},
-            {"kind": "preference", "content": "用户偏好短信通知。"},
+            {"kind": "preference", "content": " The user prefers text message notifications. "},
+            {"kind": "preference", "content": "The user prefers text message notifications."},
             {"kind": "empty", "content": "   "},
         ],
-        prior_task_results=[{"task_frame_id": "task-prior", "task_summary": "身份已核验"}],
+        prior_task_results=[{"task_frame_id": "task-prior", "task_summary": "Identified"}],
         attachments=[
             {
                 "attachment_id": "attachment-1",
@@ -987,28 +987,28 @@ def test_task_request_compiler_builds_a_composite_requirement_without_outer_cont
         published_deliverables=[
             {
                 "task_frame_id": "task-prior",
-                "path": "results/开发排期文档.md",
-                "display_name": "开发排期文档.md",
+                "path": "results/Development schedule.md",
+                "display_name": "Development schedule.md",
             }
         ],
-        out_of_scope_task_intents=["查询北京天气", "查询北京天气"],
+        out_of_scope_task_intents=["Ask for Beijing weather", "Ask for Beijing weather"],
     )
 
     assert requirement.task_frame_id == "task-refund"
-    assert requirement.goal == "完成 退款流程 的收集退款信息。"
+    assert requirement.goal == 'Complete the step "Collect refund details" in Refund workflow.'
     assert requirement.known_slots == {"order_id": "ORDER-1"}
     assert requirement.required_slots == ["refund_reason"]
     assert requirement.requirements == [
-        "核对订单号并收集退款原因。",
-        "补齐以下字段：refund_reason",
-        "同时查询当前物流状态",
-        "以短信发送处理结果",
+        "Check the order number and reason for the refund.",
+        "Complete the following fields: refund_reason",
+        "Check the current shipping status",
+        "Send the result by text message",
     ]
     assert requirement.memory_projection == [
-        {"kind": "preference", "content": "用户偏好短信通知。"}
+        {"kind": "preference", "content": "The user prefers text message notifications."}
     ]
     assert requirement.prior_task_results == [
-        {"task_frame_id": "task-prior", "task_summary": "身份已核验"}
+        {"task_frame_id": "task-prior", "task_summary": "Identified"}
     ]
     assert requirement.attachments == [
         {
@@ -1021,11 +1021,11 @@ def test_task_request_compiler_builds_a_composite_requirement_without_outer_cont
     assert requirement.published_deliverables == [
         {
             "task_frame_id": "task-prior",
-            "path": "results/开发排期文档.md",
-            "display_name": "开发排期文档.md",
+            "path": "results/Development schedule.md",
+            "display_name": "Development schedule.md",
         }
     ]
-    assert requirement.out_of_scope_task_intents == ["查询北京天气"]
+    assert requirement.out_of_scope_task_intents == ["Ask for Beijing weather"]
     dumped = requirement.model_dump(mode="json")
     assert "source_message" not in dumped
     assert "conversation_context" not in dumped
@@ -1042,7 +1042,7 @@ def test_sibling_task_intents_only_returns_other_frames_from_same_turn() -> None
             source_turn_id="message-compound",
             task_id="task-purchase",
             kind="sop",
-            user_intent="购买商品 a1",
+            user_intent="Buy one A1",
         )
         weather = HarnessTaskFrameRecord(
             id="htask-weather",
@@ -1051,7 +1051,7 @@ def test_sibling_task_intents_only_returns_other_frames_from_same_turn() -> None
             source_turn_id="message-compound",
             task_id="task-weather",
             kind="conversation",
-            user_intent="查询北京天气",
+            user_intent="Ask for Beijing weather",
         )
         older = HarnessTaskFrameRecord(
             id="htask-older",
@@ -1060,12 +1060,12 @@ def test_sibling_task_intents_only_returns_other_frames_from_same_turn() -> None
             source_turn_id="message-older",
             task_id="task-older",
             kind="conversation",
-            user_intent="查询上海天气",
+            user_intent="Query Shanghai weather",
         )
         db.add_all([current, weather, older])
         db.commit()
 
-        assert _sibling_task_intents(db, current) == ["查询北京天气"]
+        assert _sibling_task_intents(db, current) == ["Ask for Beijing weather"]
 
 
 def test_task_requirement_only_marks_explicitly_required_node_capabilities() -> None:
@@ -1073,7 +1073,7 @@ def test_task_requirement_only_marks_explicitly_required_node_capabilities() -> 
         id="skill-http-chain",
         tenant_id="tenant-demo",
         skill_id="http-chain",
-        name="HTTP 串行流程",
+        name="Sequential HTTP calls",
         status="published",
         content_json={
             "start_node_id": "ocr",
@@ -1081,8 +1081,8 @@ def test_task_requirement_only_marks_explicitly_required_node_capabilities() -> 
                 {
                     "node_id": "ocr",
                     "type": "tool_call",
-                    "name": "调用 OCR",
-                    "allowed_actions": ["call_tool:OCR解析", "continue_flow"],
+                    "name": "Call OCR",
+                    "allowed_actions": ["call_tool:OCR Parsing", "continue_flow"],
                     "capability_refs": {
                         "tool_ids": ["tool-ocr", "tool-final"],
                         "required_tool_ids": ["tool-ocr"],
@@ -1133,7 +1133,7 @@ def test_sop_step_result_keeps_capability_output_for_the_next_step() -> None:
         TaskExecutionResult(
             task_frame_id="task-http-chain",
             status="completed",
-            task_summary="OCR 完成",
+            task_summary="OCR Complete",
             capability_results=[
                 {
                     "tool_name": "ocr_parse",
@@ -1247,7 +1247,7 @@ def test_capability_manifest_only_exposes_current_step_sop_specific_resources() 
             AgentProfile(
                 id="agent-overall",
                 tenant_id="tenant-demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -1258,7 +1258,7 @@ def test_capability_manifest_only_exposes_current_step_sop_specific_resources() 
                     id="general-shared",
                     tenant_id="tenant-demo",
                     slug="shared",
-                    name="通用技能",
+                    name="General skill",
                     skill_markdown="# Shared",
                     status="published",
                     capability_scope="general",
@@ -1270,7 +1270,7 @@ def test_capability_manifest_only_exposes_current_step_sop_specific_resources() 
                     id="specific-first",
                     tenant_id="tenant-demo",
                     slug="first-only",
-                    name="步骤一技能",
+                    name="Skills for step one",
                     skill_markdown="# First",
                     status="published",
                     capability_scope="sop_specific",
@@ -1282,7 +1282,7 @@ def test_capability_manifest_only_exposes_current_step_sop_specific_resources() 
                     id="specific-second",
                     tenant_id="tenant-demo",
                     slug="second-only",
-                    name="步骤二技能",
+                    name="Skills for step two",
                     skill_markdown="# Second",
                     status="published",
                     capability_scope="sop_specific",
@@ -1366,7 +1366,7 @@ def test_nested_sop_tool_grant_survives_parent_expansion() -> None:
             AgentProfile(
                 id="agent-overall",
                 tenant_id="tenant-demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -1388,7 +1388,7 @@ def test_nested_sop_tool_grant_survives_parent_expansion() -> None:
             id="skill-child",
             tenant_id="tenant-demo",
             skill_id="child",
-            name="子流程",
+            name="Subflow",
             status="published",
             content_json={
                 "capability_scope": "sop_specific",
@@ -1398,7 +1398,7 @@ def test_nested_sop_tool_grant_survives_parent_expansion() -> None:
                     {
                         "node_id": "lookup",
                         "type": "tool_call",
-                        "name": "查询",
+                        "name": "Search",
                         "capability_refs": {"tool_ids": [tool.id]},
                     }
                 ],
@@ -1409,7 +1409,7 @@ def test_nested_sop_tool_grant_survives_parent_expansion() -> None:
             id="skill-parent",
             tenant_id="tenant-demo",
             skill_id="parent",
-            name="父流程",
+            name="Parent Process",
             status="published",
             content_json={
                 "capability_scope": "general",
@@ -1419,7 +1419,7 @@ def test_nested_sop_tool_grant_survives_parent_expansion() -> None:
                     {
                         "node_id": "nested",
                         "type": "subflow",
-                        "name": "调用子流程",
+                        "name": "Call Sub-Process",
                         "sub_sop_id": "child",
                     }
                 ],
@@ -1445,7 +1445,7 @@ def test_general_tools_remain_discoverable_across_sop_steps() -> None:
             AgentProfile(
                 id="agent-overall",
                 tenant_id="tenant-demo",
-                name="整体智能体",
+                name="Shared resources",
                 is_overall=True,
             )
         )
@@ -1484,7 +1484,7 @@ def test_general_tools_remain_discoverable_across_sop_steps() -> None:
             id="skill-chain",
             tenant_id="tenant-demo",
             skill_id="chain",
-            name="串行工具流程",
+            name="Sequential tool calls",
             status="published",
             content_json={
                 "start_node_id": "ocr",
@@ -1498,7 +1498,7 @@ def test_general_tools_remain_discoverable_across_sop_steps() -> None:
                     {
                         "node_id": "final",
                         "type": "tool_call",
-                        "name": "规则执行",
+                        "name": "Rule enforcement",
                         "capability_refs": {"tool_ids": ["tool-final"]},
                     },
                 ],
@@ -1618,7 +1618,7 @@ def test_scheduled_harness_outcome_uses_taskframes_and_records_sop_scope() -> No
         db.commit()
 
         response = ChatTurnResponse(
-            reply="退款完成",
+            reply="Refund complete",
             session_id="session-scheduled",
             session_state=SessionPublic(
                 session_id="session-scheduled",
@@ -1654,7 +1654,7 @@ def test_scheduled_harness_outcome_uses_taskframes_and_records_sop_scope() -> No
         waiting = _scheduled_harness_outcome(db, scheduled_run, response)
 
         assert waiting["status"] == "needs_input"
-        assert waiting["error"] == "自动任务需要补充输入后才能继续。"
+        assert waiting["error"] == "Automatic tasks require additional input before they can continue."
 
 
 def test_one_shot_scheduled_task_stays_retryable_when_harness_needs_input() -> None:
@@ -1666,8 +1666,8 @@ def test_one_shot_scheduled_task_stays_retryable_when_harness_needs_input() -> N
             tenant_id="tenant-demo",
             agent_id="agent-1",
             created_by_user_id="user-1",
-            title="执行一次退款",
-            prompt="退款订单 ORDER-1",
+            title="Process a refund",
+            prompt="Refund order ORDER-1",
             schedule_type="once",
             schedule_json={"run_at": now.isoformat()},
             timezone="UTC",
@@ -1699,8 +1699,8 @@ def test_due_scheduled_tasks_completes_expired_task_without_claiming_it() -> Non
             tenant_id="tenant-demo",
             agent_id="agent-1",
             created_by_user_id="user-1",
-            title="已过期任务",
-            prompt="不应执行",
+            title="Expired Tasks",
+            prompt="Do not run this task",
             schedule_type="daily",
             schedule_json={"time": "09:00"},
             timezone="UTC",
@@ -1728,8 +1728,8 @@ def test_skip_misfire_records_skip_and_advances_past_backlog() -> None:
             tenant_id="tenant-demo",
             agent_id="agent-1",
             created_by_user_id="user-1",
-            title="跳过积压任务",
-            prompt="不应补跑",
+            title="Skip backlog",
+            prompt="There’s no need to run",
             schedule_type="daily",
             schedule_json={"time": "09:00"},
             timezone="UTC",
@@ -1758,8 +1758,8 @@ def test_retrying_scheduled_run_reuses_same_run_and_session() -> None:
             tenant_id="tenant-demo",
             agent_id="agent-1",
             created_by_user_id="user-1",
-            title="冲突后重试",
-            prompt="继续执行",
+            title="Post-conflict retest",
+            prompt="Continue task",
             schedule_type="daily",
             schedule_json={"time": "09:00"},
             timezone="UTC",
@@ -1901,7 +1901,7 @@ def test_file_mutation_is_private_until_publish_artifact_succeeds(
         )
         published = invoker.invoke(
             "publish_artifact",
-            {"path": "reports/result.txt", "display_name": "结果.txt"},
+            {"path": "reports/result.txt", "display_name": "Result.txt"},
         )
 
     assert written["success"] is True
@@ -1916,7 +1916,7 @@ def test_file_mutation_is_private_until_publish_artifact_succeeds(
             "sandbox_path": "/workspace/reports/result.txt",
             "sha256": published["data"]["sha256"],
             "size": 5,
-            "display_name": "结果.txt",
+            "display_name": "Result.txt",
             "description": None,
             "content_type": "text/plain",
             "operation": "publish_artifact",
@@ -1931,7 +1931,7 @@ def test_harness_reads_published_deliverable_from_an_earlier_task_frame(
 ) -> None:
     monkeypatch.setenv("ULTRARAG_DATA_DIR", str(tmp_path / "data"))
     engine = _test_engine()
-    content = "# 开发排期\n\n第一阶段完成接口设计。\n"
+    content = "# Development schedule\n\nPhase 1: Complete the interface design.\n"
     encoded = content.encode("utf-8")
     with Session(engine) as db:
         session = _chat_session()
@@ -1965,15 +1965,15 @@ def test_harness_reads_published_deliverable_from_an_earlier_task_frame(
                 tenant_id="tenant-demo",
                 session_id=session.id,
                 role="assistant",
-                content="已生成开发排期文档。",
+                content="Generated development schedule document.",
                 metadata_json={
                     "harness_artifacts": [
                         {
                             "type": "workspace_file",
                             "task_frame_id": "task-previous",
                             "path": "results/schedule.md",
-                            "display_name": "开发排期文档.md",
-                            "description": "项目排期",
+                            "display_name": "Development schedule.md",
+                            "description": "Project schedule",
                             "size": len(encoded),
                             "sha256": hashlib.sha256(encoded).hexdigest(),
                         }
@@ -1997,7 +1997,7 @@ def test_harness_reads_published_deliverable_from_an_earlier_task_frame(
         )
         listed = invoker.invoke(
             "list_published_deliverables",
-            {"query": "开发排期"},
+            {"query": "Development schedule"},
         )
         read = invoker.invoke(
             "read_published_deliverable",
@@ -2008,7 +2008,7 @@ def test_harness_reads_published_deliverable_from_an_earlier_task_frame(
         )
 
         assert listed["success"] is True
-        assert listed["data"]["deliverables"][0]["display_name"] == "开发排期文档.md"
+        assert listed["data"]["deliverables"][0]["display_name"] == "Development schedule.md"
         assert read["success"] is True
         assert read["data"]["content"] == content
         assert read["data"]["task_frame_id"] == "task-previous"
@@ -2308,7 +2308,7 @@ def test_knowledge_search_large_json_result_uses_internal_sandbox_reference(
         )
         result = invoker._search_knowledge(
             {"allowed_knowledge_base_ids": ["kb-policy"]},
-            {"query": "报销制度"},
+            {"query": "Reimbursement policy"},
             call_id="hcall-knowledge",
         )
         reference = result["data"]
@@ -2456,7 +2456,7 @@ def test_general_skill_harness_tool_reads_full_package_when_requested(
     assert (
         invoker.workspace_root / read_result["data"]["file_paths"][1]
     ).read_text(encoding="utf-8") == "echo ok"
-    assert "不会生成临时代码" in read_result["data"]["notice"]
+    assert "does not generate temporary code" in read_result["data"]["notice"]
 
 
 def test_exec_command_nonzero_exit_is_a_failed_capability_result(
@@ -2559,7 +2559,7 @@ def test_general_skill_harness_tool_defaults_to_read_instead_of_generating_code(
         result = invoker._invoke_general_skill(
             skill.id,
             descriptor.metadata,
-            {"query": "差旅费怎么报"},
+            {"query": "How do I claim travel expenses?"},
         )
 
     assert result["success"] is True
@@ -2577,8 +2577,8 @@ def test_harness_task_agent_stops_when_sop_step_deadline_is_exhausted() -> None:
         TaskRequirement(
             task_frame_id="task-timeout",
             kind="sop",
-            goal="执行受限步骤",
-            requirements=["在时间上限内完成"],
+            goal="Run a step with a time limit",
+            requirements=["Completed within the time limit"],
             capability_manifest=CapabilityManifest(),
         ),
         _model_config(),
@@ -2595,7 +2595,7 @@ def test_harness_task_agent_stops_when_sop_step_deadline_is_exhausted() -> None:
     assert result.action_count == 0
     assert result.error == {
         "code": "SOP_STEP_TIMEOUT",
-        "message": "当前 SOP 单步运行超过 12 秒，已停止继续执行。",
+        "message": "The current SOP step exceeded 12 seconds. Execution stopped.",
         "timeout_seconds": 12,
     }
     assert trace_events[0][0] == "harness_step_timeout"
@@ -2655,7 +2655,7 @@ def test_general_skill_harness_tool_treats_legacy_execute_as_instruction_load(
     assert result["success"] is True
     assert result["data"]["operation"] == "read"
     assert result["data"]["requested_operation"] == "execute"
-    assert "已弃用" in result["data"]["compatibility_notice"]
+    assert "deprecated and has been downgraded to read" in result["data"]["compatibility_notice"]
 
 
 def test_general_skill_harness_tool_never_executes_generated_runner(
@@ -2697,7 +2697,7 @@ def test_general_skill_harness_tool_never_executes_generated_runner(
             event_sink(
                 {
                     "phase": "plan_created",
-                    "message": "已生成 Python runner",
+                    "message": "Generated Python runner",
                     "runtime": "python",
                     "code": "print('ok')",
                 }
@@ -2712,11 +2712,11 @@ def test_general_skill_harness_tool_never_executes_generated_runner(
             artifacts=[
                 {
                     "path": "general_skill_fake/outputs/weather.txt",
-                    "display_name": "北京天气.txt",
-                    "description": "天气查询结果",
+                    "display_name": "Weather in Beijing.txt",
+                    "description": "Weather query results",
                 }
             ],
-            reply="北京当前 30 度。",
+            reply="It is currently 30 degrees in Beijing.",
         )
 
     monkeypatch.setattr(
@@ -2769,19 +2769,19 @@ def test_general_skill_harness_tool_never_executes_generated_runner(
         result = invoker._invoke_general_skill(
             skill.id,
             descriptor.metadata,
-            {"query": "北京天气如何", "operation": "read"},
+            {"query": "How is the weather in Beijing?", "operation": "read"},
         )
         assert result["success"] is True
         result = invoker._invoke_general_skill(
             skill.id,
             descriptor.metadata,
-            {"query": "北京天气如何", "operation": "execute"},
+            {"query": "How is the weather in Beijing?", "operation": "execute"},
         )
 
     assert result["success"] is True
     assert result["data"]["operation"] == "read"
     assert result["data"]["requested_operation"] == "execute"
-    assert "不会生成" in result["data"]["notice"]
+    assert "does not generate temporary code or launch another runner" in result["data"]["notice"]
     assert captured == {}
     assert [event_type for event_type, _ in trace_events] == [
         "general_skill_trace",
@@ -2801,7 +2801,7 @@ def test_general_skill_harness_tool_does_not_enter_legacy_sandbox_runner(
     def fail_run(*_args, **_kwargs):
         raise HarnessExecutionError(
             "SANDBOX_POLICY_UNSUPPORTED",
-            "当前沙盒不支持域名白名单。",
+            "The sandbox does not support a domain allowlist.",
         )
 
     monkeypatch.setattr(
@@ -2980,8 +2980,8 @@ def test_harness_agent_enforces_tool_allowlist_and_keeps_an_isolated_transcript(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已完成查询。",
-                "task_summary": "物流查询完成。",
+                "reply_fragment": "Query completed.",
+                "task_summary": "Logistics query completed.",
             },
         ]
     )
@@ -3013,9 +3013,9 @@ def test_harness_agent_enforces_tool_allowlist_and_keeps_an_isolated_transcript(
         TaskRequirement(
             task_frame_id="task-1",
             kind="conversation",
-            goal="查询物流",
-            requirements=["查询 ORDER-1 的物流"],
-            memory_projection=[{"kind": "preference", "content": "使用中文回复"}],
+            goal="Check shipping status",
+            requirements=["Check shipping status for ORDER-1"],
+            memory_projection=[{"kind": "preference", "content": "Reply in English."}],
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3034,7 +3034,7 @@ def test_harness_agent_enforces_tool_allowlist_and_keeps_an_isolated_transcript(
 
     assert result.status == "completed"
     assert result.action_count == 3
-    assert result.reply_fragment == "已完成查询。"
+    assert result.reply_fragment == "Query completed."
     assert result.citations == [{"source": "logistics"}]
     assert invoked == [("allowed.tool", {"query": "ORDER-1"})]
     completed = next(
@@ -3065,10 +3065,10 @@ def test_harness_agent_enforces_tool_allowlist_and_keeps_an_isolated_transcript(
     assert second_transcript[0]["tool_name"] == "forbidden.tool"
     assert second_transcript[0]["result"]["error"]["code"] == "TOOL_NOT_AVAILABLE"
     assert "OUTER_CONTEXT_MUST_NOT_LEAK" not in json.dumps(payloads, ensure_ascii=False)
-    assert "不得为了“更精准”而在零检索、零工具结果时提前结束" in system_prompts[0]
-    assert "GeneralSkill 是工作流说明包" in system_prompts[0]
-    assert "不会启动第二套 runner" in system_prompts[0]
-    assert "Skill 负责提供工作流程" in system_prompts[0]
+    assert "Do not stop to ask for more detail when an available search or tool" in system_prompts[0]
+    assert "A general skill describes a workflow" in system_prompts[0]
+    assert "Do not start a second runner" in system_prompts[0]
+    assert "Follow the workflow using authorized tools" in system_prompts[0]
 
 
 def test_harness_agent_adapts_bare_json_after_loading_general_skill(
@@ -3076,7 +3076,7 @@ def test_harness_agent_adapts_bare_json_after_loading_general_skill(
 ) -> None:
     business_result = {
         "function": "ZRFC_HR_GET_PERNR_INFO",
-        "params": '{"I_ENAME":"张三","I_BS":"1"}',
+        "params": '{"I_ENAME":"Sam Lee","I_BS":"1"}',
     }
     actions = iter(
         [
@@ -3085,7 +3085,7 @@ def test_harness_agent_adapts_bare_json_after_loading_general_skill(
                 "tool_name": "general_skill.rfc-params",
                 "arguments": {
                     "operation": "read",
-                    "query": "查询已入职员工张三的信息",
+                    "query": "Look up employee Sam Lee",
                 },
             },
             business_result,
@@ -3115,7 +3115,7 @@ def test_harness_agent_adapts_bare_json_after_loading_general_skill(
                     "files": [
                         {
                             "path": "SKILL.md",
-                            "content_preview": "只返回固定业务 JSON，不执行函数。",
+                            "content_preview": "Return only the specified business JSON. Do not execute any functions.",
                         }
                     ]
                 },
@@ -3126,7 +3126,7 @@ def test_harness_agent_adapts_bare_json_after_loading_general_skill(
         TaskRequirement(
             task_frame_id="task-rfc-params",
             kind="conversation",
-            goal="把自然语言转换为 SAP RFC 参数",
+            goal="Convert natural language to SAP RFC Parameters",
             required_capability_names=["general_skill.rfc-params"],
             capability_manifest=CapabilityManifest(
                 available=[
@@ -3151,14 +3151,14 @@ def test_harness_agent_adapts_bare_json_after_loading_general_skill(
     assert result.structured_result == business_result
     assert result.reply_fragment == (
         '{"function":"ZRFC_HR_GET_PERNR_INFO",'
-        '"params":"{\\"I_ENAME\\":\\"张三\\",\\"I_BS\\":\\"1\\"}"}'
+        '"params":"{\\"I_ENAME\\":\\"Sam Lee\\",\\"I_BS\\":\\"1\\"}"}'
     )
     assert invoked == [
         (
             "general_skill.rfc-params",
             {
                 "operation": "read",
-                "query": "查询已入职员工张三的信息",
+                "query": "Look up employee Sam Lee",
             },
         )
     ]
@@ -3183,7 +3183,7 @@ def test_harness_agent_does_not_adapt_bare_json_without_loaded_general_skill(
         def generate_json(self, _system_prompt, _payload):
             return {
                 "function": "ZRFC_HR_GET_PERNR_INFO",
-                "params": '{"I_ENAME":"张三","I_BS":"1"}',
+                "params": '{"I_ENAME":"Sam Lee","I_BS":"1"}',
             }
 
     monkeypatch.setattr(harness_agent_module, "LLMClient", FakeLLMClient)
@@ -3192,7 +3192,7 @@ def test_harness_agent_does_not_adapt_bare_json_without_loaded_general_skill(
         TaskRequirement(
             task_frame_id="task-invalid-bare-json",
             kind="conversation",
-            goal="普通任务",
+            goal="Normal tasks",
             capability_manifest=CapabilityManifest(),
         ),
         _model_config(),
@@ -3226,7 +3226,7 @@ def test_harness_agent_repairs_invalid_tool_action_envelope_once(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已完成。",
+                "reply_fragment": "Completed.",
             },
         ]
     )
@@ -3247,7 +3247,7 @@ def test_harness_agent_repairs_invalid_tool_action_envelope_once(
         TaskRequirement(
             task_frame_id="task-repair-action-envelope",
             kind="conversation",
-            goal="查询订单",
+            goal="Query orders",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3301,7 +3301,7 @@ def test_harness_agent_executes_consecutive_json_actions_in_order(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "两个能力均已执行。",
+                "reply_fragment": "Both capabilities ran successfully.",
             },
         ]
     )
@@ -3321,7 +3321,7 @@ def test_harness_agent_executes_consecutive_json_actions_in_order(
         TaskRequirement(
             task_frame_id="task-consecutive-actions",
             kind="conversation",
-            goal="依次执行两个能力",
+            goal="Run two capabilities in sequence",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3369,7 +3369,7 @@ def test_invalid_action_protocol_failure_keeps_sop_loop_recoverable() -> None:
     failure = TaskExecutionResult(
         task_frame_id="task-purchase",
         status="failed",
-        reply_fragment="当前任务的执行模型没有返回有效动作。",
+        reply_fragment="The execution model returned no valid action for this task.",
         error={"code": "HARNESS_ACTION_INVALID"},
     )
     business_failure = failure.model_copy(
@@ -3384,15 +3384,15 @@ def test_failed_following_sop_step_keeps_completed_checkpoint_reply() -> None:
     completed = TaskExecutionResult(
         task_frame_id="task-price-compare",
         status="completed",
-        reply_fragment="A1 为 129 CNY，A3 为 239 CNY，差价 110 CNY。",
-        task_summary="已查询两件商品并计算差价。",
+        reply_fragment="A1 costs CNY 129 and A3 costs CNY 239. The difference is CNY 110.",
+        task_summary="Checked both prices and calculated the difference.",
         next_step_id="query_prices",
     )
     failed = TaskExecutionResult(
         task_frame_id="task-price-compare",
         status="failed",
-        reply_fragment="当前任务的执行模型没有返回有效动作。",
-        task_summary="Harness 动作解析失败。",
+        reply_fragment="The execution model returned no valid action for this task.",
+        task_summary="Could not parse the Harness action.",
         error={"code": "HARNESS_ACTION_INVALID", "message": "Connection error"},
         action_count=1,
     )
@@ -3424,8 +3424,8 @@ def test_harness_agent_blocks_repeated_non_retryable_action(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已停止重复执行并说明限制。",
-                "task_summary": "重复的不可重试动作未再次执行。",
+                "reply_fragment": "Stopped the duplicate call and explained the restriction.",
+                "task_summary": "Do not repeat an action marked as non-retryable.",
             },
         ]
     )
@@ -3455,7 +3455,7 @@ def test_harness_agent_blocks_repeated_non_retryable_action(
         TaskRequirement(
             task_frame_id="task-no-command-retry",
             kind="conversation",
-            goal="读取附件",
+            goal="Read Attachments",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3495,8 +3495,8 @@ def test_harness_agent_does_not_restore_non_retryable_failures_from_checkpoint(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "读取完成。",
-                "task_summary": "已在新一轮重新读取。",
+                "reply_fragment": "Read finished.",
+                "task_summary": "Read again in a new round.",
             },
         ]
     )
@@ -3515,7 +3515,7 @@ def test_harness_agent_does_not_restore_non_retryable_failures_from_checkpoint(
         TaskRequirement(
             task_frame_id="task-restored-command-retry",
             kind="conversation",
-            goal="读取更新后的结果",
+            goal="Read updated results",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3565,8 +3565,8 @@ def test_harness_agent_activates_described_capability_for_current_revision(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "订单已查询。",
-                "task_summary": "查询完成。",
+                "reply_fragment": "Checked.",
+                "task_summary": "Query complete.",
             },
         ]
     )
@@ -3593,7 +3593,7 @@ def test_harness_agent_activates_described_capability_for_current_revision(
                             "capability_id": "tool-orders",
                             "name": "orders.lookup",
                             "kind": "tool",
-                            "description": "查询订单",
+                            "description": "Query orders",
                             "input_schema": {"type": "object"},
                         }
                     ],
@@ -3605,7 +3605,7 @@ def test_harness_agent_activates_described_capability_for_current_revision(
         TaskRequirement(
             task_frame_id="task-discovery",
             kind="conversation",
-            goal="查询订单",
+            goal="Query orders",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3631,7 +3631,7 @@ def test_harness_agent_rejects_describe_result_from_another_snapshot() -> None:
     requirement = TaskRequirement(
         task_frame_id="task-discovery",
         kind="conversation",
-        goal="查询订单",
+        goal="Query orders",
         capability_manifest=CapabilityManifest(snapshot_revision="revision-current"),
     )
 
@@ -3665,13 +3665,13 @@ def test_harness_agent_keeps_knowledge_results_and_citations_linked(
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "差旅费报销制度"},
+                "arguments": {"query": "Travel reimbursement policy"},
             },
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "差旅费制度已查询。[1]",
-                "task_summary": "已基于制度知识库答复。",
+                "reply_fragment": "I checked the travel policy. [1]",
+                "task_summary": "Answered using the company knowledge base.",
             },
         ]
     )
@@ -3690,9 +3690,9 @@ def test_harness_agent_keeps_knowledge_results_and_citations_linked(
         "evidence_pack": [
             {
                 "chunk_id": "chunk-travel",
-                "source_path": "差旅费管理制度.pdf",
-                "section_path": "住宿标准",
-                "content": "住宿标准按职级和城市分类执行。",
+                "source_path": "Travel management system.pdf",
+                "section_path": "Lodging Limits",
+                "content": "Lodging limits depend on employee level and city.",
             }
         ]
     }
@@ -3701,17 +3701,17 @@ def test_harness_agent_keeps_knowledge_results_and_citations_linked(
         "label": "[1]",
         "kind": "evidence",
         "chunk_id": "chunk-travel",
-        "source_path": "差旅费管理制度.pdf",
-        "title": "住宿标准",
-        "excerpt": "住宿标准按职级和城市分类执行。",
+        "source_path": "Travel management system.pdf",
+        "title": "Lodging Limits",
+        "excerpt": "Lodging limits depend on employee level and city.",
     }
 
     result = HarnessTaskAgent().run(
         TaskRequirement(
             task_frame_id="task-travel-policy",
             kind="sop",
-            goal="查询差旅费报销制度",
-            requirements=["先检索通用制度，再确认个性化字段"],
+            goal="Look up the travel reimbursement policy",
+            requirements=["Check the general policy before asking for individual details."],
             required_slots=["employee_level", "city"],
             capability_manifest=CapabilityManifest(
                 available=[
@@ -3756,23 +3756,23 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "旧制度"},
+                "arguments": {"query": "Old system"},
             },
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "最新制度"},
+                "arguments": {"query": "The latest system"},
             },
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "制度全文"},
+                "arguments": {"query": "Full system"},
             },
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已查询最新制度。[1]",
-                "task_summary": "使用最新一次检索结果答复。",
+                "reply_fragment": "Queryed for the latest system. [1]",
+                "task_summary": "The latest search results were used.",
             },
         ]
     )
@@ -3790,7 +3790,7 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
 
     def invoke_tool(_name: str, arguments: dict[str, object]) -> dict[str, object]:
         query = str(arguments["query"])
-        slug = "latest" if query == "最新制度" else "old"
+        slug = "latest" if query == "The latest system" else "old"
         return {
             "success": True,
             "data": {
@@ -3799,7 +3799,7 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
                     {
                         "chunk_id": f"chunk-{slug}",
                         "source_path": f"{slug}.pdf",
-                        "content": f"{query}内容",
+                        "content": f"{query} Content",
                     }
                 ],
             },
@@ -3811,7 +3811,7 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
                     "chunk_id": f"chunk-{slug}",
                     "source_path": f"{slug}.pdf",
                     "title": query,
-                    "excerpt": f"{query}内容",
+                    "excerpt": f"{query} Content",
                 }
             ],
         }
@@ -3820,7 +3820,7 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
         TaskRequirement(
             task_frame_id="task-latest-policy",
             kind="conversation",
-            goal="查询最新制度",
+            goal="Query the latest system",
             capability_manifest=CapabilityManifest(
                 available=[
                     CapabilityDescriptor(
@@ -3837,8 +3837,8 @@ def test_harness_agent_limits_successful_knowledge_searches_to_two(
     )
 
     assert [item["query"] for item in result.evidence_results] == [
-        {"query": "旧制度"},
-        {"query": "最新制度"},
+        {"query": "Old system"},
+        {"query": "The latest system"},
     ]
     assert {item["source_path"] for item in result.citations} == {
         "old.pdf",
@@ -3885,8 +3885,8 @@ def test_harness_agent_projects_only_validated_current_turn_images(
             return {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已读取图片。",
-                "task_summary": "图片分析完成。",
+                "reply_fragment": "Read Pictures.",
+                "task_summary": "Image analysis complete.",
             }
 
     monkeypatch.setattr(harness_agent_module, "LLMClient", FakeLLMClient)
@@ -3907,8 +3907,8 @@ def test_harness_agent_projects_only_validated_current_turn_images(
     requirement = TaskRequirement(
         task_frame_id="task-image",
         kind="conversation",
-        goal="分析本轮图片",
-        requirements=["说明图片内容"],
+        goal="Analyze the images in the current message",
+        requirements=["Description of the picture"],
         attachments=descriptors,
     )
     requirement_dump = requirement.model_dump(mode="json")
@@ -3959,7 +3959,7 @@ def test_harness_agent_projects_only_validated_current_turn_images(
         "messages": [
             {
                 "role": "user",
-                "content": "当前 TaskRequirement 本轮上传的图片附件。",
+                "content": "Images attached to this task in the current turn.",
                 "images": [
                     {
                         "type": "image_url",
@@ -3998,8 +3998,8 @@ def test_harness_agent_drops_tampered_image_data_url(
             return {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "无法读取图片。",
-                "task_summary": "图片校验失败。",
+                "reply_fragment": "Unable to read pictures.",
+                "task_summary": "Picture validation failed.",
             }
 
     monkeypatch.setattr(harness_agent_module, "LLMClient", FakeLLMClient)
@@ -4007,8 +4007,8 @@ def test_harness_agent_drops_tampered_image_data_url(
         TaskRequirement(
             task_frame_id="task-image",
             kind="conversation",
-            goal="分析本轮图片",
-            requirements=["说明图片内容"],
+            goal="Analyze the images in the current message",
+            requirements=["Description of the picture"],
             attachments=[
                 {
                     "attachment_id": "image-current-turn",
@@ -4048,8 +4048,8 @@ def test_harness_agent_cannot_skip_required_sop_tool(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "直接完成",
-                "task_summary": "试图跳过 OCR",
+                "reply_fragment": "Directly completed",
+                "task_summary": "Trying to skip OCR",
             },
             {
                 "action": "tool",
@@ -4059,8 +4059,8 @@ def test_harness_agent_cannot_skip_required_sop_tool(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "OCR 已完成",
-                "task_summary": "当前节点完成",
+                "reply_fragment": "OCR Completed",
+                "task_summary": "Current Node Completed",
             },
         ]
     )
@@ -4086,7 +4086,7 @@ def test_harness_agent_cannot_skip_required_sop_tool(
     requirement = TaskRequirement(
         task_frame_id="task-required-tool",
         kind="sop",
-        goal="完成 OCR 节点",
+        goal="Complete OCR Node",
         required_capability_names=["ocr_parse"],
         capability_manifest=CapabilityManifest(
             available=[
@@ -4125,22 +4125,22 @@ def test_harness_agent_requires_the_configured_knowledge_base(monkeypatch) -> No
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "报销规则", "knowledge_base_ids": ["kb-other"]},
+                "arguments": {"query": "Rules on reimbursement", "knowledge_base_ids": ["kb-other"]},
             },
             {
                 "action": "finish",
                 "status": "completed",
-                "task_summary": "检索了错误知识库",
+                "task_summary": "Retrieved the wrong knowledge base",
             },
             {
                 "action": "tool",
                 "tool_name": "knowledge_search",
-                "arguments": {"query": "报销规则", "knowledge_base_ids": ["kb-policy"]},
+                "arguments": {"query": "Rules on reimbursement", "knowledge_base_ids": ["kb-policy"]},
             },
             {
                 "action": "finish",
                 "status": "completed",
-                "task_summary": "已检索指定知识库",
+                "task_summary": "Retrieved specified knowledge base",
             },
         ]
     )
@@ -4164,7 +4164,7 @@ def test_harness_agent_requires_the_configured_knowledge_base(monkeypatch) -> No
     requirement = TaskRequirement(
         task_frame_id="task-required-knowledge",
         kind="sop",
-        goal="查询报销制度",
+        goal="Access to the reimbursement system",
         required_capability_names=["knowledge_search"],
         required_knowledge_base_ids=["kb-policy"],
         capability_manifest=CapabilityManifest(
@@ -4188,8 +4188,8 @@ def test_harness_agent_requires_the_configured_knowledge_base(monkeypatch) -> No
     assert result.status == "completed"
     assert result.action_count == 4
     assert calls == [
-        {"query": "报销规则", "knowledge_base_ids": ["kb-other"]},
-        {"query": "报销规则", "knowledge_base_ids": ["kb-policy"]},
+        {"query": "Rules on reimbursement", "knowledge_base_ids": ["kb-other"]},
+        {"query": "Rules on reimbursement", "knowledge_base_ids": ["kb-policy"]},
     ]
 
 
@@ -4216,7 +4216,7 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
             "turn-1",
             TurnPlan(
                 decision="continue_active",
-                user_intent="退款并查询物流",
+                user_intent="Refund and query logistics",
                 task_frames=[
                     PlannedTaskFrame(
                         task_id="task-sop",
@@ -4224,16 +4224,16 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
                         decision="continue_active",
                         target_skill_id="refund",
                         target_step_id="ignored-for-active-frame",
-                        user_intent="申请退款",
-                        requirements=["完成退款申请"],
-                        slot_hints={"refund_reason": "商品破损"},
+                        user_intent="Request for refunds",
+                        requirements=["Complete the refund request"],
+                        slot_hints={"refund_reason": "Loss of goods"},
                     ),
                     PlannedTaskFrame(
                         task_id="task-conversation",
                         kind="conversation",
                         decision="answer_only",
-                        user_intent="查询物流",
-                        requirements=["查询物流"],
+                        user_intent="Check shipping status",
+                        requirements=["Check shipping status"],
                     ),
                 ],
             ),
@@ -4247,7 +4247,7 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
         assert records[0].step_id == "collect"
         assert records[0].slots_json == {
             "order_id": "ORDER-1",
-            "refund_reason": "商品破损",
+            "refund_reason": "Loss of goods",
         }
         assert [item["task_id"] for item in session.pending_tasks_json] == [
             "legacy-task",
@@ -4265,7 +4265,7 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
             "task-conversation",
         ]
         assert persisted[0].source_turn_id == "turn-1"
-        assert persisted[0].requirements_json == ["完成退款申请"]
+        assert persisted[0].requirements_json == ["Complete the refund request"]
         assert persisted[1].kind == "conversation"
         assert reloaded_session is not None
         assert [item["task_id"] for item in reloaded_session.pending_tasks_json] == [
@@ -4279,7 +4279,7 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
         assert restored.target_step_id == "collect"
         assert restored.slot_hints == {
             "order_id": "ORDER-1",
-            "refund_reason": "商品破损",
+            "refund_reason": "Loss of goods",
         }
 
         store = TaskFrameStore(db)
@@ -4288,7 +4288,7 @@ def test_task_frame_store_persists_frames_and_projects_only_active_sop_work() ->
             status="completed",
             step_id="done",
             slots=persisted[0].slots_json,
-            result={"status": "completed", "task_summary": "退款已完成"},
+            result={"status": "completed", "task_summary": "Refund completed"},
         )
         store.project_session(reloaded_session)
         db.commit()
@@ -4357,12 +4357,12 @@ def test_agent_loop_identity_is_durable_per_general_session_and_sop_frame() -> N
         store.mark_running(sop_one)
         run = store.start_run(
             sop_one,
-            requirement={"goal": "购买"},
+            requirement={"goal": "Purchase"},
             capability_snapshot={"available": []},
         )
         store.update_run_context(
             run,
-            requirement={"goal": "继续购买", "step_id": "confirm"},
+            requirement={"goal": "Keep buying", "step_id": "confirm"},
             capability_snapshot={"available": [{"name": "confirm_order"}]},
         )
         db.commit()
@@ -4405,12 +4405,12 @@ def test_harness_agent_checkpoint_restores_transcript_across_activation(
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "已完成",
+                "reply_fragment": "Completed",
             },
             {
                 "action": "finish",
                 "status": "completed",
-                "reply_fragment": "新任务已完成",
+                "reply_fragment": "New assignment completed",
             },
         ]
     )
@@ -4429,7 +4429,7 @@ def test_harness_agent_checkpoint_restores_transcript_across_activation(
     requirement = TaskRequirement(
         task_frame_id="task-checkpoint",
         kind="conversation",
-        goal="读取结果",
+        goal="Read Results",
         capability_manifest=CapabilityManifest(
             available=[
                 CapabilityDescriptor(
@@ -4455,7 +4455,7 @@ def test_harness_agent_checkpoint_restores_transcript_across_activation(
         checkpoint=first.loop_checkpoint,
     )
     next_requirement = requirement.model_copy(
-        update={"task_frame_id": "task-checkpoint-next", "goal": "新任务"}
+        update={"task_frame_id": "task-checkpoint-next", "goal": "New task"}
     )
     third = agent.run(
         next_requirement,
@@ -4471,7 +4471,7 @@ def test_harness_agent_checkpoint_restores_transcript_across_activation(
     assert len(payloads[1]["harness_transcript"]) == 2
     assert payloads[1]["harness_transcript"][1]["tool_name"] == "read_file"
     assert payloads[2]["harness_transcript"] == []
-    assert payloads[2]["agent_loop_memory"]["recent_task_summaries"] == ["已完成"]
+    assert payloads[2]["agent_loop_memory"]["recent_task_summaries"] == ["Completed"]
 
 
 def test_turn_action_budget_defers_unstarted_frames_as_queued() -> None:
@@ -4486,13 +4486,13 @@ def test_turn_action_budget_defers_unstarted_frames_as_queued() -> None:
             "turn-budget",
             TurnPlan(
                 decision="answer_only",
-                user_intent="处理两个任务",
+                user_intent="Dealing with two tasks",
                 task_frames=[
                     PlannedTaskFrame(
                         task_id=f"task-{index}",
                         kind="conversation",
                         decision="answer_only",
-                        requirements=[f"任务 {index}"],
+                        requirements=[f"Task {index}"],
                     )
                     for index in range(2)
                 ],
@@ -4520,21 +4520,21 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             "turn-refund-then-purchase",
             TurnPlan(
                 decision="continue_active",
-                user_intent="退款完成后购买 A3",
+                user_intent="Buy A3 after the refund",
                 task_frames=[
                     PlannedTaskFrame(
                         task_id="task-refund",
                         kind="sop",
                         decision="continue_active",
                         target_skill_id="refund",
-                        requirements=["完成退款"],
+                        requirements=["Completed refunds"],
                     ),
                     PlannedTaskFrame(
                         task_id="task-purchase-a3",
                         kind="sop",
                         decision="start_new_task",
                         target_skill_id="purchase",
-                        requirements=["购买一个 A3"],
+                        requirements=["Buy one A3"],
                         slot_hints={"product_id": "A3", "quantity": 1},
                         depends_on_task_ids=["task-refund"],
                     ),
@@ -4551,7 +4551,7 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             result={
                 "task_frame_id": refund.task_id,
                 "status": "awaiting_user",
-                "task_summary": "等待用户确认退款",
+                "task_summary": "Waiting for user confirmation of refund",
             },
         )
         store.defer_for_dependencies(purchase)
@@ -4574,7 +4574,7 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             result={
                 "task_frame_id": refund.task_id,
                 "status": "completed",
-                "task_summary": "订单 ORDER-1 退款完成",
+                "task_summary": "Order ORDER-1 has been refunded",
                 "slot_updates": {"refund_id": "REFUND-1"},
                 "capability_results": [
                     {
@@ -4595,7 +4595,7 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             {
                 "task_frame_id": "task-refund",
                 "status": "completed",
-                "task_summary": "订单 ORDER-1 退款完成",
+                "task_summary": "Order ORDER-1 has been refunded",
                 "slot_updates": {"refund_id": "REFUND-1"},
                 "capability_results": [
                     {
@@ -4613,7 +4613,7 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             tenant_id=session.tenant_id,
             session_id=session.id,
             role="user",
-            content="退完帮我买一个 A3",
+            content="I want to buy one A3.",
         )
         db.add(source_message)
         db.commit()
@@ -4627,7 +4627,7 @@ def test_dependent_followup_stays_queued_then_releases_with_parent_result() -> N
             source_user_message=source_message.content,
         )
 
-        assert requirement.source_user_message == "退完帮我买一个 A3"
+        assert requirement.source_user_message == "I want to buy one A3."
         assert requirement.prior_task_results[0]["task_frame_id"] == ("task-refund")
 
 
@@ -4653,7 +4653,7 @@ def test_referenced_session_results_resolve_prior_capability_by_exact_slot_value
                 "data": {
                     "order_id": "MOCK02063280C6",
                     "product_id": "A1",
-                    "display_name": "A1 标准商品",
+                    "display_name": "A1 Standard",
                     "unit_price": 129,
                     "currency": "CNY",
                 },
@@ -4774,7 +4774,7 @@ def test_replanning_existing_followup_preserves_its_dependency() -> None:
                         kind="sop",
                         decision="switch_to_pending",
                         target_skill_id="purchase",
-                        requirements=["购买一个 A3"],
+                        requirements=["Buy one A3"],
                     )
                 ],
             ),
@@ -4797,19 +4797,19 @@ def test_cancellation_closes_every_frame_and_running_run_from_source_turn() -> N
             "turn-current",
             TurnPlan(
                 decision="answer_only",
-                user_intent="本轮复合任务",
+                user_intent="Multiple tasks in the current turn",
                 task_frames=[
                     PlannedTaskFrame(
                         task_id="current-running",
                         kind="conversation",
                         decision="answer_only",
-                        requirements=["运行中的任务"],
+                        requirements=["Running Tasks"],
                     ),
                     PlannedTaskFrame(
                         task_id="current-queued",
                         kind="conversation",
                         decision="answer_only",
-                        requirements=["尚未运行的任务"],
+                        requirements=["Include a summary"],
                     ),
                 ],
             ),
@@ -4817,7 +4817,7 @@ def test_cancellation_closes_every_frame_and_running_run_from_source_turn() -> N
         store.mark_running(current_rows[0])
         running_run = store.start_run(
             current_rows[0],
-            requirement={"goal": "运行中的任务"},
+            requirement={"goal": "Running Tasks"},
             capability_snapshot={"available": []},
         )
         other_row = HarnessTaskFrameRecord(
@@ -4880,8 +4880,8 @@ def test_latest_awaiting_conversation_takes_focus_without_losing_sop() -> None:
             task_id="conversation-old",
             kind="conversation",
             status="awaiting_user",
-            requirements_json=["补充旧问题"],
-            result_json={"reply_fragment": "旧问题"},
+            requirements_json=["Follow up on an earlier question"],
+            result_json={"reply_fragment": "Old issues"},
             updated_at=now - timedelta(seconds=1),
         )
         latest = HarnessTaskFrameRecord(
@@ -4891,9 +4891,9 @@ def test_latest_awaiting_conversation_takes_focus_without_losing_sop() -> None:
             task_id="conversation-latest",
             kind="conversation",
             status="awaiting_user",
-            requirements_json=["补充新问题"],
+            requirements_json=["Additional new issues"],
             task_requirement_json={"required_slots": ["answer"]},
-            result_json={"reply_fragment": "请补充新问题"},
+            result_json={"reply_fragment": "Please add a new question"},
             updated_at=now,
         )
         db.add_all([session, sop, older, latest])
@@ -4943,7 +4943,7 @@ def test_frame_and_run_completion_are_fenced_by_current_lease() -> None:
         store.mark_running(row)
         run = store.start_run(
             row,
-            requirement={"goal": "测试 fencing"},
+            requirement={"goal": "Test fencing"},
             capability_snapshot={"available": []},
         )
         db.commit()
@@ -5015,10 +5015,8 @@ def _test_engine():
 
 
 def test_activate_frame_records_skill_call_events_for_stats() -> None:
-    """新发起/恢复的 SOP TaskFrame 要落 skill_started/skill_resumed 事件。
-
-    SOP 调用次数统计只认这两个事件(legacy 运行时移除后一度不再产生,
-    管理端调用次数永远是 0)。continue_active 继续执行不计新调用。
+    """Emit skill_started and skill_resumed when starting and restoring SOP frames. Usage
+    statistics count these events but must not count continue_active as a new call.
     """
 
     class _StubRuntime:
@@ -5063,13 +5061,13 @@ def test_activate_frame_records_skill_call_events_for_stats() -> None:
 
         session = db.get(ChatSession, "session-1")
 
-        # 新任务 → skill_started
+        # A new task emits skill_started.
         assert harness_engine._activate_frame(session, _frame_record("start_new_task"), [skill])
-        # 恢复挂起任务 → skill_resumed
+        # Resuming a suspended task emits skill_resumed.
         assert harness_engine._activate_frame(session, _frame_record("switch_to_pending"), [skill])
-        # 继续当前任务 → 不落事件
+        # Continuing an active task emits neither event.
         assert harness_engine._activate_frame(session, _frame_record("continue_active"), [skill])
-        # 非 SOP 帧 → 不落事件
+        # Non-SOP frames emit neither event.
         conversation = _frame_record("answer_only")
         conversation.kind = "conversation"
         assert harness_engine._activate_frame(session, conversation, [skill]) is None
@@ -5086,9 +5084,9 @@ def test_activate_frame_records_skill_call_events_for_stats() -> None:
             ("skill_started", "refund", "1.0.0"),
             ("skill_resumed", "refund", "1.0.0"),
         ]
-        # 事件 payload 保持旧结构,统计读取方按 to_skill_id 计数
+        # Preserve to_skill_id for the existing usage counter.
         assert by_task["task-start_new_task"].payload_json["from_skill_id"] is None
-        # 每次激活都恢复了任务帧
+        # Every activation restores a task frame.
         assert len(stub_runtime.restored) == 3
 
 
@@ -5106,16 +5104,16 @@ def _refund_skill() -> Skill:
         id="skill-refund",
         tenant_id="tenant-demo",
         skill_id="refund",
-        name="退款流程",
+        name="Refund workflow",
         status="published",
         content_json={
             "start_node_id": "collect",
-            "goal": ["完成退款审核"],
+            "goal": ["Complete the refund review"],
             "nodes": [
                 {
                     "node_id": "collect",
-                    "name": "收集退款信息",
-                    "instruction": "核对订单号并收集退款原因。",
+                    "name": "Collect refund details",
+                    "instruction": "Check the order number and reason for the refund.",
                     "expected_user_info": ["order_id", "refund_reason"],
                 }
             ],
@@ -5135,14 +5133,14 @@ def _scope_skill() -> Skill:
         id="skill-scope",
         tenant_id="tenant-demo",
         skill_id="scope-demo",
-        name="能力范围流程",
+        name="Capability scope workflow",
         status="published",
         content_json={
             "start_node_id": "first",
             "nodes": [
                 {
                     "node_id": "first",
-                    "name": "步骤一",
+                    "name": "Step one",
                     "capability_refs": {
                         "general_skill_ids": ["specific-first"],
                         "tool_ids": ["tool-first"],
@@ -5150,7 +5148,7 @@ def _scope_skill() -> Skill:
                 },
                 {
                     "node_id": "second",
-                    "name": "步骤二",
+                    "name": "Step two",
                     "capability_refs": {
                         "general_skill_ids": ["specific-second"],
                     },
@@ -5164,7 +5162,7 @@ def _model_config() -> ModelConfig:
     return ModelConfig(
         id="model-test",
         tenant_id="tenant-demo",
-        name="测试模型",
+        name="Test model",
         api_key_encrypted="test",
         model="test-model",
     )

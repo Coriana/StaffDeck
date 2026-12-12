@@ -166,7 +166,7 @@ def test_channel_disable_affects_real_adapter_lookup(monkeypatch):
     reg.set_enabled("channel.feishu", False)
     reg.seal()
     monkeypatch.setattr(registry_mod, "_active", reg)
-    with pytest.raises(ValueError, match="适配模块"):
+    with pytest.raises(ValueError, match="Expected one active adapter for feishu, found 0"):
         get_channel_adapter("feishu")
     assert get_channel_adapter("wecom") is reg.get("channel.wecom").provider
 

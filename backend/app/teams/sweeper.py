@@ -1,8 +1,4 @@
-"""团队任务超时清扫:周期把滞留在 bidding/in_progress/review 的任务升级给人。
-
-守护线程仅由 main.py on_startup 启动(单端口应用进程内单实例);
-测试直接调用 sweep_timed_out_tasks,不起线程。
-"""
+"""Escalate overdue team tasks. The application starts one background worker; tests can call the sweep directly."""
 
 from __future__ import annotations
 
@@ -27,12 +23,12 @@ logger = logging.getLogger(__name__)
 
 SWEEP_INTERVAL_SECONDS = 60.0
 DEFAULT_TASK_TIMEOUT_MINUTES = 30.0
-# 参与超时判定的任务状态:终态(done/escalated)与待启动(pending/rework)不扫
+# Exclude queued tasks, rework and terminal states.
 TIMEOUT_SCAN_STATUSES = ("bidding", "in_progress", "review")
 
 
 def task_timeout_minutes(team: Team) -> float:
-    """团队任务超时阈值(分钟):默认 30,非法配置(非 dict/非数字/非正数)回退默认。"""
+    """Use the default timeout when the team setting is absent, invalid or nonpositive."""
     config = team.config_json if isinstance(team.config_json, dict) else {}
     try:
         value = float(config.get("task_timeout_minutes", DEFAULT_TASK_TIMEOUT_MINUTES))
@@ -42,11 +38,7 @@ def task_timeout_minutes(team: Team) -> float:
 
 
 def sweep_timed_out_tasks(db: Session, *, now: datetime | None = None) -> list[TeamTask]:
-    """扫一轮超时任务:置 escalated 记审计,关联 pending 唤醒标记 failed(error=timeout)。
-
-    in_progress 任务超时后释放成员执行额度,尝试出队该成员的排队唤醒。
-    返回本次被升级的任务列表。
-    """
+    """Escalate overdue tasks, fail pending wake events and free member capacity. Return the tasks escalated by this sweep."""
     if not team_module_enabled(db):
         return []
     now = now or utc_now()
@@ -104,21 +96,20 @@ def _sweep_loop(interval_seconds: float) -> None:
                 if not team_module_enabled(db):
                     continue
                 recovered = recover_orphaned_wake_events(db)
-                # 刚恢复的事件无需再等待一轮扫描。claim_wake_event 的条件更新
-                # 会保证多线程/多进程同时恢复时最多只有一个执行者真正取得租约。
+                # Retry recovered events immediately. Only one worker can claim a given lease.
                 for wake_event_id in recovered:
                     start_wakeup_async(wake_event_id, db=db)
                 dispatched = dispatch_pending_wake_events(db)
                 timed_out = sweep_timed_out_tasks(db)
                 if recovered or dispatched or timed_out:
                     logger.info(
-                        "团队任务恢复扫描完成: recovered=%d dispatched=%d timed_out=%d",
+                        "Team task recovery scan complete: recovered=%d dispatched=%d timed_out=%d",
                         len(recovered),
                         len(dispatched),
                         len(timed_out),
                     )
-        except Exception:  # 后台清扫不让异常杀死守护线程
-            logger.exception("团队任务超时清扫失败")
+        except Exception:  # Keep the worker alive for the next sweep.
+            logger.exception("Team task timeout scan failed")
         if _stop_event.wait(max(1.0, interval_seconds)):
             break
 

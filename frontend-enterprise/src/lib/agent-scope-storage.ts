@@ -37,7 +37,7 @@ export function teamIdFromScope(value: string | null | undefined): string {
   return isTeamScope(value) ? String(value).slice(TEAM_SCOPE_PREFIX.length) : '';
 }
 
-/** 读取共享作用域；团队作用域对员工向页面视为"未选员工"，返回空串。 */
+/** Employee pages treat a shared team scope as an empty employee selection. */
 export function readEmployeeScope(): string {
   const raw = window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY) || '';
   return isTeamScope(raw) ? '' : raw;

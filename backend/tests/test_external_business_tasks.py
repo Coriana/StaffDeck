@@ -105,7 +105,7 @@ def test_detached_submission_persists_task_and_returns_query_guidance(monkeypatc
         assert "tenant_id=tenant_demo&tool_id=tool_detached" in result.data["status_query"]["path"]
         assert task.external_task_id is None
         assert task.status == "queued"
-        assert "下单任务" not in result.data["status_query"]["guidance"]
+        assert "Next Task" not in result.data["status_query"]["guidance"]
 
 
 def test_detached_submission_does_not_require_provider_task_id(monkeypatch) -> None:

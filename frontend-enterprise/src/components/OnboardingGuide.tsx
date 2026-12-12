@@ -32,54 +32,53 @@ type GuideStep = {
 };
 
 const CARD_ICON_CLASS = "size-[18px] text-white";
-const CARD_BADGE_CLASS =
-  "font-['Alimama_ShuHeiTi',_sans-serif] text-[16px] font-bold text-white";
+const CARD_BADGE_CLASS = "font-sans text-[16px] font-bold text-white";
 
 const STEPS: GuideStep[] = [
   {
     image: galleryImage,
-    eyebrow: "欢迎使用 StaffDeck",
-    titleLines: ["数字员工", "全流程构建与管理平台"],
+    eyebrow: "Welcome to StaffDeck",
+    titleLines: ["Build and manage", "your digital workforce"],
     description:
-      "像招聘、培养、管理真人员工一样，构建你的数字员工团队。把重复的事情交给数字员工，让自己专注更重要的工作。",
+      "Give digital employees a role, show them how to work, and let them handle repetitive tasks.",
     cards: [
       {
         icon: <IdCard className={CARD_ICON_CLASS} />,
-        title: "像管员工一样管AI",
-        description: "每位数字员工都有档案、岗位与成长记录。",
+        title: "Manage AI like employees",
+        description: "Set a role and track each employee’s progress.",
       },
       {
         icon: <Workflow className={CARD_ICON_CLASS} />,
-        title: "按流程执行任务",
-        description: "每位数字员工都有档案、岗位与成长记录。",
+        title: "Follow a workflow",
+        description: "Define the steps, tools, and approvals for each task.",
       },
       {
         icon: <Brain className={CARD_ICON_CLASS} />,
-        title: "理解业务而非检索",
-        description: "每位数字员工都有档案、岗位与成长记录。",
+        title: "Use your business knowledge",
+        description: "Add documents so answers can cite their sources.",
       },
     ],
   },
   {
     image: profileImage,
-    eyebrow: "核心概念",
-    titleLines: ["三步搭建你的数字员工"],
-    description: "先给它配大脑，再给它配能力，最后上岗对话。",
+    eyebrow: "Getting started",
+    titleLines: ["Set up an employee", "in three steps"],
+    description: "Choose a model, add capabilities, and try a task in chat.",
     cards: [
       {
         icon: <span className={CARD_BADGE_CLASS}>01</span>,
-        title: "模型",
-        description: "数字员工的大脑，接入 OpenAI 兼容模型即可。",
+        title: "Connect a model",
+        description: "Choose an OpenAI-compatible model.",
       },
       {
         icon: <span className={CARD_BADGE_CLASS}>02</span>,
-        title: "能力",
-        description: "知识库、技能、SOP、工具，决定它懂什么、会做什么。",
+        title: "Add capabilities",
+        description: "Assign knowledge bases, skills, SOPs, and tools.",
       },
       {
         icon: <span className={CARD_BADGE_CLASS}>03</span>,
-        title: "上岗",
-        description: "创建数字员工并绑定能力，去对话端与它协作。",
+        title: "Start a conversation",
+        description: "Ask your employee to complete a task in chat.",
       },
     ],
   },
@@ -137,13 +136,13 @@ export default function OnboardingGuide() {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="grid w-[904px] max-w-[calc(100vw-2rem)] grid-cols-1 gap-0 overflow-hidden rounded-[20px] border-0 p-0 ring-0 md:grid-cols-[474px_430px] sm:max-w-[904px]"
+        className="grid w-[430px] max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] grid-cols-1 gap-0 overflow-y-auto rounded-[20px] border-0 p-0 ring-0 sm:max-w-[calc(100vw-2rem)] lg:w-[904px] lg:grid-cols-[474px_430px]"
       >
         <DialogTitle className="sr-only">
-          {current.titleLines.join("")}
+          {current.titleLines.join(" ")}
         </DialogTitle>
 
-        <div className="hidden h-[560px] bg-[#e9eef6] md:block">
+        <div className="hidden min-h-[560px] bg-[#e9eef6] lg:block">
           <img
             key={current.image}
             src={current.image}
@@ -152,12 +151,12 @@ export default function OnboardingGuide() {
           />
         </div>
 
-        <div className="relative flex h-[560px] flex-col justify-between bg-linear-to-b from-[#f9fcff] to-[#e3f1ff] px-[36px] pt-[10px] pb-[32px]">
+        <div className="relative flex min-h-[560px] flex-col justify-between gap-4 bg-linear-to-b from-[#f9fcff] to-[#e3f1ff] px-5 pt-[10px] pb-[32px] sm:px-[36px]">
           <div className="flex items-center justify-end">
             <button
               type="button"
               onClick={finish}
-              aria-label="关闭引导"
+              aria-label="Close guide"
               className="flex size-[20px] items-center justify-center text-[#757f9c] transition-colors hover:text-[#18181a]"
             >
               <XIcon className="size-[14px]" />
@@ -173,7 +172,7 @@ export default function OnboardingGuide() {
                 {current.titleLines.map((line) => (
                   <p
                     key={line}
-                    className="bg-linear-to-r from-[#105acf] to-[#007bff] bg-clip-text text-[32px] leading-[44px] font-semibold text-transparent"
+                    className="bg-linear-to-r from-[#105acf] to-[#007bff] bg-clip-text text-[26px] leading-tight font-semibold text-transparent sm:text-[32px] sm:leading-[44px]"
                   >
                     {line}
                   </p>
@@ -194,10 +193,10 @@ export default function OnboardingGuide() {
                     {card.icon}
                   </div>
                   <div className="flex min-w-0 flex-col gap-[4px]">
-                    <p className="truncate text-[14px] leading-none text-[#464c5e]">
+                    <p className="text-[14px] leading-tight text-[#464c5e]">
                       {card.title}
                     </p>
-                    <p className="truncate text-[12px] leading-none text-[#757f9c]">
+                    <p className="text-[12px] leading-snug text-[#59637f]">
                       {card.description}
                     </p>
                   </div>
@@ -206,13 +205,13 @@ export default function OnboardingGuide() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-[4px] text-[#757f9c]">
               <button
                 type="button"
                 onClick={goPrev}
                 disabled={isFirst}
-                aria-label="上一步"
+                aria-label="Previous"
                 className="flex size-[14px] items-center justify-center transition-colors enabled:hover:text-[#18181a] disabled:cursor-default disabled:opacity-40"
               >
                 <ChevronLeft className="size-[14px]" />
@@ -224,7 +223,7 @@ export default function OnboardingGuide() {
                 type="button"
                 onClick={goNext}
                 disabled={isLast}
-                aria-label="下一步"
+                aria-label="Next"
                 className="flex size-[14px] items-center justify-center transition-colors enabled:hover:text-[#18181a] disabled:cursor-default disabled:opacity-40"
               >
                 <ChevronRight className="size-[14px]" />
@@ -235,16 +234,16 @@ export default function OnboardingGuide() {
               <button
                 type="button"
                 onClick={finish}
-                className="flex w-[80px] items-center justify-center rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-[20px] py-[8px] text-[14px] text-[#757f9c] transition-colors hover:bg-[#f6f6f6] hover:text-[#18181a]"
+                className="flex items-center justify-center rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-white px-4 py-2 text-[14px] text-[#59637f] transition-colors hover:bg-[#f6f6f6] hover:text-[#18181a] sm:w-[80px]"
               >
-                跳过
+                Skip
               </button>
               <button
                 type="button"
                 onClick={goNext}
-                className="flex w-[134px] items-center justify-center rounded-[10px] bg-[#18181a] px-[32px] py-[8px] text-[14px] text-white transition-colors hover:bg-[#303030]"
+                className="flex items-center justify-center rounded-[10px] bg-[#18181a] px-4 py-2 text-[14px] whitespace-nowrap text-white transition-colors hover:bg-[#303030] sm:w-[134px]"
               >
-                {isLast ? "开始使用" : "下一步"}
+                {isLast ? "Get started" : "Next"}
               </button>
             </div>
           </div>

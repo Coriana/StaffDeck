@@ -24,7 +24,7 @@ def _provider(context):
         if context.module_id:
             candidates = tuple(item for item in candidates if item.manifest.module_id == context.module_id)
         if len(candidates) > 1:
-            raise HTTPException(409, "存在多个知识模块，请在团队配置中明确 knowledge_module_id")
+            raise HTTPException(409, "Multiple knowledge modules are available. Specify knowledge_module_id in the team settings.")
         item = candidates[0] if candidates else None
         provider = item.provider if item else None
     return provider
@@ -33,17 +33,17 @@ def _provider(context):
 def publication_targets(context):
     list_targets = getattr(_provider(context), "publication_targets", None)
     if not callable(list_targets):
-        raise HTTPException(409, "当前知识模块未提供发布目标目录")
+        raise HTTPException(409, "The current knowledge module does not provide a list of publication targets.")
     return list_targets(context)
 
 
 def publish_document(context, payload):
     publish = getattr(_provider(context), "publish_document", None)
     if not callable(publish):
-        raise HTTPException(409, "当前知识模块未提供文档写入能力")
+        raise HTTPException(409, "The current knowledge module does not support writing documents.")
     if payload.get("tenant_id") != context.user.tenant_id:
-        raise HTTPException(403, "知识写入租户不匹配")
+        raise HTTPException(403, "The knowledge base belongs to a different tenant.")
     result = publish(context, payload)
     if not isinstance(result, dict) or not result.get("knowledge_base_id") or not result.get("id"):
-        raise HTTPException(502, "知识模块未返回有效入库回执")
+        raise HTTPException(502, "The knowledge module returned an invalid upload receipt.")
     return result

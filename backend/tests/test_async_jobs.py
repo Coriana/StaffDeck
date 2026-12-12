@@ -142,7 +142,7 @@ def test_agent_loop_enqueues_memory_capture_without_running_it_inline(monkeypatc
     loop.db = _FakeDb()
 
     result = loop._enqueue_memory_capture(
-        ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="我叫hm"),
+        ChatTurnRequest(tenant_id="tenant_demo", user_id="user_demo", message="My name is hm"),
         ChatSession(id="session_test", tenant_id="tenant_demo", user_id="user_demo"),
         StepAgentResult(),
         None,

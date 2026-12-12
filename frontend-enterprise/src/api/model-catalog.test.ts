@@ -25,7 +25,7 @@ describe('bounded chat model catalog', () => {
     vi.spyOn(api, 'get').mockImplementation(() => new Promise(() => {}));
     const result = loadModelCatalog('tenant', new AbortController().signal).catch((error: Error) => error);
     await vi.advanceTimersByTimeAsync(2 * MODEL_CATALOG_TIMEOUT_MS);
-    expect((await result as Error).message).toBe('模型配置加载超时，请重试');
+    expect((await result as Error).message).toBe('Model configuration loading timed out. Please retry.');
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 

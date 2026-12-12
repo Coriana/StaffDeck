@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ENTERPRISE_AGENT_STORAGE_KEY } from '@/lib/agent-scope-storage';
-import { I18nProvider } from '@/i18n';
 import type { AgentProfileRead, TeamRead } from '@/types';
 
 import App from './App';
@@ -22,7 +21,7 @@ const authUser = {
 const agent: AgentProfileRead = {
   id: 'agent-1',
   tenant_id: 'tenant_demo',
-  name: '小艾',
+  name: 'Xiaoai',
   is_overall: false,
   status: 'active',
   metadata: {},
@@ -34,7 +33,7 @@ const agent: AgentProfileRead = {
 const team: TeamRead = {
   id: 'team-1',
   tenant_id: 'tenant_demo',
-  name: '增长团队',
+  name: 'Growth Team',
   description: '',
   owner_user_id: 'user-1',
   config: {},
@@ -53,11 +52,11 @@ function jsonResponse(body: unknown): Response {
   } as Response;
 }
 
-// 提供一个可用模型配置，避免聊天页弹出模型配置引导（jsdom 下其内部数据为空会报错）。
+// Supply a model so the chat page does not open the setup wizard in jsdom.
 const modelConfig = {
   id: 'model-1',
   tenant_id: 'tenant_demo',
-  name: '默认模型',
+  name: 'Default Model',
   provider: 'openai',
   api_protocol: 'openai_chat_completions',
   api_key_masked: 'sk-***',
@@ -142,21 +141,21 @@ describe('App personal twin creation', () => {
     const personalTwin = {
       ...agent,
       id: 'personal-twin',
-      name: '我的交接分身',
+      name: 'My handoff twin',
       metadata: { personal_twin: true, owner_user_id: authUser.id },
     };
     const fetchMock = stubAppFetch([agent, personalTwin]);
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, agent.id);
     window.history.pushState({}, '', '/enterprise/agents');
     const user = userEvent.setup();
-    render(<I18nProvider><App /></I18nProvider>);
+    render(<><App /></>);
 
-    await user.click(await screen.findByRole('button', { name: /创建新员工/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '个人分身' }));
-    const dialog = screen.getByRole('dialog', { name: '个人分身' });
+    await user.click(await screen.findByRole('button', { name: /Create New Employee/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Personal Twin' }));
+    const dialog = screen.getByRole('dialog', { name: 'Personal Twin' });
     expect(within(dialog).getByRole('heading', { name: personalTwin.name })).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: '读取工作资料' })).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: '打开我的分身' }));
+    expect(within(dialog).queryByRole('button', { name: 'Read work materials' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Open my twin' }));
     await waitFor(() => expect(window.location.pathname).toBe('/enterprise/dashboard'));
     expect(window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY)).toBe(personalTwin.id);
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/personal-twin/prepare'))).toBe(false);
@@ -171,13 +170,13 @@ describe('App personal twin creation', () => {
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, agent.id);
     window.history.pushState({}, '', '/enterprise/agents');
     const user = userEvent.setup();
-    render(<I18nProvider><App /></I18nProvider>);
+    render(<><App /></>);
 
-    await user.click(await screen.findByRole('button', { name: /创建新员工/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '个人分身' }));
-    const dialog = await screen.findByRole('dialog', { name: '创建个人分身' });
-    expect(within(dialog).getByRole('button', { name: '添加文件' })).toBeTruthy();
-    expect(within(dialog).queryByRole('button', { name: '打开我的分身' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: /Create New Employee/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Personal Twin' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create a personal twin' });
+    expect(within(dialog).getByRole('button', { name: 'Add files' })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Open my twin' })).toBeNull();
   });
 });
 
@@ -186,8 +185,8 @@ describe('App team scope selection', () => {
     const fetchMock = stubAppFetch();
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, 'agent-1');
     window.history.pushState({}, '', '/enterprise/agents');
-    const view = render(<I18nProvider><App /></I18nProvider>);
-    await screen.findByLabelText('切换当前员工');
+    const view = render(<><App /></>);
+    await screen.findByLabelText('Switch current employee');
     expect(view.container.querySelector('.persistent-distill')).toBeNull();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/auth/users'))).toBe(false);
   });
@@ -196,14 +195,14 @@ describe('App team scope selection', () => {
     const fetchMock = stubAppFetch();
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, 'agent-1');
     window.history.pushState({}, '', '/enterprise/agents');
-    render(<I18nProvider><App /></I18nProvider>);
+    render(<><App /></>);
 
-    const switcher = await screen.findByLabelText('切换当前员工');
+    const switcher = await screen.findByLabelText('Switch current employee');
     await user.click(switcher);
     const menu = await screen.findByRole('menu');
     const teamItem = within(menu)
       .getAllByRole('menuitem')
-      .find((item) => item.textContent?.includes('增长团队'));
+      .find((item) => item.textContent?.includes('Growth Team'));
     expect(teamItem).toBeTruthy();
     await user.click(teamItem!);
 
@@ -221,12 +220,12 @@ describe('App team scope selection', () => {
     stubAppFetch();
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, 'team:team-1');
     window.history.pushState({}, '', '/enterprise/agents');
-    render(<I18nProvider><App /></I18nProvider>);
+    render(<><App /></>);
 
-    const switcher = await screen.findByLabelText('切换当前员工');
+    const switcher = await screen.findByLabelText('Switch current employee');
     await waitFor(() => {
-      expect(switcher.textContent).toContain('当前团队');
-      expect(switcher.textContent).toContain('增长团队');
+      expect(switcher.textContent).toContain('Current Team');
+      expect(switcher.textContent).toContain('Growth Team');
     });
     expect(window.localStorage.getItem(ENTERPRISE_AGENT_STORAGE_KEY)).toBe('team:team-1');
   });

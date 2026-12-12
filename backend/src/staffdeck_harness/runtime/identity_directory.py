@@ -18,10 +18,10 @@ def resolve_members(db, tenant_id, user_ids):
                 for row in rows if row.source == 'web'}
     reader = getattr(control, 'resolve_members', None)
     if not callable(reader):
-        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_UNAVAILABLE', 'message': '当前身份来源未提供成员解析接口'})
+        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_UNAVAILABLE', 'message': 'The current identity provider cannot resolve members.'})
     source = getattr(control, 'member_identity_source', None)
     if not isinstance(source, str) or not source:
-        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_INVALID', 'message': '成员目录未声明身份域'})
+        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_INVALID', 'message': 'The member directory does not specify an identity source.'})
     try:
         rows = [MemberRecord.model_validate(row) for row in reader(tenant_id, ids)]
         if any(row.tenant_id != tenant_id or row.id not in ids or not row.username
@@ -30,23 +30,23 @@ def resolve_members(db, tenant_id, user_ids):
                or row.role not in {'admin', 'member'} for row in rows) or len({r.id for r in rows}) != len(rows):
             raise ValueError('Invalid member directory response')
     except (ValueError, TypeError):
-        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_INVALID', 'message': '成员目录返回的身份或数据归属不符合契约'}) from None
+        raise HTTPException(503, {'code': 'MEMBER_DIRECTORY_INVALID', 'message': 'The directory returned an invalid status or a member outside this tenant.'}) from None
     return {row.id: row for row in rows}
 
 
 def require_internal_member(db, tenant_id, user_id, *, materialize=False, resolved=None):
     member = (resolve_members(db, tenant_id, [user_id]) if resolved is None else resolved).get(user_id)
     if member is None:
-        raise HTTPException(404, {'code': 'MEMBER_NOT_FOUND', 'message': '成员不存在于当前租户的身份目录'})
+        raise HTTPException(404, {'code': 'MEMBER_NOT_FOUND', 'message': 'Member not found in this tenant.'})
     if member.disabled:
-        raise HTTPException(409, {'code': 'MEMBER_DISABLED', 'message': '该成员已停用，不能绑定或分配任务'})
+        raise HTTPException(409, {'code': 'MEMBER_DISABLED', 'message': 'Disabled members cannot be linked or assigned tasks.'})
     if not materialize:
         return member
     # Public identity projection only: not a new login, password or permission grant.
     from app.db.models import User
     user = db.get(User, member.id)
     if user and (user.tenant_id, user.source) != (member.tenant_id, member.source):
-        raise HTTPException(409, {'code': 'MEMBER_IDENTITY_CONFLICT', 'message': '成员标识与已有身份域冲突'})
+        raise HTTPException(409, {'code': 'MEMBER_IDENTITY_CONFLICT', 'message': 'The member belongs to another identity domain.'})
     if user is None:
         user = User(id=member.id, tenant_id=member.tenant_id, username=member.username,
                     source=member.source, password_hash='external-authentication-only')
@@ -57,7 +57,7 @@ def require_internal_member(db, tenant_id, user_id, *, materialize=False, resolv
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(409, {'code': 'MEMBER_IDENTITY_CONFLICT', 'message': '成员投影与已有账号标识冲突，请检查身份映射'}) from None
+        raise HTTPException(409, {'code': 'MEMBER_IDENTITY_CONFLICT', 'message': 'The member ID conflicts with an existing account. Check the identity mapping.'}) from None
     return user
 
 

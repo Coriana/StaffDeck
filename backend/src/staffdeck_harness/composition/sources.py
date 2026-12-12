@@ -15,13 +15,13 @@ def source_context(request, *, session_id=None, staff_id=None):
 def resolve_source(registry, slot, services, *, module_id=None):
     item = registry.get(module_id) if registry and module_id else registry.provider(slot) if registry else None
     if item is None or not item.enabled or item.slot != slot:
-        raise ModuleSdkError(f"缺少来源模块 {module_id or slot.value}", code="SOURCE_UNAVAILABLE")
+        raise ModuleSdkError(f"Missing source module {module_id or slot.value}", code="SOURCE_UNAVAILABLE")
     source = item.provider.build(services)
     methods = {SlotName.STAFF_SOURCE: ("reference", "resolve", "model"),
                SlotName.SOP_SOURCE: ("resolve", "reference"), SlotName.IDENTITY_SOURCE: ("resolve",),
                SlotName.RESOURCE_CATALOG: ("resolve",)}[slot]
     if any(not callable(getattr(source, name, None)) for name in methods):
-        raise ModuleSdkError(f"来源模块 {item.manifest.module_id} 不符合契约", code="SOURCE_CONTRACT_INVALID")
+        raise ModuleSdkError(f"Source module {item.manifest.module_id} does not implement the required interface.", code="SOURCE_CONTRACT_INVALID")
     info = getattr(services, "info", {})
     class BoundSource:
         def __getattr__(self, name):
@@ -55,7 +55,7 @@ def authorize_staff(registry, db, context, profile):
     source = resolve_source(registry, SlotName.STAFF_SOURCE, db)
     ref = source.reference(context)
     if ref.type != "agent" or ref.tenant_id != context.tenant_id or (context.staff_id and ref.id != context.staff_id):
-        raise PermissionDenied("source Staff does not match request")
+        raise PermissionDenied("The employee returned by the source does not match the request.")
     Guard("staff", profile).require(identity, "staff.use/v1", ref)
     return identity, source, ref
 
@@ -70,7 +70,7 @@ def load_composition(registry, db, context, *, source=None, ref=None):
     source = source or resolve_source(registry, SlotName.STAFF_SOURCE, db)
     ref = ref or source.reference(context)
     if ref.type != "agent" or ref.tenant_id != context.tenant_id or (context.staff_id and ref.id != context.staff_id):
-        raise PermissionDenied("source Staff does not match request")
+        raise PermissionDenied("The employee returned by the source does not match the request.")
     staff = source.resolve(context)
     if staff.tenant_id != ref.tenant_id or staff.staff_id != ref.id or staff.status != "active":
         raise PermissionDenied("source composition does not match authorized Staff")
@@ -114,7 +114,7 @@ def validate_configuration(registry, db, context, *, sop_id=None, gallery_templa
     if sop_id is not None:
         sops = tuple(s for s in sops if s.skill_id == sop_id)
         if not sops:
-            raise ModuleSdkError("待发布的 SOP 不在员工配置中", code="SOP_NOT_AVAILABLE")
+            raise ModuleSdkError("This SOP is not assigned to the employee.", code="SOP_NOT_AVAILABLE")
     if any(s.ref.tenant_id != context.tenant_id for s in sops):
         raise PermissionDenied("SOP configuration crossed tenant boundary")
     if gallery_template:

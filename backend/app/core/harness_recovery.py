@@ -35,8 +35,8 @@ logger = logging.getLogger(__name__)
 SWEEP_INTERVAL_SECONDS = 60.0
 ACTIVE_TURN_STATUSES = {"started", "finalizing"}
 RECOVERY_REPLY = (
-    "本轮执行因服务重启或执行协程中断而终止。已保留当前 SOP 步骤和已填写信息，"
-    "请重新发送上一条消息以继续。"
+    "A service restart or interrupted worker stopped this turn. The current SOP step and completed fields were saved. "
+    "Send your last message again to continue."
 )
 
 
@@ -184,7 +184,7 @@ def recover_orphan_harness_runs(
             continue
         session.status = "active"
         session.updated_at = now
-        session.summary = f"最近回复：{RECOVERY_REPLY[:120]}"
+        session.summary = f"Latest reply: {RECOVERY_REPLY[:120]}"
         db.add(session)
         if _append_recovery_message(db, session, turn, code=code, now=now):
             message_count += 1

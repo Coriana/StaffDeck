@@ -1,4 +1,4 @@
-"""Module tests: ``handoff.notifier.dingtalk`` (钉钉通知) — ChannelNotifier("dingtalk")."""
+"""Test DingTalk handoff notifications."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .conftest import FakeSettings
 
 MODULE_ID = "handoff.notifier.dingtalk"
 CHANNEL = "dingtalk"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 SEMVER = re.compile(r"^\d+(\.\d+){0,2}([-+][0-9A-Za-z.-]+)?$")
 
 
@@ -38,7 +38,7 @@ def _placed(registry, module_id: str = MODULE_ID) -> dict:
 
 @pytest.fixture
 def handoff(db) -> HumanHandoffRequest:
-    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="需要人工确认", context_summary="用户申请退款", status="assigned")
+    row = HumanHandoffRequest(id="h1", tenant_id="t1", session_id="s1", agent_id="a1", requester_user_id="u1", assignee_user_id="admin", pending_question="Need manual confirmation", context_summary="The user requested a refund.", status="assigned")
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -69,8 +69,8 @@ def test_manifest_handoff_notifier_dingtalk(registry, module):
 
     d = _describe(registry)
     assert d["kind"] == "A" and d["slot"] == "handoff.notifier" and d["enabled"] is False and d["source"] == "builtin"   # outbox cannot DM on this channel yet
-    assert d["name"] == "钉钉通知"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "DingTalk Notification"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert SEMVER.match(d["version"])
     assert d["provides"] == ["handoff.request/v1"] and d["requires"] == [] and d["hooks"] == [] and d["policy_actions"] == []
     assert d["guarded"] is True
@@ -124,10 +124,10 @@ def test_provider_handoff_notifier_dingtalk_never_breaks_the_core(module, db, gu
     assert db.get(HumanHandoffRequest, "h1").notify_message_id is None
 
 
-@pytest.mark.xfail(reason="钉钉暂不支持主动私聊通知（service_outbox.HANDOFF_NOTIFY_CHANNELS）；模块已注册但默认停用，manifest 如实说明", strict=True)
+@pytest.mark.xfail(reason="DingTalk cannot initiate private handoffs; its notifier is disabled by default.", strict=True)
 def test_provider_handoff_notifier_dingtalk_enqueues_private_notice(module, db, handoff, dingtalk_binding):
     notifier = module(MODULE_ID).provider
-    notifier.notify(db, handoff, pending_question="需要人工确认", context_summary="用户申请退款")
+    notifier.notify(db, handoff, pending_question="Need manual confirmation", context_summary="The user requested a refund.")
     rows = db.exec(select(ChannelDelivery).where(ChannelDelivery.kind == "handoff_notice")).all()
     assert len(rows) == 1 and rows[0].binding_id == dingtalk_binding.id
 

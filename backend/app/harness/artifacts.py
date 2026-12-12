@@ -84,7 +84,7 @@ _NOISE_ARTIFACT_SUFFIXES = (".tmp", ".part", ".partial", ".cache", ".log", ".loc
 
 
 def is_noise_artifact_path(relative_path: str) -> bool:
-    """缓存/中间产物判定(自动补登时排除):点开头文件、__pycache__、临时/日志后缀。"""
+    """Exclude hidden files, Python caches, temporary files and logs from automatic publication."""
     for part in relative_path.replace("\\", "/").split("/"):
         if part.startswith(".") or part == "__pycache__":
             return True

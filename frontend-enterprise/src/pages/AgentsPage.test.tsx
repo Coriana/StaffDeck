@@ -4,7 +4,6 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { I18nProvider } from '@/i18n';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ENTERPRISE_AGENT_STORAGE_KEY } from '@/lib/agent-scope-storage';
 import type { AgentProfileRead } from '@/types';
@@ -14,7 +13,7 @@ import AgentsPage from './AgentsPage';
 const agent: AgentProfileRead = {
   id: 'agent-1',
   tenant_id: 'tenant_demo',
-  name: '小艾',
+  name: 'Xiaoai',
   is_overall: false,
   status: 'active',
   metadata: {},
@@ -58,14 +57,14 @@ describe('AgentsPage team scope compatibility', () => {
     let rows = [agent];
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(rows)));
     render(
-      <I18nProvider><TooltipProvider><MemoryRouter>
+      <><TooltipProvider><MemoryRouter>
         <AgentsPage currentUser={{ id: 'user-1', tenant_id: 'tenant_demo', username: 'demo', role: 'admin' }} />
-      </MemoryRouter></TooltipProvider></I18nProvider>,
+      </MemoryRouter></TooltipProvider></>,
     );
-    await screen.findByText('小艾');
-    rows = [agent, { ...agent, id: 'agent-new', name: '新建回归员工' }];
+    await screen.findByText('Xiaoai');
+    rows = [agent, { ...agent, id: 'agent-new', name: 'New regression employee' }];
     act(() => window.dispatchEvent(new Event('ultrarag-enterprise-agent-scope-refresh')));
-    expect(await screen.findByText('新建回归员工')).toBeTruthy();
+    expect(await screen.findByText('New regression employee')).toBeTruthy();
   });
   it('renders gracefully when the stored scope is a team', async () => {
     window.localStorage.setItem(ENTERPRISE_AGENT_STORAGE_KEY, 'team:team-1');
@@ -76,7 +75,7 @@ describe('AgentsPage team scope compatibility', () => {
     }));
 
     render(
-      <I18nProvider>
+      <>
         <TooltipProvider>
           <MemoryRouter>
             <AgentsPage
@@ -84,10 +83,9 @@ describe('AgentsPage team scope compatibility', () => {
             />
           </MemoryRouter>
         </TooltipProvider>
-      </I18nProvider>,
+      </>,
     );
 
-    // 团队作用域匹配不到任何员工：不高亮、不报错，员工列表照常渲染。
-    expect((await screen.findByText('小艾')).textContent).toBeTruthy();
+    expect((await screen.findByText('Xiaoai')).textContent).toBeTruthy();
   });
 });

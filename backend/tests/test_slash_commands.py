@@ -19,7 +19,7 @@ from app.core.task_request_compiler import (
 from app.db.models import ChatSession, Skill
 
 
-def _sop(skill_id: str = "refund_v1", name: str = "退款流程") -> Skill:
+def _sop(skill_id: str = "refund_v1", name: str = "Refund workflow") -> Skill:
     return Skill(
         tenant_id="tenant-demo",
         skill_id=skill_id,
@@ -27,21 +27,23 @@ def _sop(skill_id: str = "refund_v1", name: str = "退款流程") -> Skill:
         status="published",
         content_json={
             "start_node_id": "start",
-            "nodes": [{"node_id": "start", "name": "开始"}],
+            "nodes": [{"node_id": "start", "name": "Start"}],
         },
     )
 
 
 def test_parse_slash_command_supports_all_resource_kinds() -> None:
-    skill = parse_slash_command("/skill weather 查询北京天气")
-    tool = parse_slash_command("/工具:price_query 查询 A3")
+    skill = parse_slash_command("/skill weather Ask for Beijing weather")
+    tool = parse_slash_command("/Tool:price_query Search A3")
     sop = parse_slash_command("/sop refund_v1")
+    workflow = parse_slash_command("/Workflow:refund_v1 Check my refund")
 
     assert skill and skill.kind == "skill" and skill.target == "weather"
-    assert skill.prompt == "查询北京天气"
+    assert skill.prompt == "Ask for Beijing weather"
     assert tool and tool.kind == "tool" and tool.target == "price_query"
     assert sop and sop.kind == "sop" and sop.prompt == ""
-    assert parse_slash_command("普通对话") is None
+    assert workflow and workflow.kind == "sop" and workflow.prompt == "Check my refund"
+    assert parse_slash_command("Ordinary conversation") is None
 
 
 def test_parse_slash_command_rejects_missing_target() -> None:
@@ -58,7 +60,7 @@ def test_build_slash_turn_plan_bypasses_intent_matching_for_sop() -> None:
         user_id="user-1",
         agent_id="agent-1",
     )
-    selection = parse_slash_command("/sop refund_v1 退款订单 A3")
+    selection = parse_slash_command("/sop refund_v1 Refund orders A3")
     assert selection is not None
 
     plan = build_slash_turn_plan(selection, selection.prompt, session, [_sop()])
@@ -67,7 +69,7 @@ def test_build_slash_turn_plan_bypasses_intent_matching_for_sop() -> None:
     assert plan.task_frames[0].kind == "sop"
     assert plan.task_frames[0].target_skill_id == "refund_v1"
     assert plan.task_frames[0].target_step_id == "start"
-    assert plan.task_frames[0].requirements == ["退款订单 A3"]
+    assert plan.task_frames[0].requirements == ["Refund orders A3"]
 
 
 def test_build_slash_turn_plan_resumes_matching_pending_sop() -> None:
@@ -77,7 +79,7 @@ def test_build_slash_turn_plan_resumes_matching_pending_sop() -> None:
         user_id="user-1",
         agent_id="agent-1",
     )
-    selection = parse_slash_command("/sop refund_v1 继续")
+    selection = parse_slash_command("/sop refund_v1 Continue")
     assert selection is not None
 
     plan = build_slash_turn_plan(
@@ -98,12 +100,12 @@ def test_forced_skill_is_expanded_and_required() -> None:
         capability_id="genskill-weather",
         name="general_skill.weather",
         kind="general_skill",
-        description="查询天气",
+        description="Check the weather",
         input_schema={"type": "object"},
         metadata={"slug": "weather"},
     )
     full_manifest = CapabilityManifest(available=[descriptor], snapshot_revision="rev-1")
-    selection = parse_slash_command("/skill weather 北京天气")
+    selection = parse_slash_command("/skill weather Weather in Beijing")
     assert selection is not None
     resolved = resolve_capability(selection, full_manifest)
     projected = CapabilityManifest(
@@ -120,7 +122,7 @@ def test_forced_skill_is_expanded_and_required() -> None:
     requirement = TaskRequirement(
         task_frame_id="task-1",
         kind="conversation",
-        goal="北京天气",
+        goal="Weather in Beijing",
         capability_manifest=projected,
     )
 
@@ -138,8 +140,8 @@ def test_slash_catalog_only_exposes_authorized_manifest_capabilities() -> None:
                 capability_id="tool-price",
                 name="price_query",
                 kind="tool",
-                description="查询价格",
-                metadata={"source_tool_name": "price_query", "display_name": "价格查询"},
+                description="Query price",
+                metadata={"source_tool_name": "price_query", "display_name": "Price lookup"},
             ),
             CapabilityDescriptor(
                 capability_id="builtin.discovery.search",
@@ -155,4 +157,4 @@ def test_slash_catalog_only_exposes_authorized_manifest_capabilities() -> None:
         ("sop", "refund_v1"),
         ("tool", "price_query"),
     ]
-    assert rows[1].label == "价格查询"
+    assert rows[1].label == "Price lookup"

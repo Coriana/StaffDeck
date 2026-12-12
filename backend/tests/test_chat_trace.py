@@ -42,7 +42,7 @@ def test_task_frame_finished_keeps_switched_sop_name_while_awaiting_user() -> No
                 "task_frame_id": "task_purchase",
                 "kind": "sop",
                 "skill_id": "skill_purchase_001",
-                "skill_name": "购买商品流程",
+                "skill_name": "Purchase flow",
                 "step_id": "collect_user_name",
                 "status": "awaiting_user",
                 "action_count": 1,
@@ -53,8 +53,8 @@ def test_task_frame_finished_keeps_switched_sop_name_while_awaiting_user() -> No
     assert line == {
         "id": "harness_frame_task_purchase",
         "kind": "skill",
-        "text": "等待用户补充 购买商品流程",
-        "detail": "状态 awaiting_user · 步骤 collect_user_name · 执行 1 个动作",
+        "text": "Waiting for user input: Purchase flow",
+        "detail": "Status awaiting_user · Step collect_user_name · Actions executed: 1",
         "state": "running",
     }
 
@@ -68,11 +68,11 @@ def test_event_log_binds_all_execution_events_to_current_turn() -> None:
             "tenant_demo",
             "session_test",
             "step_agent_result_created",
-            {"reply": "请补充退款原因"},
+            {"reply": "Please add a reason for refund"},
         )
 
         assert event.payload_json == {
-            "reply": "请补充退款原因",
+            "reply": "Please add a reason for refund",
             "turn_id": "msg_user",
             "user_message_id": "msg_user",
             "client_turn_id": "client_turn",
@@ -148,7 +148,7 @@ def test_turn_trace_uses_router_skill_hint_when_events_have_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="帮我下单a2，实际发货a3",
+            content="Place an order for A2 but ship A3.",
             created_at=started_at,
         )
     ]
@@ -157,7 +157,7 @@ def test_turn_trace_uses_router_skill_hint_when_events_have_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "帮我下单a2，实际发货a3"},
+            payload_json={"message_id": "msg_user", "message": "Place an order for A2 but ship A3."},
             created_at=started_at,
         ),
         AgentEvent(
@@ -168,8 +168,8 @@ def test_turn_trace_uses_router_skill_hint_when_events_have_turn_id() -> None:
                 "decision": "continue_active",
                 "target_skill_id": "skill_purchase_001",
                 "target_step_id": "confirm_purchase",
-                "user_intent": "下单",
-                "reason": "继续购买流程",
+                "user_intent": "Place an order",
+                "reason": "Continue the purchase",
                 "user_message_id": "msg_user",
             },
             created_at=started_at + timedelta(seconds=1),
@@ -189,20 +189,20 @@ def test_turn_trace_uses_router_skill_hint_when_events_have_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="assistant_message_created",
-            payload_json={"user_message_id": "msg_user", "reply": "已完成"},
+            payload_json={"user_message_id": "msg_user", "reply": "Completed"},
             created_at=started_at + timedelta(seconds=3),
         ),
     ]
 
-    traces = _build_turn_traces(messages, events, {"skill_purchase_001": "购买商品流程"})
+    traces = _build_turn_traces(messages, events, {"skill_purchase_001": "Purchase flow"})
 
     skill_lines = [
         line
         for line in traces[0]["lines"]
-        if line["kind"] == "skill" and "购买商品流程" in line["text"]
+        if line["kind"] == "skill" and "Purchase flow" in line["text"]
     ]
     assert skill_lines
-    assert skill_lines[0]["text"] == "推进SOP 购买商品流程"
+    assert skill_lines[0]["text"] == "Advance SOP Purchase flow"
     assert skill_lines[0]["detail"] == "step end"
     router_line = next(line for line in traces[0]["lines"] if line["id"] == "decision_router")
     assert router_line["icon"] == "judge"
@@ -217,7 +217,7 @@ def test_turn_trace_recovers_persisted_skill_state_for_current_turn() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="先查询天气，再购买 a1",
+            content="Check the weather, then buy it a1",
             created_at=started_at,
         )
     ]
@@ -226,7 +226,7 @@ def test_turn_trace_recovers_persisted_skill_state_for_current_turn() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "先查询天气，再购买 a1"},
+            payload_json={"message_id": "msg_user", "message": "Check the weather, then buy it a1"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -239,13 +239,13 @@ def test_turn_trace_recovers_persisted_skill_state_for_current_turn() -> None:
                 "currentSkills": [
                     {
                         "skillId": "skill_purchase_001",
-                        "name": "购买商品流程",
+                        "name": "Purchase flow",
                         "stepId": "collect_user_name",
                         "state": "active",
                     },
                     {
                         "skillId": "skill_weather_001",
-                        "name": "天气查询流程",
+                        "name": "Weather query process",
                         "stepId": "collect_city",
                         "state": "pending",
                     },
@@ -258,14 +258,14 @@ def test_turn_trace_recovers_persisted_skill_state_for_current_turn() -> None:
         ),
     ]
 
-    traces = _build_turn_traces(messages, events, {"skill_purchase_001": "购买商品流程"})
+    traces = _build_turn_traces(messages, events, {"skill_purchase_001": "Purchase flow"})
 
     skill_lines = [line for line in traces[0]["lines"] if line["kind"] == "skill"]
     assert skill_lines[0]["id"] == "skill_state_skill_purchase_001_active_collect_user_name"
-    assert skill_lines[0]["text"] == "选择SOP 购买商品流程"
-    assert skill_lines[0]["detail"] == "当前步骤 collect_user_name"
+    assert skill_lines[0]["text"] == "Select SOP Purchase flow"
+    assert skill_lines[0]["detail"] == "Current step: collect_user_name"
     assert skill_lines[1]["id"] == "skill_state_skill_weather_001_pending_collect_city"
-    assert skill_lines[1]["text"] == "等待SOP 天气查询流程"
+    assert skill_lines[1]["text"] == "Queued SOP Weather query process"
 
 
 def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
@@ -276,7 +276,7 @@ def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="帮我查询本月报销额度",
+            content="I need you to get me a status check for this month",
             created_at=started_at,
         )
     ]
@@ -285,7 +285,7 @@ def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "帮我查询本月报销额度"},
+            payload_json={"message_id": "msg_user", "message": "I need you to get me a status check for this month"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -309,7 +309,7 @@ def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
                 "currentSkills": [
                     {
                         "skillId": "skill_expense_quota_query",
-                        "name": "报销额度查询",
+                        "name": "Check Expense Allowance",
                         "stepId": "node_collect_info",
                         "state": "active",
                     }
@@ -323,7 +323,7 @@ def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
     traces = _build_turn_traces(
         messages,
         events,
-        {"skill_expense_quota_query": "报销额度查询"},
+        {"skill_expense_quota_query": "Check Expense Allowance"},
     )
 
     skill_lines = [line for line in traces[0]["lines"] if line["kind"] == "skill"]
@@ -331,8 +331,8 @@ def test_turn_trace_merges_skill_started_with_matching_state_snapshot() -> None:
         {
             "id": "skill_state_skill_expense_quota_query_active_node_collect_info",
             "kind": "skill",
-            "text": "选择SOP 报销额度查询",
-            "detail": "当前步骤 node_collect_info",
+            "text": "Select SOP Check Expense Allowance",
+            "detail": "Current step: node_collect_info",
             "state": "running",
             "icon": "advance",
         }
@@ -347,7 +347,7 @@ def test_turn_trace_uses_live_stream_ids_for_persisted_status_events() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="查询报销额度",
+            content="Requiring reimbursement amounts",
             created_at=started_at,
         )
     ]
@@ -356,28 +356,28 @@ def test_turn_trace_uses_live_stream_ids_for_persisted_status_events() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "查询报销额度"},
+            payload_json={"message_id": "msg_user", "message": "Requiring reimbursement amounts"},
             created_at=started_at,
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="stream_status",
-            payload_json={"phase": "stepping", "text": "正在思考", "turn_id": "msg_user"},
+            payload_json={"phase": "stepping", "text": "Thinking", "turn_id": "msg_user"},
             created_at=started_at + timedelta(seconds=1),
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="stream_status",
-            payload_json={"phase": "reflecting", "text": "正在反思", "turn_id": "msg_user"},
+            payload_json={"phase": "reflecting", "text": "Review", "turn_id": "msg_user"},
             created_at=started_at + timedelta(seconds=2),
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="stream_status",
-            payload_json={"phase": "knowledge", "text": "查询业务资料", "turn_id": "msg_user"},
+            payload_json={"phase": "knowledge", "text": "Searching the knowledge base", "turn_id": "msg_user"},
             created_at=started_at + timedelta(seconds=3),
         ),
         AgentEvent(
@@ -386,7 +386,7 @@ def test_turn_trace_uses_live_stream_ids_for_persisted_status_events() -> None:
             event_type="stream_status",
             payload_json={
                 "phase": "tool",
-                "text": "正在调用工具",
+                "text": "Calling tool",
                 "tool_name": "expense.quota_query",
                 "tool_call_id": "call_1",
                 "turn_id": "msg_user",
@@ -407,7 +407,7 @@ def test_turn_trace_uses_live_stream_ids_for_persisted_status_events() -> None:
 
 def test_turn_trace_merges_knowledge_lifecycle_events_for_same_query() -> None:
     started_at = datetime(2026, 7, 15, 14, 33, 9)
-    query = "招待客户的餐费是否计入差旅费报销范围"
+    query = "Can I include client meals in a travel expense claim?"
     messages = [
         Message(
             id="msg_user",
@@ -458,8 +458,8 @@ def test_turn_trace_merges_knowledge_lifecycle_events_for_same_query() -> None:
             "id": f"knowledge_lookup_{query}",
             "kind": "knowledge",
             "phase": "result",
-            "text": "读取业务资料",
-            "detail": "命中 Wiki 1 个",
+            "text": "Knowledge search complete",
+            "detail": "Wiki matches: 1",
             "state": "completed",
             "icon": "advance",
         }
@@ -474,7 +474,7 @@ def test_turn_trace_merges_created_and_relayed_reflection_decisions() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="继续处理",
+            content="Keep going",
             created_at=started_at,
         )
     ]
@@ -483,7 +483,7 @@ def test_turn_trace_merges_created_and_relayed_reflection_decisions() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "继续处理"},
+            payload_json={"message_id": "msg_user", "message": "Keep going"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -506,7 +506,7 @@ def test_turn_trace_merges_created_and_relayed_reflection_decisions() -> None:
 
     reflection_lines = [line for line in traces[0]["lines"] if line["id"] == "reflection"]
     assert len(reflection_lines) == 1
-    assert reflection_lines[0]["text"] == "反思通过"
+    assert reflection_lines[0]["text"] == "Review Passed"
 
 
 def test_turn_trace_ignores_noop_skill_step_change() -> None:
@@ -517,7 +517,7 @@ def test_turn_trace_ignores_noop_skill_step_change() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             role="user",
-            content="我的工号是2472063",
+            content="My number is 2472063",
             created_at=started_at,
         )
     ]
@@ -526,7 +526,7 @@ def test_turn_trace_ignores_noop_skill_step_change() -> None:
             tenant_id="tenant_demo",
             session_id="session_test",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "我的工号是2472063"},
+            payload_json={"message_id": "msg_user", "message": "My number is 2472063"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -548,7 +548,7 @@ def test_turn_trace_ignores_noop_skill_step_change() -> None:
     traces = _build_turn_traces(
         messages,
         events,
-        {"expense_travel_reimbursement": "差旅报销申请"},
+        {"expense_travel_reimbursement": "Travel Expense Claim"},
     )
 
     assert not any(line["kind"] == "skill" for line in traces[0]["lines"])
@@ -561,7 +561,7 @@ def test_message_read_hydrates_knowledge_citation_content_from_concept() -> None
         poolclass=StaticPool,
     )
     SQLModel.metadata.create_all(engine)
-    content = "完整 Content 正文。\n\n第二段继续保留。"
+    content = "Complete Content Body.\n\nSecond paragraph Continue Reservations."
     with Session(engine) as db:
         db.add(
             KnowledgeConcept(
@@ -571,9 +571,9 @@ def test_message_read_hydrates_knowledge_citation_content_from_concept() -> None
                 document_id="kdoc_demo",
                 concept_id="sources/demo/sections/sec-4",
                 concept_type="Source Section",
-                title="段落组 1",
-                description="不完整 summary",
-                content_md=f"---\ntitle: 段落组 1\n---\n{content}",
+                title="Paragraph Group 1",
+                description="Incomplete summary",
+                content_md=f"---\ntitle: Paragraph Group 1\n---\n{content}",
             )
         )
         db.commit()
@@ -582,17 +582,17 @@ def test_message_read_hydrates_knowledge_citation_content_from_concept() -> None
             tenant_id="tenant_demo",
             session_id="session_test",
             role="assistant",
-            content="回答 [1]",
+            content="Answer [1]",
             metadata_json={
                 "knowledge_citations": [
                     {
                         "id": "kref_1",
                         "label": "[1]",
                         "kind": "concept",
-                        "title": "段落组 1",
+                        "title": "Paragraph Group 1",
                         "concept_id": "sources/demo/sections/sec-4",
-                        "summary": "不完整 summary",
-                        "excerpt": "不完整 summary",
+                        "summary": "Incomplete summary",
+                        "excerpt": "Incomplete summary",
                     }
                 ]
             },
@@ -603,7 +603,7 @@ def test_message_read_hydrates_knowledge_citation_content_from_concept() -> None
     citation = read.metadata["knowledge_citations"][0]
     assert citation["content"] == content
     assert citation["excerpt"] == content
-    assert citation["summary"] == "不完整 summary"
+    assert citation["summary"] == "Incomplete summary"
 
 
 def test_message_read_compacts_historical_knowledge_citation_labels() -> None:
@@ -612,18 +612,18 @@ def test_message_read_compacts_historical_knowledge_citation_labels() -> None:
         tenant_id="tenant_demo",
         session_id="session_test",
         role="assistant",
-        content="先参考排查手册。[1] 区域故障则提交报修。[4]",
+        content="Check the troubleshooting guide. [1] Report regional outages. [4]",
         metadata_json={
             "knowledge_citations": [
-                {"id": "kref_1", "label": "[1]", "title": "排查手册"},
-                {"id": "kref_4", "label": "[4]", "title": "网络故障"},
+                {"id": "kref_1", "label": "[1]", "title": "Troubleshooting guide"},
+                {"id": "kref_4", "label": "[4]", "title": "Network Issues"},
             ]
         },
     )
 
     read = message_read(row)
 
-    assert read.content == "先参考排查手册。[1] 区域故障则提交报修。[2]"
+    assert read.content == "Check the troubleshooting guide. [1] Report regional outages. [2]"
     assert [item["label"] for item in read.metadata["knowledge_citations"]] == ["[1]", "[2]"]
 
 
@@ -635,7 +635,7 @@ def test_turn_trace_does_not_reconstruct_events_from_message_metadata() -> None:
             tenant_id="tenant_demo",
             session_id="session_citation",
             role="user",
-            content="引用规则是什么？",
+            content="What’s the quote rule?",
             created_at=started_at,
         ),
         Message(
@@ -643,11 +643,11 @@ def test_turn_trace_does_not_reconstruct_events_from_message_metadata() -> None:
             tenant_id="tenant_demo",
             session_id="session_citation",
             role="assistant",
-            content="回答需要展示知识引用。[1]",
+            content="Answers require a knowledge reference. [1]",
             metadata_json={
                 "knowledge_citations": [
                     {
-                        "title": "知识引用测试说明 / 引用规则",
+                        "title": "Citation guide / Citation rules",
                         "source_title": "citation-demo.md",
                     }
                 ]
@@ -669,7 +669,7 @@ def test_turn_trace_keeps_running_routing_status_for_refresh() -> None:
             tenant_id="tenant_demo",
             session_id="session_running",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at,
         )
     ]
@@ -678,14 +678,14 @@ def test_turn_trace_keeps_running_routing_status_for_refresh() -> None:
             tenant_id="tenant_demo",
             session_id="session_running",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "你好"},
+            payload_json={"message_id": "msg_user", "message": "Hello"},
             created_at=started_at,
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_running",
             event_type="stream_status",
-            payload_json={"turn_id": "msg_user", "user_message_id": "msg_user", "phase": "routing", "text": "正在判断用户意图"},
+            payload_json={"turn_id": "msg_user", "user_message_id": "msg_user", "phase": "routing", "text": "The user’s intent is being judged"},
             created_at=started_at + timedelta(milliseconds=100),
         ),
     ]
@@ -695,7 +695,7 @@ def test_turn_trace_keeps_running_routing_status_for_refresh() -> None:
     assert traces[0]["completed_at"] is None
     assert any(
         line["id"] == "decision_router"
-        and line["text"] == "判断意图"
+        and line["text"] == "Determine Intent"
         and line["state"] == "running"
         and line["icon"] == "judge"
         for line in traces[0]["lines"]
@@ -710,7 +710,7 @@ def test_turn_trace_marks_model_and_intermediate_errors_failed() -> None:
             tenant_id="tenant_demo",
             session_id="session_error",
             role="user",
-            content="总结一下",
+            content="Let’s wrap this up",
             created_at=started_at,
         )
     ]
@@ -719,7 +719,7 @@ def test_turn_trace_marks_model_and_intermediate_errors_failed() -> None:
             tenant_id="tenant_demo",
             session_id="session_error",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "总结一下"},
+            payload_json={"message_id": "msg_user", "message": "Let’s wrap this up"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -732,7 +732,7 @@ def test_turn_trace_marks_model_and_intermediate_errors_failed() -> None:
                 "phase": "error",
                 "code": "LLM_ERROR",
                 "message": "upstream timeout",
-                "text": "模型调用失败",
+                "text": "Model Call Failed",
             },
             created_at=started_at + timedelta(milliseconds=100),
         ),
@@ -744,7 +744,7 @@ def test_turn_trace_marks_model_and_intermediate_errors_failed() -> None:
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "plan_failed",
-                "message": "模型生成 runner 失败",
+                "message": "The model could not generate a runner.",
                 "error": "invalid json",
             },
             created_at=started_at + timedelta(milliseconds=200),
@@ -768,14 +768,14 @@ def test_turn_trace_marks_model_and_intermediate_errors_failed() -> None:
 
     assert traces[0]["completed_at"] == events[-1].created_at.isoformat()
     assert any(
-        line["text"] == "模型调用失败"
+        line["text"] == "Model Call Failed"
         and line["state"] == "failed"
         and line["icon"] == "loading"
         and "upstream timeout" in line["detail"]
         for line in lines
     )
     assert any(
-        line["text"] == "模型生成 runner 失败"
+        line["text"] == "The model could not generate a runner."
         and line["state"] == "failed"
         and line["icon"] == "generated"
         and "invalid json" in line["detail"]
@@ -791,7 +791,7 @@ def test_turn_trace_cancel_event_closes_running_status_for_refresh() -> None:
             tenant_id="tenant_demo",
             session_id="session_cancelled",
             role="user",
-            content="暂停测试",
+            content="Pause Test",
             created_at=started_at,
         )
     ]
@@ -800,14 +800,14 @@ def test_turn_trace_cancel_event_closes_running_status_for_refresh() -> None:
             tenant_id="tenant_demo",
             session_id="session_cancelled",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "暂停测试"},
+            payload_json={"message_id": "msg_user", "message": "Pause Test"},
             created_at=started_at,
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_cancelled",
             event_type="stream_status",
-            payload_json={"turn_id": "msg_user", "user_message_id": "msg_user", "phase": "routing", "text": "正在判断用户意图"},
+            payload_json={"turn_id": "msg_user", "user_message_id": "msg_user", "phase": "routing", "text": "The user’s intent is being judged"},
             created_at=started_at + timedelta(milliseconds=100),
         ),
         AgentEvent(
@@ -825,7 +825,7 @@ def test_turn_trace_cancel_event_closes_running_status_for_refresh() -> None:
     assert all(line["state"] != "running" for line in traces[0]["lines"])
     assert any(
         line["id"] == "generation_stopped"
-        and line["text"] == "用户已停止生成"
+        and line["text"] == "Stopped by user"
         and line["state"] == "completed"
         for line in traces[0]["lines"]
     )
@@ -837,8 +837,8 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
         "should_create": True,
         "tenant_id": "tenant_demo",
         "agent_id": "agent_demo",
-        "title": "提醒我喝咖啡",
-        "prompt": "提醒我喝咖啡",
+        "title": "Remind me to have coffee",
+        "prompt": "Remind me to have coffee",
         "schedule_type": "daily",
         "schedule": {"time": "16:50"},
         "timezone": "Asia/Shanghai",
@@ -851,7 +851,7 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
             tenant_id="tenant_demo",
             session_id="session_schedule",
             role="user",
-            content="16:50提醒我喝咖啡",
+            content="16:50 Remind me to have coffee",
             created_at=started_at,
         ),
         Message(
@@ -859,7 +859,7 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
             tenant_id="tenant_demo",
             session_id="session_schedule",
             role="assistant",
-            content="我已按你选择的定时项目整理成自动任务草案。",
+            content="Here’s a draft task based on the schedule you selected.",
             metadata_json={"turn_id": "msg_user", "user_message_id": "msg_user", "scheduled_task_draft": draft},
             created_at=started_at + timedelta(milliseconds=500),
         ),
@@ -869,7 +869,7 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
             tenant_id="tenant_demo",
             session_id="session_schedule",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "16:50提醒我喝咖啡"},
+            payload_json={"message_id": "msg_user", "message": "16:50 Remind me to have coffee"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -880,7 +880,7 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "scheduled_task_intent",
-                "text": "识别定时任务需求",
+                "text": "Identify scheduling requirements",
             },
             created_at=started_at + timedelta(milliseconds=100),
         ),
@@ -892,7 +892,7 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "scheduled_task_parse",
-                "text": "解析执行计划",
+                "text": "Parse the schedule",
             },
             created_at=started_at + timedelta(milliseconds=200),
         ),
@@ -921,17 +921,17 @@ def test_scheduled_task_draft_trace_restores_config_stages_for_refresh() -> None
         "scheduled_task_draft",
     ]
     assert all(line["state"] == "completed" for line in traces[0]["lines"])
-    assert traces[0]["lines"][1]["detail"] == "计划：每天 16:50"
-    assert "提醒我喝咖啡" in traces[0]["lines"][2]["detail"]
+    assert traces[0]["lines"][1]["detail"] == "Plan: Daily 16:50"
+    assert "Remind me to have coffee" in traces[0]["lines"][2]["detail"]
 
 
 def test_scheduled_task_schedule_formatter_preserves_fallbacks() -> None:
     assert (
         _format_scheduled_task_schedule("weekly", {"time": "18:30", "weekdays": ["1", "x", 6, 7, -1]})
-        == "每周 周二、周日 18:30"
+        == "Weekly Tuesday, Sunday 18:30"
     )
-    assert _format_scheduled_task_schedule("monthly", {"day_of_month": 21}) == "每月 21 号 09:00"
-    assert _format_scheduled_task_schedule("unknown", {"time": "08:15"}) == "每天 08:15"
+    assert _format_scheduled_task_schedule("monthly", {"day_of_month": 21}) == "Monthly on day 21 at 09:00"
+    assert _format_scheduled_task_schedule("unknown", {"time": "08:15"}) == "Daily 08:15"
 
 
 def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
@@ -945,7 +945,7 @@ def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id=session_row.id,
             role="user",
-            content="暂停测试",
+            content="Pause Test",
             created_at=started_at,
         )
     )
@@ -957,7 +957,7 @@ def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
             payload_json={
                 "message_id": "msg_user",
                 "client_turn_id": "turn_local_1",
-                "message": "暂停测试",
+                "message": "Pause Test",
             },
             created_at=started_at,
         )
@@ -971,7 +971,7 @@ def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "routing",
-                "text": "正在判断用户意图",
+                "text": "The user’s intent is being judged",
             },
             created_at=started_at + timedelta(milliseconds=100),
         )
@@ -1000,7 +1000,7 @@ def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
     ).all()
     assistant_messages = [message for message in messages if message.role == "assistant"]
     assert len(assistant_messages) == 1
-    assert assistant_messages[0].content == "已停止生成"
+    assert assistant_messages[0].content == "Generation stopped"
     assert assistant_messages[0].metadata_json["turn_id"] == "msg_user"
     assert assistant_messages[0].metadata_json["user_message_id"] == "msg_user"
     assert assistant_messages[0].metadata_json["client_turn_id"] == "turn_local_1"
@@ -1009,7 +1009,7 @@ def test_cancel_endpoint_persists_terminal_trace_for_client_turn_id() -> None:
     assert all(line["state"] != "running" for line in traces[0]["lines"])
     assert any(
         line["id"] == "generation_stopped"
-        and line["text"] == "用户已停止生成"
+        and line["text"] == "Stopped by user"
         and line["state"] == "completed"
         for line in traces[0]["lines"]
     )
@@ -1121,7 +1121,7 @@ def test_stream_interrupted_persists_terminal_trace_and_message() -> None:
             tenant_id="tenant_demo",
             session_id=session_row.id,
             role="user",
-            content="你是谁",
+            content="Who are you",
             created_at=started_at,
         )
     )
@@ -1133,7 +1133,7 @@ def test_stream_interrupted_persists_terminal_trace_and_message() -> None:
             payload_json={
                 "message_id": "msg_user",
                 "client_turn_id": "turn_interrupted",
-                "message": "你是谁",
+                "message": "Who are you",
             },
             created_at=started_at,
         )
@@ -1147,7 +1147,7 @@ def test_stream_interrupted_persists_terminal_trace_and_message() -> None:
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "responding",
-                "text": "正在生成回复",
+                "text": "Generating reply",
             },
             created_at=started_at + timedelta(milliseconds=100),
         )
@@ -1182,7 +1182,7 @@ def test_stream_interrupted_persists_terminal_trace_and_message() -> None:
     assert all(line["state"] != "running" for line in traces[0]["lines"])
     assert any(
         line["id"] == "generation_interrupted"
-        and line["text"] == "响应生成中断"
+        and line["text"] == "Response interrupted"
         and line["state"] == "failed"
         for line in traces[0]["lines"]
     )
@@ -1194,7 +1194,7 @@ def test_relay_event_payload_maps_persisted_router_and_status_events() -> None:
         tenant_id="tenant_demo",
         session_id="session_relay",
         event_type="stream_status",
-        payload_json={"turn_id": "msg_user", "phase": "routing", "text": "正在判断用户意图"},
+        payload_json={"turn_id": "msg_user", "phase": "routing", "text": "The user’s intent is being judged"},
         created_at=datetime(2026, 7, 4, 9, 9, 0),
     )
     router_event = AgentEvent(
@@ -1224,7 +1224,7 @@ def test_turn_trace_without_terminal_event_stays_open_for_refresh_recovery() -> 
             tenant_id="tenant_demo",
             session_id="session_refresh",
             role="user",
-            content="你是谁",
+            content="Who are you",
             created_at=started_at,
         )
     ]
@@ -1233,7 +1233,7 @@ def test_turn_trace_without_terminal_event_stays_open_for_refresh_recovery() -> 
             tenant_id="tenant_demo",
             session_id="session_refresh",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "你是谁"},
+            payload_json={"message_id": "msg_user", "message": "Who are you"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1244,7 +1244,7 @@ def test_turn_trace_without_terminal_event_stays_open_for_refresh_recovery() -> 
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "phase": "routing",
-                "text": "正在判断用户意图",
+                "text": "The user’s intent is being judged",
             },
             created_at=started_at + timedelta(milliseconds=100),
         ),
@@ -1265,7 +1265,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_general_skill",
             role="user",
-            content="北京今天天气如何",
+            content="How’s the weather today in Beijing",
             created_at=started_at,
         ),
         Message(
@@ -1273,7 +1273,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_general_skill",
             role="assistant",
-            content="北京今天晴朗。",
+            content="Beijing is clear today.",
             created_at=started_at + timedelta(seconds=50),
         ),
     ]
@@ -1282,7 +1282,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             tenant_id="tenant_demo",
             session_id="session_general_skill",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "北京今天天气如何"},
+            payload_json={"message_id": "msg_user", "message": "How’s the weather today in Beijing"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1293,8 +1293,8 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "decision": "answer_only",
-                "user_intent": "查询天气",
-                "reason": "实时信息查询",
+                "user_intent": "Check the weather",
+                "reason": "Real-time information query",
             },
             created_at=started_at + timedelta(seconds=2),
         ),
@@ -1305,7 +1305,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             payload_json={
                 "skill_slug": "maomao-weather",
                 "skill_name": "weather",
-                "reason": "匹配天气查询能力",
+                "reason": "Matching weather query capabilities",
             },
             created_at=started_at + timedelta(seconds=3),
         ),
@@ -1328,7 +1328,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             payload_json={
                 "skill_slug": "maomao-weather",
                 "phase": "planning",
-                "message": "正在根据 SKILL.md 生成 runner",
+                "message": "Generating a runner from SKILL.md",
             },
             created_at=started_at + timedelta(seconds=4),
         ),
@@ -1339,8 +1339,8 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             payload_json={
                 "skill_slug": "maomao-weather",
                 "phase": "reflection_reviewed",
-                "message": "已完成运行结果校验",
-                "review": {"reason": "结果可用"},
+                "message": "Finished checking the results",
+                "review": {"reason": "Results available"},
             },
             created_at=started_at + timedelta(seconds=5),
         ),
@@ -1358,7 +1358,7 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
             payload_json={
                 "message_id": "msg_assistant",
                 "user_message_id": "msg_user",
-                "reply": "北京今天晴朗。",
+                "reply": "Beijing is clear today.",
             },
             created_at=started_at + timedelta(seconds=50),
         ),
@@ -1368,11 +1368,11 @@ def test_turn_trace_ignores_trace_events_without_turn_id() -> None:
 
     texts = [line["text"] for line in traces[0]["lines"]]
     assert traces[0]["turn_id"] == "msg_user"
-    assert "选择通用技能 weather" not in texts
-    assert "调用工具 weather" not in texts
-    assert "正在根据 SKILL.md 生成 runner" not in texts
-    assert "已完成运行结果校验" not in texts
-    assert "通用技能运行完成" not in texts
+    assert "Select a general skill weather" not in texts
+    assert "Call Tool weather" not in texts
+    assert "Generating a runner from SKILL.md" not in texts
+    assert "Finished checking the results" not in texts
+    assert "General skill run completed" not in texts
 
 
 def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None:
@@ -1383,7 +1383,7 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
             tenant_id="tenant_demo",
             session_id="session_stream_trace",
             role="user",
-            content="北京今天天气如何",
+            content="How’s the weather today in Beijing",
             created_at=started_at,
         ),
         Message(
@@ -1391,7 +1391,7 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
             tenant_id="tenant_demo",
             session_id="session_stream_trace",
             role="assistant",
-            content="北京今天晴朗。",
+            content="Beijing is clear today.",
             metadata_json={"turn_id": "msg_user", "user_message_id": "msg_user"},
             created_at=started_at + timedelta(seconds=50),
         ),
@@ -1401,7 +1401,7 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
             tenant_id="tenant_demo",
             session_id="session_stream_trace",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "北京今天天气如何"},
+            payload_json={"message_id": "msg_user", "message": "How’s the weather today in Beijing"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1413,7 +1413,7 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
                 "user_message_id": "msg_user",
                 "skill_slug": "maomao-weather",
                 "phase": "planning",
-                "message": "正在根据 SKILL.md 生成 runner",
+                "message": "Generating a runner from SKILL.md",
             },
             created_at=started_at + timedelta(seconds=1),
         ),
@@ -1449,7 +1449,7 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
             payload_json={
                 "message_id": "msg_assistant",
                 "user_message_id": "msg_user",
-                "reply": "北京今天晴朗。",
+                "reply": "Beijing is clear today.",
             },
             created_at=started_at + timedelta(seconds=50),
         ),
@@ -1458,9 +1458,9 @@ def test_turn_trace_restores_stream_tool_and_skill_events_with_turn_id() -> None
     traces = _build_turn_traces(messages, events, {})
 
     texts = [line["text"] for line in traces[0]["lines"]]
-    assert "正在根据 SKILL.md 生成 runner" in texts
-    assert "调用工具 weather" in texts
-    assert "重新分析执行动作" in texts
+    assert "Generating a runner from SKILL.md" in texts
+    assert "Call Tool weather" in texts
+    assert "Review actions" in texts
 
 
 def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
@@ -1471,7 +1471,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at,
         ),
         Message(
@@ -1479,7 +1479,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             role="assistant",
-            content="你好！",
+            content="Hello!",
             created_at=started_at + timedelta(seconds=2),
         ),
         Message(
@@ -1487,7 +1487,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at + timedelta(seconds=10),
         ),
         Message(
@@ -1495,7 +1495,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             role="assistant",
-            content="请问有什么可以帮您？",
+            content="May I help you?",
             created_at=started_at + timedelta(seconds=12),
         ),
     ]
@@ -1504,21 +1504,21 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_first", "message": "你好"},
+            payload_json={"message_id": "msg_user_first", "message": "Hello"},
             created_at=started_at,
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="assistant_message_created",
-            payload_json={"user_message_id": "msg_user_first", "reply": "你好！"},
+            payload_json={"user_message_id": "msg_user_first", "reply": "Hello!"},
             created_at=started_at + timedelta(seconds=2),
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_second", "message": "你好"},
+            payload_json={"message_id": "msg_user_second", "message": "Hello"},
             created_at=started_at + timedelta(seconds=10),
         ),
         AgentEvent(
@@ -1528,8 +1528,8 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             payload_json={
                 "user_message_id": "msg_user_second",
                 "decision": "answer_only",
-                "user_intent": "问候",
-                "reason": "第二轮问候",
+                "user_intent": "Greetings",
+                "reason": "Second round of greetings",
             },
             created_at=started_at + timedelta(seconds=11),
         ),
@@ -1537,7 +1537,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="assistant_message_created",
-            payload_json={"user_message_id": "msg_user_second", "reply": "请问有什么可以帮您？"},
+            payload_json={"user_message_id": "msg_user_second", "reply": "May I help you?"},
             created_at=started_at + timedelta(seconds=12),
         ),
     ]
@@ -1546,7 +1546,7 @@ def test_turn_trace_uses_message_id_for_repeated_user_text() -> None:
 
     assert [trace["turn_id"] for trace in traces] == ["msg_user_first", "msg_user_second"]
     assert traces[1]["user_message_id"] == "msg_user_second"
-    assert any(line["text"] == "判断意图 问候" and line["detail"] == "第二轮问候" for line in traces[1]["lines"])
+    assert any(line["text"] == "Determine Intent Greetings" and line["detail"] == "Second round of greetings" for line in traces[1]["lines"])
 
 
 def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
@@ -1557,7 +1557,7 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
             tenant_id="tenant_demo",
             session_id="session_late_trace",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at,
         ),
         Message(
@@ -1565,7 +1565,7 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
             tenant_id="tenant_demo",
             session_id="session_late_trace",
             role="assistant",
-            content="你好！",
+            content="Hello!",
             metadata_json={"turn_id": "msg_user", "user_message_id": "msg_user"},
             created_at=started_at + timedelta(seconds=2),
         ),
@@ -1575,21 +1575,21 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
             tenant_id="tenant_demo",
             session_id="session_late_trace",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "你好"},
+            payload_json={"message_id": "msg_user", "message": "Hello"},
             created_at=started_at,
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_late_trace",
             event_type="stream_status",
-            payload_json={"user_message_id": "msg_user", "turn_id": "msg_user", "phase": "routing", "text": "正在判断用户意图"},
+            payload_json={"user_message_id": "msg_user", "turn_id": "msg_user", "phase": "routing", "text": "The user’s intent is being judged"},
             created_at=started_at + timedelta(milliseconds=200),
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_late_trace",
             event_type="assistant_message_created",
-            payload_json={"message_id": "msg_assistant", "user_message_id": "msg_user", "reply": "你好！"},
+            payload_json={"message_id": "msg_assistant", "user_message_id": "msg_user", "reply": "Hello!"},
             created_at=started_at + timedelta(seconds=2),
         ),
         AgentEvent(
@@ -1600,8 +1600,8 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
                 "user_message_id": "msg_user",
                 "turn_id": "msg_user",
                 "decision": "answer_only",
-                "user_intent": "问候",
-                "reason": "晚到的意图明细也要保留",
+                "user_intent": "Greetings",
+                "reason": "Keep the details from the late routing decision.",
             },
             created_at=started_at + timedelta(seconds=3),
         ),
@@ -1612,7 +1612,7 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
             payload_json={
                 "user_message_id": "msg_user",
                 "turn_id": "msg_user",
-                "reply": "直接回复问候",
+                "reply": "Just answer your regards",
             },
             created_at=started_at + timedelta(seconds=4),
         ),
@@ -1623,10 +1623,10 @@ def test_turn_trace_keeps_late_trace_events_after_assistant_event() -> None:
     assert len(traces) == 1
     assert traces[0]["completed_at"] == (started_at + timedelta(seconds=2)).isoformat()
     assert any(
-        line["text"] == "判断意图 问候" and line["detail"] == "晚到的意图明细也要保留"
+        line["text"] == "Determine Intent Greetings" and line["detail"] == "Keep the details from the late routing decision."
         for line in traces[0]["lines"]
     )
-    assert any(line["text"] == "完成步骤判断" and line["detail"] == "直接回复问候" for line in traces[0]["lines"])
+    assert any(line["text"] == "Step decision complete" and line["detail"] == "Just answer your regards" for line in traces[0]["lines"])
     assert all(line["state"] != "running" for line in traces[0]["lines"])
 
 
@@ -1638,7 +1638,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at,
         ),
         Message(
@@ -1646,7 +1646,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             role="assistant",
-            content="我是第一个回答。",
+            content="This is the first answer.",
             created_at=started_at + timedelta(seconds=12),
         ),
         Message(
@@ -1654,7 +1654,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             role="user",
-            content="你好",
+            content="Hello",
             created_at=started_at + timedelta(seconds=2),
         ),
         Message(
@@ -1662,7 +1662,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             role="assistant",
-            content="我是第二个回答。",
+            content="This is the second answer.",
             created_at=started_at + timedelta(seconds=14),
         ),
     ]
@@ -1671,7 +1671,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_first", "message": "你好"},
+            payload_json={"message_id": "msg_user_first", "message": "Hello"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1681,8 +1681,8 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             payload_json={
                 "user_message_id": "msg_user_first",
                 "decision": "answer_only",
-                "user_intent": "问候",
-                "reason": "第一轮问候",
+                "user_intent": "Greetings",
+                "reason": "First round of greetings",
             },
             created_at=started_at + timedelta(seconds=1),
         ),
@@ -1690,7 +1690,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             tenant_id="tenant_demo",
             session_id="session_interleaved",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_second", "message": "你好"},
+            payload_json={"message_id": "msg_user_second", "message": "Hello"},
             created_at=started_at + timedelta(seconds=2),
         ),
         AgentEvent(
@@ -1700,8 +1700,8 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             payload_json={
                 "user_message_id": "msg_user_second",
                 "decision": "answer_only",
-                "user_intent": "问候",
-                "reason": "第二轮问候",
+                "user_intent": "Greetings",
+                "reason": "Second round of greetings",
             },
             created_at=started_at + timedelta(seconds=3),
         ),
@@ -1712,7 +1712,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             payload_json={
                 "message_id": "msg_assistant_first",
                 "user_message_id": "msg_user_first",
-                "reply": "我是第一个回答。",
+                "reply": "This is the first answer.",
             },
             created_at=started_at + timedelta(seconds=12),
         ),
@@ -1723,7 +1723,7 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
             payload_json={
                 "message_id": "msg_assistant_second",
                 "user_message_id": "msg_user_second",
-                "reply": "我是第二个回答。",
+                "reply": "This is the second answer.",
             },
             created_at=started_at + timedelta(seconds=14),
         ),
@@ -1736,10 +1736,10 @@ def test_turn_trace_does_not_merge_interleaved_repeated_turns() -> None:
     assert traces[1]["completed_at"] == (started_at + timedelta(seconds=14)).isoformat()
     first_details = [line.get("detail") for line in traces[0]["lines"]]
     second_details = [line.get("detail") for line in traces[1]["lines"]]
-    assert "第一轮问候" in first_details
-    assert "第二轮问候" not in first_details
-    assert "第二轮问候" in second_details
-    assert "第一轮问候" not in second_details
+    assert "First round of greetings" in first_details
+    assert "Second round of greetings" not in first_details
+    assert "Second round of greetings" in second_details
+    assert "First round of greetings" not in second_details
 
 
 def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
@@ -1750,7 +1750,7 @@ def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
             tenant_id="tenant_demo",
             session_id="session_sequence",
             role="user",
-            content="第一句",
+            content="First sentence",
             created_at=started_at,
         ),
         Message(
@@ -1758,7 +1758,7 @@ def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
             tenant_id="tenant_demo",
             session_id="session_sequence",
             role="user",
-            content="第二句",
+            content="Second sentence",
             created_at=started_at + timedelta(seconds=10),
         ),
     ]
@@ -1768,7 +1768,7 @@ def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
             tenant_id="tenant_demo",
             session_id="session_sequence",
             event_type="user_message_received",
-            payload_json={"message": "第二句"},
+            payload_json={"message": "Second sentence"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1776,7 +1776,7 @@ def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
             tenant_id="tenant_demo",
             session_id="session_sequence",
             event_type="assistant_message_created",
-            payload_json={"reply": "收到"},
+            payload_json={"reply": "Copy that"},
             created_at=started_at + timedelta(seconds=1),
         ),
         AgentEvent(
@@ -1784,7 +1784,7 @@ def test_turn_trace_without_message_id_does_not_bind_user_messages() -> None:
             tenant_id="tenant_demo",
             session_id="session_sequence",
             event_type="user_message_received",
-            payload_json={"message": "第二句"},
+            payload_json={"message": "Second sentence"},
             created_at=started_at + timedelta(seconds=10),
         ),
     ]
@@ -1802,7 +1802,7 @@ def test_message_turn_ids_from_events_use_ids_not_message_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_first", "message": "你好"},
+            payload_json={"message_id": "msg_user_first", "message": "Hello"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1812,7 +1812,7 @@ def test_message_turn_ids_from_events_use_ids_not_message_text() -> None:
             payload_json={
                 "message_id": "msg_assistant_first",
                 "user_message_id": "msg_user_first",
-                "reply": "你好！",
+                "reply": "Hello!",
             },
             created_at=started_at + timedelta(seconds=1),
         ),
@@ -1820,7 +1820,7 @@ def test_message_turn_ids_from_events_use_ids_not_message_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user_second", "message": "你好"},
+            payload_json={"message_id": "msg_user_second", "message": "Hello"},
             created_at=started_at + timedelta(seconds=10),
         ),
         AgentEvent(
@@ -1830,7 +1830,7 @@ def test_message_turn_ids_from_events_use_ids_not_message_text() -> None:
             payload_json={
                 "message_id": "msg_assistant_second",
                 "turn_id": "msg_user_second",
-                "reply": "请问有什么可以帮您？",
+                "reply": "May I help you?",
             },
             created_at=started_at + timedelta(seconds=11),
         ),
@@ -1838,14 +1838,14 @@ def test_message_turn_ids_from_events_use_ids_not_message_text() -> None:
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="user_message_received",
-            payload_json={"message": "你好"},
+            payload_json={"message": "Hello"},
             created_at=started_at + timedelta(seconds=20),
         ),
         AgentEvent(
             tenant_id="tenant_demo",
             session_id="session_repeat",
             event_type="assistant_message_created",
-            payload_json={"message_id": "msg_assistant_without_user_id", "reply": "旧事件不应猜测归属"},
+            payload_json={"message_id": "msg_assistant_without_user_id", "reply": "Old events should not be guessed as belonging"},
             created_at=started_at + timedelta(seconds=21),
         ),
     ]
@@ -1864,7 +1864,7 @@ def test_message_read_uses_metadata_turn_id_when_event_mapping_is_missing() -> N
         tenant_id="tenant_demo",
         session_id="session_repeat",
         role="assistant",
-        content="你好",
+        content="Hello",
         metadata_json={"turn_id": "msg_user"},
         created_at=datetime(2026, 7, 4, 12, 0, 0),
     )
@@ -1880,7 +1880,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
             tenant_id="tenant_demo",
             session_id="session_harness_trace",
             role="user",
-            content="北京天气如何",
+            content="How is the weather in Beijing?",
             created_at=started_at,
         ),
         Message(
@@ -1888,7 +1888,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
             tenant_id="tenant_demo",
             session_id="session_harness_trace",
             role="assistant",
-            content="北京多云，29 度。",
+            content="Beijing’s cloudy, 29 degrees.",
             created_at=started_at + timedelta(seconds=9),
         ),
     ]
@@ -1904,7 +1904,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
             tenant_id="tenant_demo",
             session_id="session_harness_trace",
             event_type="user_message_received",
-            payload_json={"message_id": "msg_user", "message": "北京天气如何"},
+            payload_json={"message_id": "msg_user", "message": "How is the weather in Beijing?"},
             created_at=started_at,
         ),
         AgentEvent(
@@ -1933,7 +1933,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
             payload_json={
                 **base_payload,
                 "phase": "plan_created",
-                "message": "已生成 Bash runner",
+                "message": "Generated Bash runner",
                 "runtime": "bash",
                 "code": "python3 scripts/weather.py",
             },
@@ -1946,7 +1946,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
             payload_json={
                 **base_payload,
                 "phase": "code_finished",
-                "message": "Bash runner 执行完成",
+                "message": "Bash runner Processing complete",
                 "runtime": "bash",
                 "return_code": 0,
                 "structured_result": {"temperature": 29},
@@ -2013,7 +2013,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
                 "turn_id": "msg_user",
                 "user_message_id": "msg_user",
                 "message_id": "msg_assistant",
-                "reply": "北京多云，29 度。",
+                "reply": "Beijing’s cloudy, 29 degrees.",
             },
             created_at=started_at + timedelta(seconds=9),
         ),
@@ -2025,7 +2025,7 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
     lines = traces[0]["lines"]
     assert any(
         line["id"] == "harness_frame_task-weather"
-        and line["text"] == "任务执行完成"
+        and line["text"] == "Task completed"
         and line["state"] == "completed"
         for line in lines
     )
@@ -2034,26 +2034,26 @@ def test_turn_trace_restores_harness_task_and_general_skill_execution() -> None:
         for line in lines
         if line["id"] == "harness_action_task-weather_1"
     )
-    assert tool_line["text"] == "能力调用完成 general_skill.weather"
+    assert tool_line["text"] == "Capability call completed general_skill.weather"
     assert '"temperature": 29' in tool_line["output"]
     plan_line = next(line for line in lines if line.get("code"))
     assert plan_line["language"] == "bash"
     assert plan_line["code"] == "python3 scripts/weather.py"
-    assert any(line["text"] == "Bash runner 执行完成" for line in lines)
-    assert any(line["text"] == "通用技能运行完成" for line in lines)
-    assert any(line["text"] == "整理任务结果" for line in lines)
+    assert any(line["text"] == "Bash runner Processing complete" for line in lines)
+    assert any(line["text"] == "General skill run completed" for line in lines)
+    assert any(line["text"] == "Compile task results" for line in lines)
 
 
 def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None:
     step_names = {
         "skill_refund": {
-            "collect_order_info": "收集订单信息",
-            "reply_final_result": "反馈最终结果",
+            "collect_order_info": "Collect order information",
+            "reply_final_result": "Final feedback",
         }
     }
     skill_names = {
-        "skill_refund": "售后退款流程",
-        "skill_exchange": "售后换货流程",
+        "skill_refund": "Refund workflow",
+        "skill_exchange": "Product exchanges",
     }
 
     started = _event_trace_lines(
@@ -2065,7 +2065,7 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         "skill_refund",
         step_names,
     )
-    assert started[0]["detail"] == "当前环节 反馈最终结果"
+    assert started[0]["detail"] == "Current step: Final feedback"
 
     finished = _event_trace_lines(
         _SinkEvent(
@@ -2076,8 +2076,8 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         "skill_refund",
         step_names,
     )
-    assert finished[0]["text"] == "已转人工处理"
-    assert finished[0]["detail"] == "共执行 3 个操作"
+    assert finished[0]["text"] == "Handed off for human review"
+    assert finished[0]["detail"] == "Actions executed: 3"
     assert finished[0]["state"] == "completed"
 
     state = _event_trace_lines(
@@ -2088,7 +2088,7 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
                 "currentSkills": [
                     {
                         "skillId": "skill_refund",
-                        "name": "售后退款流程",
+                        "name": "Refund workflow",
                         "stepId": "collect_order_info",
                         "state": "active",
                     }
@@ -2099,8 +2099,8 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         "skill_refund",
         step_names,
     )
-    assert state[0]["text"] == "推进流程 售后退款流程"
-    assert state[0]["detail"] == "当前步骤 收集订单信息"
+    assert state[0]["text"] == "Advance workflow Refund workflow"
+    assert state[0]["detail"] == "Current step: Collect order information"
 
     result = _event_trace_lines(
         _SinkEvent("step_result", {"next_step_id": "reply_final_result"}),
@@ -2108,7 +2108,7 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         "skill_refund",
         step_names,
     )
-    assert result[0]["detail"] == "下一步 反馈最终结果"
+    assert result[0]["detail"] == "Next Final feedback"
 
     skill_started = _event_trace_lines(
         _SinkEvent(
@@ -2123,8 +2123,8 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         None,
         step_names,
     )
-    assert skill_started[0]["text"] == "进入流程 售后退款流程"
-    assert skill_started[0]["detail"] == "原流程 售后换货流程 · 当前步骤 收集订单信息"
+    assert skill_started[0]["text"] == "Starting workflow Refund workflow"
+    assert skill_started[0]["detail"] == "Previous workflow: Product exchanges · Current step: Collect order information"
 
     reflection = _event_trace_lines(
         _SinkEvent(
@@ -2135,7 +2135,7 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         "skill_refund",
         step_names,
     )
-    assert reflection[0]["detail"] == "步骤 反馈最终结果"
+    assert reflection[0]["detail"] == "Step Final feedback"
 
     tool_action = _event_trace_lines(
         _SinkEvent(
@@ -2145,9 +2145,9 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         skill_names,
         "skill_refund",
         step_names,
-        {"hr.balance_query": "假期考勤查询"},
+        {"hr.balance_query": "Check Leave and Attendance"},
     )
-    assert tool_action[0]["text"] == "调用能力 假期考勤查询"
+    assert tool_action[0]["text"] == "Call capability Check Leave and Attendance"
 
     tool_completed = _event_trace_lines(
         _SinkEvent(
@@ -2157,9 +2157,9 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         skill_names,
         "skill_refund",
         step_names,
-        {"hr.balance_query": "假期考勤查询"},
+        {"hr.balance_query": "Check Leave and Attendance"},
     )
-    assert tool_completed[0]["text"] == "能力调用完成 假期考勤查询"
+    assert tool_completed[0]["text"] == "Capability call completed Check Leave and Attendance"
 
     reserved_tool = _event_trace_lines(
         _SinkEvent(
@@ -2169,9 +2169,9 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         skill_names,
         "skill_refund",
         step_names,
-        {"hr.balance_query": "假期考勤查询"},
+        {"hr.balance_query": "Check Leave and Attendance"},
     )
-    assert reserved_tool[0]["text"] == "能力调用完成 查看能力详情"
+    assert reserved_tool[0]["text"] == "Capability call completed View Capability Details"
 
     skill_completed = _event_trace_lines(
         _SinkEvent(
@@ -2181,10 +2181,10 @@ def test_event_trace_lines_humanizes_steps_and_status_for_channel_card() -> None
         skill_names,
         "skill_refund",
         step_names,
-        {"hr.balance_query": "假期考勤查询"},
+        {"hr.balance_query": "Check Leave and Attendance"},
     )
-    assert skill_completed[0]["text"] == "完成流程 售后退款流程"
-    assert skill_completed[0]["detail"] == "全部步骤已完成"
+    assert skill_completed[0]["text"] == "Completed workflow Refund workflow"
+    assert skill_completed[0]["detail"] == "All steps completed"
 
 
 def test_event_trace_lines_keeps_raw_tool_names_without_tool_names() -> None:
@@ -2195,7 +2195,7 @@ def test_event_trace_lines_keeps_raw_tool_names_without_tool_names() -> None:
         ),
         {},
     )
-    assert tool_completed[0]["text"] == "能力调用完成 hr.balance_query"
+    assert tool_completed[0]["text"] == "Capability call completed hr.balance_query"
 
     skill_completed = _event_trace_lines(
         _SinkEvent(
@@ -2215,28 +2215,28 @@ def test_event_trace_lines_keeps_technical_detail_without_step_names() -> None:
         ),
         {},
     )
-    assert started[0]["detail"] == "SOP TaskFrame · 步骤 collect_order_info"
+    assert started[0]["detail"] == "SOP TaskFrame · Step collect_order_info"
 
     finished = _event_trace_lines(
         _SinkEvent("task_frame_finished", {"task_frame_id": "f1", "status": "handoff"}),
         {},
     )
-    assert finished[0]["text"] == "任务执行完成"
-    assert finished[0]["detail"] == "状态 handoff"
+    assert finished[0]["text"] == "Task completed"
+    assert finished[0]["detail"] == "Status handoff"
 
 
 def test_resolve_step_label_uses_names_then_fallbacks() -> None:
     step_names = {
-        "skill_refund": {"collect_order_info": "收集订单信息"},
-        "skill_exchange": {"collect_order_info": "收集换货订单信息"},
+        "skill_refund": {"collect_order_info": "Collect order information"},
+        "skill_exchange": {"collect_order_info": "Collection of information on exchange orders"},
     }
-    assert _resolve_step_label("collect_order_info", step_names, "skill_refund") == "收集订单信息"
-    assert _resolve_step_label("collect_order_info", step_names, "skill_exchange") == "收集换货订单信息"
-    assert _resolve_step_label("collect_order_info", step_names) == "收集订单信息"
-    assert _resolve_step_label("collect_order_info", {}) == "收集需要的信息"
-    assert _resolve_step_label("handoff_to_repair_specialist", {}) == "转人工处理"
-    assert _resolve_step_label("reply_final_result", {}) == "反馈最终结果"
-    assert _resolve_step_label("end", {}) == "流程结束"
+    assert _resolve_step_label("collect_order_info", step_names, "skill_refund") == "Collect order information"
+    assert _resolve_step_label("collect_order_info", step_names, "skill_exchange") == "Collection of information on exchange orders"
+    assert _resolve_step_label("collect_order_info", step_names) == "Collect order information"
+    assert _resolve_step_label("collect_order_info", {}) == "Collect required information"
+    assert _resolve_step_label("handoff_to_repair_specialist", {}) == "Hand Off to Human"
+    assert _resolve_step_label("reply_final_result", {}) == "Final feedback"
+    assert _resolve_step_label("end", {}) == "End of process"
     assert _resolve_step_label("some_random_id", {}) == "some_random_id"
     assert _resolve_step_label("collect_order_info", None) == "collect_order_info"
 

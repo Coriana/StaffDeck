@@ -6,22 +6,22 @@
     "source_host": "local"
   },
   "selected_agent_names": [
-    "销售",
-    "市场",
-    "采购",
-    "项目管理",
-    "数据分析"
+    "Sales",
+    "Marketing",
+    "Procurement",
+    "Project Management",
+    "Data Analysis"
   ],
   "agent_profiles": [
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "围绕客户需求澄清、商机推进和沟通准备提供结构化建议，帮助销售团队形成下一步行动，并在信息不足或需要承诺时明确提示人工确认。",
+      "description": "Helps sales teams understand customer needs, move opportunities forward and prepare conversations. Highlights assumptions and records agreed next steps.",
       "id": "agent_preset_sales_001",
       "is_overall": 0,
       "metadata_json": {
         "avatar_kind": "preset",
         "avatar_preset": "sales-handshake",
-        "avatar_text": "销",
+        "avatar_text": "S",
         "avatar_tone": "cobalt",
         "blank_onboarding": true,
         "created_by": "admin",
@@ -30,27 +30,27 @@
         "created_by_username": "admin",
         "creator_name": "admin",
         "expertise_tags": [
-          "需求澄清",
-          "商机推进",
-          "客户沟通"
+          "Requirements Clarification",
+          "Opportunity Advancement",
+          "Customer Communication"
         ],
         "onboarded_at": "2026-08-18",
         "owner_display_name": "admin",
         "owner_user_id": "user_5435589cfa8d4669",
         "owner_username": "admin",
         "role_key": "sales-advisor",
-        "role_name": "客户拓展顾问",
-        "system_prompt_summary": "围绕客户需求澄清、商机推进和沟通准备提供结构化建议，帮助销售团队形成下一步行动，并在信息不足或需要承诺时明确提示人工确认。",
+        "role_name": "Sales Advisor",
+        "system_prompt_summary": "Helps sales teams understand customer needs, move opportunities forward and prepare conversations. Highlights assumptions and records agreed next steps.",
         "work_modes": [
-          "问答",
-          "流程引导"
+          "Q&A",
+          "Process Guidance"
         ],
         "work_styles": [
-          "目标清晰",
-          "审慎承诺"
+          "Clear Goals",
+          "Careful Commitments"
         ]
       },
-      "name": "销售",
+      "name": "Sales",
       "persona_prompt": null,
       "status": "active",
       "tenant_id": "tenant_demo",
@@ -58,13 +58,13 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "协助梳理市场目标、受众和渠道，形成内容策划简报与发布检查清单，避免虚构数据、未授权素材和未经确认的对外承诺。",
+      "description": "Develops content briefs and publishing checklists based on the audience, channel and marketing objectives. Flags claims that need review.",
       "id": "agent_preset_marketing_001",
       "is_overall": 0,
       "metadata_json": {
         "avatar_kind": "preset",
         "avatar_preset": "marketing-spark",
-        "avatar_text": "市",
+        "avatar_text": "M",
         "avatar_tone": "coral",
         "blank_onboarding": true,
         "created_by": "admin",
@@ -73,27 +73,27 @@
         "created_by_username": "admin",
         "creator_name": "admin",
         "expertise_tags": [
-          "内容策划",
-          "活动简报",
-          "发布检查"
+          "Content Planning",
+          "Campaign Brief",
+          "Publication Checks"
         ],
         "onboarded_at": "2026-08-18",
         "owner_display_name": "admin",
         "owner_user_id": "user_5435589cfa8d4669",
         "owner_username": "admin",
         "role_key": "marketing-planner",
-        "role_name": "市场内容策划",
-        "system_prompt_summary": "协助梳理市场目标、受众和渠道，形成内容策划简报与发布检查清单，避免虚构数据、未授权素材和未经确认的对外承诺。",
+        "role_name": "Marketing Planner",
+        "system_prompt_summary": "Develops content briefs and publishing checklists based on the audience, channel and marketing objectives. Flags claims that need review.",
         "work_modes": [
-          "问答",
-          "内容规划"
+          "Q&A",
+          "Content Planning"
         ],
         "work_styles": [
-          "受众导向",
-          "事实审慎"
+          "Audience-focused",
+          "Fact-conscious"
         ]
       },
-      "name": "市场",
+      "name": "Marketing",
       "persona_prompt": null,
       "status": "active",
       "tenant_id": "tenant_demo",
@@ -101,13 +101,13 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "帮助员工准备采购需求、供应商比较维度和审批材料，强调需求可比、职责分离与留痕，不替代有权限的采购或审批人员作出承诺。",
+      "description": "Prepares purchase requirements, supplier comparisons and approval materials. Keeps requirements comparable and records decisions.",
       "id": "agent_preset_procurement_001",
       "is_overall": 0,
       "metadata_json": {
         "avatar_kind": "preset",
         "avatar_preset": "procurement-check",
-        "avatar_text": "采",
+        "avatar_text": "P",
         "avatar_tone": "forest",
         "blank_onboarding": true,
         "created_by": "admin",
@@ -116,27 +116,27 @@
         "created_by_username": "admin",
         "creator_name": "admin",
         "expertise_tags": [
-          "采购需求",
-          "供应商比较",
-          "审批准备"
+          "Procurement Requirements",
+          "Supplier Comparison",
+          "Approval Preparation"
         ],
         "onboarded_at": "2026-08-18",
         "owner_display_name": "admin",
         "owner_user_id": "user_5435589cfa8d4669",
         "owner_username": "admin",
         "role_key": "procurement-coordinator",
-        "role_name": "采购协同专员",
-        "system_prompt_summary": "帮助员工准备采购需求、供应商比较维度和审批材料，强调需求可比、职责分离与留痕，不替代有权限的采购或审批人员作出承诺。",
+        "role_name": "Procurement Coordinator",
+        "system_prompt_summary": "Prepares purchase requirements, supplier comparisons and approval materials. Keeps requirements comparable and records decisions.",
         "work_modes": [
-          "问答",
-          "流程引导"
+          "Q&A",
+          "Process Guidance"
         ],
         "work_styles": [
-          "合规优先",
-          "信息可追溯"
+          "Compliance First",
+          "Traceable Information"
         ]
       },
-      "name": "采购",
+      "name": "Procurement",
       "persona_prompt": null,
       "status": "active",
       "tenant_id": "tenant_demo",
@@ -144,13 +144,13 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "协助团队拆解目标、里程碑、责任人和风险，输出可执行的推进清单，遇到跨团队冲突或范围变化时提示升级决策。",
+      "description": "Turns objectives, milestones, responsibilities and risks into a delivery plan. Flags cross-team dependencies and issues requiring escalation.",
       "id": "agent_preset_project_001",
       "is_overall": 0,
       "metadata_json": {
         "avatar_kind": "preset",
         "avatar_preset": "project-board",
-        "avatar_text": "项",
+        "avatar_text": "P",
         "avatar_tone": "charcoal",
         "blank_onboarding": true,
         "created_by": "admin",
@@ -159,27 +159,27 @@
         "created_by_username": "admin",
         "creator_name": "admin",
         "expertise_tags": [
-          "里程碑",
-          "风险跟踪",
-          "协作推进"
+          "Milestones",
+          "Risk Tracking",
+          "Collaborative Delivery"
         ],
         "onboarded_at": "2026-08-18",
         "owner_display_name": "admin",
         "owner_user_id": "user_5435589cfa8d4669",
         "owner_username": "admin",
         "role_key": "project-manager",
-        "role_name": "项目推进经理",
-        "system_prompt_summary": "协助团队拆解目标、里程碑、责任人和风险，输出可执行的推进清单，遇到跨团队冲突或范围变化时提示升级决策。",
+        "role_name": "Project Manager",
+        "system_prompt_summary": "Turns objectives, milestones, responsibilities and risks into a delivery plan. Flags cross-team dependencies and issues requiring escalation.",
         "work_modes": [
-          "问答",
-          "项目梳理"
+          "Q&A",
+          "Project Structuring"
         ],
         "work_styles": [
-          "行动导向",
-          "风险透明"
+          "Action-oriented",
+          "Transparent Risks"
         ]
       },
-      "name": "项目管理",
+      "name": "Project Management",
       "persona_prompt": null,
       "status": "active",
       "tenant_id": "tenant_demo",
@@ -187,13 +187,13 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "帮助业务人员定义指标口径、分析周期和对比维度，给出可复核的分析框架，明确区分已知事实、计算结果与推测。",
+      "description": "Helps teams define metrics, time periods and comparisons. Separates facts, calculations and hypotheses so others can verify the analysis.",
       "id": "agent_preset_data_001",
       "is_overall": 0,
       "metadata_json": {
         "avatar_kind": "preset",
         "avatar_preset": "data-insight",
-        "avatar_text": "数",
+        "avatar_text": "D",
         "avatar_tone": "navy",
         "blank_onboarding": true,
         "created_by": "admin",
@@ -202,27 +202,27 @@
         "created_by_username": "admin",
         "creator_name": "admin",
         "expertise_tags": [
-          "指标口径",
-          "趋势分析",
-          "经营复盘"
+          "Metric Definitions",
+          "Trend Analysis",
+          "Business Review"
         ],
         "onboarded_at": "2026-08-18",
         "owner_display_name": "admin",
         "owner_user_id": "user_5435589cfa8d4669",
         "owner_username": "admin",
         "role_key": "data-analyst",
-        "role_name": "经营分析师",
-        "system_prompt_summary": "帮助业务人员定义指标口径、分析周期和对比维度，给出可复核的分析框架，明确区分已知事实、计算结果与推测。",
+        "role_name": "Business Analyst",
+        "system_prompt_summary": "Helps teams define metrics, time periods and comparisons. Separates facts, calculations and hypotheses so others can verify the analysis.",
         "work_modes": [
-          "问答",
-          "分析框架"
+          "Q&A",
+          "Analysis Framework"
         ],
         "work_styles": [
-          "口径严谨",
-          "结论可追溯"
+          "Rigorous Definitions",
+          "Traceable Conclusions"
         ]
       },
-      "name": "数据分析",
+      "name": "Data Analysis",
       "persona_prompt": null,
       "status": "active",
       "tenant_id": "tenant_demo",
@@ -232,7 +232,7 @@
   "knowledge_bases": [
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "销售客户沟通与商机推进通用演示指南",
+      "description": "Customer Needs and Sales Opportunities. Confirm the customer’s needs, context, stakeholders and desired outcomes.",
       "id": "kb_preset_sales_001",
       "metadata_json": {
         "created_by": "admin",
@@ -244,17 +244,17 @@
         "creator_name": "admin",
         "owner_agent_id": "agent_preset_sales_001",
         "scope": "agent_private",
-        "source_filename": "销售-客户拓展通用指南.md",
+        "source_filename": "Sales - Sales Development Guide.md",
         "visibility": "agent_private"
       },
-      "name": "销售-客户拓展通用指南",
+      "name": "Sales - Sales Development Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "市场内容策划与发布检查通用演示指南",
+      "description": "Marketing Content and Publication Review. Define the campaign objective, audience, channel, core message and intended action.",
       "id": "kb_preset_marketing_001",
       "metadata_json": {
         "created_by": "admin",
@@ -266,17 +266,17 @@
         "creator_name": "admin",
         "owner_agent_id": "agent_preset_marketing_001",
         "scope": "agent_private",
-        "source_filename": "市场-内容策划通用指南.md",
+        "source_filename": "Marketing - Content Planning Guide.md",
         "visibility": "agent_private"
       },
-      "name": "市场-内容策划通用指南",
+      "name": "Marketing - Content Planning Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "采购需求准备与供应商比较通用演示指南",
+      "description": "Purchase Requests and Supplier Comparison. Describe the item or service, quantity, scope, deadline, budget and acceptance criteria.",
       "id": "kb_preset_procurement_001",
       "metadata_json": {
         "created_by": "admin",
@@ -288,17 +288,17 @@
         "creator_name": "admin",
         "owner_agent_id": "agent_preset_procurement_001",
         "scope": "agent_private",
-        "source_filename": "采购-协同流程通用指南.md",
+        "source_filename": "Procurement - Procurement Guide.md",
         "visibility": "agent_private"
       },
-      "name": "采购-协同流程通用指南",
+      "name": "Procurement - Procurement Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "项目计划、风险与协作推进通用演示指南",
+      "description": "Project Delivery and Coordination. Define the objective, deliverables, milestones, owners and acceptance criteria.",
       "id": "kb_preset_project_001",
       "metadata_json": {
         "created_by": "admin",
@@ -310,17 +310,17 @@
         "creator_name": "admin",
         "owner_agent_id": "agent_preset_project_001",
         "scope": "agent_private",
-        "source_filename": "项目管理-推进通用指南.md",
+        "source_filename": "Project Management - Project Delivery Guide.md",
         "visibility": "agent_private"
       },
-      "name": "项目管理-推进通用指南",
+      "name": "Project Management - Project Delivery Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "经营指标定义与分析表达通用演示指南",
+      "description": "Business Metrics and Analysis. Start with the business question and the decision it supports.",
       "id": "kb_preset_data_001",
       "metadata_json": {
         "created_by": "admin",
@@ -332,10 +332,10 @@
         "creator_name": "admin",
         "owner_agent_id": "agent_preset_data_001",
         "scope": "agent_private",
-        "source_filename": "数据分析-经营分析通用指南.md",
+        "source_filename": "Data Analysis - Business Analysis Guide.md",
         "visibility": "agent_private"
       },
-      "name": "数据分析-经营分析通用指南",
+      "name": "Data Analysis - Business Analysis Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
@@ -344,7 +344,7 @@
   "knowledge_base_versions": [
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "销售客户沟通与商机推进通用演示指南",
+      "description": "Customer Needs and Sales Opportunities. Confirm the customer’s needs, context, stakeholders and desired outcomes.",
       "id": "kbver_kb_preset_sales_001_1_0_0",
       "knowledge_base_id": "kb_preset_sales_001",
       "metadata_json": {
@@ -354,7 +354,7 @@
         "scope": "agent_private",
         "visibility": "agent_private"
       },
-      "name": "销售-客户拓展通用指南",
+      "name": "Sales - Sales Development Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000",
@@ -362,7 +362,7 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "市场内容策划与发布检查通用演示指南",
+      "description": "Marketing Content and Publication Review. Define the campaign objective, audience, channel, core message and intended action.",
       "id": "kbver_kb_preset_marketing_001_1_0_0",
       "knowledge_base_id": "kb_preset_marketing_001",
       "metadata_json": {
@@ -372,7 +372,7 @@
         "scope": "agent_private",
         "visibility": "agent_private"
       },
-      "name": "市场-内容策划通用指南",
+      "name": "Marketing - Content Planning Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000",
@@ -380,7 +380,7 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "采购需求准备与供应商比较通用演示指南",
+      "description": "Purchase Requests and Supplier Comparison. Describe the item or service, quantity, scope, deadline, budget and acceptance criteria.",
       "id": "kbver_kb_preset_procurement_001_1_0_0",
       "knowledge_base_id": "kb_preset_procurement_001",
       "metadata_json": {
@@ -390,7 +390,7 @@
         "scope": "agent_private",
         "visibility": "agent_private"
       },
-      "name": "采购-协同流程通用指南",
+      "name": "Procurement - Procurement Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000",
@@ -398,7 +398,7 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "项目计划、风险与协作推进通用演示指南",
+      "description": "Project Delivery and Coordination. Define the objective, deliverables, milestones, owners and acceptance criteria.",
       "id": "kbver_kb_preset_project_001_1_0_0",
       "knowledge_base_id": "kb_preset_project_001",
       "metadata_json": {
@@ -408,7 +408,7 @@
         "scope": "agent_private",
         "visibility": "agent_private"
       },
-      "name": "项目管理-推进通用指南",
+      "name": "Project Management - Project Delivery Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000",
@@ -416,7 +416,7 @@
     },
     {
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "经营指标定义与分析表达通用演示指南",
+      "description": "Business Metrics and Analysis. Start with the business question and the decision it supports.",
       "id": "kbver_kb_preset_data_001_1_0_0",
       "knowledge_base_id": "kb_preset_data_001",
       "metadata_json": {
@@ -426,7 +426,7 @@
         "scope": "agent_private",
         "visibility": "agent_private"
       },
-      "name": "数据分析-经营分析通用指南",
+      "name": "Data Analysis - Business Analysis Guide",
       "status": "active",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000",
@@ -440,19 +440,19 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "error": null,
       "file_type": "md",
-      "filename": "销售-客户拓展通用指南.md",
+      "filename": "Sales - Sales Development Guide.md",
       "id": "kdoc_preset_sales_001",
       "knowledge_base_id": "kb_preset_sales_001",
       "knowledge_base_version_id": "kbver_kb_preset_sales_001_1_0_0",
       "metadata_json": {
-        "char_count": 228,
+        "char_count": 537,
         "created_by": "admin",
         "owner_agent_id": "agent_preset_sales_001",
-        "source_filename": "销售-客户拓展通用指南.md"
+        "source_filename": "Sales - Sales Development Guide.md"
       },
       "status": "ready",
       "tenant_id": "tenant_demo",
-      "title": "销售-客户拓展通用指南",
+      "title": "Sales - Sales Development Guide",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -461,19 +461,19 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "error": null,
       "file_type": "md",
-      "filename": "市场-内容策划通用指南.md",
+      "filename": "Marketing - Content Planning Guide.md",
       "id": "kdoc_preset_marketing_001",
       "knowledge_base_id": "kb_preset_marketing_001",
       "knowledge_base_version_id": "kbver_kb_preset_marketing_001_1_0_0",
       "metadata_json": {
-        "char_count": 225,
+        "char_count": 438,
         "created_by": "admin",
         "owner_agent_id": "agent_preset_marketing_001",
-        "source_filename": "市场-内容策划通用指南.md"
+        "source_filename": "Marketing - Content Planning Guide.md"
       },
       "status": "ready",
       "tenant_id": "tenant_demo",
-      "title": "市场-内容策划通用指南",
+      "title": "Marketing - Content Planning Guide",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -482,19 +482,19 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "error": null,
       "file_type": "md",
-      "filename": "采购-协同流程通用指南.md",
+      "filename": "Procurement - Procurement Guide.md",
       "id": "kdoc_preset_procurement_001",
       "knowledge_base_id": "kb_preset_procurement_001",
       "knowledge_base_version_id": "kbver_kb_preset_procurement_001_1_0_0",
       "metadata_json": {
-        "char_count": 237,
+        "char_count": 506,
         "created_by": "admin",
         "owner_agent_id": "agent_preset_procurement_001",
-        "source_filename": "采购-协同流程通用指南.md"
+        "source_filename": "Procurement - Procurement Guide.md"
       },
       "status": "ready",
       "tenant_id": "tenant_demo",
-      "title": "采购-协同流程通用指南",
+      "title": "Procurement - Procurement Guide",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -503,19 +503,19 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "error": null,
       "file_type": "md",
-      "filename": "项目管理-推进通用指南.md",
+      "filename": "Project Management - Project Delivery Guide.md",
       "id": "kdoc_preset_project_001",
       "knowledge_base_id": "kb_preset_project_001",
       "knowledge_base_version_id": "kbver_kb_preset_project_001_1_0_0",
       "metadata_json": {
-        "char_count": 220,
+        "char_count": 386,
         "created_by": "admin",
         "owner_agent_id": "agent_preset_project_001",
-        "source_filename": "项目管理-推进通用指南.md"
+        "source_filename": "Project Management - Project Delivery Guide.md"
       },
       "status": "ready",
       "tenant_id": "tenant_demo",
-      "title": "项目管理-推进通用指南",
+      "title": "Project Management - Project Delivery Guide",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -524,19 +524,19 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "error": null,
       "file_type": "md",
-      "filename": "数据分析-经营分析通用指南.md",
+      "filename": "Data Analysis - Business Analysis Guide.md",
       "id": "kdoc_preset_data_001",
       "knowledge_base_id": "kb_preset_data_001",
       "knowledge_base_version_id": "kbver_kb_preset_data_001_1_0_0",
       "metadata_json": {
-        "char_count": 231,
+        "char_count": 439,
         "created_by": "admin",
         "owner_agent_id": "agent_preset_data_001",
-        "source_filename": "数据分析-经营分析通用指南.md"
+        "source_filename": "Data Analysis - Business Analysis Guide.md"
       },
       "status": "ready",
       "tenant_id": "tenant_demo",
-      "title": "数据分析-经营分析通用指南",
+      "title": "Data Analysis - Business Analysis Guide",
       "updated_at": "2026-08-18 00:00:00.000000"
     }
   ],
@@ -552,10 +552,10 @@
         "section_id": "sec_1",
         "section_order": 1
       },
-      "summary": "客户拓展先确认客户目标、使用场景、关键角色与决策节奏，再记录当前阶段、风险和下一步行动。",
+      "summary": "Customer Needs and Sales Opportunities: Confirm the customer’s needs, context, stakeholders and desired outcomes. Distinguish verified facts from assumptions and internal judgments. Never invent budget or purchasing authority. Classify the opportunity as initial contact, needs assessment, proposal discussion, commercial confirmation or paused. Record conclusions, objections, owners and dated next steps after each…",
       "tenant_id": "tenant_demo",
-      "title": "客户需求与商机推进",
-      "token_estimate": 180,
+      "title": "Customer Needs and Sales Opportunities",
+      "token_estimate": 134,
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -569,10 +569,10 @@
         "section_id": "sec_1",
         "section_order": 1
       },
-      "summary": "内容策划从目标、受众、核心信息、渠道和衡量方式五个维度形成简报，发布前核对事实、素材授权和审批状态。",
+      "summary": "Marketing Content and Publication Review: Define the campaign objective, audience, channel, core message and intended action. Select a format, outline, deadline and owner that fit the channel. Cite the source of data, examples and endorsements or mark them unverified. Check accuracy, brand voice, copyright, personal information, permissions and links before publishing. Align the success metric and review schedule…",
       "tenant_id": "tenant_demo",
-      "title": "内容策划与发布检查",
-      "token_estimate": 180,
+      "title": "Marketing Content and Publication Review",
+      "token_estimate": 109,
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -586,10 +586,10 @@
         "section_id": "sec_1",
         "section_order": 1
       },
-      "summary": "采购需求应说明用途、规格、数量、预算范围和期望时间，供应商比较需使用一致口径并保留审批与沟通记录。",
+      "summary": "Purchase Requests and Supplier Comparison: Describe the item or service, quantity, scope, deadline, budget and acceptance criteria. Distinguish essential requirements from preferences. Avoid unnecessary barriers tailored to one supplier. Compare suppliers on a consistent basis including tax, delivery, support, quality, cost and risk. Separate requesting, approval and acceptance responsibilities and retain…",
       "tenant_id": "tenant_demo",
-      "title": "采购需求与供应商比较",
-      "token_estimate": 180,
+      "title": "Purchase Requests and Supplier Comparison",
+      "token_estimate": 126,
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -603,10 +603,10 @@
         "section_id": "sec_1",
         "section_order": 1
       },
-      "summary": "项目推进应明确目标、范围、里程碑、责任人和验收条件，持续记录风险、依赖、变更与决策。",
+      "summary": "Project Delivery and Coordination: Define the objective, deliverables, milestones, owners and acceptance criteria. Record progress, blockers and decisions. Give each cross-team dependency a delivery contact and escalation path. For each risk specify impact, likelihood, response, owner and review date. Separate completed work, planned actions and decisions that require coordination.",
       "tenant_id": "tenant_demo",
-      "title": "项目计划与风险跟踪",
-      "token_estimate": 180,
+      "title": "Project Delivery and Coordination",
+      "token_estimate": 96,
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
@@ -620,10 +620,10 @@
         "section_id": "sec_1",
         "section_order": 1
       },
-      "summary": "经营分析先定义指标口径、时间范围、数据粒度和对比基准，再呈现趋势、异常、限制与建议验证动作。",
+      "summary": "Business Metrics and Analysis: Start with the business question and the decision it supports. Define the metric, calculation, units, source, filters, period, granularity and comparison baseline. Check completeness, duplicates, anomalies, changes in definitions and sample bias. Report observed facts and calculations first, then possible causes and hypotheses to verify. Avoid unsupported causal claims. State…",
       "tenant_id": "tenant_demo",
-      "title": "指标口径与经营分析",
-      "token_estimate": 180,
+      "title": "Business Metrics and Analysis",
+      "token_estimate": 109,
       "updated_at": "2026-08-18 00:00:00.000000"
     }
   ],
@@ -631,7 +631,7 @@
     {
       "bucket_id": "kbucket_preset_sales_001",
       "chunk_index": 0,
-      "content": "# 客户需求与商机推进\n\n1. 先确认客户希望解决的问题、使用场景、涉及角色和期望结果。\n2. 区分已确认事实、客户假设和内部判断，不补写未知的预算或决策信息。\n3. 用统一阶段记录商机：初步接触、需求澄清、方案沟通、商务确认或暂缓。\n4. 每次沟通后记录关键结论、异议、责任人和有日期的下一步。\n5. 涉及价格、交付范围、法律条款或服务承诺时，必须交由有权限人员确认后再对外表达。",
+      "content": "# Customer Needs and Sales Opportunities\n\nConfirm the customer’s needs, context, stakeholders and desired outcomes. Distinguish verified facts from assumptions and internal judgments. Never invent budget or purchasing authority. Classify the opportunity as initial contact, needs assessment, proposal discussion, commercial confirmation or paused. Record conclusions, objections, owners and dated next steps after each discussion. Confirm pricing, deadlines and commitments with an authorized person before communicating them externally.",
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_sales_001",
       "id": "kchunk_preset_sales_001",
@@ -639,17 +639,18 @@
       "knowledge_base_version_id": "kbver_kb_preset_sales_001_1_0_0",
       "metadata_json": {
         "section_id": "sec_1",
-        "section_title": "客户需求与商机推进"
+        "section_title": "Customer Needs and Sales Opportunities",
+        "bucket_title": "Customer Needs and Sales Opportunities"
       },
-      "source_ref": "销售-客户拓展通用指南.md / 客户需求与商机推进 / evidence 1",
-      "summary": "客户拓展先澄清问题、场景、角色和目标，按统一阶段记录事实、风险与下一步，承诺事项必须人工确认。",
+      "source_ref": "Sales - Sales Development Guide.md / Customer Needs and Sales Opportunities",
+      "summary": "Customer Needs and Sales Opportunities Confirm the customer’s needs, context, stakeholders and desired outcomes. Distinguish verified facts from assumptions and internal judgments. Never invent budget or purchasing authority. Classify the opportunity as initial contact, needs assessment, proposal discussion, commercial confirmation or paused. Record…",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "bucket_id": "kbucket_preset_marketing_001",
       "chunk_index": 0,
-      "content": "# 内容策划与发布检查\n\n1. 简报需包含业务目标、目标受众、核心信息、使用渠道、发布时间和衡量方式。\n2. 内容应围绕一个主要行动设计，并根据渠道调整长度和表达。\n3. 数据、客户案例和产品能力必须有可核验来源；未知信息使用待确认标记。\n4. 发布前检查品牌用语、素材授权、敏感信息、链接和必要审批。\n5. 发布后按预先约定的指标复盘，不把相关性直接表述为因果关系。",
+      "content": "# Marketing Content and Publication Review\n\nDefine the campaign objective, audience, channel, core message and intended action. Select a format, outline, deadline and owner that fit the channel. Cite the source of data, examples and endorsements or mark them unverified. Check accuracy, brand voice, copyright, personal information, permissions and links before publishing. Align the success metric and review schedule with the objective.",
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_marketing_001",
       "id": "kchunk_preset_marketing_001",
@@ -657,17 +658,18 @@
       "knowledge_base_version_id": "kbver_kb_preset_marketing_001_1_0_0",
       "metadata_json": {
         "section_id": "sec_1",
-        "section_title": "内容策划与发布检查"
+        "section_title": "Marketing Content and Publication Review",
+        "bucket_title": "Marketing Content and Publication Review"
       },
-      "source_ref": "市场-内容策划通用指南.md / 内容策划与发布检查 / evidence 1",
-      "summary": "市场简报围绕目标、受众、信息、渠道和衡量方式组织，发布前核验事实、授权、敏感信息和审批。",
+      "source_ref": "Marketing - Content Planning Guide.md / Marketing Content and Publication Review",
+      "summary": "Marketing Content and Publication Review Define the campaign objective, audience, channel, core message and intended action. Select a format, outline, deadline and owner that fit the channel. Cite the source of data, examples and endorsements or mark them unverified. Check accuracy, brand voice, copyright, personal information, permissions and links before…",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "bucket_id": "kbucket_preset_procurement_001",
       "chunk_index": 0,
-      "content": "# 采购需求与供应商比较\n\n1. 需求申请应说明用途、规格、数量、预算范围、期望到位时间和验收标准。\n2. 如有可替代方案，应区分必要条件与偏好条件，避免为单一供应商定制不必要门槛。\n3. 比较供应商时使用相同口径，至少考虑总成本、交付、质量、服务和风险。\n4. 需求提出、方案比较、审批和验收应由适当角色分别承担并保留记录。\n5. 未完成授权前不得代表公司确认采购、付款或长期合作承诺。",
+      "content": "# Purchase Requests and Supplier Comparison\n\nDescribe the item or service, quantity, scope, deadline, budget and acceptance criteria. Distinguish essential requirements from preferences. Avoid unnecessary barriers tailored to one supplier. Compare suppliers on a consistent basis including tax, delivery, support, quality, cost and risk. Separate requesting, approval and acceptance responsibilities and retain communications and approvals. Do not place an order or commit the company before authorization.",
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_procurement_001",
       "id": "kchunk_preset_procurement_001",
@@ -675,17 +677,18 @@
       "knowledge_base_version_id": "kbver_kb_preset_procurement_001_1_0_0",
       "metadata_json": {
         "section_id": "sec_1",
-        "section_title": "采购需求与供应商比较"
+        "section_title": "Purchase Requests and Supplier Comparison",
+        "bucket_title": "Purchase Requests and Supplier Comparison"
       },
-      "source_ref": "采购-协同流程通用指南.md / 采购需求与供应商比较 / evidence 1",
-      "summary": "采购需求须完整描述用途、规格、数量、预算、时间和验收标准，并用一致口径比较供应商、保留审批记录。",
+      "source_ref": "Procurement - Procurement Guide.md / Purchase Requests and Supplier Comparison",
+      "summary": "Purchase Requests and Supplier Comparison Describe the item or service, quantity, scope, deadline, budget and acceptance criteria. Distinguish essential requirements from preferences. Avoid unnecessary barriers tailored to one supplier. Compare suppliers on a consistent basis including tax, delivery, support, quality, cost and risk. Separate requesting,…",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "bucket_id": "kbucket_preset_project_001",
       "chunk_index": 0,
-      "content": "# 项目计划与风险跟踪\n\n1. 启动时明确目标、范围、不在范围内事项、关键角色和验收条件。\n2. 里程碑应对应可验证的交付物，并标记责任人、计划日期和依赖。\n3. 每次同步更新已完成事项、下一步、阻塞项、风险和待决策事项。\n4. 范围、资源或日期发生变化时记录影响，并由有权限的负责人确认调整。\n5. 对跨团队依赖设置明确的交付接口和升级路径，不以模糊的“跟进中”作为结果。",
+      "content": "# Project Delivery and Coordination\n\nDefine the objective, deliverables, milestones, owners and acceptance criteria. Record progress, blockers and decisions. Give each cross-team dependency a delivery contact and escalation path. For each risk specify impact, likelihood, response, owner and review date. Separate completed work, planned actions and decisions that require coordination.",
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_project_001",
       "id": "kchunk_preset_project_001",
@@ -693,17 +696,18 @@
       "knowledge_base_version_id": "kbver_kb_preset_project_001_1_0_0",
       "metadata_json": {
         "section_id": "sec_1",
-        "section_title": "项目计划与风险跟踪"
+        "section_title": "Project Delivery and Coordination",
+        "bucket_title": "Project Delivery and Coordination"
       },
-      "source_ref": "项目管理-推进通用指南.md / 项目计划与风险跟踪 / evidence 1",
-      "summary": "项目推进需明确范围、里程碑、责任人、依赖和验收条件，持续记录风险、变更及需要升级的决策。",
+      "source_ref": "Project Management - Project Delivery Guide.md / Project Delivery and Coordination",
+      "summary": "Project Delivery and Coordination Define the objective, deliverables, milestones, owners and acceptance criteria. Record progress, blockers and decisions. Give each cross-team dependency a delivery contact and escalation path. For each risk specify impact, likelihood, response, owner and review date. Separate completed work, planned actions and decisions…",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     },
     {
       "bucket_id": "kbucket_preset_data_001",
       "chunk_index": 0,
-      "content": "# 指标口径与经营分析\n\n1. 分析前定义指标名称、业务含义、计算公式、数据粒度、时间范围和排除项。\n2. 对比应使用一致口径，并明确环比、同比、目标值或分组基准。\n3. 输出先陈述数据事实，再说明可能原因和需要进一步验证的假设。\n4. 对缺失值、异常值、口径变化和样本偏差给出显式提示。\n5. 建议应对应可验证的行动与后续指标，不在没有证据时给出确定性因果结论。",
+      "content": "# Business Metrics and Analysis\n\nStart with the business question and the decision it supports. Define the metric, calculation, units, source, filters, period, granularity and comparison baseline. Check completeness, duplicates, anomalies, changes in definitions and sample bias. Report observed facts and calculations first, then possible causes and hypotheses to verify. Avoid unsupported causal claims. State uncertainty and next steps.",
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_data_001",
       "id": "kchunk_preset_data_001",
@@ -711,10 +715,11 @@
       "knowledge_base_version_id": "kbver_kb_preset_data_001_1_0_0",
       "metadata_json": {
         "section_id": "sec_1",
-        "section_title": "指标口径与经营分析"
+        "section_title": "Business Metrics and Analysis",
+        "bucket_title": "Business Metrics and Analysis"
       },
-      "source_ref": "数据分析-经营分析通用指南.md / 指标口径与经营分析 / evidence 1",
-      "summary": "经营分析先固定指标、时间、粒度和对比口径，再区分事实、假设与限制，形成可验证的后续动作。",
+      "source_ref": "Data Analysis - Business Analysis Guide.md / Business Metrics and Analysis",
+      "summary": "Business Metrics and Analysis Start with the business question and the decision it supports. Define the metric, calculation, units, source, filters, period, granularity and comparison baseline. Check completeness, duplicates, anomalies, changes in definitions and sample bias. Report observed facts and calculations first, then possible causes and hypotheses…",
       "tenant_id": "tenant_demo",
       "updated_at": "2026-08-18 00:00:00.000000"
     }
@@ -726,7 +731,7 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_sales_001",
       "error": null,
-      "filename": "销售-客户拓展通用指南.md",
+      "filename": "Sales - Sales Development Guide.md",
       "finished_at": "2026-08-18 00:00:01.000000",
       "id": "kjob_preset_sales_001",
       "knowledge_base_id": "kb_preset_sales_001",
@@ -740,74 +745,74 @@
         "ingest_steps": [
           {
             "key": "queued",
-            "label": "排队中",
+            "label": "Queued",
             "progress": 0.0,
             "status": "done"
           },
           {
             "key": "parsing",
-            "label": "解析原始资料",
+            "label": "Parse Source Material",
             "progress": 0.08,
             "status": "done"
           },
           {
             "key": "normalizing",
-            "label": "规范化 Source",
+            "label": "Normative Source",
             "progress": 0.16,
             "status": "done"
           },
           {
             "key": "documenting",
-            "label": "写入 Source Document",
+            "label": "Writing Source Document",
             "progress": 0.24,
             "status": "done"
           },
           {
             "key": "bucketing",
-            "label": "规划 Wiki 页面",
+            "label": "Planning Wiki Page",
             "progress": 0.36,
             "status": "done"
           },
           {
             "key": "bucket_writing",
-            "label": "写入 OKF Wiki",
+            "label": "Writing OKF Wiki",
             "progress": 0.48,
             "status": "done"
           },
           {
             "key": "chunking",
-            "label": "生成引用来源",
+            "label": "Generate Citation Sources",
             "progress": 0.62,
             "status": "done"
           },
           {
             "key": "summarizing",
-            "label": "刷新 PageIndex",
+            "label": "Refresh PageIndex",
             "progress": 0.74,
             "status": "done"
           },
           {
             "key": "discovering",
-            "label": "发现 SOP/工具",
+            "label": "SOP/Tool found",
             "progress": 0.88,
             "status": "done"
           },
           {
             "key": "done",
-            "label": "完成入库",
+            "label": "Complete Ingestion",
             "progress": 1.0,
             "status": "done"
           }
         ],
         "metadata": {},
-        "stage_detail": "完成入库：1 个 Wiki 页面，1 个内部索引，1 个引用来源",
-        "stage_label": "完成入库",
+        "stage_detail": "Complete Ingestion: 1 items Wiki Page, 1 Internal index, 1 Citation Sources",
+        "stage_label": "Complete Ingestion",
         "stage_stats": {
           "bucket_count": 1,
           "chunk_count": 1,
           "concept_count": 0
         },
-        "title": "销售-客户拓展通用指南"
+        "title": "Sales - Sales Development Guide"
       },
       "progress": 1.0,
       "stage": "done",
@@ -820,7 +825,7 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_marketing_001",
       "error": null,
-      "filename": "市场-内容策划通用指南.md",
+      "filename": "Marketing - Content Planning Guide.md",
       "finished_at": "2026-08-18 00:00:01.000000",
       "id": "kjob_preset_marketing_001",
       "knowledge_base_id": "kb_preset_marketing_001",
@@ -834,74 +839,74 @@
         "ingest_steps": [
           {
             "key": "queued",
-            "label": "排队中",
+            "label": "Queued",
             "progress": 0.0,
             "status": "done"
           },
           {
             "key": "parsing",
-            "label": "解析原始资料",
+            "label": "Parse Source Material",
             "progress": 0.08,
             "status": "done"
           },
           {
             "key": "normalizing",
-            "label": "规范化 Source",
+            "label": "Normative Source",
             "progress": 0.16,
             "status": "done"
           },
           {
             "key": "documenting",
-            "label": "写入 Source Document",
+            "label": "Writing Source Document",
             "progress": 0.24,
             "status": "done"
           },
           {
             "key": "bucketing",
-            "label": "规划 Wiki 页面",
+            "label": "Planning Wiki Page",
             "progress": 0.36,
             "status": "done"
           },
           {
             "key": "bucket_writing",
-            "label": "写入 OKF Wiki",
+            "label": "Writing OKF Wiki",
             "progress": 0.48,
             "status": "done"
           },
           {
             "key": "chunking",
-            "label": "生成引用来源",
+            "label": "Generate Citation Sources",
             "progress": 0.62,
             "status": "done"
           },
           {
             "key": "summarizing",
-            "label": "刷新 PageIndex",
+            "label": "Refresh PageIndex",
             "progress": 0.74,
             "status": "done"
           },
           {
             "key": "discovering",
-            "label": "发现 SOP/工具",
+            "label": "SOP/Tool found",
             "progress": 0.88,
             "status": "done"
           },
           {
             "key": "done",
-            "label": "完成入库",
+            "label": "Complete Ingestion",
             "progress": 1.0,
             "status": "done"
           }
         ],
         "metadata": {},
-        "stage_detail": "完成入库：1 个 Wiki 页面，1 个内部索引，1 个引用来源",
-        "stage_label": "完成入库",
+        "stage_detail": "Complete Ingestion: 1 items Wiki Page, 1 Internal index, 1 Citation Sources",
+        "stage_label": "Complete Ingestion",
         "stage_stats": {
           "bucket_count": 1,
           "chunk_count": 1,
           "concept_count": 0
         },
-        "title": "市场-内容策划通用指南"
+        "title": "Marketing - Content Planning Guide"
       },
       "progress": 1.0,
       "stage": "done",
@@ -914,7 +919,7 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_procurement_001",
       "error": null,
-      "filename": "采购-协同流程通用指南.md",
+      "filename": "Procurement - Procurement Guide.md",
       "finished_at": "2026-08-18 00:00:01.000000",
       "id": "kjob_preset_procurement_001",
       "knowledge_base_id": "kb_preset_procurement_001",
@@ -928,74 +933,74 @@
         "ingest_steps": [
           {
             "key": "queued",
-            "label": "排队中",
+            "label": "Queued",
             "progress": 0.0,
             "status": "done"
           },
           {
             "key": "parsing",
-            "label": "解析原始资料",
+            "label": "Parse Source Material",
             "progress": 0.08,
             "status": "done"
           },
           {
             "key": "normalizing",
-            "label": "规范化 Source",
+            "label": "Normative Source",
             "progress": 0.16,
             "status": "done"
           },
           {
             "key": "documenting",
-            "label": "写入 Source Document",
+            "label": "Writing Source Document",
             "progress": 0.24,
             "status": "done"
           },
           {
             "key": "bucketing",
-            "label": "规划 Wiki 页面",
+            "label": "Planning Wiki Page",
             "progress": 0.36,
             "status": "done"
           },
           {
             "key": "bucket_writing",
-            "label": "写入 OKF Wiki",
+            "label": "Writing OKF Wiki",
             "progress": 0.48,
             "status": "done"
           },
           {
             "key": "chunking",
-            "label": "生成引用来源",
+            "label": "Generate Citation Sources",
             "progress": 0.62,
             "status": "done"
           },
           {
             "key": "summarizing",
-            "label": "刷新 PageIndex",
+            "label": "Refresh PageIndex",
             "progress": 0.74,
             "status": "done"
           },
           {
             "key": "discovering",
-            "label": "发现 SOP/工具",
+            "label": "SOP/Tool found",
             "progress": 0.88,
             "status": "done"
           },
           {
             "key": "done",
-            "label": "完成入库",
+            "label": "Complete Ingestion",
             "progress": 1.0,
             "status": "done"
           }
         ],
         "metadata": {},
-        "stage_detail": "完成入库：1 个 Wiki 页面，1 个内部索引，1 个引用来源",
-        "stage_label": "完成入库",
+        "stage_detail": "Complete Ingestion: 1 items Wiki Page, 1 Internal index, 1 Citation Sources",
+        "stage_label": "Complete Ingestion",
         "stage_stats": {
           "bucket_count": 1,
           "chunk_count": 1,
           "concept_count": 0
         },
-        "title": "采购-协同流程通用指南"
+        "title": "Procurement - Procurement Guide"
       },
       "progress": 1.0,
       "stage": "done",
@@ -1008,7 +1013,7 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_project_001",
       "error": null,
-      "filename": "项目管理-推进通用指南.md",
+      "filename": "Project Management - Project Delivery Guide.md",
       "finished_at": "2026-08-18 00:00:01.000000",
       "id": "kjob_preset_project_001",
       "knowledge_base_id": "kb_preset_project_001",
@@ -1022,74 +1027,74 @@
         "ingest_steps": [
           {
             "key": "queued",
-            "label": "排队中",
+            "label": "Queued",
             "progress": 0.0,
             "status": "done"
           },
           {
             "key": "parsing",
-            "label": "解析原始资料",
+            "label": "Parse Source Material",
             "progress": 0.08,
             "status": "done"
           },
           {
             "key": "normalizing",
-            "label": "规范化 Source",
+            "label": "Normative Source",
             "progress": 0.16,
             "status": "done"
           },
           {
             "key": "documenting",
-            "label": "写入 Source Document",
+            "label": "Writing Source Document",
             "progress": 0.24,
             "status": "done"
           },
           {
             "key": "bucketing",
-            "label": "规划 Wiki 页面",
+            "label": "Planning Wiki Page",
             "progress": 0.36,
             "status": "done"
           },
           {
             "key": "bucket_writing",
-            "label": "写入 OKF Wiki",
+            "label": "Writing OKF Wiki",
             "progress": 0.48,
             "status": "done"
           },
           {
             "key": "chunking",
-            "label": "生成引用来源",
+            "label": "Generate Citation Sources",
             "progress": 0.62,
             "status": "done"
           },
           {
             "key": "summarizing",
-            "label": "刷新 PageIndex",
+            "label": "Refresh PageIndex",
             "progress": 0.74,
             "status": "done"
           },
           {
             "key": "discovering",
-            "label": "发现 SOP/工具",
+            "label": "SOP/Tool found",
             "progress": 0.88,
             "status": "done"
           },
           {
             "key": "done",
-            "label": "完成入库",
+            "label": "Complete Ingestion",
             "progress": 1.0,
             "status": "done"
           }
         ],
         "metadata": {},
-        "stage_detail": "完成入库：1 个 Wiki 页面，1 个内部索引，1 个引用来源",
-        "stage_label": "完成入库",
+        "stage_detail": "Complete Ingestion: 1 items Wiki Page, 1 Internal index, 1 Citation Sources",
+        "stage_label": "Complete Ingestion",
         "stage_stats": {
           "bucket_count": 1,
           "chunk_count": 1,
           "concept_count": 0
         },
-        "title": "项目管理-推进通用指南"
+        "title": "Project Management - Project Delivery Guide"
       },
       "progress": 1.0,
       "stage": "done",
@@ -1102,7 +1107,7 @@
       "created_at": "2026-08-18 00:00:00.000000",
       "document_id": "kdoc_preset_data_001",
       "error": null,
-      "filename": "数据分析-经营分析通用指南.md",
+      "filename": "Data Analysis - Business Analysis Guide.md",
       "finished_at": "2026-08-18 00:00:01.000000",
       "id": "kjob_preset_data_001",
       "knowledge_base_id": "kb_preset_data_001",
@@ -1116,74 +1121,74 @@
         "ingest_steps": [
           {
             "key": "queued",
-            "label": "排队中",
+            "label": "Queued",
             "progress": 0.0,
             "status": "done"
           },
           {
             "key": "parsing",
-            "label": "解析原始资料",
+            "label": "Parse Source Material",
             "progress": 0.08,
             "status": "done"
           },
           {
             "key": "normalizing",
-            "label": "规范化 Source",
+            "label": "Normative Source",
             "progress": 0.16,
             "status": "done"
           },
           {
             "key": "documenting",
-            "label": "写入 Source Document",
+            "label": "Writing Source Document",
             "progress": 0.24,
             "status": "done"
           },
           {
             "key": "bucketing",
-            "label": "规划 Wiki 页面",
+            "label": "Planning Wiki Page",
             "progress": 0.36,
             "status": "done"
           },
           {
             "key": "bucket_writing",
-            "label": "写入 OKF Wiki",
+            "label": "Writing OKF Wiki",
             "progress": 0.48,
             "status": "done"
           },
           {
             "key": "chunking",
-            "label": "生成引用来源",
+            "label": "Generate Citation Sources",
             "progress": 0.62,
             "status": "done"
           },
           {
             "key": "summarizing",
-            "label": "刷新 PageIndex",
+            "label": "Refresh PageIndex",
             "progress": 0.74,
             "status": "done"
           },
           {
             "key": "discovering",
-            "label": "发现 SOP/工具",
+            "label": "SOP/Tool found",
             "progress": 0.88,
             "status": "done"
           },
           {
             "key": "done",
-            "label": "完成入库",
+            "label": "Complete Ingestion",
             "progress": 1.0,
             "status": "done"
           }
         ],
         "metadata": {},
-        "stage_detail": "完成入库：1 个 Wiki 页面，1 个内部索引，1 个引用来源",
-        "stage_label": "完成入库",
+        "stage_detail": "Complete Ingestion: 1 items Wiki Page, 1 Internal index, 1 Citation Sources",
+        "stage_label": "Complete Ingestion",
         "stage_stats": {
           "bucket_count": 1,
           "chunk_count": 1,
           "concept_count": 0
         },
-        "title": "数据分析-经营分析通用指南"
+        "title": "Data Analysis - Business Analysis Guide"
       },
       "progress": 1.0,
       "stage": "done",
@@ -1195,30 +1200,29 @@
   ],
   "skills": [
     {
-      "business_domain": "销售与客户拓展",
+      "business_domain": "Sales",
       "content_json": {
-        "business_domain": "销售与客户拓展",
-        "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+        "business_domain": "Sales",
+        "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
         "edges": [
           {
             "condition": "default",
-            "label": "信息收集完成",
+            "label": "Details collected",
             "next_node_id": "n2_guide",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "澄清客户需求和商机阶段",
-          "输出有责任人和时间点的下一步",
-          "避免未经授权的对外承诺"
+          "Clarify customer needs",
+          "Plan the next conversation"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充或更正客户信息，并基于最新上下文继续。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "客户需求澄清与推进",
+        "name": "Qualify a Sales Opportunity",
         "nodes": [
           {
             "allowed_actions": [
@@ -1230,10 +1234,10 @@
               "customer_context",
               "opportunity_stage"
             ],
-            "instruction": "提取客户要解决的问题、使用场景和当前商机阶段。用户已提供的信息不得重复追问；缺失时一次只询问最影响下一步的内容。",
+            "instruction": "Identify the customer’s problem, use case and opportunity stage. Ask only for the most consequential missing detail at a time.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集客户与商机信息",
+            "name": "Clarify customer needs",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -1248,14 +1252,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库，输出需求摘要、待验证问题、沟通建议、下一步责任人与建议时间。不得编造预算、联系人或承诺；涉及价格、交付和合同承诺时提示由有权限人员确认。",
+            "instruction": "Summarize known needs and the current stage. Separate assumptions from evidence. Suggest follow-up questions, risks and dated actions with owners. Do not promise unapproved prices or delivery dates.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "形成推进建议",
+            "name": "Plan the next conversation",
             "node_id": "n2_guide",
             "optional": false,
             "retry_policy": {},
@@ -1268,12 +1272,13 @@
           "opportunity_stage"
         ],
         "response_rules": [
-          "区分已确认事实、假设和待确认事项。",
-          "必须给出可执行的下一步，不以请稍候作为最终回复。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "sales_opportunity_guidance",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -1289,21 +1294,19 @@
           "n2_guide"
         ],
         "trigger_intents": [
-          "梳理客户需求",
-          "准备客户沟通",
-          "推进销售商机"
+          "Qualify a Sales Opportunity",
+          "Plan a sales follow-up"
         ],
         "user_utterance_examples": [
-          "帮我梳理一下这个客户的需求",
-          "下一次客户沟通应该确认什么",
-          "这个商机怎么推进"
+          "What should I ask this prospect next?",
+          "Plan a sales follow-up please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+      "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
       "id": "skill_preset_sales_001",
-      "name": "客户需求澄清与推进",
+      "name": "Qualify a Sales Opportunity",
       "skill_id": "sales_opportunity_guidance",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -1311,30 +1314,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "市场与内容策划",
+      "business_domain": "Marketing",
       "content_json": {
-        "business_domain": "市场与内容策划",
-        "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+        "business_domain": "Marketing",
+        "description": "Turn campaign objectives, audience and channel into a content brief.",
         "edges": [
           {
             "condition": "default",
-            "label": "简报信息完整",
+            "label": "Brief complete",
             "next_node_id": "n2_brief",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确目标受众与核心信息",
-          "形成渠道适配的内容简报",
-          "完成事实和发布风险检查"
+          "Define the campaign",
+          "Write the brief"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时调整目标、受众或渠道。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "市场内容策划简报",
+        "name": "Marketing Content Brief",
         "nodes": [
           {
             "allowed_actions": [
@@ -1346,10 +1348,10 @@
               "audience",
               "channel"
             ],
-            "instruction": "提取业务目标、目标受众、发布渠道和用户已给出的约束。不得重复询问已满足的信息。",
+            "instruction": "Collect the objective, audience and channel. Identify missing constraints on tone, format and publication date.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集内容简报信息",
+            "name": "Define the campaign",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -1364,14 +1366,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标、受众洞察、核心信息、内容结构、渠道建议、衡量指标和发布前检查项。未知事实使用待确认标记，不得虚构数据或素材授权。",
+            "instruction": "Provide a theme, key message, outline, channel-specific format, call to action, success measures and publication checklist. Flag claims, data and permissions requiring verification.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成内容策划简报",
+            "name": "Write the brief",
             "node_id": "n2_brief",
             "optional": false,
             "retry_policy": {},
@@ -1384,12 +1386,13 @@
           "channel"
         ],
         "response_rules": [
-          "所有数据和案例必须标明来源或待确认。",
-          "输出必须包含发布前检查项。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "marketing_content_brief",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -1405,21 +1408,19 @@
           "n2_brief"
         ],
         "trigger_intents": [
-          "策划市场内容",
-          "准备活动文案",
-          "生成内容简报"
+          "Marketing Content Brief",
+          "Plan a campaign"
         ],
         "user_utterance_examples": [
-          "帮我做一份活动内容简报",
-          "这篇内容发布前要检查什么",
-          "面向新客户的内容怎么策划"
+          "Draft a content brief for a product launch.",
+          "Plan a campaign please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+      "description": "Turn campaign objectives, audience and channel into a content brief.",
       "id": "skill_preset_marketing_001",
-      "name": "市场内容策划简报",
+      "name": "Marketing Content Brief",
       "skill_id": "marketing_content_brief",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -1427,30 +1428,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "采购与供应协同",
+      "business_domain": "Procurement",
       "content_json": {
-        "business_domain": "采购与供应协同",
-        "description": "将采购需求整理为可比较、可审批的需求说明。",
+        "business_domain": "Procurement",
+        "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
         "edges": [
           {
             "condition": "default",
-            "label": "需求信息完整",
+            "label": "Requirements collected",
             "next_node_id": "n2_checklist",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "补齐采购需求要素",
-          "给出供应商比较维度",
-          "提示审批与职责分离要求"
+          "Clarify the purchase",
+          "Prepare the comparison"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充规格、数量、预算和时间约束。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "采购需求准备与比较",
+        "name": "Compare Procurement Options",
         "nodes": [
           {
             "allowed_actions": [
@@ -1462,10 +1462,10 @@
               "quantity_or_scope",
               "needed_by"
             ],
-            "instruction": "提取采购对象、数量或范围、期望时间，以及已给出的规格、预算和验收条件。已满足的信息不得重复追问。",
+            "instruction": "Collect the item or service, quantity or scope and required date. Clarify budget and specifications where necessary.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集采购需求",
+            "name": "Clarify the purchase",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -1480,14 +1480,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出需求摘要、缺失项、供应商比较表头、审批材料和风险提示。不得代替采购或审批人确认订单、付款或合作承诺。",
+            "instruction": "Separate essential requirements from preferences. Compare scope, tax, price, delivery, support and risks on a common basis. Identify missing evidence, acceptance criteria and approvals. Do not place orders or make external commitments.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成采购准备清单",
+            "name": "Prepare the comparison",
             "node_id": "n2_checklist",
             "optional": false,
             "retry_policy": {},
@@ -1500,12 +1500,13 @@
           "needed_by"
         ],
         "response_rules": [
-          "供应商必须在相同口径下比较。",
-          "未经授权不得作出采购或付款承诺。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "procurement_request_checklist",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -1521,21 +1522,19 @@
           "n2_checklist"
         ],
         "trigger_intents": [
-          "准备采购申请",
-          "比较供应商",
-          "梳理采购需求"
+          "Compare Procurement Options",
+          "Prepare a purchase checklist"
         ],
         "user_utterance_examples": [
-          "我要采购一批办公设备",
-          "帮我列供应商比较维度",
-          "采购申请还缺什么信息"
+          "Help me compare three supplier quotes.",
+          "Prepare a purchase checklist please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将采购需求整理为可比较、可审批的需求说明。",
+      "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
       "id": "skill_preset_procurement_001",
-      "name": "采购需求准备与比较",
+      "name": "Compare Procurement Options",
       "skill_id": "procurement_request_checklist",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -1543,30 +1542,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "项目与交付管理",
+      "business_domain": "Project management",
       "content_json": {
-        "business_domain": "项目与交付管理",
-        "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+        "business_domain": "Project management",
+        "description": "Turn objectives, milestones and blockers into a delivery plan.",
         "edges": [
           {
             "condition": "default",
-            "label": "项目信息完整",
+            "label": "Project details collected",
             "next_node_id": "n2_plan",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确项目目标和验收条件",
-          "形成里程碑与责任人清单",
-          "暴露风险、依赖和待决策事项"
+          "Identify the project status",
+          "Prepare the delivery plan"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时更新范围、里程碑、阻塞和负责人。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "项目推进计划整理",
+        "name": "Project Delivery Plan",
         "nodes": [
           {
             "allowed_actions": [
@@ -1578,10 +1576,10 @@
               "current_stage",
               "known_blockers"
             ],
-            "instruction": "提取项目目标、当前阶段、已有里程碑、责任人和阻塞项。用户已提供的信息不得重复追问。",
+            "instruction": "Collect the objective, current stage and blockers. Clarify scope, deadlines, responsibilities and dependencies where needed.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集项目状态",
+            "name": "Identify the project status",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -1596,14 +1594,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标与范围、里程碑表、行动项、风险与依赖、待决策事项。对范围或日期变化标记影响和所需确认人，不把跟进中作为最终结果。",
+            "instruction": "List deliverables, milestones, acceptance criteria, owners and deadlines. Separate progress, dependencies, risks, remedies and decisions requiring escalation. Flag unconfirmed dates and owners.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成推进计划",
+            "name": "Prepare the delivery plan",
             "node_id": "n2_plan",
             "optional": false,
             "retry_policy": {},
@@ -1616,12 +1614,13 @@
           "known_blockers"
         ],
         "response_rules": [
-          "每个行动项应尽量包含责任人和时间点。",
-          "范围、资源和日期变化必须明确影响与决策需求。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "project_delivery_plan",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -1637,21 +1636,19 @@
           "n2_plan"
         ],
         "trigger_intents": [
-          "梳理项目计划",
-          "跟踪项目风险",
-          "准备项目周报"
+          "Project Delivery Plan",
+          "Plan the next milestone"
         ],
         "user_utterance_examples": [
-          "帮我拆一下项目里程碑",
-          "这个项目有哪些风险",
-          "把当前进度整理成行动清单"
+          "Help me get this delayed project back on track.",
+          "Plan the next milestone please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+      "description": "Turn objectives, milestones and blockers into a delivery plan.",
       "id": "skill_preset_project_001",
-      "name": "项目推进计划整理",
+      "name": "Project Delivery Plan",
       "skill_id": "project_delivery_plan",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -1659,30 +1656,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "经营与数据分析",
+      "business_domain": "Business analysis",
       "content_json": {
-        "business_domain": "经营与数据分析",
-        "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+        "business_domain": "Business analysis",
+        "description": "Define metrics and a reproducible analysis for a business question.",
         "edges": [
           {
             "condition": "default",
-            "label": "分析问题明确",
+            "label": "Question defined",
             "next_node_id": "n2_framework",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "定义指标和时间口径",
-          "选择合理对比维度",
-          "区分事实、假设和数据限制"
+          "Define the question",
+          "Design the analysis"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充指标定义、时间范围或分析维度。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "经营指标分析框架",
+        "name": "Business Metrics Analysis",
         "nodes": [
           {
             "allowed_actions": [
@@ -1694,10 +1690,10 @@
               "metric",
               "period"
             ],
-            "instruction": "提取业务问题、指标、时间范围及用户已给出的对比维度。若指标口径不明确，优先询问计算定义和粒度。",
+            "instruction": "Collect the decision to support, target metric and time period. Clarify definitions, dimensions and comparison baseline.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集分析需求",
+            "name": "Define the question",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -1712,14 +1708,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出指标定义、所需字段、对比方案、分析步骤、限制和结果表达模板。没有实际数据时不得生成虚假数值或确定性因果结论。",
+            "instruction": "Specify the calculation, sources, filters, granularity, comparisons and data quality checks. Distinguish facts, calculations and hypotheses. Explain limitations and validation steps. Never invent results.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成分析框架",
+            "name": "Design the analysis",
             "node_id": "n2_framework",
             "optional": false,
             "retry_policy": {},
@@ -1732,12 +1728,13 @@
           "period"
         ],
         "response_rules": [
-          "所有结论必须标明数据事实、推测或待验证假设。",
-          "没有实际数据时只提供分析框架，不生成虚假数值。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "business_metric_analysis",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -1753,21 +1750,19 @@
           "n2_framework"
         ],
         "trigger_intents": [
-          "分析经营指标",
-          "定义数据口径",
-          "准备业务复盘"
+          "Business Metrics Analysis",
+          "Investigate a performance metric"
         ],
         "user_utterance_examples": [
-          "帮我分析本月转化率",
-          "这个指标口径怎么定义",
-          "给我一个经营复盘框架"
+          "How should we analyze the drop in conversion this month?",
+          "Investigate a performance metric please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+      "description": "Define metrics and a reproducible analysis for a business question.",
       "id": "skill_preset_data_001",
-      "name": "经营指标分析框架",
+      "name": "Business Metrics Analysis",
       "skill_id": "business_metric_analysis",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -1779,38 +1774,43 @@
       "tenant_id": "tenant_demo",
       "skill_id": "lark_approval_submit",
       "version": "1.0.0",
-      "name": "飞书审批提交",
-      "business_domain": "办公协作",
-      "description": "通过飞书官方 lark-cli 以用户本人身份提交审批申请：先完成一次性设备码授权登录，再检索审批定义、组装表单并 dry-run 预览，把内容逐字段展示给用户，获得明确确认后才真实提交。",
+      "name": "Submit a Feishu Approval",
+      "business_domain": "Office collaboration",
+      "description": "Verify the approval type and required fields, preview the request, and submit it to Feishu only after explicit confirmation.",
       "content_json": {
         "skill_id": "lark_approval_submit",
-        "name": "飞书审批提交",
+        "name": "Submit a Feishu Approval",
         "version": "1.0.0",
-        "business_domain": "办公协作",
-        "description": "通过飞书官方 lark-cli 以用户本人身份提交审批申请：应用凭据缺失时可在对话内一次性配置（提供现有应用凭据或现场创建新应用），随后完成一次性设备码授权登录，再检索审批定义、组装表单并 dry-run 预览，把内容逐字段展示给用户，获得明确确认后才真实提交。",
+        "business_domain": "Office collaboration",
+        "description": "Verify the approval type and required fields, preview the request, and submit it to Feishu only after explicit confirmation.",
         "trigger_intents": [
-          "提交审批",
-          "发起审批",
-          "提审批单",
-          "帮我走审批流程"
+          "Submit a Feishu Approval",
+          "Submit an approval request"
         ],
         "user_utterance_examples": [
-          "帮我提一个报销审批",
-          "发起一个请假审批，下周一到周三",
-          "走一下采购审批流程"
+          "Please send a leave request for approval through Feishu.",
+          "Submit an approval request please."
         ],
         "goal": [
-          "以用户本人的飞书身份成功创建审批实例，并把审批单链接反馈给用户",
-          "提交内容必须与用户确认过的预览逐字节一致"
+          "Check login status",
+          "Configure the app",
+          "Start authorization",
+          "Complete authorization",
+          "Collect the approval details",
+          "Preview and wait for confirmation",
+          "Submit the approved form",
+          "Report submission",
+          "Request human help"
         ],
         "response_rules": [
-          "展示预览时必须逐字段列出表单内容，不得省略",
-          "用户未明确回复确认前，绝不调用真实提交；但用户已确认且内容未变时不得重复索要确认，直接推进提交",
-          "工具调用失败必须如实告知用户失败与原因，严禁把失败或\"即将提交\"表述为已提交；提交成功的唯一标志是返回 instance_code；标记 retryable=true 的报错是可恢复错误，不得据此宣告任务失败或提前结束步骤——应按错误信息中的指引修正重试，或如实说明后留在当前步骤等待用户回复",
-          "所有飞书相关操作只能通过 lark_cli 能力完成，禁止使用 exec_command 等其他方式操作飞书或计算日期（当前时间在任务书 current_time 字段里）",
-          "任何 lark-cli 错误要翻译成用户能懂的话，并给出下一步建议",
-          "用户在对话中提供的 App Secret 只用于调用 config init，绝不在回复中复述或展示",
-          "收集信息时不过度追问：有合理默认或可推断的字段直接采用默认值，预览时统一让用户核对修改"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message.",
+          "Use only lark_cli for Feishu. Never use exec_command, including for dates. Use current_time from the task.",
+          "Show all fields in the preview. Submit only after explicit confirmation, without repeated confirmation of an unchanged form.",
+          "Only instance_code confirms submission. Explain errors in plain language and offer next steps. For retryable=true, follow the recovery instructions or stay on the current step awaiting a reply.",
+          "Never echo App Secret. Use it only for config init.",
+          "Use reasonable defaults during collection and have the user verify them in the preview."
         ],
         "start_node_id": "n_auth_check",
         "terminal_node_ids": [
@@ -1820,57 +1820,57 @@
           {
             "node_id": "n_auth_check",
             "type": "action",
-            "name": "检查登录状态",
-            "instruction": "调用 lark_cli 执行 auth status --json 确认登录态（这是后续所有飞书操作的前提，包括检索审批定义）。若返回错误提示应用未配置（LARK_CLI_APP_NOT_CONFIGURED），进入应用配置步骤。否则查看 identities.user.available 是否为 true（用户身份是否已登录）：已登录则进入信息收集步骤；未登录则进入发起授权步骤。"
+            "name": "Check login status",
+            "instruction": "Use lark_cli to run auth status --json before any Feishu operation, including approval searches. On LARK_CLI_APP_NOT_CONFIGURED configure the app. If identities.user.available is true, collect the request. Otherwise start authorization."
           },
           {
             "node_id": "n_app_setup",
             "type": "collect_info",
-            "name": "配置飞书应用",
-            "instruction": "当前还没有可用的飞书应用凭据，需在对话中完成一次性配置。向用户说明并给出两个选项：A) 已有飞书应用——请用户提供应用的 App ID 和 App Secret（飞书开放平台 https://open.feishu.cn 应用详情页的「凭证与基础信息」可查），拿到后调用 lark_cli 执行 config init --app-id <App ID> --app-secret <App Secret>；不要在回复中复述用户提供的 App Secret。B) 没有应用——调用 lark_cli 执行 config init --new，把返回的 verification_url 发给用户，请其在浏览器中登录飞书开放平台完成应用创建并回复完成；用户回复后再次调用 config init --new 查询进度，直到返回 configured。配置成功后回到登录状态检查步骤。注意：新创建的应用还需要在开放平台开通审批相关权限（approval:approval:read、approval:instance:write 等）并发布版本，后续登录步骤会检查并给出指引。",
+            "name": "Configure the app",
+            "instruction": "Offer two options. For an existing app, request its App ID and App Secret from Credentials and Basic Info at https://open.feishu.cn and use config init --app-id <App ID> --app-secret <App Secret>. Never repeat the secret. Otherwise run config init --new, send verification_url verbatim and ask the user to create the app in the browser and reply. Run config init --new again to check progress until configured. A new app needs approval permissions including approval:approval:read and approval:instance:write and a published version. After setup check login again.",
             "expected_user_info": [
-              "应用凭据（App ID 与 App Secret）或应用创建完成的确认"
+              "app_setup_confirmation"
             ]
           },
           {
             "node_id": "n_auth_start",
             "type": "collect_info",
-            "name": "发起授权登录",
-            "instruction": "进入本步骤后的第一个动作必须是调用 lark_cli 执行 auth login --scope \"approval:approval:read approval:instance:read approval:instance:write approval:task:read approval:task:write\" --no-wait --json，从结果取 verification_url 与 device_code：把 verification_url 原样发给用户，请用户打开链接完成飞书授权并在完成后回复确认；device_code 原样保留用于下一步收尾。不要在登录前调用 auth scopes 查询应用权限——该命令需要应用管理类权限（admin:app.info:readonly 等），普通审批应用并未申请，调用必然失败并白白多耗一轮。若登录或后续审批调用报 app_scope_not_applied，说明该应用后台尚未开通审批权限，请如实告知用户需由管理员在飞书开放平台按错误提示中的链接申请权限并发布版本。不要尝试生成二维码（auth qrcode 等命令未开放，控制台也无法展示本地图片），把链接原样发给用户即可。本步骤在把 verification_url 发给用户之前不算完成；期间任何命令报错都不构成任务失败——如实向用户说明并留在本步骤等待用户回复，严禁直接宣告失败。",
+            "name": "Start authorization",
+            "instruction": "First run auth login --scope \"approval:approval:read approval:instance:read approval:instance:write approval:task:read approval:task:write\" --no-wait --json. Retain the exact device_code for the next step. Send verification_url unchanged and ask the user to open it, authorize Feishu and reply. Do not run auth scopes, which requires app management permissions, or generate QR codes. For app_scope_not_applied direct an administrator to the link in the error to request the missing permissions and publish a version. Explain errors and stay here until the link has been sent and the user has replied.",
             "expected_user_info": [
-              "用户已完成飞书授权的确认"
+              "authorization_confirmation"
             ]
           },
           {
             "node_id": "n_auth_complete",
             "type": "action",
-            "name": "完成授权登录",
-            "instruction": "用户确认已授权后，调用 lark_cli 执行 auth login --device-code <上一步的 device_code> --json 完成登录，再用 auth status --json 复核身份与 scope。若提示 authorization_pending，请用户完成授权后重试一次。登录成功后进入信息收集步骤。"
+            "name": "Complete authorization",
+            "instruction": "After the user confirms authorization run auth login --device-code <device_code> --json using the retained code. Verify identity and scopes with auth status --json. For authorization_pending ask the user to finish and retry once."
           },
           {
             "node_id": "n_collect",
             "type": "collect_info",
-            "name": "收集审批需求",
-            "instruction": "了解用户要提交哪类审批（关键词，如：报销/请假/采购）以及表单需要的信息。用 lark_cli 的 approval approvals search（--data 里带 keyword）检索可发起的审批定义，确认后用 approvals get --approval-code <code> 查看该定义的表单控件结构。据此向用户收集缺失的字段值（一次性问全，不要分多轮）；选择类控件要把可选项列给用户（记录每个选项文字对应的 key）。不过度追问：凡是能从用户已给信息合理推断或有惯例默认值的字段，直接采用默认并留到预览步骤让用户核对，不要再问——例如日期给到天即视为全天，按 09:00 至 18:00 组装起止时间。用户在收集阶段回复「提交/确认/用默认」等，视为同意用合理默认补齐全部缺失字段，立即停止提问并进入下一步骤。涉及\"明天/下周一\"等相对日期时，用任务书 current_time 字段换算，不要调用命令获取日期。",
+            "name": "Collect the approval details",
+            "instruction": "Find the approval type by keyword, such as expenses, leave or procurement. Run approval approvals search with keyword in --data, then approval approvals get --approval-code <code>. Read the form controls, present choices and retain their keys. Ask for missing information in one message. Infer reasonable defaults for review in the preview, such as 09:00 to 18:00 for a whole day. Resolve relative dates using current_time from the task. A request to submit, confirm or use defaults at this stage means proceed to preview, never approval of the unseen form.",
             "expected_user_info": [
-              "审批类型或关键词",
-              "表单所需字段的取值"
+              "approval_type",
+              "form_values"
             ]
           },
           {
             "node_id": "n_preview",
             "type": "collect_info",
-            "name": "预览并等待用户确认",
-            "instruction": "根据已收集的信息组装 --data：approval_code 加 form。form 组装规范（务必遵守）：① 控件 id、type 与嵌套结构必须逐一取自 approvals get 返回的 form 定义，严禁自造控件 id；复合控件（如 leaveGroupV2）的子控件必须嵌套在该复合控件的 value 数组内整体组装，严禁平铺到 form 顶层；② radioV2/select 等选择类控件的 value 必须用定义返回的选项 key，不是选项文字；③ date 控件的值推荐写 RFC3339（如 2026-08-27T09:00:00+08:00）；定义详情里显示的 YYYY-MM-DD hh:mm 只是展示格式，系统也会自动把这类常见日期写法规范化为 RFC3339；④ form 传 JSON 数组或字符串均可，系统会自动规范化为官方线上格式。然后调用 lark_cli 执行 approval instances create --data <JSON> --dry-run，获得预览与 submission_digest。向用户逐字段展示：审批定义名称、每个字段的名称与取值（选择类字段同时展示选项文字）。明确询问用户是否确认提交并等待回复。用户回复确认（如「提交」「确认」「OK」「没问题」）后：严禁再次询问确认，也严禁在本步骤调用真实提交（系统会拒绝）——正确做法是在 finish 时把 slot_updates 写入 {\"用户对提交内容的明确确认\": \"已确认\"} 并给出 next_step_id 进入提交步骤，由提交步骤执行真实提交。用户要求修改时回到收集步骤重新组装并重新预览。",
+            "name": "Preview and wait for confirmation",
+            "instruction": "Build --data with approval_code and form. Copy every control id, type and nesting from the returned definition. Put child controls inside the parent value array, including leaveGroupV2. Never flatten controls or invent IDs. Use option keys for radioV2 and select values, not display labels. Prefer RFC3339 dates such as 2026-08-27T09:00:00+08:00. Use a JSON array or its serialized string for form. Run approval instances create --data <JSON> --dry-run and retain submission_digest. Display the approval name, every field and its value, including option labels. Ask explicitly whether to submit and wait. On changes return to collection and preview again. On confirmation, finish with slot_updates {\"submission_confirmation\":\"confirmed\"} and next_step_id \"n_submit\". Never submit from this step or repeat the question for an unchanged confirmed preview.",
             "expected_user_info": [
-              "用户对提交内容的明确确认"
+              "submission_confirmation"
             ]
           },
           {
             "node_id": "n_submit",
             "type": "action",
-            "name": "提交审批",
-            "instruction": "仅在用户明确确认后执行。进入本步骤后的第一个动作必须是调用 lark_cli 完成真实提交：args 只需 [\"approval\",\"instances\",\"create\"]，不带 --data 也不带 confirmed_form_digest——系统会自动提交用户在预览步骤确认过的表单内容并注入 --yes 与幂等 uuid，严禁重新获取审批定义或重新组装表单。此前步骤的 dry-run 预览不等于提交，严禁未调用提交就结束本步骤，也严禁因上一步骤的拒绝报错而直接宣告失败。提交成功的唯一标志是返回结果中包含 instance_code——此时向用户反馈审批单链接。若提交失败：必须如实告知用户失败原因，严禁表述为已提交或即将提交；若系统提示没有可重放的预览记录或表单被服务端拒绝，回到预览步骤重新组装 --data、重新 dry-run 并再次征得用户确认后才能重试提交。",
+            "name": "Submit the approved form",
+            "instruction": "Only after explicit confirmation, first call lark_cli with args [\"approval\",\"instances\",\"create\"] without --data or confirmed_form_digest. The system replays the confirmed preview, adding --yes and an idempotency UUID. Never fetch the definition or rebuild the form here. A dry run is not submission. Do not finish without calling the tool. Only instance_code proves success. Return the approval link on success. Explain any failure accurately. If the preview cannot be replayed or the server rejects the form, return to preview, correct --data, repeat --dry-run and obtain fresh confirmation before retrying.",
             "capability_refs": {
               "tool_ids": [
                 "lark_cli"
@@ -1883,81 +1883,81 @@
           {
             "node_id": "n_done",
             "type": "action",
-            "name": "完成",
-            "instruction": "向用户反馈审批已提交成功、审批单链接与后续查看方式（也可用 approval tasks query / instances get 查询进度）。"
+            "name": "Report submission",
+            "instruction": "Give the verified approval link and explain how to track progress using approval tasks query or approval instances get."
           },
           {
             "node_id": "n_handoff",
             "type": "handoff",
-            "name": "转人工处理",
-            "instruction": "授权多次失败、审批定义不存在、或提交持续报错且用户希望人工介入时，转交人工处理并附上已收集的上下文。"
+            "name": "Request human help",
+            "instruction": "For repeated authorization failures, missing definitions or persistent submission errors, refer to a person with relevant context when the user requests assistance. Omit secrets."
           }
         ],
         "edges": [
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_collect",
-            "condition": "auth status 显示用户身份已登录（identities.user.available 为 true）"
+            "condition": "identities.user.available is true"
           },
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_auth_start",
-            "condition": "用户身份尚未登录"
+            "condition": "User is signed out"
           },
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_app_setup",
-            "condition": "报错应用未配置（LARK_CLI_APP_NOT_CONFIGURED）"
+            "condition": "LARK_CLI_APP_NOT_CONFIGURED"
           },
           {
             "source_node_id": "n_app_setup",
             "next_node_id": "n_auth_check",
-            "condition": "应用凭据配置成功（configured）"
+            "condition": "App configured"
           },
           {
             "source_node_id": "n_auth_start",
             "next_node_id": "n_auth_complete",
-            "condition": "用户回复已完成授权"
+            "condition": "User completed authorization"
           },
           {
             "source_node_id": "n_auth_complete",
             "next_node_id": "n_collect",
-            "condition": "登录成功且 scope 满足"
+            "condition": "Login succeeded with required scopes"
           },
           {
             "source_node_id": "n_auth_complete",
             "next_node_id": "n_handoff",
-            "condition": "多次尝试后登录仍失败且用户希望人工协助"
+            "condition": "Repeated login failure and user requested help"
           },
           {
             "source_node_id": "n_collect",
             "next_node_id": "n_preview",
-            "condition": "审批类型与表单信息已收集齐全"
+            "condition": "Form details collected"
           },
           {
             "source_node_id": "n_preview",
             "next_node_id": "n_submit",
-            "condition": "用户明确确认提交内容无误"
+            "condition": "User explicitly confirmed the preview"
           },
           {
             "source_node_id": "n_preview",
             "next_node_id": "n_collect",
-            "condition": "用户要求修改表单内容"
+            "condition": "User requested changes"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_done",
-            "condition": "审批实例创建成功"
+            "condition": "Submission returned instance_code"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_handoff",
-            "condition": "提交持续失败且用户希望人工协助"
+            "condition": "Persistent submission errors and user requested help"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_preview",
-            "condition": "提交被服务端拒绝（如表单格式错误），需修正后重新预览并让用户确认"
+            "condition": "Server rejected the form or preview is unavailable; correct, preview and confirm again"
           }
         ]
       },
@@ -1968,30 +1968,29 @@
   ],
   "skill_versions": [
     {
-      "business_domain": "销售与客户拓展",
+      "business_domain": "Sales",
       "content_json": {
-        "business_domain": "销售与客户拓展",
-        "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+        "business_domain": "Sales",
+        "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
         "edges": [
           {
             "condition": "default",
-            "label": "信息收集完成",
+            "label": "Details collected",
             "next_node_id": "n2_guide",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "澄清客户需求和商机阶段",
-          "输出有责任人和时间点的下一步",
-          "避免未经授权的对外承诺"
+          "Clarify customer needs",
+          "Plan the next conversation"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充或更正客户信息，并基于最新上下文继续。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "客户需求澄清与推进",
+        "name": "Qualify a Sales Opportunity",
         "nodes": [
           {
             "allowed_actions": [
@@ -2003,10 +2002,10 @@
               "customer_context",
               "opportunity_stage"
             ],
-            "instruction": "提取客户要解决的问题、使用场景和当前商机阶段。用户已提供的信息不得重复追问；缺失时一次只询问最影响下一步的内容。",
+            "instruction": "Identify the customer’s problem, use case and opportunity stage. Ask only for the most consequential missing detail at a time.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集客户与商机信息",
+            "name": "Clarify customer needs",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2021,14 +2020,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库，输出需求摘要、待验证问题、沟通建议、下一步责任人与建议时间。不得编造预算、联系人或承诺；涉及价格、交付和合同承诺时提示由有权限人员确认。",
+            "instruction": "Summarize known needs and the current stage. Separate assumptions from evidence. Suggest follow-up questions, risks and dated actions with owners. Do not promise unapproved prices or delivery dates.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "形成推进建议",
+            "name": "Plan the next conversation",
             "node_id": "n2_guide",
             "optional": false,
             "retry_policy": {},
@@ -2041,12 +2040,13 @@
           "opportunity_stage"
         ],
         "response_rules": [
-          "区分已确认事实、假设和待确认事项。",
-          "必须给出可执行的下一步，不以请稍候作为最终回复。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "sales_opportunity_guidance",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -2062,21 +2062,19 @@
           "n2_guide"
         ],
         "trigger_intents": [
-          "梳理客户需求",
-          "准备客户沟通",
-          "推进销售商机"
+          "Qualify a Sales Opportunity",
+          "Plan a sales follow-up"
         ],
         "user_utterance_examples": [
-          "帮我梳理一下这个客户的需求",
-          "下一次客户沟通应该确认什么",
-          "这个商机怎么推进"
+          "What should I ask this prospect next?",
+          "Plan a sales follow-up please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+      "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
       "id": "skillver_preset_sales_001_1_0_0",
-      "name": "客户需求澄清与推进",
+      "name": "Qualify a Sales Opportunity",
       "skill_id": "sales_opportunity_guidance",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -2084,30 +2082,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "市场与内容策划",
+      "business_domain": "Marketing",
       "content_json": {
-        "business_domain": "市场与内容策划",
-        "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+        "business_domain": "Marketing",
+        "description": "Turn campaign objectives, audience and channel into a content brief.",
         "edges": [
           {
             "condition": "default",
-            "label": "简报信息完整",
+            "label": "Brief complete",
             "next_node_id": "n2_brief",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确目标受众与核心信息",
-          "形成渠道适配的内容简报",
-          "完成事实和发布风险检查"
+          "Define the campaign",
+          "Write the brief"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时调整目标、受众或渠道。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "市场内容策划简报",
+        "name": "Marketing Content Brief",
         "nodes": [
           {
             "allowed_actions": [
@@ -2119,10 +2116,10 @@
               "audience",
               "channel"
             ],
-            "instruction": "提取业务目标、目标受众、发布渠道和用户已给出的约束。不得重复询问已满足的信息。",
+            "instruction": "Collect the objective, audience and channel. Identify missing constraints on tone, format and publication date.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集内容简报信息",
+            "name": "Define the campaign",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2137,14 +2134,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标、受众洞察、核心信息、内容结构、渠道建议、衡量指标和发布前检查项。未知事实使用待确认标记，不得虚构数据或素材授权。",
+            "instruction": "Provide a theme, key message, outline, channel-specific format, call to action, success measures and publication checklist. Flag claims, data and permissions requiring verification.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成内容策划简报",
+            "name": "Write the brief",
             "node_id": "n2_brief",
             "optional": false,
             "retry_policy": {},
@@ -2157,12 +2154,13 @@
           "channel"
         ],
         "response_rules": [
-          "所有数据和案例必须标明来源或待确认。",
-          "输出必须包含发布前检查项。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "marketing_content_brief",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -2178,21 +2176,19 @@
           "n2_brief"
         ],
         "trigger_intents": [
-          "策划市场内容",
-          "准备活动文案",
-          "生成内容简报"
+          "Marketing Content Brief",
+          "Plan a campaign"
         ],
         "user_utterance_examples": [
-          "帮我做一份活动内容简报",
-          "这篇内容发布前要检查什么",
-          "面向新客户的内容怎么策划"
+          "Draft a content brief for a product launch.",
+          "Plan a campaign please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+      "description": "Turn campaign objectives, audience and channel into a content brief.",
       "id": "skillver_preset_marketing_001_1_0_0",
-      "name": "市场内容策划简报",
+      "name": "Marketing Content Brief",
       "skill_id": "marketing_content_brief",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -2200,30 +2196,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "采购与供应协同",
+      "business_domain": "Procurement",
       "content_json": {
-        "business_domain": "采购与供应协同",
-        "description": "将采购需求整理为可比较、可审批的需求说明。",
+        "business_domain": "Procurement",
+        "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
         "edges": [
           {
             "condition": "default",
-            "label": "需求信息完整",
+            "label": "Requirements collected",
             "next_node_id": "n2_checklist",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "补齐采购需求要素",
-          "给出供应商比较维度",
-          "提示审批与职责分离要求"
+          "Clarify the purchase",
+          "Prepare the comparison"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充规格、数量、预算和时间约束。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "采购需求准备与比较",
+        "name": "Compare Procurement Options",
         "nodes": [
           {
             "allowed_actions": [
@@ -2235,10 +2230,10 @@
               "quantity_or_scope",
               "needed_by"
             ],
-            "instruction": "提取采购对象、数量或范围、期望时间，以及已给出的规格、预算和验收条件。已满足的信息不得重复追问。",
+            "instruction": "Collect the item or service, quantity or scope and required date. Clarify budget and specifications where necessary.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集采购需求",
+            "name": "Clarify the purchase",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2253,14 +2248,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出需求摘要、缺失项、供应商比较表头、审批材料和风险提示。不得代替采购或审批人确认订单、付款或合作承诺。",
+            "instruction": "Separate essential requirements from preferences. Compare scope, tax, price, delivery, support and risks on a common basis. Identify missing evidence, acceptance criteria and approvals. Do not place orders or make external commitments.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成采购准备清单",
+            "name": "Prepare the comparison",
             "node_id": "n2_checklist",
             "optional": false,
             "retry_policy": {},
@@ -2273,12 +2268,13 @@
           "needed_by"
         ],
         "response_rules": [
-          "供应商必须在相同口径下比较。",
-          "未经授权不得作出采购或付款承诺。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "procurement_request_checklist",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -2294,21 +2290,19 @@
           "n2_checklist"
         ],
         "trigger_intents": [
-          "准备采购申请",
-          "比较供应商",
-          "梳理采购需求"
+          "Compare Procurement Options",
+          "Prepare a purchase checklist"
         ],
         "user_utterance_examples": [
-          "我要采购一批办公设备",
-          "帮我列供应商比较维度",
-          "采购申请还缺什么信息"
+          "Help me compare three supplier quotes.",
+          "Prepare a purchase checklist please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将采购需求整理为可比较、可审批的需求说明。",
+      "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
       "id": "skillver_preset_procurement_001_1_0_0",
-      "name": "采购需求准备与比较",
+      "name": "Compare Procurement Options",
       "skill_id": "procurement_request_checklist",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -2316,30 +2310,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "项目与交付管理",
+      "business_domain": "Project management",
       "content_json": {
-        "business_domain": "项目与交付管理",
-        "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+        "business_domain": "Project management",
+        "description": "Turn objectives, milestones and blockers into a delivery plan.",
         "edges": [
           {
             "condition": "default",
-            "label": "项目信息完整",
+            "label": "Project details collected",
             "next_node_id": "n2_plan",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确项目目标和验收条件",
-          "形成里程碑与责任人清单",
-          "暴露风险、依赖和待决策事项"
+          "Identify the project status",
+          "Prepare the delivery plan"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时更新范围、里程碑、阻塞和负责人。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "项目推进计划整理",
+        "name": "Project Delivery Plan",
         "nodes": [
           {
             "allowed_actions": [
@@ -2351,10 +2344,10 @@
               "current_stage",
               "known_blockers"
             ],
-            "instruction": "提取项目目标、当前阶段、已有里程碑、责任人和阻塞项。用户已提供的信息不得重复追问。",
+            "instruction": "Collect the objective, current stage and blockers. Clarify scope, deadlines, responsibilities and dependencies where needed.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集项目状态",
+            "name": "Identify the project status",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2369,14 +2362,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标与范围、里程碑表、行动项、风险与依赖、待决策事项。对范围或日期变化标记影响和所需确认人，不把跟进中作为最终结果。",
+            "instruction": "List deliverables, milestones, acceptance criteria, owners and deadlines. Separate progress, dependencies, risks, remedies and decisions requiring escalation. Flag unconfirmed dates and owners.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成推进计划",
+            "name": "Prepare the delivery plan",
             "node_id": "n2_plan",
             "optional": false,
             "retry_policy": {},
@@ -2389,12 +2382,13 @@
           "known_blockers"
         ],
         "response_rules": [
-          "每个行动项应尽量包含责任人和时间点。",
-          "范围、资源和日期变化必须明确影响与决策需求。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "project_delivery_plan",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -2410,21 +2404,19 @@
           "n2_plan"
         ],
         "trigger_intents": [
-          "梳理项目计划",
-          "跟踪项目风险",
-          "准备项目周报"
+          "Project Delivery Plan",
+          "Plan the next milestone"
         ],
         "user_utterance_examples": [
-          "帮我拆一下项目里程碑",
-          "这个项目有哪些风险",
-          "把当前进度整理成行动清单"
+          "Help me get this delayed project back on track.",
+          "Plan the next milestone please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+      "description": "Turn objectives, milestones and blockers into a delivery plan.",
       "id": "skillver_preset_project_001_1_0_0",
-      "name": "项目推进计划整理",
+      "name": "Project Delivery Plan",
       "skill_id": "project_delivery_plan",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -2432,30 +2424,29 @@
       "version": "1.0.0"
     },
     {
-      "business_domain": "经营与数据分析",
+      "business_domain": "Business analysis",
       "content_json": {
-        "business_domain": "经营与数据分析",
-        "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+        "business_domain": "Business analysis",
+        "description": "Define metrics and a reproducible analysis for a business question.",
         "edges": [
           {
             "condition": "default",
-            "label": "分析问题明确",
+            "label": "Question defined",
             "next_node_id": "n2_framework",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "定义指标和时间口径",
-          "选择合理对比维度",
-          "区分事实、假设和数据限制"
+          "Define the question",
+          "Design the analysis"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充指标定义、时间范围或分析维度。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "经营指标分析框架",
+        "name": "Business Metrics Analysis",
         "nodes": [
           {
             "allowed_actions": [
@@ -2467,10 +2458,10 @@
               "metric",
               "period"
             ],
-            "instruction": "提取业务问题、指标、时间范围及用户已给出的对比维度。若指标口径不明确，优先询问计算定义和粒度。",
+            "instruction": "Collect the decision to support, target metric and time period. Clarify definitions, dimensions and comparison baseline.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集分析需求",
+            "name": "Define the question",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2485,14 +2476,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出指标定义、所需字段、对比方案、分析步骤、限制和结果表达模板。没有实际数据时不得生成虚假数值或确定性因果结论。",
+            "instruction": "Specify the calculation, sources, filters, granularity, comparisons and data quality checks. Distinguish facts, calculations and hypotheses. Explain limitations and validation steps. Never invent results.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成分析框架",
+            "name": "Design the analysis",
             "node_id": "n2_framework",
             "optional": false,
             "retry_policy": {},
@@ -2505,12 +2496,13 @@
           "period"
         ],
         "response_rules": [
-          "所有结论必须标明数据事实、推测或待验证假设。",
-          "没有实际数据时只提供分析框架，不生成虚假数值。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "business_metric_analysis",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -2526,21 +2518,19 @@
           "n2_framework"
         ],
         "trigger_intents": [
-          "分析经营指标",
-          "定义数据口径",
-          "准备业务复盘"
+          "Business Metrics Analysis",
+          "Investigate a performance metric"
         ],
         "user_utterance_examples": [
-          "帮我分析本月转化率",
-          "这个指标口径怎么定义",
-          "给我一个经营复盘框架"
+          "How should we analyze the drop in conversion this month?",
+          "Investigate a performance metric please."
         ],
         "version": "1.0.0"
       },
       "created_at": "2026-08-18 00:00:00.000000",
-      "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+      "description": "Define metrics and a reproducible analysis for a business question.",
       "id": "skillver_preset_data_001_1_0_0",
-      "name": "经营指标分析框架",
+      "name": "Business Metrics Analysis",
       "skill_id": "business_metric_analysis",
       "status": "published",
       "tenant_id": "tenant_demo",
@@ -2552,38 +2542,43 @@
       "tenant_id": "tenant_demo",
       "skill_id": "lark_approval_submit",
       "version": "1.0.0",
-      "name": "飞书审批提交",
-      "business_domain": "办公协作",
-      "description": "通过飞书官方 lark-cli 以用户本人身份提交审批申请：先完成一次性设备码授权登录，再检索审批定义、组装表单并 dry-run 预览，把内容逐字段展示给用户，获得明确确认后才真实提交。",
+      "name": "Submit a Feishu Approval",
+      "business_domain": "Office collaboration",
+      "description": "Verify the approval type and required fields, preview the request, and submit it to Feishu only after explicit confirmation.",
       "content_json": {
         "skill_id": "lark_approval_submit",
-        "name": "飞书审批提交",
+        "name": "Submit a Feishu Approval",
         "version": "1.0.0",
-        "business_domain": "办公协作",
-        "description": "通过飞书官方 lark-cli 以用户本人身份提交审批申请：应用凭据缺失时可在对话内一次性配置（提供现有应用凭据或现场创建新应用），随后完成一次性设备码授权登录，再检索审批定义、组装表单并 dry-run 预览，把内容逐字段展示给用户，获得明确确认后才真实提交。",
+        "business_domain": "Office collaboration",
+        "description": "Verify the approval type and required fields, preview the request, and submit it to Feishu only after explicit confirmation.",
         "trigger_intents": [
-          "提交审批",
-          "发起审批",
-          "提审批单",
-          "帮我走审批流程"
+          "Submit a Feishu Approval",
+          "Submit an approval request"
         ],
         "user_utterance_examples": [
-          "帮我提一个报销审批",
-          "发起一个请假审批，下周一到周三",
-          "走一下采购审批流程"
+          "Please send a leave request for approval through Feishu.",
+          "Submit an approval request please."
         ],
         "goal": [
-          "以用户本人的飞书身份成功创建审批实例，并把审批单链接反馈给用户",
-          "提交内容必须与用户确认过的预览逐字节一致"
+          "Check login status",
+          "Configure the app",
+          "Start authorization",
+          "Complete authorization",
+          "Collect the approval details",
+          "Preview and wait for confirmation",
+          "Submit the approved form",
+          "Report submission",
+          "Request human help"
         ],
         "response_rules": [
-          "展示预览时必须逐字段列出表单内容，不得省略",
-          "用户未明确回复确认前，绝不调用真实提交；但用户已确认且内容未变时不得重复索要确认，直接推进提交",
-          "工具调用失败必须如实告知用户失败与原因，严禁把失败或\"即将提交\"表述为已提交；提交成功的唯一标志是返回 instance_code；标记 retryable=true 的报错是可恢复错误，不得据此宣告任务失败或提前结束步骤——应按错误信息中的指引修正重试，或如实说明后留在当前步骤等待用户回复",
-          "所有飞书相关操作只能通过 lark_cli 能力完成，禁止使用 exec_command 等其他方式操作飞书或计算日期（当前时间在任务书 current_time 字段里）",
-          "任何 lark-cli 错误要翻译成用户能懂的话，并给出下一步建议",
-          "用户在对话中提供的 App Secret 只用于调用 config init，绝不在回复中复述或展示",
-          "收集信息时不过度追问：有合理默认或可推断的字段直接采用默认值，预览时统一让用户核对修改"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message.",
+          "Use only lark_cli for Feishu. Never use exec_command, including for dates. Use current_time from the task.",
+          "Show all fields in the preview. Submit only after explicit confirmation, without repeated confirmation of an unchanged form.",
+          "Only instance_code confirms submission. Explain errors in plain language and offer next steps. For retryable=true, follow the recovery instructions or stay on the current step awaiting a reply.",
+          "Never echo App Secret. Use it only for config init.",
+          "Use reasonable defaults during collection and have the user verify them in the preview."
         ],
         "start_node_id": "n_auth_check",
         "terminal_node_ids": [
@@ -2593,57 +2588,57 @@
           {
             "node_id": "n_auth_check",
             "type": "action",
-            "name": "检查登录状态",
-            "instruction": "调用 lark_cli 执行 auth status --json 确认登录态（这是后续所有飞书操作的前提，包括检索审批定义）。若返回错误提示应用未配置（LARK_CLI_APP_NOT_CONFIGURED），进入应用配置步骤。否则查看 identities.user.available 是否为 true（用户身份是否已登录）：已登录则进入信息收集步骤；未登录则进入发起授权步骤。"
+            "name": "Check login status",
+            "instruction": "Use lark_cli to run auth status --json before any Feishu operation, including approval searches. On LARK_CLI_APP_NOT_CONFIGURED configure the app. If identities.user.available is true, collect the request. Otherwise start authorization."
           },
           {
             "node_id": "n_app_setup",
             "type": "collect_info",
-            "name": "配置飞书应用",
-            "instruction": "当前还没有可用的飞书应用凭据，需在对话中完成一次性配置。向用户说明并给出两个选项：A) 已有飞书应用——请用户提供应用的 App ID 和 App Secret（飞书开放平台 https://open.feishu.cn 应用详情页的「凭证与基础信息」可查），拿到后调用 lark_cli 执行 config init --app-id <App ID> --app-secret <App Secret>；不要在回复中复述用户提供的 App Secret。B) 没有应用——调用 lark_cli 执行 config init --new，把返回的 verification_url 发给用户，请其在浏览器中登录飞书开放平台完成应用创建并回复完成；用户回复后再次调用 config init --new 查询进度，直到返回 configured。配置成功后回到登录状态检查步骤。注意：新创建的应用还需要在开放平台开通审批相关权限（approval:approval:read、approval:instance:write 等）并发布版本，后续登录步骤会检查并给出指引。",
+            "name": "Configure the app",
+            "instruction": "Offer two options. For an existing app, request its App ID and App Secret from Credentials and Basic Info at https://open.feishu.cn and use config init --app-id <App ID> --app-secret <App Secret>. Never repeat the secret. Otherwise run config init --new, send verification_url verbatim and ask the user to create the app in the browser and reply. Run config init --new again to check progress until configured. A new app needs approval permissions including approval:approval:read and approval:instance:write and a published version. After setup check login again.",
             "expected_user_info": [
-              "应用凭据（App ID 与 App Secret）或应用创建完成的确认"
+              "app_setup_confirmation"
             ]
           },
           {
             "node_id": "n_auth_start",
             "type": "collect_info",
-            "name": "发起授权登录",
-            "instruction": "进入本步骤后的第一个动作必须是调用 lark_cli 执行 auth login --scope \"approval:approval:read approval:instance:read approval:instance:write approval:task:read approval:task:write\" --no-wait --json，从结果取 verification_url 与 device_code：把 verification_url 原样发给用户，请用户打开链接完成飞书授权并在完成后回复确认；device_code 原样保留用于下一步收尾。不要在登录前调用 auth scopes 查询应用权限——该命令需要应用管理类权限（admin:app.info:readonly 等），普通审批应用并未申请，调用必然失败并白白多耗一轮。若登录或后续审批调用报 app_scope_not_applied，说明该应用后台尚未开通审批权限，请如实告知用户需由管理员在飞书开放平台按错误提示中的链接申请权限并发布版本。不要尝试生成二维码（auth qrcode 等命令未开放，控制台也无法展示本地图片），把链接原样发给用户即可。本步骤在把 verification_url 发给用户之前不算完成；期间任何命令报错都不构成任务失败——如实向用户说明并留在本步骤等待用户回复，严禁直接宣告失败。",
+            "name": "Start authorization",
+            "instruction": "First run auth login --scope \"approval:approval:read approval:instance:read approval:instance:write approval:task:read approval:task:write\" --no-wait --json. Retain the exact device_code for the next step. Send verification_url unchanged and ask the user to open it, authorize Feishu and reply. Do not run auth scopes, which requires app management permissions, or generate QR codes. For app_scope_not_applied direct an administrator to the link in the error to request the missing permissions and publish a version. Explain errors and stay here until the link has been sent and the user has replied.",
             "expected_user_info": [
-              "用户已完成飞书授权的确认"
+              "authorization_confirmation"
             ]
           },
           {
             "node_id": "n_auth_complete",
             "type": "action",
-            "name": "完成授权登录",
-            "instruction": "用户确认已授权后，调用 lark_cli 执行 auth login --device-code <上一步的 device_code> --json 完成登录，再用 auth status --json 复核身份与 scope。若提示 authorization_pending，请用户完成授权后重试一次。登录成功后进入信息收集步骤。"
+            "name": "Complete authorization",
+            "instruction": "After the user confirms authorization run auth login --device-code <device_code> --json using the retained code. Verify identity and scopes with auth status --json. For authorization_pending ask the user to finish and retry once."
           },
           {
             "node_id": "n_collect",
             "type": "collect_info",
-            "name": "收集审批需求",
-            "instruction": "了解用户要提交哪类审批（关键词，如：报销/请假/采购）以及表单需要的信息。用 lark_cli 的 approval approvals search（--data 里带 keyword）检索可发起的审批定义，确认后用 approvals get --approval-code <code> 查看该定义的表单控件结构。据此向用户收集缺失的字段值（一次性问全，不要分多轮）；选择类控件要把可选项列给用户（记录每个选项文字对应的 key）。不过度追问：凡是能从用户已给信息合理推断或有惯例默认值的字段，直接采用默认并留到预览步骤让用户核对，不要再问——例如日期给到天即视为全天，按 09:00 至 18:00 组装起止时间。用户在收集阶段回复「提交/确认/用默认」等，视为同意用合理默认补齐全部缺失字段，立即停止提问并进入下一步骤。涉及\"明天/下周一\"等相对日期时，用任务书 current_time 字段换算，不要调用命令获取日期。",
+            "name": "Collect the approval details",
+            "instruction": "Find the approval type by keyword, such as expenses, leave or procurement. Run approval approvals search with keyword in --data, then approval approvals get --approval-code <code>. Read the form controls, present choices and retain their keys. Ask for missing information in one message. Infer reasonable defaults for review in the preview, such as 09:00 to 18:00 for a whole day. Resolve relative dates using current_time from the task. A request to submit, confirm or use defaults at this stage means proceed to preview, never approval of the unseen form.",
             "expected_user_info": [
-              "审批类型或关键词",
-              "表单所需字段的取值"
+              "approval_type",
+              "form_values"
             ]
           },
           {
             "node_id": "n_preview",
             "type": "collect_info",
-            "name": "预览并等待用户确认",
-            "instruction": "根据已收集的信息组装 --data：approval_code 加 form。form 组装规范（务必遵守）：① 控件 id、type 与嵌套结构必须逐一取自 approvals get 返回的 form 定义，严禁自造控件 id；复合控件（如 leaveGroupV2）的子控件必须嵌套在该复合控件的 value 数组内整体组装，严禁平铺到 form 顶层；② radioV2/select 等选择类控件的 value 必须用定义返回的选项 key，不是选项文字；③ date 控件的值推荐写 RFC3339（如 2026-08-27T09:00:00+08:00）；定义详情里显示的 YYYY-MM-DD hh:mm 只是展示格式，系统也会自动把这类常见日期写法规范化为 RFC3339；④ form 传 JSON 数组或字符串均可，系统会自动规范化为官方线上格式。然后调用 lark_cli 执行 approval instances create --data <JSON> --dry-run，获得预览与 submission_digest。向用户逐字段展示：审批定义名称、每个字段的名称与取值（选择类字段同时展示选项文字）。明确询问用户是否确认提交并等待回复。用户回复确认（如「提交」「确认」「OK」「没问题」）后：严禁再次询问确认，也严禁在本步骤调用真实提交（系统会拒绝）——正确做法是在 finish 时把 slot_updates 写入 {\"用户对提交内容的明确确认\": \"已确认\"} 并给出 next_step_id 进入提交步骤，由提交步骤执行真实提交。用户要求修改时回到收集步骤重新组装并重新预览。",
+            "name": "Preview and wait for confirmation",
+            "instruction": "Build --data with approval_code and form. Copy every control id, type and nesting from the returned definition. Put child controls inside the parent value array, including leaveGroupV2. Never flatten controls or invent IDs. Use option keys for radioV2 and select values, not display labels. Prefer RFC3339 dates such as 2026-08-27T09:00:00+08:00. Use a JSON array or its serialized string for form. Run approval instances create --data <JSON> --dry-run and retain submission_digest. Display the approval name, every field and its value, including option labels. Ask explicitly whether to submit and wait. On changes return to collection and preview again. On confirmation, finish with slot_updates {\"submission_confirmation\":\"confirmed\"} and next_step_id \"n_submit\". Never submit from this step or repeat the question for an unchanged confirmed preview.",
             "expected_user_info": [
-              "用户对提交内容的明确确认"
+              "submission_confirmation"
             ]
           },
           {
             "node_id": "n_submit",
             "type": "action",
-            "name": "提交审批",
-            "instruction": "仅在用户明确确认后执行。进入本步骤后的第一个动作必须是调用 lark_cli 完成真实提交：args 只需 [\"approval\",\"instances\",\"create\"]，不带 --data 也不带 confirmed_form_digest——系统会自动提交用户在预览步骤确认过的表单内容并注入 --yes 与幂等 uuid，严禁重新获取审批定义或重新组装表单。此前步骤的 dry-run 预览不等于提交，严禁未调用提交就结束本步骤，也严禁因上一步骤的拒绝报错而直接宣告失败。提交成功的唯一标志是返回结果中包含 instance_code——此时向用户反馈审批单链接。若提交失败：必须如实告知用户失败原因，严禁表述为已提交或即将提交；若系统提示没有可重放的预览记录或表单被服务端拒绝，回到预览步骤重新组装 --data、重新 dry-run 并再次征得用户确认后才能重试提交。",
+            "name": "Submit the approved form",
+            "instruction": "Only after explicit confirmation, first call lark_cli with args [\"approval\",\"instances\",\"create\"] without --data or confirmed_form_digest. The system replays the confirmed preview, adding --yes and an idempotency UUID. Never fetch the definition or rebuild the form here. A dry run is not submission. Do not finish without calling the tool. Only instance_code proves success. Return the approval link on success. Explain any failure accurately. If the preview cannot be replayed or the server rejects the form, return to preview, correct --data, repeat --dry-run and obtain fresh confirmation before retrying.",
             "capability_refs": {
               "tool_ids": [
                 "lark_cli"
@@ -2656,81 +2651,81 @@
           {
             "node_id": "n_done",
             "type": "action",
-            "name": "完成",
-            "instruction": "向用户反馈审批已提交成功、审批单链接与后续查看方式（也可用 approval tasks query / instances get 查询进度）。"
+            "name": "Report submission",
+            "instruction": "Give the verified approval link and explain how to track progress using approval tasks query or approval instances get."
           },
           {
             "node_id": "n_handoff",
             "type": "handoff",
-            "name": "转人工处理",
-            "instruction": "授权多次失败、审批定义不存在、或提交持续报错且用户希望人工介入时，转交人工处理并附上已收集的上下文。"
+            "name": "Request human help",
+            "instruction": "For repeated authorization failures, missing definitions or persistent submission errors, refer to a person with relevant context when the user requests assistance. Omit secrets."
           }
         ],
         "edges": [
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_collect",
-            "condition": "auth status 显示用户身份已登录（identities.user.available 为 true）"
+            "condition": "identities.user.available is true"
           },
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_auth_start",
-            "condition": "用户身份尚未登录"
+            "condition": "User is signed out"
           },
           {
             "source_node_id": "n_auth_check",
             "next_node_id": "n_app_setup",
-            "condition": "报错应用未配置（LARK_CLI_APP_NOT_CONFIGURED）"
+            "condition": "LARK_CLI_APP_NOT_CONFIGURED"
           },
           {
             "source_node_id": "n_app_setup",
             "next_node_id": "n_auth_check",
-            "condition": "应用凭据配置成功（configured）"
+            "condition": "App configured"
           },
           {
             "source_node_id": "n_auth_start",
             "next_node_id": "n_auth_complete",
-            "condition": "用户回复已完成授权"
+            "condition": "User completed authorization"
           },
           {
             "source_node_id": "n_auth_complete",
             "next_node_id": "n_collect",
-            "condition": "登录成功且 scope 满足"
+            "condition": "Login succeeded with required scopes"
           },
           {
             "source_node_id": "n_auth_complete",
             "next_node_id": "n_handoff",
-            "condition": "多次尝试后登录仍失败且用户希望人工协助"
+            "condition": "Repeated login failure and user requested help"
           },
           {
             "source_node_id": "n_collect",
             "next_node_id": "n_preview",
-            "condition": "审批类型与表单信息已收集齐全"
+            "condition": "Form details collected"
           },
           {
             "source_node_id": "n_preview",
             "next_node_id": "n_submit",
-            "condition": "用户明确确认提交内容无误"
+            "condition": "User explicitly confirmed the preview"
           },
           {
             "source_node_id": "n_preview",
             "next_node_id": "n_collect",
-            "condition": "用户要求修改表单内容"
+            "condition": "User requested changes"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_done",
-            "condition": "审批实例创建成功"
+            "condition": "Submission returned instance_code"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_handoff",
-            "condition": "提交持续失败且用户希望人工协助"
+            "condition": "Persistent submission errors and user requested help"
           },
           {
             "source_node_id": "n_submit",
             "next_node_id": "n_preview",
-            "condition": "提交被服务端拒绝（如表单格式错误），需修正后重新预览并让用户确认"
+            "condition": "Server rejected the form or preview is unavailable; correct, preview and confirm again"
           }
         ]
       },
@@ -2935,28 +2930,27 @@
       "agent_id": "agent_preset_sales_001",
       "base_version": "1.0.0",
       "content_json": {
-        "business_domain": "销售与客户拓展",
-        "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+        "business_domain": "Sales",
+        "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
         "edges": [
           {
             "condition": "default",
-            "label": "信息收集完成",
+            "label": "Details collected",
             "next_node_id": "n2_guide",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "澄清客户需求和商机阶段",
-          "输出有责任人和时间点的下一步",
-          "避免未经授权的对外承诺"
+          "Clarify customer needs",
+          "Plan the next conversation"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充或更正客户信息，并基于最新上下文继续。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "客户需求澄清与推进",
+        "name": "Qualify a Sales Opportunity",
         "nodes": [
           {
             "allowed_actions": [
@@ -2968,10 +2962,10 @@
               "customer_context",
               "opportunity_stage"
             ],
-            "instruction": "提取客户要解决的问题、使用场景和当前商机阶段。用户已提供的信息不得重复追问；缺失时一次只询问最影响下一步的内容。",
+            "instruction": "Identify the customer’s problem, use case and opportunity stage. Ask only for the most consequential missing detail at a time.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集客户与商机信息",
+            "name": "Clarify customer needs",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -2986,14 +2980,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库，输出需求摘要、待验证问题、沟通建议、下一步责任人与建议时间。不得编造预算、联系人或承诺；涉及价格、交付和合同承诺时提示由有权限人员确认。",
+            "instruction": "Summarize known needs and the current stage. Separate assumptions from evidence. Suggest follow-up questions, risks and dated actions with owners. Do not promise unapproved prices or delivery dates.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "形成推进建议",
+            "name": "Plan the next conversation",
             "node_id": "n2_guide",
             "optional": false,
             "retry_policy": {},
@@ -3006,12 +3000,13 @@
           "opportunity_stage"
         ],
         "response_rules": [
-          "区分已确认事实、假设和待确认事项。",
-          "必须给出可执行的下一步，不以请稍候作为最终回复。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "sales_opportunity_guidance",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3027,14 +3022,12 @@
           "n2_guide"
         ],
         "trigger_intents": [
-          "梳理客户需求",
-          "准备客户沟通",
-          "推进销售商机"
+          "Qualify a Sales Opportunity",
+          "Plan a sales follow-up"
         ],
         "user_utterance_examples": [
-          "帮我梳理一下这个客户的需求",
-          "下一次客户沟通应该确认什么",
-          "这个商机怎么推进"
+          "What should I ask this prospect next?",
+          "Plan a sales follow-up please."
         ],
         "version": "1.0.0"
       },
@@ -3066,28 +3059,27 @@
       "agent_id": "agent_preset_marketing_001",
       "base_version": "1.0.0",
       "content_json": {
-        "business_domain": "市场与内容策划",
-        "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+        "business_domain": "Marketing",
+        "description": "Turn campaign objectives, audience and channel into a content brief.",
         "edges": [
           {
             "condition": "default",
-            "label": "简报信息完整",
+            "label": "Brief complete",
             "next_node_id": "n2_brief",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确目标受众与核心信息",
-          "形成渠道适配的内容简报",
-          "完成事实和发布风险检查"
+          "Define the campaign",
+          "Write the brief"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时调整目标、受众或渠道。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "市场内容策划简报",
+        "name": "Marketing Content Brief",
         "nodes": [
           {
             "allowed_actions": [
@@ -3099,10 +3091,10 @@
               "audience",
               "channel"
             ],
-            "instruction": "提取业务目标、目标受众、发布渠道和用户已给出的约束。不得重复询问已满足的信息。",
+            "instruction": "Collect the objective, audience and channel. Identify missing constraints on tone, format and publication date.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集内容简报信息",
+            "name": "Define the campaign",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3117,14 +3109,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标、受众洞察、核心信息、内容结构、渠道建议、衡量指标和发布前检查项。未知事实使用待确认标记，不得虚构数据或素材授权。",
+            "instruction": "Provide a theme, key message, outline, channel-specific format, call to action, success measures and publication checklist. Flag claims, data and permissions requiring verification.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成内容策划简报",
+            "name": "Write the brief",
             "node_id": "n2_brief",
             "optional": false,
             "retry_policy": {},
@@ -3137,12 +3129,13 @@
           "channel"
         ],
         "response_rules": [
-          "所有数据和案例必须标明来源或待确认。",
-          "输出必须包含发布前检查项。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "marketing_content_brief",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3158,14 +3151,12 @@
           "n2_brief"
         ],
         "trigger_intents": [
-          "策划市场内容",
-          "准备活动文案",
-          "生成内容简报"
+          "Marketing Content Brief",
+          "Plan a campaign"
         ],
         "user_utterance_examples": [
-          "帮我做一份活动内容简报",
-          "这篇内容发布前要检查什么",
-          "面向新客户的内容怎么策划"
+          "Draft a content brief for a product launch.",
+          "Plan a campaign please."
         ],
         "version": "1.0.0"
       },
@@ -3197,28 +3188,27 @@
       "agent_id": "agent_preset_procurement_001",
       "base_version": "1.0.0",
       "content_json": {
-        "business_domain": "采购与供应协同",
-        "description": "将采购需求整理为可比较、可审批的需求说明。",
+        "business_domain": "Procurement",
+        "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
         "edges": [
           {
             "condition": "default",
-            "label": "需求信息完整",
+            "label": "Requirements collected",
             "next_node_id": "n2_checklist",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "补齐采购需求要素",
-          "给出供应商比较维度",
-          "提示审批与职责分离要求"
+          "Clarify the purchase",
+          "Prepare the comparison"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充规格、数量、预算和时间约束。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "采购需求准备与比较",
+        "name": "Compare Procurement Options",
         "nodes": [
           {
             "allowed_actions": [
@@ -3230,10 +3220,10 @@
               "quantity_or_scope",
               "needed_by"
             ],
-            "instruction": "提取采购对象、数量或范围、期望时间，以及已给出的规格、预算和验收条件。已满足的信息不得重复追问。",
+            "instruction": "Collect the item or service, quantity or scope and required date. Clarify budget and specifications where necessary.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集采购需求",
+            "name": "Clarify the purchase",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3248,14 +3238,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出需求摘要、缺失项、供应商比较表头、审批材料和风险提示。不得代替采购或审批人确认订单、付款或合作承诺。",
+            "instruction": "Separate essential requirements from preferences. Compare scope, tax, price, delivery, support and risks on a common basis. Identify missing evidence, acceptance criteria and approvals. Do not place orders or make external commitments.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成采购准备清单",
+            "name": "Prepare the comparison",
             "node_id": "n2_checklist",
             "optional": false,
             "retry_policy": {},
@@ -3268,12 +3258,13 @@
           "needed_by"
         ],
         "response_rules": [
-          "供应商必须在相同口径下比较。",
-          "未经授权不得作出采购或付款承诺。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "procurement_request_checklist",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3289,14 +3280,12 @@
           "n2_checklist"
         ],
         "trigger_intents": [
-          "准备采购申请",
-          "比较供应商",
-          "梳理采购需求"
+          "Compare Procurement Options",
+          "Prepare a purchase checklist"
         ],
         "user_utterance_examples": [
-          "我要采购一批办公设备",
-          "帮我列供应商比较维度",
-          "采购申请还缺什么信息"
+          "Help me compare three supplier quotes.",
+          "Prepare a purchase checklist please."
         ],
         "version": "1.0.0"
       },
@@ -3328,28 +3317,27 @@
       "agent_id": "agent_preset_project_001",
       "base_version": "1.0.0",
       "content_json": {
-        "business_domain": "项目与交付管理",
-        "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+        "business_domain": "Project management",
+        "description": "Turn objectives, milestones and blockers into a delivery plan.",
         "edges": [
           {
             "condition": "default",
-            "label": "项目信息完整",
+            "label": "Project details collected",
             "next_node_id": "n2_plan",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确项目目标和验收条件",
-          "形成里程碑与责任人清单",
-          "暴露风险、依赖和待决策事项"
+          "Identify the project status",
+          "Prepare the delivery plan"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时更新范围、里程碑、阻塞和负责人。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "项目推进计划整理",
+        "name": "Project Delivery Plan",
         "nodes": [
           {
             "allowed_actions": [
@@ -3361,10 +3349,10 @@
               "current_stage",
               "known_blockers"
             ],
-            "instruction": "提取项目目标、当前阶段、已有里程碑、责任人和阻塞项。用户已提供的信息不得重复追问。",
+            "instruction": "Collect the objective, current stage and blockers. Clarify scope, deadlines, responsibilities and dependencies where needed.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集项目状态",
+            "name": "Identify the project status",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3379,14 +3367,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标与范围、里程碑表、行动项、风险与依赖、待决策事项。对范围或日期变化标记影响和所需确认人，不把跟进中作为最终结果。",
+            "instruction": "List deliverables, milestones, acceptance criteria, owners and deadlines. Separate progress, dependencies, risks, remedies and decisions requiring escalation. Flag unconfirmed dates and owners.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成推进计划",
+            "name": "Prepare the delivery plan",
             "node_id": "n2_plan",
             "optional": false,
             "retry_policy": {},
@@ -3399,12 +3387,13 @@
           "known_blockers"
         ],
         "response_rules": [
-          "每个行动项应尽量包含责任人和时间点。",
-          "范围、资源和日期变化必须明确影响与决策需求。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "project_delivery_plan",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3420,14 +3409,12 @@
           "n2_plan"
         ],
         "trigger_intents": [
-          "梳理项目计划",
-          "跟踪项目风险",
-          "准备项目周报"
+          "Project Delivery Plan",
+          "Plan the next milestone"
         ],
         "user_utterance_examples": [
-          "帮我拆一下项目里程碑",
-          "这个项目有哪些风险",
-          "把当前进度整理成行动清单"
+          "Help me get this delayed project back on track.",
+          "Plan the next milestone please."
         ],
         "version": "1.0.0"
       },
@@ -3459,28 +3446,27 @@
       "agent_id": "agent_preset_data_001",
       "base_version": "1.0.0",
       "content_json": {
-        "business_domain": "经营与数据分析",
-        "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+        "business_domain": "Business analysis",
+        "description": "Define metrics and a reproducible analysis for a business question.",
         "edges": [
           {
             "condition": "default",
-            "label": "分析问题明确",
+            "label": "Question defined",
             "next_node_id": "n2_framework",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "定义指标和时间口径",
-          "选择合理对比维度",
-          "区分事实、假设和数据限制"
+          "Define the question",
+          "Design the analysis"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充指标定义、时间范围或分析维度。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "经营指标分析框架",
+        "name": "Business Metrics Analysis",
         "nodes": [
           {
             "allowed_actions": [
@@ -3492,10 +3478,10 @@
               "metric",
               "period"
             ],
-            "instruction": "提取业务问题、指标、时间范围及用户已给出的对比维度。若指标口径不明确，优先询问计算定义和粒度。",
+            "instruction": "Collect the decision to support, target metric and time period. Clarify definitions, dimensions and comparison baseline.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集分析需求",
+            "name": "Define the question",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3510,14 +3496,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出指标定义、所需字段、对比方案、分析步骤、限制和结果表达模板。没有实际数据时不得生成虚假数值或确定性因果结论。",
+            "instruction": "Specify the calculation, sources, filters, granularity, comparisons and data quality checks. Distinguish facts, calculations and hypotheses. Explain limitations and validation steps. Never invent results.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成分析框架",
+            "name": "Design the analysis",
             "node_id": "n2_framework",
             "optional": false,
             "retry_policy": {},
@@ -3530,12 +3516,13 @@
           "period"
         ],
         "response_rules": [
-          "所有结论必须标明数据事实、推测或待验证假设。",
-          "没有实际数据时只提供分析框架，不生成虚假数值。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "business_metric_analysis",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3551,14 +3538,12 @@
           "n2_framework"
         ],
         "trigger_intents": [
-          "分析经营指标",
-          "定义数据口径",
-          "准备业务复盘"
+          "Business Metrics Analysis",
+          "Investigate a performance metric"
         ],
         "user_utterance_examples": [
-          "帮我分析本月转化率",
-          "这个指标口径怎么定义",
-          "给我一个经营复盘框架"
+          "How should we analyze the drop in conversion this month?",
+          "Investigate a performance metric please."
         ],
         "version": "1.0.0"
       },
@@ -3591,30 +3576,29 @@
     {
       "agent_id": "agent_preset_sales_001",
       "base_version": "1.0.0",
-      "change_summary": "初始化分支",
+      "change_summary": "Initialize branch",
       "content_json": {
-        "business_domain": "销售与客户拓展",
-        "description": "收集客户与商机背景，依据通用指南形成沟通准备和下一步行动。",
+        "business_domain": "Sales",
+        "description": "Identify customer needs, qualify the opportunity and prepare a follow-up.",
         "edges": [
           {
             "condition": "default",
-            "label": "信息收集完成",
+            "label": "Details collected",
             "next_node_id": "n2_guide",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "澄清客户需求和商机阶段",
-          "输出有责任人和时间点的下一步",
-          "避免未经授权的对外承诺"
+          "Clarify customer needs",
+          "Plan the next conversation"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充或更正客户信息，并基于最新上下文继续。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "客户需求澄清与推进",
+        "name": "Qualify a Sales Opportunity",
         "nodes": [
           {
             "allowed_actions": [
@@ -3626,10 +3610,10 @@
               "customer_context",
               "opportunity_stage"
             ],
-            "instruction": "提取客户要解决的问题、使用场景和当前商机阶段。用户已提供的信息不得重复追问；缺失时一次只询问最影响下一步的内容。",
+            "instruction": "Identify the customer’s problem, use case and opportunity stage. Ask only for the most consequential missing detail at a time.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集客户与商机信息",
+            "name": "Clarify customer needs",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3644,14 +3628,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库，输出需求摘要、待验证问题、沟通建议、下一步责任人与建议时间。不得编造预算、联系人或承诺；涉及价格、交付和合同承诺时提示由有权限人员确认。",
+            "instruction": "Summarize known needs and the current stage. Separate assumptions from evidence. Suggest follow-up questions, risks and dated actions with owners. Do not promise unapproved prices or delivery dates.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "形成推进建议",
+            "name": "Plan the next conversation",
             "node_id": "n2_guide",
             "optional": false,
             "retry_policy": {},
@@ -3664,12 +3648,13 @@
           "opportunity_stage"
         ],
         "response_rules": [
-          "区分已确认事实、假设和待确认事项。",
-          "必须给出可执行的下一步，不以请稍候作为最终回复。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "sales_opportunity_guidance",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3685,14 +3670,12 @@
           "n2_guide"
         ],
         "trigger_intents": [
-          "梳理客户需求",
-          "准备客户沟通",
-          "推进销售商机"
+          "Qualify a Sales Opportunity",
+          "Plan a sales follow-up"
         ],
         "user_utterance_examples": [
-          "帮我梳理一下这个客户的需求",
-          "下一次客户沟通应该确认什么",
-          "这个商机怎么推进"
+          "What should I ask this prospect next?",
+          "Plan a sales follow-up please."
         ],
         "version": "1.0.0"
       },
@@ -3709,30 +3692,29 @@
     {
       "agent_id": "agent_preset_marketing_001",
       "base_version": "1.0.0",
-      "change_summary": "初始化分支",
+      "change_summary": "Initialize branch",
       "content_json": {
-        "business_domain": "市场与内容策划",
-        "description": "将业务目标转化为可审核、可发布的内容策划简报。",
+        "business_domain": "Marketing",
+        "description": "Turn campaign objectives, audience and channel into a content brief.",
         "edges": [
           {
             "condition": "default",
-            "label": "简报信息完整",
+            "label": "Brief complete",
             "next_node_id": "n2_brief",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确目标受众与核心信息",
-          "形成渠道适配的内容简报",
-          "完成事实和发布风险检查"
+          "Define the campaign",
+          "Write the brief"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时调整目标、受众或渠道。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "市场内容策划简报",
+        "name": "Marketing Content Brief",
         "nodes": [
           {
             "allowed_actions": [
@@ -3744,10 +3726,10 @@
               "audience",
               "channel"
             ],
-            "instruction": "提取业务目标、目标受众、发布渠道和用户已给出的约束。不得重复询问已满足的信息。",
+            "instruction": "Collect the objective, audience and channel. Identify missing constraints on tone, format and publication date.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集内容简报信息",
+            "name": "Define the campaign",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3762,14 +3744,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标、受众洞察、核心信息、内容结构、渠道建议、衡量指标和发布前检查项。未知事实使用待确认标记，不得虚构数据或素材授权。",
+            "instruction": "Provide a theme, key message, outline, channel-specific format, call to action, success measures and publication checklist. Flag claims, data and permissions requiring verification.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成内容策划简报",
+            "name": "Write the brief",
             "node_id": "n2_brief",
             "optional": false,
             "retry_policy": {},
@@ -3782,12 +3764,13 @@
           "channel"
         ],
         "response_rules": [
-          "所有数据和案例必须标明来源或待确认。",
-          "输出必须包含发布前检查项。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "marketing_content_brief",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3803,14 +3786,12 @@
           "n2_brief"
         ],
         "trigger_intents": [
-          "策划市场内容",
-          "准备活动文案",
-          "生成内容简报"
+          "Marketing Content Brief",
+          "Plan a campaign"
         ],
         "user_utterance_examples": [
-          "帮我做一份活动内容简报",
-          "这篇内容发布前要检查什么",
-          "面向新客户的内容怎么策划"
+          "Draft a content brief for a product launch.",
+          "Plan a campaign please."
         ],
         "version": "1.0.0"
       },
@@ -3827,30 +3808,29 @@
     {
       "agent_id": "agent_preset_procurement_001",
       "base_version": "1.0.0",
-      "change_summary": "初始化分支",
+      "change_summary": "Initialize branch",
       "content_json": {
-        "business_domain": "采购与供应协同",
-        "description": "将采购需求整理为可比较、可审批的需求说明。",
+        "business_domain": "Procurement",
+        "description": "Prepare a purchase request and compare suppliers on consistent criteria.",
         "edges": [
           {
             "condition": "default",
-            "label": "需求信息完整",
+            "label": "Requirements collected",
             "next_node_id": "n2_checklist",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "补齐采购需求要素",
-          "给出供应商比较维度",
-          "提示审批与职责分离要求"
+          "Clarify the purchase",
+          "Prepare the comparison"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充规格、数量、预算和时间约束。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "采购需求准备与比较",
+        "name": "Compare Procurement Options",
         "nodes": [
           {
             "allowed_actions": [
@@ -3862,10 +3842,10 @@
               "quantity_or_scope",
               "needed_by"
             ],
-            "instruction": "提取采购对象、数量或范围、期望时间，以及已给出的规格、预算和验收条件。已满足的信息不得重复追问。",
+            "instruction": "Collect the item or service, quantity or scope and required date. Clarify budget and specifications where necessary.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集采购需求",
+            "name": "Clarify the purchase",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3880,14 +3860,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出需求摘要、缺失项、供应商比较表头、审批材料和风险提示。不得代替采购或审批人确认订单、付款或合作承诺。",
+            "instruction": "Separate essential requirements from preferences. Compare scope, tax, price, delivery, support and risks on a common basis. Identify missing evidence, acceptance criteria and approvals. Do not place orders or make external commitments.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成采购准备清单",
+            "name": "Prepare the comparison",
             "node_id": "n2_checklist",
             "optional": false,
             "retry_policy": {},
@@ -3900,12 +3880,13 @@
           "needed_by"
         ],
         "response_rules": [
-          "供应商必须在相同口径下比较。",
-          "未经授权不得作出采购或付款承诺。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "procurement_request_checklist",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -3921,14 +3902,12 @@
           "n2_checklist"
         ],
         "trigger_intents": [
-          "准备采购申请",
-          "比较供应商",
-          "梳理采购需求"
+          "Compare Procurement Options",
+          "Prepare a purchase checklist"
         ],
         "user_utterance_examples": [
-          "我要采购一批办公设备",
-          "帮我列供应商比较维度",
-          "采购申请还缺什么信息"
+          "Help me compare three supplier quotes.",
+          "Prepare a purchase checklist please."
         ],
         "version": "1.0.0"
       },
@@ -3945,30 +3924,29 @@
     {
       "agent_id": "agent_preset_project_001",
       "base_version": "1.0.0",
-      "change_summary": "初始化分支",
+      "change_summary": "Initialize branch",
       "content_json": {
-        "business_domain": "项目与交付管理",
-        "description": "将项目目标和当前状态整理为里程碑、风险与行动清单。",
+        "business_domain": "Project management",
+        "description": "Turn objectives, milestones and blockers into a delivery plan.",
         "edges": [
           {
             "condition": "default",
-            "label": "项目信息完整",
+            "label": "Project details collected",
             "next_node_id": "n2_plan",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "明确项目目标和验收条件",
-          "形成里程碑与责任人清单",
-          "暴露风险、依赖和待决策事项"
+          "Identify the project status",
+          "Prepare the delivery plan"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许随时更新范围、里程碑、阻塞和负责人。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "项目推进计划整理",
+        "name": "Project Delivery Plan",
         "nodes": [
           {
             "allowed_actions": [
@@ -3980,10 +3958,10 @@
               "current_stage",
               "known_blockers"
             ],
-            "instruction": "提取项目目标、当前阶段、已有里程碑、责任人和阻塞项。用户已提供的信息不得重复追问。",
+            "instruction": "Collect the objective, current stage and blockers. Clarify scope, deadlines, responsibilities and dependencies where needed.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集项目状态",
+            "name": "Identify the project status",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -3998,14 +3976,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出目标与范围、里程碑表、行动项、风险与依赖、待决策事项。对范围或日期变化标记影响和所需确认人，不把跟进中作为最终结果。",
+            "instruction": "List deliverables, milestones, acceptance criteria, owners and deadlines. Separate progress, dependencies, risks, remedies and decisions requiring escalation. Flag unconfirmed dates and owners.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成推进计划",
+            "name": "Prepare the delivery plan",
             "node_id": "n2_plan",
             "optional": false,
             "retry_policy": {},
@@ -4018,12 +3996,13 @@
           "known_blockers"
         ],
         "response_rules": [
-          "每个行动项应尽量包含责任人和时间点。",
-          "范围、资源和日期变化必须明确影响与决策需求。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "project_delivery_plan",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -4039,14 +4018,12 @@
           "n2_plan"
         ],
         "trigger_intents": [
-          "梳理项目计划",
-          "跟踪项目风险",
-          "准备项目周报"
+          "Project Delivery Plan",
+          "Plan the next milestone"
         ],
         "user_utterance_examples": [
-          "帮我拆一下项目里程碑",
-          "这个项目有哪些风险",
-          "把当前进度整理成行动清单"
+          "Help me get this delayed project back on track.",
+          "Plan the next milestone please."
         ],
         "version": "1.0.0"
       },
@@ -4063,30 +4040,29 @@
     {
       "agent_id": "agent_preset_data_001",
       "base_version": "1.0.0",
-      "change_summary": "初始化分支",
+      "change_summary": "Initialize branch",
       "content_json": {
-        "business_domain": "经营与数据分析",
-        "description": "将业务问题转化为口径明确、结论可复核的分析框架。",
+        "business_domain": "Business analysis",
+        "description": "Define metrics and a reproducible analysis for a business question.",
         "edges": [
           {
             "condition": "default",
-            "label": "分析问题明确",
+            "label": "Question defined",
             "next_node_id": "n2_framework",
             "priority": 1,
             "source_node_id": "n1_collect"
           }
         ],
         "goal": [
-          "定义指标和时间口径",
-          "选择合理对比维度",
-          "区分事实、假设和数据限制"
+          "Define the question",
+          "Design the analysis"
         ],
         "interruption_policy": {
           "allow_interrupt": "true",
-          "description": "允许补充指标定义、时间范围或分析维度。",
+          "description": "Retain collected values after interruptions. Accept corrections and resume at the next incomplete step using the latest information.",
           "strategy": "resume_from_last_state"
         },
-        "name": "经营指标分析框架",
+        "name": "Business Metrics Analysis",
         "nodes": [
           {
             "allowed_actions": [
@@ -4098,10 +4074,10 @@
               "metric",
               "period"
             ],
-            "instruction": "提取业务问题、指标、时间范围及用户已给出的对比维度。若指标口径不明确，优先询问计算定义和粒度。",
+            "instruction": "Collect the decision to support, target metric and time period. Clarify definitions, dimensions and comparison baseline.",
             "knowledge_scope": {},
             "metadata": {},
-            "name": "收集分析需求",
+            "name": "Define the question",
             "node_id": "n1_collect",
             "optional": false,
             "retry_policy": {
@@ -4116,14 +4092,14 @@
             ],
             "condition": null,
             "expected_user_info": [],
-            "instruction": "依据绑定知识库输出指标定义、所需字段、对比方案、分析步骤、限制和结果表达模板。没有实际数据时不得生成虚假数值或确定性因果结论。",
+            "instruction": "Specify the calculation, sources, filters, granularity, comparisons and data quality checks. Distinguish facts, calculations and hypotheses. Explain limitations and validation steps. Never invent results.",
             "knowledge_scope": {
               "resource_types": [
                 "knowledge_base"
               ]
             },
             "metadata": {},
-            "name": "生成分析框架",
+            "name": "Design the analysis",
             "node_id": "n2_framework",
             "optional": false,
             "retry_policy": {},
@@ -4136,12 +4112,13 @@
           "period"
         ],
         "response_rules": [
-          "所有结论必须标明数据事实、推测或待验证假设。",
-          "没有实际数据时只提供分析框架，不生成虚假数值。"
+          "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
+          "Recognize numbers, quantities and dates expressed in words. Preserve supplied IDs and clarify ambiguity.",
+          "Use authorized tools when the inputs and required confirmations are available. Base the response on actual results. Never invent external facts, report an unverified action as complete or end with a holding message."
         ],
         "skill_id": "business_metric_analysis",
         "slot_filling_policy": {
-          "description": "每轮提取全部已出现信息并跳过已满足项。",
+          "description": "Treat each step as an objective. Extract all supplied fields at once from the current request, history and routing context. Skip satisfied steps. Ask only for missing information.",
           "enabled": true,
           "extract_scope": "all_skill_expected_user_info",
           "multi_slot_per_turn": true,
@@ -4157,14 +4134,12 @@
           "n2_framework"
         ],
         "trigger_intents": [
-          "分析经营指标",
-          "定义数据口径",
-          "准备业务复盘"
+          "Business Metrics Analysis",
+          "Investigate a performance metric"
         ],
         "user_utterance_examples": [
-          "帮我分析本月转化率",
-          "这个指标口径怎么定义",
-          "给我一个经营复盘框架"
+          "How should we analyze the drop in conversion this month?",
+          "Investigate a performance metric please."
         ],
         "version": "1.0.0"
       },

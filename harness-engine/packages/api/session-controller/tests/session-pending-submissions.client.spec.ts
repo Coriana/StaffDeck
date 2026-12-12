@@ -41,7 +41,7 @@ function promptEvent(seq: number, rpcId: SessionRequestId, refs: readonly ImageA
     data: createUserMessage({
       content: [
         ...refs.map(attachment => ({ type: 'image' as const, attachment })),
-        { type: 'text' as const, text: '发送' },
+        { type: 'text' as const, text: 'Send' },
       ],
       source: { kind: 'user', rpcId },
     }),
@@ -70,13 +70,13 @@ describe('beginSubmission', () => {
     const { session } = makeSession()
     expect(session.getSnapshot()).toMatchObject({ pendingSubmissions: [], promptAttempted: false })
     const handle = session.beginSubmission({
-      text: '你好',
+      text: 'Hello',
       images: [{ previewUrl: 'blob:p1', name: 'a.png', width: 4, height: 3 }],
     })
     expect(session.getSnapshot().promptAttempted).toBe(true)
     expect(session.getSnapshot().pendingSubmissions).toMatchObject([{
       requestId: handle.requestId,
-      text: '你好',
+      text: 'Hello',
       images: [{ previewUrl: 'blob:p1', name: 'a.png', width: 4, height: 3 }],
     }])
   })
@@ -85,7 +85,7 @@ describe('beginSubmission', () => {
     const { session } = makeSession()
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '放弃',
+      text: 'Give up',
       images: [],
       onRetire: retirement => retirements.push(retirement),
     })
@@ -99,14 +99,14 @@ describe('beginSubmission', () => {
 describe('prompt-coupled retirement', () => {
   it('a rejected identified prompt retires its echo immediately alongside promptError', async () => {
     const { api, session } = makeSession()
-    api.onPrompt = () => Promise.resolve(err(new RemoteError('session/agent-busy', '忙', { reason: 'busy' })))
+    api.onPrompt = () => Promise.resolve(err(new RemoteError('session/agent-busy', 'Busy', { reason: 'busy' })))
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '失败的',
+      text: 'Failed',
       images: [],
       onRetire: retirement => retirements.push(retirement),
     })
-    const result = await session.prompt([{ type: 'text', text: '失败的' }], 'queue', undefined, handle.requestId)
+    const result = await session.prompt([{ type: 'text', text: 'Failed' }], 'queue', undefined, handle.requestId)
     expect(result.ok).toBe(false)
     expect(session.getSnapshot().pendingSubmissions).toEqual([])
     expect(session.getSnapshot().promptError).toMatchObject({ op: 'send' })
@@ -115,16 +115,16 @@ describe('prompt-coupled retirement', () => {
 
   it('sends the echo identity as the prompt requestId', async () => {
     const { api, session } = makeSession()
-    const handle = session.beginSubmission({ text: '带 id', images: [] })
-    await session.prompt([{ type: 'text', text: '带 id' }], 'queue', undefined, handle.requestId)
+    const handle = session.beginSubmission({ text: 'And id', images: [] })
+    await session.prompt([{ type: 'text', text: 'And id' }], 'queue', undefined, handle.requestId)
     expect(api.callsOf('session.prompt')).toMatchObject([{ requestId: handle.requestId }])
   })
 
   it('an unidentified prompt failure leaves registered echoes alone', async () => {
     const { api, session } = makeSession()
-    api.onPrompt = () => Promise.resolve(err(new RemoteError('session/agent-busy', '忙', { reason: 'busy' })))
-    session.beginSubmission({ text: '还在', images: [] })
-    await session.prompt([{ type: 'text', text: '另一个' }], 'queue')
+    api.onPrompt = () => Promise.resolve(err(new RemoteError('session/agent-busy', 'Busy', { reason: 'busy' })))
+    session.beginSubmission({ text: 'It’s still there', images: [] })
+    await session.prompt([{ type: 'text', text: 'The other one' }], 'queue')
     expect(session.getSnapshot().pendingSubmissions).toHaveLength(1)
   })
 })
@@ -136,7 +136,7 @@ describe('observed retirement', () => {
     await session.open()
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '发送',
+      text: 'Send',
       images: [{ previewUrl: 'blob:p1' }],
       onRetire: retirement => retirements.push(retirement),
     })
@@ -154,7 +154,7 @@ describe('observed retirement', () => {
     const { session } = makeSession()
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '排队',
+      text: 'Line up',
       images: [{ previewUrl: 'blob:p1' }],
       onRetire: retirement => retirements.push(retirement),
     })
@@ -169,7 +169,7 @@ describe('observed retirement', () => {
 
   it('a full-window install (reconnect resync) retires echoes observed in the window', async () => {
     const { api, session } = makeSession()
-    const handle = session.beginSubmission({ text: '重连', images: [] })
+    const handle = session.beginSubmission({ text: 'Reconnect', images: [] })
     api.onHistory = () => Promise.resolve(ok(historyValue([promptEvent(12, handle.requestId)])))
     await session.open()
     await settleFrames()
@@ -182,7 +182,7 @@ describe('observed retirement', () => {
     await session.open()
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '先观察',
+      text: 'Watch first',
       images: [],
       onRetire: retirement => retirements.push(retirement),
     })
@@ -198,7 +198,7 @@ describe('observed retirement', () => {
     await session.open()
     const retirements: PendingSubmissionRetirement[] = []
     const handle = session.beginSubmission({
-      text: '同一请求',
+      text: 'Same request',
       images: [],
       onRetire: retirement => retirements.push(retirement),
     })
@@ -222,7 +222,7 @@ describe('observed retirement', () => {
     const { api, session } = makeSession()
     api.onHistory = () => Promise.resolve(ok(historyValue([])))
     await session.open()
-    const handle = session.beginSubmission({ text: '帧', images: [] })
+    const handle = session.beginSubmission({ text: 'Frame', images: [] })
     await api.pushFollow(SID, { type: 'event', event: promptEvent(0, handle.requestId) as never })
     expect(session.getSnapshot().pendingSubmissions).toHaveLength(1)
     expect(frames).toHaveLength(1)
@@ -238,21 +238,21 @@ describe('disposal', () => {
     await session.open()
     const retirements: { text: string; retirement: PendingSubmissionRetirement }[] = []
     const observed = session.beginSubmission({
-      text: '已观察',
+      text: 'Observed',
       images: [],
-      onRetire: retirement => retirements.push({ text: '已观察', retirement }),
+      onRetire: retirement => retirements.push({ text: 'Observed', retirement }),
     })
     session.beginSubmission({
-      text: '未settle',
+      text: 'Not available settle',
       images: [],
-      onRetire: retirement => retirements.push({ text: '未settle', retirement }),
+      onRetire: retirement => retirements.push({ text: 'Not available settle', retirement }),
     })
     await api.pushFollow(SID, { type: 'event', event: promptEvent(0, observed.requestId) as never })
     await session.dispose()
     await settleFrames()
     expect(retirements).toEqual([
-      { text: '未settle', retirement: { reason: 'failed' } },
-      { text: '已观察', retirement: { reason: 'observed', attachments: [] } },
+      { text: 'Not available settle', retirement: { reason: 'failed' } },
+      { text: 'Observed', retirement: { reason: 'observed', attachments: [] } },
     ])
     expect(session.getSnapshot().pendingSubmissions).toEqual([])
   })

@@ -43,16 +43,16 @@ export default function TracesPage() {
 
   const truncateCell = 'block truncate';
   const columns: DataTableColumn<TraceSummary>[] = [
-    { key: 'session_id', title: '会话 ID', width: 230, render: (row) => <span className={truncateCell}>{row.session_id}</span> },
-    { key: 'user_id', title: '用户 ID', width: 150, render: (row) => <span className={truncateCell}>{row.user_id || '-'}</span> },
-    { key: 'active_skill_id', title: '当前技能', width: 190, render: (row) => <span className={truncateCell}>{row.active_skill_id || '-'}</span> },
-    { key: 'active_step_id', title: '当前 Step', width: 190, render: (row) => <span className={truncateCell}>{row.active_step_id || '-'}</span> },
-    { key: 'tool_call_count', title: '工具调用', width: 96, render: (row) => row.tool_call_count },
-    { key: 'status', title: '状态', width: 96, render: (row) => row.status },
-    { key: 'updated_at', title: '更新时间', width: 210, render: (row) => <span className={truncateCell}>{row.updated_at}</span> },
+    { key: 'session_id', title: 'Conversation ID', width: 230, render: (row) => <span className={truncateCell}>{row.session_id}</span> },
+    { key: 'user_id', title: 'User ID', width: 150, render: (row) => <span className={truncateCell}>{row.user_id || '-'}</span> },
+    { key: 'active_skill_id', title: 'Current Skill', width: 190, render: (row) => <span className={truncateCell}>{row.active_skill_id || '-'}</span> },
+    { key: 'active_step_id', title: 'Current Step', width: 190, render: (row) => <span className={truncateCell}>{row.active_step_id || '-'}</span> },
+    { key: 'tool_call_count', title: 'Tool Call', width: 96, render: (row) => row.tool_call_count },
+    { key: 'status', title: 'Status', width: 96, render: (row) => row.status },
+    { key: 'updated_at', title: 'Last Updated', width: 210, render: (row) => <span className={truncateCell}>{row.updated_at}</span> },
     {
       key: 'actions',
-      title: '操作',
+      title: 'Actions',
       width: 96,
       render: (row) => (
         <UIButton
@@ -61,7 +61,7 @@ export default function TracesPage() {
           className="h-[28px] rounded-[8px] px-[12px] text-[12px]"
           onClick={() => void openDetail(row)}
         >
-          查看
+          View
         </UIButton>
       ),
     },
@@ -73,27 +73,27 @@ export default function TracesPage() {
         <h3>Trace</h3>
         <UIButton variant="outline" onClick={() => void load()}>
           <ReloadOutlined />
-          刷新
+          Refresh
         </UIButton>
       </div>
       <Card className="data-card">
         <CardHeader>
-          <CardTitle>会话 Trace</CardTitle>
+          <CardTitle>Conversation Trace</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-[16px]">
           <div className="overflow-x-auto">
             <DataTable
-              aria-label="会话 Trace"
+              aria-label="Conversation Trace"
               columns={columns}
               data={pagination.pagedItems}
               rowKey={(row) => row.session_id}
               className="min-w-[1308px]"
-              emptyText="暂无 Trace"
+              emptyText="No trace"
             />
           </div>
           {rows.length > 0 && (
             <Paginator
-              aria-label="Trace 分页"
+              aria-label="Trace Pagination"
               className="mt-0"
               page={pagination.page}
               pageCount={pagination.pageCount}

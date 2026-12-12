@@ -20,14 +20,7 @@ def stream_download_with_limit(
     json_body: dict[str, Any] | None = None,
     max_bytes: int = 0,
 ) -> tuple[int, bytes]:
-    """流式下载,超限时立即中止。
-
-    返回 (status_code, body_bytes)。
-    max_bytes > 0 时,Content-Length 超限或累计读取超限均抛 ValueError。
-
-    注意: 当 url 自带 query string(如 OSS 签名 URL)时,不要传 params,
-    否则 httpx 会重新编码 URL 导致签名失效。
-    """
+    """Enforce the download size limit on the advertised length and actual streamed bytes."""
     kwargs: dict[str, Any] = {}
     if headers:
         kwargs["headers"] = headers
@@ -41,24 +34,20 @@ def stream_download_with_limit(
         if max_bytes > 0:
             content_length = response.headers.get("content-length")
             if content_length and int(content_length) > max_bytes:
-                raise ValueError(f"下载内容超过上限 {max_bytes} bytes (Content-Length={content_length})")
+                raise ValueError(f"Download exceeds the limit of {max_bytes} bytes (Content-Length={content_length})")
         chunks: list[bytes] = []
         total = 0
         for chunk in response.iter_bytes():
             total += len(chunk)
             if max_bytes > 0 and total > max_bytes:
-                raise ValueError(f"下载内容超过上限 {max_bytes} bytes (已读取 {total})")
+                raise ValueError(f"Download exceeds the limit of {max_bytes} bytes (Read {total})")
             chunks.append(chunk)
         return response.status_code, b"".join(chunks)
 
 
 @dataclass
 class ChannelInboundAttachment:
-    """渠道入站附件的内存传递结构(不落库,与 ChannelInbound 同生命周期)。
-
-    各适配器在 normalize 阶段填充,attachment_bridge 通过 download_media
-    获取原始字节后交给 stage_chat_attachment 暂存。
-    """
+    """Keep provider attachment references in memory for the lifetime of the inbound message."""
 
     media_id: str
     kind: str  # "image" | "file"
@@ -70,7 +59,7 @@ class ChannelInboundAttachment:
 
 @dataclass
 class ChannelInbound:
-    """渠道归一化入站消息(由各适配器从原始帧归一化)。"""
+    """Normalize an incoming message from a channel-specific event."""
 
     channel: str
     event_id: str
@@ -78,21 +67,18 @@ class ChannelInbound:
     to_user_id: str
     session_id: str
     group_id: str
-    # 投递回话锚点:微信 iLink 为 context_token;企微无此概念,置 chatid/userid 占位
+    # WeChat uses a context token. Other channels can use a conversation or user ID.
     context_token: str
     text: str
     is_group: bool
     raw: dict[str, Any]
-    # 群内发言人显示名(帧内可获取时;无则 intake 回退 userid 尾段)
+    # The intake worker falls back to the end of the sender ID if no name is available.
     sender_name: str = ""
-    # 渠道账号作用域:wechat 置空;wecom 为 corp_id/bot_id/binding.id(intake 以绑定配置为准重算)
+    # Intake recalculates the account scope from current settings.
     account_scope: str = ""
-    # 被回复消息的渠道侧 id(飞书 p2p 回复事件中的 parent_id/root_id)。
-    # 用于阶段 4:处理人回复飞书 handoff 通知消息时,据此关联到 handoff.notify_message_id。
-    # 无回复关系时为空。wechat/wecom 暂不捕获。
+    # Feishu replies use the source message ID to identify the handoff notification.
     parent_id: str = ""
-    # 入站附件列表(图片/文件);空列表表示纯文本消息。
-    # 不落库,仅在 intake 调用 attachment_bridge 时使用。
+    # The attachment bridge downloads referenced images and files during intake.
     attachments: list[ChannelInboundAttachment] = field(default_factory=list)
 
     @property
@@ -111,7 +97,7 @@ class ChannelInbound:
 
 
 class ChannelAdapter(Protocol):
-    """渠道适配器协议:归一化 + 出站 + 可选 typing + ingress 生命周期。"""
+    """Normalize and send messages, manage ingress and optionally support typing indicators."""
 
     def normalize(self, raw: dict[str, Any]) -> ChannelInbound | None: ...
 
@@ -123,8 +109,7 @@ class ChannelAdapter(Protocol):
         *,
         idempotency_key: str | None = None,
     ) -> str | None: ...
-    # 返回值:投递消息在渠道侧的 id(如飞书 message_id),供调用方关联回复;
-    # 不支持返回 id 的适配器(wechat/wecom)返回 None。
+    # Return the provider message ID when available.
 
     def start_ingress(self, binding_id: str) -> None: ...
 
@@ -160,15 +145,7 @@ class ManagedIngressLifecycle:
 
 
 class ChannelReactionAdapter(Protocol):
-    """可选能力:给入站消息挂"处理中"标记,最终回复送达后撤回。
-
-    target 传整个投递目标字典而非单个消息 ID:飞书只需要 message_id,钉钉的
-    emotion 接口还要求 openConversationId。
-
-    reaction_attach_idempotent 决定重试语义。为 False 时适配器必须另外提供
-    find_own_reaction(),重试前回查远端已挂上的标记;为 True 时表示重复挂同一
-    标记无副作用,重试直接重发。
-    """
+    """Attach and remove progress reactions. Non-idempotent adapters must check for an existing reaction before retrying."""
 
     reaction_token: str
     reaction_attach_idempotent: bool
@@ -198,7 +175,7 @@ def register_channel_adapter(channel: str, adapter: ChannelAdapter) -> None:
 def get_builtin_channel_adapter(channel: str) -> ChannelAdapter:
     adapter = _adapters.get(channel)
     if adapter is None:
-        raise ValueError(f"未注册的渠道适配器: {channel}")
+        raise ValueError(f"Unregistered channel adapter: {channel}")
     return adapter
 
 
@@ -213,15 +190,12 @@ def get_channel_adapter(channel: str) -> ChannelAdapter:
                   if item.manifest.metadata.get("channel", item.manifest.module_id.removeprefix("channel.")) == channel
                   and callable(getattr(item.provider, "send", None))]
     if len(candidates) != 1:
-        raise ValueError(f"渠道 {channel} 需要一个已启用的适配模块，当前为 {len(candidates)} 个")
+        raise ValueError(f"Expected one active adapter for {channel}, found {len(candidates)}.")
     return candidates[0].provider
 
 
 def channel_reaction_token(channel: str) -> str | None:
-    """该渠道"处理中"标记的标识;不支持 reaction 时返回 None。
-
-    intake 与 outbox 都以此作为能力门禁,不再按渠道名字判断。
-    """
+    """Return the adapter's progress reaction token, or None if reactions are unsupported."""
     try:
         adapter = get_channel_adapter(channel)
     except ValueError:
@@ -243,7 +217,7 @@ def builtin_channel_enabled(channel: str) -> bool:
 
 
 def split_channel_text(text: str, limit: int = CHANNEL_TEXT_LIMIT) -> list[str]:
-    """按渠道 2000 字上限拆分长文本，优先 \n\n / \n / 空格边界，找不到则硬切。"""
+    """Split text at paragraphs, lines or spaces where possible, enforcing the channel length limit."""
     if not text:
         return []
     chunks: list[str] = []

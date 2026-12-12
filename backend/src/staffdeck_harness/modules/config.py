@@ -47,9 +47,9 @@ def _timeout(value: Any, lo: float, hi: float) -> float | None:
     try:
         f = float(value)
     except (TypeError, ValueError) as exc:
-        raise InvalidConnection(f"超时时间必须是数字：{value!r}") from exc
+        raise InvalidConnection(f"Timeout must be a number: {value!r}") from exc
     if f != f or f < lo or f > hi:  # NaN or out of range
-        raise InvalidConnection(f"超时时间需在 {lo:g}–{hi:g} 秒之间：{value!r}")
+        raise InvalidConnection(f"Timeout must be between {lo:g} and {hi:g} seconds: {value!r}")
     return f
 
 
@@ -71,7 +71,7 @@ def _host_allowed(host: str, scheme: str, allowlist: str) -> bool:
         return host_l in ("localhost",) or host_l.endswith(".localhost") or host_l.endswith(".internal") or host_l.endswith(".local")
 
 
-def check_url_policy(value: str, settings: Any, *, field: str = "地址") -> None:
+def check_url_policy(value: str, settings: Any, *, field: str = "Address") -> None:
     """Deployment policy for admin-supplied service URLs (SSRF / secret-exfiltration guard)."""
 
     if not value:
@@ -81,7 +81,7 @@ def check_url_policy(value: str, settings: Any, *, field: str = "地址") -> Non
     url = httpx.URL(value)
     allowlist = str(getattr(settings, "base_url_allowlist", "") or "") if settings is not None else ""
     if not _host_allowed(url.host, url.scheme, allowlist):
-        raise InvalidConnection(f"{field} {url.host} 不在允许范围内（默认只允许内网/本机地址；可通过 BASE_URL_ALLOWLIST 放开）")
+        raise InvalidConnection(f"{field}: host {url.host} is not permitted. Only local and private addresses are allowed by default. Check BASE_URL_ALLOWLIST.")
     if url.scheme != "https":
         try:
             import ipaddress
@@ -91,10 +91,10 @@ def check_url_policy(value: str, settings: Any, *, field: str = "地址") -> Non
         except ValueError:
             private = url.host in ("localhost",) or url.host.endswith((".localhost", ".internal", ".local"))
         if not private and "*" not in allowlist:
-            raise InvalidConnection(f"{field} 指向内网之外时必须使用 https://：{value}")
+            raise InvalidConnection(f"{field} must use HTTPS for an external address: {value}")
 
 
-def validate_url(value: str, *, field: str = "地址") -> str:
+def validate_url(value: str, *, field: str = "Address") -> str:
     value = str(value or "").strip().rstrip("/")
     if not value:
         return ""
@@ -103,9 +103,9 @@ def validate_url(value: str, *, field: str = "地址") -> str:
     try:
         url = httpx.URL(value)
     except Exception as exc:  # noqa: BLE001 — httpx.InvalidURL is not an HTTPError
-        raise InvalidConnection(f"{field}不是合法的 URL：{value}") from exc
+        raise InvalidConnection(f"{field} is not a valid URL: {value}") from exc
     if url.scheme not in ("http", "https") or not url.host:
-        raise InvalidConnection(f"{field}必须是 http(s):// 开头的完整地址：{value}")
+        raise InvalidConnection(f"{field} must be a complete URL starting with http:// or https://: {value}")
     return value
 
 
@@ -158,12 +158,12 @@ class BaseConnection:
 
     def normalized(self) -> "BaseConnection":
         return BaseConnection(
-            authz_url=validate_url(self.authz_url, field="权限中心地址"),
+            authz_url=validate_url(self.authz_url, field="Authorization service URL"),
             decision_token=str(self.decision_token or "").strip(),
             control_token=str(self.control_token or "").strip(),
             timeout_seconds=_timeout(self.timeout_seconds, 0.5, 30.0),
             pending_timeout_seconds=_timeout(self.pending_timeout_seconds, 0.0, 30.0),
-            identity_internal_url=validate_url(self.identity_internal_url, field="身份中心地址"),
+            identity_internal_url=validate_url(self.identity_internal_url, field="Address of the identification centre"),
             runtime_client_id=str(self.runtime_client_id or "").strip(),
             runtime_client_secret=str(self.runtime_client_secret or "").strip(),
             workload_audience=str(self.workload_audience or "").strip(),
@@ -393,7 +393,7 @@ def load_overrides(settings: Any, *, _path: Path | None = None, strict: bool = F
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         if strict:
-            raise ValueError("无法读取已应用的装配记录，禁止静默回退") from None
+            raise ValueError("Could not read the applied assembly record. No fallback was attempted.") from None
         return defaults_from_settings(settings)
     base = defaults_from_settings(settings)
     placements = raw.get("placements")

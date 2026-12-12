@@ -26,9 +26,9 @@ def visible_resources(user, resources, *, module):
     decisions = batch(identity, module, 'view', refs) if callable(batch) else [
         profile.pep.authorize(identity, module, 'view', ref) for ref in refs]
     if len(decisions) != len(refs):
-        raise HTTPException(503, '权限批量响应与请求不一致')
+        raise HTTPException(503, 'The authorization service returned the wrong number of decisions.')
     if any(d.pending or d.reason.startswith('authorization unavailable') for d in decisions):
-        raise HTTPException(503, '权限服务暂不可用')
+        raise HTTPException(503, 'The authorization service is unavailable.')
     return [d.allowed for d in decisions]
 
 

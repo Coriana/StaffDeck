@@ -19,9 +19,10 @@ import {
 } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ComponentType, SVGProps } from 'react';
-import { cn } from '@/lib/utils';
+import { cn, formatCount } from '@/lib/utils';
 import { FRAMEWORK_MANAGEMENT_INCLUDED } from '@/lib/productFeatures';
 import { teamIdFromScope, toTeamScope } from '@/lib/agent-scope-storage';
+import { teamSessionName } from '@/pages/chat/sessionFilterOptions';
 import EmployeeAvatar from './EmployeeAvatar';
 import BrandLogo from './BrandLogo';
 import StaffdeckIcon from './StaffdeckIcon';
@@ -64,31 +65,31 @@ type NavItem = {
 };
 
 const PRIMARY_NAV: NavItem[] = [
-  { route: EnterpriseRoute.Platform, label: '开放广场平台', Icon: IconPlatform },
-  { route: EnterpriseRoute.Agents, label: '我的数字员工', Icon: IconAgents },
-  { route: EnterpriseRoute.Teams, label: '我的团队', Icon: IconTeams },
-  { route: EnterpriseRoute.Channels, label: '渠道接入', Icon: IconGlobe },
+  { route: EnterpriseRoute.Platform, label: 'Marketplace', Icon: IconPlatform },
+  { route: EnterpriseRoute.Agents, label: 'My Employees', Icon: IconAgents },
+  { route: EnterpriseRoute.Teams, label: 'My Teams', Icon: IconTeams },
+  { route: EnterpriseRoute.Channels, label: 'Channels', Icon: IconGlobe },
 ];
 
 const PROFILE_NAV: NavItem[] = [
-  { route: EnterpriseRoute.Dashboard, label: '员工档案', Icon: IconFile },
-  { route: EnterpriseRoute.ScheduledTasks, label: '定时任务', Icon: IconAlarm },
-  { route: EnterpriseRoute.Memories, label: '记忆', Icon: IconHistory },
-  { route: EnterpriseRoute.Feedback, label: '对话日志', Icon: IconCalendar },
+  { route: EnterpriseRoute.Dashboard, label: 'Employee Profile', Icon: IconFile },
+  { route: EnterpriseRoute.ScheduledTasks, label: 'Scheduled Tasks', Icon: IconAlarm },
+  { route: EnterpriseRoute.Memories, label: 'Memory', Icon: IconHistory },
+  { route: EnterpriseRoute.Feedback, label: 'Chat Logs', Icon: IconCalendar },
 ];
 
 const CAPABILITY_NAV: NavItem[] = [
-  { route: EnterpriseRoute.Knowledge, label: '知识库', Icon: IconFolder },
-  { route: EnterpriseRoute.GeneralSkills, label: '技能', Icon: IconMagicWand },
-  { route: EnterpriseRoute.Skills, label: 'SOP', Icon: IconClipboard },
-  { route: EnterpriseRoute.Tools, label: '工具', Icon: IconBriefcase },
+  { route: EnterpriseRoute.Knowledge, label: 'Knowledge Base', Icon: IconFolder },
+  { route: EnterpriseRoute.GeneralSkills, label: 'Skills', Icon: IconMagicWand },
+  { route: EnterpriseRoute.Skills, label: 'SOPs', Icon: IconClipboard },
+  { route: EnterpriseRoute.Tools, label: 'Tools', Icon: IconBriefcase },
 ];
 
 const SYSTEM_NAV: NavItem[] = [
-  { route: EnterpriseRoute.Accounts, label: '账号管理', Icon: IconAccounts },
-  { route: EnterpriseRoute.Models, label: '模型配置', Icon: IconModels },
-  { route: EnterpriseRoute.RuntimeSettings, label: '运行设置', Icon: IconSettings },
-  { route: EnterpriseRoute.Admin, label: '管理后台', Icon: IconAdmin },
+  { route: EnterpriseRoute.Accounts, label: 'Accounts', Icon: IconAccounts },
+  { route: EnterpriseRoute.Models, label: 'Models', Icon: IconModels },
+  { route: EnterpriseRoute.RuntimeSettings, label: 'Runtime', Icon: IconSettings },
+  { route: EnterpriseRoute.Admin, label: 'Admin console', Icon: IconAdmin },
 ];
 
 function primaryNavItems(isAdmin: boolean): NavItem[] {
@@ -130,7 +131,7 @@ export type AppSidebarChatProps = {
   onOpenSession: (id: string) => void;
   onNewConversation?: () => void;
   onOpenGallery: () => void;
-  /** Highlights the 数字员工广场 entry as the active menu (chat gallery route). */
+  /** Highlight the employee gallery on the workspace route. */
   galleryActive?: boolean;
   handoffCount?: number;
   onOpenHandoffs?: () => void;
@@ -228,7 +229,7 @@ function TeamScopeItems({
   return (
     <>
       <DropdownMenuLabel className="px-[8px] pt-[6px] pb-[2px] text-[10px] leading-none text-[#464c5e]">
-        团队
+        Teams
       </DropdownMenuLabel>
       {scopeTeams.map((team) => (
         <DropdownMenuItem
@@ -247,7 +248,7 @@ function TeamScopeItems({
             variant="secondary"
             className="ml-auto shrink-0 rounded-full bg-[#e8f0ff] text-[10px] font-normal text-[#1a71ff]"
           >
-            团队
+            Teams
           </Badge>
         </DropdownMenuItem>
       ))}
@@ -268,9 +269,9 @@ function AgentSwitcher({
   const currentTeam = selectedTeamId
     ? scopeTeams.find((team) => team.id === selectedTeamId)
     : undefined;
-  const caption = selectedTeamId ? '当前团队' : currentAgent ? '当前员工' : '未选择';
+  const caption = selectedTeamId ? 'Current Team' : currentAgent ? 'Employee' : 'Not selected';
   const nameLabel = selectedTeamId
-    ? currentTeam?.name || '团队'
+    ? currentTeam?.name || 'Teams'
     : currentAgent
       ? employeeDisplayNameWithCreator(currentAgent)
       : '-';
@@ -279,7 +280,7 @@ function AgentSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <div
-          aria-label="切换当前员工"
+          aria-label="Switch current employee"
           className={cn(
             'flex w-full items-center gap-[12px] rounded-[18px] px-[8px] pt-[8px] pb-[4px] text-left transition-colors',
             'group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-0',
@@ -353,20 +354,20 @@ function SidebarFooterActions({ onOpenChat }: { onOpenChat: () => void }) {
         type="button"
         data-guide-target="open-chat"
         onClick={onOpenChat}
-        title="对话端"
+        title="Chat"
         className={cn(
           'flex h-[40px] w-[130px] items-center justify-center gap-[6px] rounded-[10px] border-[0.5px] border-[#E3E7F1] bg-[#F6F6F6] px-[20px] py-[4px] text-[14px] text-sidebar-accent-foreground transition-opacity hover:opacity-70',
           'group-data-[collapsible=icon]:size-[40px] group-data-[collapsible=icon]:w-[40px] group-data-[collapsible=icon]:px-0',
         )}
       >
         <IconChat className="size-[16px]!" />
-        <span className="group-data-[collapsible=icon]:hidden">对话端</span>
+        <span className="group-data-[collapsible=icon]:hidden">Chat</span>
       </button>
       <button
         type="button"
         onClick={onOpenChat}
-        title="切换到对话端"
-        aria-label="切换到对话端"
+        title="Switch to Chat"
+        aria-label="Switch to Chat"
         className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] rotate-90 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
       >
         <IconToggle className="size-[16px]!" />
@@ -445,7 +446,7 @@ function CollapsedAgentSwitcher({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="切换当前员工"
+          aria-label="Switch current employee"
           className="flex flex-col items-center gap-[2px] pt-[8px]"
         >
           {currentAgent ? (
@@ -510,18 +511,18 @@ function CollapsedSidebar({
     ? scopeTeams.find((team) => team.id === selectedTeamId)
     : undefined;
   const nameLabel = selectedTeamId
-    ? selectedTeam?.name || '团队'
+    ? selectedTeam?.name || 'Teams'
     : sidebarAgent
       ? sidebarAgent.is_overall
-        ? '未选择'
+        ? 'Not selected'
         : employeeDisplayNameWithCreator(sidebarAgent)
-      : '未选择';
+      : 'Not selected';
   const primaryItems = primaryNavItems(isAdmin);
 
   return (
     <div className="flex h-full w-(--sidebar-width-icon) shrink-0 flex-col items-center gap-[32px] px-[16px] pt-[42px] pb-[10px]">
       <div className="flex w-full flex-col items-center gap-[10px]">
-        <button type="button" title="开放广场" className="flex items-center justify-center p-[10px]">
+        <button type="button" title="Marketplace" className="flex items-center justify-center p-[10px]">
           <BrandLogo markOnly />
         </button>
         <Tooltip>
@@ -529,14 +530,14 @@ function CollapsedSidebar({
             <button
               type="button"
               onClick={onToggle}
-              aria-label="展开边栏"
+              aria-label="Expand Sidebar"
               className="flex size-[16px] items-center justify-center text-sidebar-foreground transition-colors hover:text-sidebar-accent-foreground"
             >
               <IconHeaderCollapse className="size-[16px]! -rotate-90" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" align="center">
-            展开边栏
+            Expand Sidebar
           </TooltipContent>
         </Tooltip>
       </div>
@@ -570,7 +571,7 @@ function CollapsedSidebar({
           <div className="h-px w-[28px] bg-sidebar-border" />
 
           <div className="flex flex-col items-center gap-[4px]">
-            <CollapsedGroupLabel>资料</CollapsedGroupLabel>
+            <CollapsedGroupLabel>Knowledge</CollapsedGroupLabel>
             {PROFILE_NAV.map((item) => (
               <CollapsedNavButton
                 key={item.route}
@@ -582,7 +583,7 @@ function CollapsedSidebar({
               />
             ))}
 
-            <CollapsedGroupLabel>能力</CollapsedGroupLabel>
+            <CollapsedGroupLabel>Capabilities</CollapsedGroupLabel>
             {CAPABILITY_NAV.map((item) => (
               <CollapsedNavButton
                 key={item.route}
@@ -602,14 +603,14 @@ function CollapsedSidebar({
               <button
                 type="button"
                 onClick={onOpenChat}
-                aria-label="切换到对话端"
+                aria-label="Switch to Chat"
                 className="flex size-[32px] shrink-0 items-center justify-center rounded-[10px] border-[0.5px] border-[#E3E7F1] bg-[#F6F6F6] text-sidebar-accent-foreground transition-opacity hover:opacity-70"
               >
                 <IconChat className="size-[16px]!" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="right" align="center">
-              切换到对话端
+              Switch to Chat
             </TooltipContent>
           </Tooltip>
         </div>
@@ -659,15 +660,15 @@ function ManagementSidebar({
       <div className="flex h-full w-(--sidebar-width) shrink-0 flex-col">
       <SidebarHeader className="gap-[24px] px-[20px] pt-[42px] group-data-[collapsible=icon]:px-[20px]">
         <div className="flex items-center justify-between">
-          <button type="button" title="开放广场">
+          <button type="button" title="Marketplace">
             <BrandLogo wordmarkClassName="group-data-[collapsible=icon]:hidden" />
           </button>
           {!brandCollapsed && (
             <button
               type="button"
               onClick={toggleSidebar}
-              title="收起边栏"
-              aria-label="收起边栏"
+              title="Collapse Sidebar"
+              aria-label="Collapse Sidebar"
               className="flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <IconHeaderCollapse className="size-[14px]! -rotate-90" />
@@ -708,14 +709,14 @@ function ManagementSidebar({
           <div className="mx-[8px] h-px bg-sidebar-border group-data-[collapsible=icon]:hidden" />
 
           <div className="flex flex-col gap-[2px] px-[10px] group-data-[collapsible=icon]:px-0">
-            <GroupLabel>基本资料</GroupLabel>
+            <GroupLabel>Basic Profile</GroupLabel>
             <SidebarMenu className="gap-[2px]">
               {PROFILE_NAV.map((item) => (
                 <CardNavButton key={item.route} item={item} selected={selected} onNavigate={onNavigate} />
               ))}
             </SidebarMenu>
 
-            <GroupLabel>员工能力</GroupLabel>
+            <GroupLabel>Employee Capabilities</GroupLabel>
             <SidebarMenu className="gap-[2px]">
               {CAPABILITY_NAV.map((item) => (
                 <CardNavButton key={item.route} item={item} selected={selected} onNavigate={onNavigate} />
@@ -735,7 +736,7 @@ function ManagementSidebar({
 
 // ---------------------------------------------------------------------------
 // Chat variant (Figma node 38:5767) — reuses the sidebar shell + brand chrome
-// while swapping the body for the "员工会话" session list.
+// while displaying employee conversations.
 // ---------------------------------------------------------------------------
 
 function sessionAgentFor(session: ChatSession, agents: AgentProfileRead[]): AgentProfileRead | null {
@@ -743,14 +744,13 @@ function sessionAgentFor(session: ChatSession, agents: AgentProfileRead[]): Agen
   return agents.find((agent) => agent.id === session.agent_id) || null;
 }
 
-function sessionTitleFor(session: ChatSession, _agent: AgentProfileRead | null): string {
-  if (session.title) return staffdeckDisplayText(session.title);
-  return session.id || '新对话';
+function sessionTitleFor(session: ChatSession, team: TeamRead | null): string {
+  return team?.name || teamSessionName(session) || session.title || session.id || 'New Conversation';
 }
 
 function sessionSubtitleFor(session: ChatSession, _agent: AgentProfileRead | null): string {
-  const recent = (session.last_agent_question || session.summary || '').replace(/^最近回复[:：]\s*/, '');
-  return recent ? staffdeckDisplayText(recent) : '新对话';
+  const recent = (session.last_agent_question || session.summary || '').replace(/^Latest reply:\s*/, '');
+  return recent ? staffdeckDisplayText(recent) : 'New Conversation';
 }
 
 function TeamGroupAvatar({
@@ -796,7 +796,7 @@ function ChatSessionFilter({
   const current = sessionFilterOptions.find((option) => option.value === sessionFilter) || sessionFilterOptions[0];
   const [namePart, countPart] = current
     ? current.label.split('·').map((part) => part.trim())
-    : ['全部员工', ''];
+    : ['All Employees', ''];
 
   return (
     <DropdownMenu>
@@ -804,7 +804,7 @@ function ChatSessionFilter({
         {collapsed ? (
           <button
             type="button"
-            aria-label="筛选会话"
+            aria-label="Filter Conversation"
             className="flex h-[32px] w-full items-center justify-center rounded-[10px] border-[0.5px] border-[#e3e7f1] bg-[#f6f6f6] transition-colors hover:border-[#c9d2e4]"
           >
             <IconSort className="size-[14px]! shrink-0 text-[#858b9c]" />
@@ -812,7 +812,7 @@ function ChatSessionFilter({
         ) : (
           <button
             type="button"
-            aria-label="筛选会话"
+            aria-label="Filter Conversation"
             className="flex h-[40px] w-full items-center justify-between rounded-[14px] border-[0.5px] border-[#e3e7f1] bg-[#f6f6f6] px-[20px] py-[10px] text-left transition-colors hover:border-[#c9d2e4]"
           >
             <span className="flex min-w-0 items-center gap-[6px]">
@@ -897,7 +897,7 @@ function ChatHandoffButton({
           <button
             type="button"
             onClick={onOpen}
-            aria-label="待回答"
+            aria-label="Awaiting Reply"
             className="relative flex h-[32px] w-full items-center justify-center rounded-[8px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
           >
             <IconChatBubble className="size-[16px]!" />
@@ -909,7 +909,7 @@ function ChatHandoffButton({
           </button>
         </TooltipTrigger>
         <TooltipContent side="right" align="center">
-          {count > 0 ? `待回答 ${badge}` : '待回答'}
+          {count > 0 ? `Awaiting Reply ${badge}` : 'Awaiting Reply'}
         </TooltipContent>
       </Tooltip>
     );
@@ -923,7 +923,7 @@ function ChatHandoffButton({
     >
       <span className="flex min-w-0 items-center gap-[12px]">
         <IconChatBubble className="size-[16px]! shrink-0" />
-        <span className="truncate">待回答</span>
+        <span className="truncate">Awaiting Reply</span>
       </span>
       {count > 0 && (
         <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-[6px] text-[11px] leading-none text-[#f5483b] shadow-[0_0_0_0.5px_rgba(245,72,59,0.18)]">
@@ -955,14 +955,11 @@ function ChatSessionRow({
   onRenameSession: (session: ChatSession) => void;
   onDeleteSession: (session: ChatSession) => void;
 }) {
-  const title = sessionTitleFor(session, agent);
+  const displayTitle = sessionTitleFor(session, team);
   const subtitle = sessionSubtitleFor(session, agent);
   const isTeamGroup = Boolean(session.team_id);
-  const displayTitle = isTeamGroup
-    ? team?.name || session.team_name || title.replace(/^团队\s*/, '').replace(/\s*·\s*TL 对话$/, '')
-    : title;
   const displaySubtitle = isTeamGroup
-    ? team ? `${team.members.length} 位成员 · 团队群聊` : '团队群聊'
+    ? team ? `${formatCount(team.members.length, 'member')} · Team group chat` : 'Team group chat'
     : subtitle;
 
   return (
@@ -999,21 +996,21 @@ function ChatSessionRow({
         </TooltipTrigger>
         {(agent || isTeamGroup) && (
           <TooltipContent side="right" align="center">
-            {isTeamGroup ? `${displayTitle} · 团队群聊` : agent?.name}
+            {isTeamGroup ? `${displayTitle} · Team group chat` : agent?.name}
           </TooltipContent>
         )}
       </Tooltip>
       <span className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-[3px]">
         <span className="flex min-w-0 items-center gap-[4px]">
-          <span className="truncate text-[14px] leading-none text-[#464c5e] capitalize" title={displayTitle}>
+          <span className="truncate text-[14px] leading-none text-[#464c5e]" title={displayTitle}>
             {displayTitle}
           </span>
           {isTeamGroup && (
             <span
-              aria-label="群聊"
+              aria-label="Group chat"
               className="inline-flex h-[16px] shrink-0 items-center rounded-full bg-[#e8f0ff] px-[5px] text-[10px] font-medium leading-none text-[#1a71ff]"
             >
-              群聊
+              Group chat
             </span>
           )}
         </span>
@@ -1022,12 +1019,12 @@ function ChatSessionRow({
         </span>
       </span>
       {unread && (
-        <span className="ml-[2px] size-[7px] shrink-0 rounded-full bg-[#f5483b]" aria-label="未读回复" />
+        <span className="ml-[2px] size-[7px] shrink-0 rounded-full bg-[#f5483b]" aria-label="Unread Reply" />
       )}
       {!isTeamGroup && <span className="ml-auto hidden shrink-0 items-center gap-[6px] group-hover/session:flex">
         <button
           type="button"
-          aria-label="重命名会话"
+          aria-label="Rename Conversation"
           onClick={(event) => {
             event.stopPropagation();
             onRenameSession(session);
@@ -1038,7 +1035,7 @@ function ChatSessionRow({
         </button>
         <button
           type="button"
-          aria-label="删除会话"
+          aria-label="Delete Conversation"
           onClick={(event) => {
             event.stopPropagation();
             onDeleteSession(session);
@@ -1080,17 +1077,17 @@ function ChatFooterActions({ onOpenAdmin }: { onOpenAdmin: () => void }) {
       <button
         type="button"
         onClick={onOpenAdmin}
-        title="管理端"
+        title="Admin"
         className="flex h-[40px] w-[130px] items-center justify-center gap-[6px] rounded-[10px] border-[0.5px] border-[#E3E7F1] bg-[#F6F6F6] px-[20px] py-[4px] text-[14px] text-[#858b9c] transition-opacity hover:opacity-70"
       >
         <IconViewMasonry className="size-[16px]!" />
-        <span>管理端</span>
+        <span>Admin</span>
       </button>
       <button
         type="button"
         onClick={onOpenAdmin}
-        title="切换到管理端"
-        aria-label="切换到管理端"
+        title="Switch to Admin"
+        aria-label="Switch to Admin"
         className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] rotate-90 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
       >
         <IconToggle className="size-[16px]!" />
@@ -1124,7 +1121,7 @@ function CollapsedChatSidebar({
   return (
     <div className="flex h-full w-(--sidebar-width-icon) shrink-0 flex-col items-center gap-[32px] px-[20px] pt-[42px] pb-[10px]">
       <div className="flex w-full flex-col items-center gap-[10px]">
-        <button type="button" title="数字员工广场" onClick={onOpenGallery} className="flex items-center justify-center p-[10px]">
+        <button type="button" title="Employee Gallery" onClick={onOpenGallery} className="flex items-center justify-center p-[10px]">
           <BrandLogo markOnly />
         </button>
         <Tooltip>
@@ -1132,14 +1129,14 @@ function CollapsedChatSidebar({
             <button
               type="button"
               onClick={onToggle}
-              aria-label="展开边栏"
+              aria-label="Expand Sidebar"
               className="flex size-[16px] items-center justify-center text-sidebar-foreground transition-colors hover:text-sidebar-accent-foreground"
             >
               <IconHeaderCollapse className="size-[16px]! -rotate-90" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" align="center">
-            展开边栏
+            Expand Sidebar
           </TooltipContent>
         </Tooltip>
       </div>
@@ -1150,7 +1147,7 @@ function CollapsedChatSidebar({
             <button
               type="button"
               onClick={onOpenGallery}
-              aria-label="数字员工广场"
+              aria-label="Employee Gallery"
               aria-current={galleryActive ? 'page' : undefined}
               className={cn(
                 'flex h-[32px] w-full items-center justify-center rounded-[8px] transition-colors',
@@ -1163,7 +1160,7 @@ function CollapsedChatSidebar({
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" align="center">
-            数字员工广场
+            Employee Gallery
           </TooltipContent>
         </Tooltip>
 
@@ -1184,19 +1181,19 @@ function CollapsedChatSidebar({
               <button
                 type="button"
                 onClick={onNewConversation}
-                aria-label="新建对话"
+                aria-label="New Conversation"
                 className="flex h-[32px] w-full items-center justify-center rounded-[8px] bg-[#18181a] text-white transition-colors hover:bg-[#303030]"
               >
                 <IconAdd className="size-[16px]!" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="right" align="center">
-              新建对话
+              New Conversation
             </TooltipContent>
           </Tooltip>
         )}
 
-        <span className="text-[10px] leading-none text-[#464c5e]">会话</span>
+        <span className="text-[10px] leading-none text-[#464c5e]">Chats</span>
 
         <div className="no-scrollbar mx-[-8px] flex min-h-0 w-[calc(100%+16px)] flex-1 flex-col items-center gap-[10px] overflow-y-auto py-[2px]">
           {sessionsLoading
@@ -1207,10 +1204,10 @@ function CollapsedChatSidebar({
                 const agent = sessionAgentFor(session, agents);
                 const active = session.id === activeSessionId;
                 const unread = isSessionUnread(session);
-                const title = sessionTitleFor(session, agent);
                 const team = session.team_id
                   ? scopeTeams.find((item) => item.id === session.team_id) || null
                   : null;
+                const title = sessionTitleFor(session, team);
                 return (
                   <Tooltip key={session.id}>
                     <TooltipTrigger asChild>
@@ -1233,13 +1230,13 @@ function CollapsedChatSidebar({
                           <IconChatBubble className="size-[18px]!" />
                         )}
                         {unread && (
-                          <span className="absolute right-[2px] top-[2px] size-[7px] rounded-full bg-[#f5483b] ring-[1.5px] ring-white" aria-label="未读回复" />
+                          <span className="absolute right-[2px] top-[2px] size-[7px] rounded-full bg-[#f5483b] ring-[1.5px] ring-white" aria-label="Unread Reply" />
                         )}
                       </button>
                     </TooltipTrigger>
                     <TooltipContent side="right" align="center">
                       {session.team_id
-                        ? `${team?.name || session.team_name || title} · 团队群聊`
+                        ? `${title} · Team group chat`
                         : agent ? `${agent.name} · ${title}` : title}
                     </TooltipContent>
                   </Tooltip>
@@ -1254,14 +1251,14 @@ function CollapsedChatSidebar({
             <button
               type="button"
               onClick={onOpenAdmin}
-              aria-label="切换到管理端"
+              aria-label="Switch to Admin"
               className="flex size-[32px] shrink-0 items-center justify-center rounded-[10px] border-[0.5px] border-[#E3E7F1] bg-[#F6F6F6] text-[#858b9c] transition-opacity hover:opacity-70"
             >
               <IconViewMasonry className="size-[16px]!" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" align="center">
-            切换到管理端
+            Switch to Admin
           </TooltipContent>
         </Tooltip>
       </div>
@@ -1325,14 +1322,14 @@ function ChatSidebarVariant({
       <div className="flex h-full w-(--sidebar-width) shrink-0 flex-col">
         <SidebarHeader className="gap-[24px] px-[20px] pt-[42px]">
           <div className="flex items-center justify-between">
-            <button type="button" title="数字员工广场" onClick={onOpenGallery}>
+            <button type="button" title="Employee Gallery" onClick={onOpenGallery}>
               <BrandLogo />
             </button>
             <button
               type="button"
               onClick={toggleSidebar}
-              title="收起边栏"
-              aria-label="收起边栏"
+              title="Collapse Sidebar"
+              aria-label="Collapse Sidebar"
               className="flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <IconHeaderCollapse className="size-[14px]! -rotate-90" />
@@ -1352,7 +1349,7 @@ function ChatSidebarVariant({
               )}
             >
               <IconGlobe className="size-[16px]! shrink-0" />
-              <span className="truncate">数字员工广场</span>
+              <span className="truncate">Gallery</span>
             </button>
             <ChatHandoffButton count={handoffCount} onOpen={onOpenHandoffs} />
             <div className="h-px w-full bg-sidebar-border" />
@@ -1368,10 +1365,10 @@ function ChatSidebarVariant({
                 className="flex h-[40px] w-full items-center justify-center gap-[8px] rounded-[10px] bg-[#18181a] px-[16px] text-[14px] font-medium text-white transition-colors hover:bg-[#303030]"
               >
                 <IconAdd className="size-[16px]! shrink-0" />
-                <span>新建对话</span>
+                <span>New Chat</span>
               </button>
             )}
-            <span className="text-[12px] leading-none text-[#858b9c]">会话</span>
+            <span className="text-[12px] leading-none text-[#858b9c]">Conversations</span>
           </div>
         </SidebarHeader>
 
@@ -1382,7 +1379,7 @@ function ChatSidebarVariant({
             ) : sessions.length === 0 ? (
               <div className="flex flex-col items-center gap-[8px] py-[28px] text-center text-[12px] text-[#a2a8b8]">
                 <StaffdeckIcon name="inbox" size={22} />
-                <span>暂无历史会话</span>
+                <span>No conversation history</span>
               </div>
             ) : (
               <div className="flex flex-col gap-[2px]">

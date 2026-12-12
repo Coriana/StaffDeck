@@ -158,7 +158,7 @@ def run_enterprise_scheduled_task_now(
 ) -> ScheduledTaskRunRead:
     row = _get_task(db, tenant_id, task_id, current_user)
     if row.status == "archived":
-        raise HTTPException(status_code=400, detail="已删除的自动任务不能运行")
+        raise HTTPException(status_code=400, detail="Deleted scheduled tasks cannot run.")
     run = start_scheduled_task_async(db, row, scheduled_for=utc_now(), manual=True)
     return scheduled_task_run_read(run, row)
 
@@ -268,7 +268,7 @@ def _get_task(db: Session, tenant_id: str, task_id: str, current_user: User) -> 
     _ensure_request_tenant(tenant_id, current_user)
     row = db.get(ScheduledTask, task_id)
     if not row or row.tenant_id != tenant_id:
-        raise HTTPException(status_code=404, detail="自动任务不存在")
+        raise HTTPException(status_code=404, detail="Scheduled task not found")
     ensure_scheduled_task_access(db, row, current_user)
     return row
 

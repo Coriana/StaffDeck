@@ -1,4 +1,4 @@
-"""Module tests for ``channel.host`` (消息收发中心): the trusted Receive/Send PEP around the durable inbox/outbox."""
+"""Test channel.host policy enforcement for receiving and sending durable messages."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from staffdeck_harness.modules.registry import SEMVER_RE, ModuleRegistry, discov
 from staffdeck_harness.modules.taxonomy import tree
 
 MODULE_ID = "channel.host"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 def _described(registry, module_id: str = MODULE_ID) -> dict:
@@ -65,8 +65,8 @@ def test_manifest_channel_host(registry, module):
     assert SEMVER_RE.match(m.version)
     assert not m.metadata.get("switchable")
     d = _described(registry)
-    assert d["name"] == "消息收发中心"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Message routing"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert d["kind"] == "T" and d["slot"] == "staff.channel" and d["enabled"] is True
     assert d["guarded"] is True and bool(d["policy_actions"]) is True
     assert d["switchable"] is False
@@ -89,7 +89,7 @@ def test_placement_channel_host(registry):
 # --------------------------------------------------------------------------- 3. disable
 
 def test_disable_channel_host_is_refused_by_admin_validation(registry, settings):
-    """T module without ``switchable`` metadata: the admin API rejects it ("是平台核心组成部分，不能停用")."""
+    """The admin API cannot disable this core module because it is not marked switchable."""
 
     d = _described(registry)
     assert d["kind"] == "T" and d["switchable"] is False

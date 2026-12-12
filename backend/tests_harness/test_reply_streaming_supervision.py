@@ -30,7 +30,7 @@ def _ref(t, i, **attrs):
 
 def _staff():
     return StaffComposition(
-        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="你是A",
+        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="You are A",
         model_route={"default": "m1"}, session_policy=SessionPolicy(), capabilities=(), sops=(),
         channels=(), team=None, interactions=("sop_adapter",), ref=_ref("agent", "a1", owner_user_id="u1"),
     )
@@ -99,8 +99,8 @@ def test_no_registry_or_snapshot_is_never_supervised(monkeypatch):
 def test_relay_turns_engine_text_deltas_into_stream_deltas_and_ignores_the_rest():
     from staffdeck_harness.events.relay import relay_event
 
-    text = relay_event({"type": "assistant/chunk", "data": {"turn": 1, "step": 1, "chunk": {"type": "text-delta", "index": 0, "text": "你好"}}})
-    assert text == [("model_text_delta", {"content": "你好", "execution_engine": "harness_v3"})]
+    text = relay_event({"type": "assistant/chunk", "data": {"turn": 1, "step": 1, "chunk": {"type": "text-delta", "index": 0, "text": "Hello"}}})
+    assert text == [("model_text_delta", {"content": "Hello", "execution_engine": "harness_v3"})]
     reasoning = relay_event({"type": "assistant/chunk", "data": {"chunk": {"type": "reasoning-delta", "index": 0, "text": "thinking"}}})
     tool = relay_event({"type": "assistant/chunk", "data": {"chunk": {"type": "tool-call-delta", "index": 0, "id": "c1", "argumentsDelta": "{"}}})
     assert reasoning == [] and tool == [], "reasoning and tool-call deltas never reach the client"
@@ -111,8 +111,8 @@ def test_relay_turns_engine_text_deltas_into_stream_deltas_and_ignores_the_rest(
 def test_streamed_text_is_turn_local_not_persisted_with_the_task_result():
     from app.core.task_request_compiler import TaskExecutionResult
 
-    r = TaskExecutionResult(task_frame_id="tf", status="completed", reply_fragment="你好，老王")
-    r.streamed_reply = "你好，老王"
+    r = TaskExecutionResult(task_frame_id="tf", status="completed", reply_fragment="Hello, Wang")
+    r.streamed_reply = "Hello, Wang"
     assert r.model_dump().get("streamed_reply") is None, "never persisted with the result"
 
 
@@ -131,11 +131,11 @@ def test_task_agent_forwards_deltas_live_only_for_unsupervised_conversation():
     audit, sunk = [], []
     a = agent_for(live=True, sink=SimpleNamespace(on_delta=sunk.append))
     trace = a._client_stream_trace(lambda e, p: audit.append(e), SimpleNamespace(kind="conversation"))
-    trace("model_text_delta", {"content": "你好"})
+    trace("model_text_delta", {"content": "Hello"})
     trace("model_text_delta", {"content": ""})
     trace("harness_v3_tool_call", {"name": "x"})
-    trace("model_text_delta", {"content": "，老王"})
-    assert sunk == ["你好", "，老王"] and a._streamed_parts == ["你好", "，老王"]
+    trace("model_text_delta", {"content": ", Wang"})
+    assert sunk == ["Hello", ", Wang"] and a._streamed_parts == ["Hello", ", Wang"]
     assert audit == ["harness_v3_tool_call"], "deltas never become audit rows; other events pass through"
 
     for live, kind in ((False, "conversation"), (True, "sop_step"), (True, "conversation")):

@@ -13,20 +13,20 @@ from app.observability.spans import llm_operation
 
 
 FEEDBACK_BUCKET_LABELS: dict[str, str] = {
-    "model_issue": "模型问题",
-    "skill_issue": "技能问题",
-    "skill_instruction_issue": "技能指令问题",
-    "sop_trigger_issue": "SOP 触发问题",
-    "sop_slot_issue": "SOP 信息收集问题",
-    "sop_transition_issue": "SOP 流转问题",
-    "sop_capability_issue": "SOP 能力绑定问题",
-    "knowledge_gap": "知识缺口",
-    "tool_or_system_issue": "工具/系统问题",
-    "tool_or_runtime_issue": "工具/运行时问题",
-    "user_random_or_unclear": "用户随意或上下文不足",
-    "positive_or_resolved": "正向反馈",
-    "needs_model_analysis": "待模型分析",
-    "unknown": "未知",
+    "model_issue": "Model response",
+    "skill_issue": "Skill issue",
+    "skill_instruction_issue": "Skill instructions",
+    "sop_trigger_issue": "SOP selection",
+    "sop_slot_issue": "SOP information collection",
+    "sop_transition_issue": "SOP step transitions",
+    "sop_capability_issue": "SOP resource bindings",
+    "knowledge_gap": "Knowledge gap",
+    "tool_or_system_issue": "Tool or system error",
+    "tool_or_runtime_issue": "Tool or runtime error",
+    "user_random_or_unclear": "Unclear feedback or insufficient context",
+    "positive_or_resolved": "Positive feedback or resolved issue",
+    "needs_model_analysis": "Awaiting model analysis",
+    "unknown": "Unknown",
 }
 
 ALLOWED_BUCKETS = set(FEEDBACK_BUCKET_LABELS)
@@ -34,33 +34,34 @@ FEEDBACK_ANALYSIS_MAX_ATTEMPTS = 3
 FEEDBACK_ANALYSIS_RETRY_DELAY_SECONDS = 0.6
 
 FEEDBACK_ANALYSIS_PROMPT = """
-你是客服 Agent 质量分析器。请根据用户反馈、消息上下文和执行轨迹，判断反馈原因。
+Identify the root cause of feedback on a digital employee's response. Use the
+user's feedback, conversation context and execution trace as evidence.
 
-你只输出 JSON，字段：
+Return only a JSON object with these fields:
 {
   "bucket": "model_issue | skill_instruction_issue | sop_trigger_issue | sop_slot_issue | sop_transition_issue | sop_capability_issue | knowledge_gap | tool_or_runtime_issue | user_random_or_unclear | positive_or_resolved | unknown",
   "confidence": 0.0,
-  "reason": "一句话原因，不超过 80 字",
-  "summary": "给运营看的简短总结，不超过 120 字",
-  "evidence": ["最多 3 条依据"],
-  "suggested_action": "建议动作，不超过 80 字"
+  "reason": "One sentence, up to 80 characters",
+  "summary": "Operational summary, up to 120 characters",
+  "evidence": ["Up to three supporting observations"],
+  "suggested_action": "Recommended action, up to 80 characters"
 }
 
-分类标准：
-- model_issue：模型理解、推理、回复组织、语气或事实引用有问题。
-- skill_instruction_issue：通用技能的 SKILL.md 指令、示例或边界不清晰。
-- sop_trigger_issue：本应触发的 SOP 未触发，或错误触发了 SOP。
-- sop_slot_issue：槽位收集、确认、缺失信息追问或已有信息复用错误。
-- sop_transition_issue：SOP 当前节点、合法后继、分支条件或结束条件错误。
-- sop_capability_issue：SOP 节点绑定的技能、知识库或工具不正确或不可用。
-- knowledge_gap：缺少正式知识、检索未命中或引用证据不足。
-- tool_or_runtime_issue：工具未配置、调用失败、系统异常、超时或返回值错误。
-- skill_issue、tool_or_system_issue：仅用于兼容历史数据；新分析优先使用上面的细分类。
-- user_random_or_unclear：用户点踩缺少可解释问题，或上下文不足以判断。
-- positive_or_resolved：点赞或正向确认。
-- unknown：仍无法判断。
+Classification criteria:
+- model_issue: misunderstanding, reasoning, tone, factual or response errors.
+- skill_instruction_issue: unclear instructions, examples or limits in SKILL.md.
+- sop_trigger_issue: wrong or missing SOP selection.
+- sop_slot_issue: incorrect collection, confirmation or reuse of information.
+- sop_transition_issue: incorrect node, transition, branch or termination condition.
+- sop_capability_issue: incorrect or unavailable skill, knowledge base or tool bound to an SOP node.
+- knowledge_gap: missing policy, unsuccessful retrieval or insufficient citation evidence.
+- tool_or_runtime_issue: configuration, execution, timeout or return-value error.
+- user_random_or_unclear: a negative rating without an identifiable problem or sufficient context.
+- positive_or_resolved: positive feedback or a resolved problem.
+- unknown: the cause cannot be determined.
 
-不要把执行轨迹逐字复述为原因；要判断根因。
+Avoid the legacy categories skill_issue and tool_or_system_issue.
+Explain the cause in English rather than reproducing the execution trace.
 """.strip()
 
 
@@ -117,10 +118,10 @@ class FeedbackAnalysisService:
         analysis = {
             "bucket": "needs_model_analysis",
             "confidence": 0.0,
-            "reason": "没有可用默认模型，无法完成自动归因。",
-            "summary": "反馈已记录，等待配置模型后重新分析。",
+            "reason": "No default model is available for automatic feedback analysis.",
+            "summary": "Feedback saved. Configure a model to analyze it.",
             "evidence": [],
-            "suggested_action": "配置默认模型后重新触发分析。",
+            "suggested_action": "Configure the default model and rerun the analysis.",
         }
         self._apply_analysis(feedback, analysis, "needs_model")
         self.db.add(feedback)
@@ -135,10 +136,10 @@ class FeedbackAnalysisService:
             {
                 "bucket": "unknown",
                 "confidence": None,
-                "reason": f"模型分析失败：{error_message}",
-                "summary": "反馈已记录，后台分析暂时失败，可重新分析。",
+                "reason": f"Model analysis failed: {error_message}",
+                "summary": "Feedback saved. Background analysis failed. You can retry it.",
                 "evidence": [],
-                "suggested_action": "稍后重新分析。",
+                "suggested_action": "Try analyzing the feedback again later.",
                 "error_type": "llm_error",
                 "retryable": True,
                 "attempts": attempts,
@@ -297,7 +298,7 @@ def _normalize_analysis(raw: dict[str, Any], rating: str) -> dict[str, Any]:
     return {
         "bucket": bucket,
         "confidence": _float_in_range(raw.get("confidence"), 0.0, 1.0),
-        "reason": str(raw.get("reason") or FEEDBACK_BUCKET_LABELS.get(bucket, "未知"))[:300],
+        "reason": str(raw.get("reason") or FEEDBACK_BUCKET_LABELS.get(bucket, "Unknown"))[:300],
         "summary": str(raw.get("summary") or raw.get("reason") or "")[:500],
         "evidence": [str(item)[:200] for item in evidence[:3]],
         "suggested_action": str(raw.get("suggested_action") or "")[:300],
@@ -306,13 +307,13 @@ def _normalize_analysis(raw: dict[str, Any], rating: str) -> dict[str, Any]:
 
 def _compact_overall_summary(bucket_counts: Counter[str], top_summaries: list[dict[str, Any]]) -> str:
     if not bucket_counts:
-        return "暂无点踩归因数据。"
+        return "No negative feedback analysis is available."
     leader, count = bucket_counts.most_common(1)[0]
     label = FEEDBACK_BUCKET_LABELS.get(leader, leader)
     detail = next((item.get("summary") or item.get("reason") for item in top_summaries if item.get("bucket") == leader), "")
     if detail:
-        return f"当前点踩主要集中在「{label}」（{count} 次）：{detail}"
-    return f"当前点踩主要集中在「{label}」（{count} 次）。"
+        return f"Most common feedback: {label} ({count}). {detail}"
+    return f"Most common feedback: {label} ({count})."
 
 
 def _float_in_range(value: Any, minimum: float, maximum: float) -> float:

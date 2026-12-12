@@ -12,39 +12,39 @@ from app.knowledge.citations import knowledge_citations_from_results
 
 def test_compact_knowledge_context_keeps_evidence_without_duplicate_payloads() -> None:
     result = {
-        "query": {"query": "退款规则"},
-        "source_message": "请查询退款规则",
+        "query": {"query": "Refund rules"},
+        "source_message": "Please check the refund rules",
         "selected_documents": [
             {
                 "id": "doc_1",
-                "title": "退款规则",
-                "summary": "文档摘要" * 500,
-                "outline": ["不应进入控制模型输入"] * 100,
+                "title": "Refund rules",
+                "summary": "Document Summary" * 500,
+                "outline": ["Should not enter control model input"] * 100,
             }
         ],
         "selected_concepts": [
             {
                 "concept_id": "concept_wrong_source",
-                "title": "不应混入的路由概念",
-                "content": "不应进入回答证据",
+                "title": "The concept of the path that should not be mixed",
+                "content": "Shouldn’t go into the evidence",
             }
         ],
         "okf_citations": [
             {
                 "concept_id": "okf_wrong_source",
-                "title": "不应混入的 OKF 引用",
-                "label": "不应进入回答证据",
+                "title": "You shouldn’t mix in OKF Citation",
+                "label": "Shouldn’t go into the evidence",
             }
         ],
-        "chunks": [{"id": "chunk_1", "content": "重复切片" * 2_000}],
-        "expanded_sections": [{"content": "完整目录树" * 2_000}],
+        "chunks": [{"id": "chunk_1", "content": "Repeat Slices" * 2_000}],
+        "expanded_sections": [{"content": "Full Directory Tree" * 2_000}],
         "evidence_pack": [
             {
                 "chunk_id": "chunk_1",
-                "source_path": "退款规则/时限",
-                "summary": "七天内可申请退款",
-                "content": "有效证据" * 2_000,
-                "excerpt": "不应重复发送" * 2_000,
+                "source_path": "Refund rules/Time frame",
+                "summary": "You can apply for refund within seven days",
+                "content": "Valid evidence" * 2_000,
+                "excerpt": "No duplicates should be sent" * 2_000,
             }
         ],
     }
@@ -57,22 +57,22 @@ def test_compact_knowledge_context_keeps_evidence_without_duplicate_payloads() -
     assert "selected_documents" not in compacted[0]
     knowledge = compacted[0]["retrieved_knowledge"]
     assert len(knowledge) == 1
-    assert knowledge[0]["label"] == "检索到的知识 1"
+    assert knowledge[0]["label"] == "Retrieved knowledge 1"
     assert "chunk_id" not in knowledge[0]
     assert len(knowledge[0]["content"]) <= 803
     assert "excerpt" not in knowledge[0]
-    assert "不应进入回答证据" not in str(knowledge)
-    assert result["chunks"][0]["content"].startswith("重复切片")
+    assert "Shouldn’t go into the evidence" not in str(knowledge)
+    assert result["chunks"][0]["content"].startswith("Repeat Slices")
 
 
 def test_compact_step_result_only_projects_knowledge_results() -> None:
     payload = {
-        "reply": "已找到规则",
+        "reply": "Found Rules",
         "slot_updates": {"order_id": "A001"},
         "knowledge_results": [
             {
                 "evidence_pack": [
-                    {"chunk_id": "chunk_1", "content": "证据" * 2_000}
+                    {"chunk_id": "chunk_1", "content": "Evidence" * 2_000}
                 ]
             }
         ],
@@ -80,7 +80,7 @@ def test_compact_step_result_only_projects_knowledge_results() -> None:
 
     compacted = compact_step_result(payload)
 
-    assert compacted["reply"] == "已找到规则"
+    assert compacted["reply"] == "Found Rules"
     assert compacted["slot_updates"] == {"order_id": "A001"}
     assert "knowledge_results" not in compacted
     assert len(
@@ -93,8 +93,8 @@ def test_compact_knowledge_context_keeps_complete_related_group() -> None:
         {
             "chunk_id": f"chunk_{index}",
             "related_group_id": "faq_group",
-            "section_path": "示例流程 / 办理步骤",
-            "content": f"第 {index} 段内容",
+            "section_path": "Example Process / Steps taken",
+            "content": f"No {index} Paragraph",
         }
         for index in range(1, 9)
     ]
@@ -103,12 +103,12 @@ def test_compact_knowledge_context_keeps_complete_related_group() -> None:
 
     knowledge = compacted[0]["retrieved_knowledge"]
     assert len(knowledge) == 1
-    assert "第 1 段内容" in knowledge[0]["content"]
-    assert "第 8 段内容" in knowledge[0]["content"]
+    assert "No 1 Paragraph" in knowledge[0]["content"]
+    assert "No 8 Paragraph" in knowledge[0]["content"]
 
 
 def test_compact_knowledge_context_does_not_split_email_at_limit() -> None:
-    content = f"{'x' * 790} ops@example.test 后续说明"
+    content = f"{'x' * 790} ops@example.test Follow-up note"
     compacted = compact_knowledge_context(
         [{"evidence_pack": [{"content": content, "source_path": "guide.md"}]}]
     )
@@ -123,8 +123,8 @@ def test_compact_knowledge_context_and_citations_share_normalized_source() -> No
         "selected_concepts": [
             {
                 "concept_id": "sources/demo",
-                "title": "统一来源",
-                "content": "统一处理后的知识内容。",
+                "title": "Harmonization of sources",
+                "content": "Knowledge content after harmonization.",
                 "source_refs": [{"source_path": "demo.md"}],
             }
         ]
@@ -143,7 +143,7 @@ def test_document_route_metadata_without_evidence_is_not_answer_context() -> Non
             {
                 "id": "doc_route_only",
                 "filename": "route-only.pdf",
-                "summary": "仅用于路由、没有读取正文的文档摘要。",
+                "summary": "Use this summary for routing only. Do not load the document body.",
             }
         ]
     }
@@ -169,7 +169,7 @@ def test_compact_conversation_context_keeps_recent_history_within_control_budget
 
 def test_compact_conversation_context_preserves_configured_budget() -> None:
     context = {
-        "messages": [{"role": "user", "content": "保留原始上下文"}],
+        "messages": [{"role": "user", "content": "Keep original context"}],
         "metadata": {
             "token_budget": 64_000,
             "estimated_tokens": 48_000,
@@ -180,13 +180,13 @@ def test_compact_conversation_context_preserves_configured_budget() -> None:
 
 
 def test_step_skill_context_keeps_only_local_graph_and_complete_instructions() -> None:
-    current_instruction = "当前节点业务说明" * 1_000
-    target_instruction = "目标节点业务说明" * 1_000
+    current_instruction = "Current node business description" * 1_000
+    target_instruction = "Statement of operations for the target nodes" * 1_000
     compacted = compact_step_skill_context(
         {
             "skill_id": "refund",
             "required_info": ["order_id"],
-            "response_rules": ["展示退款状态"],
+            "response_rules": ["Show refund status"],
             "nodes": [
                 {
                     "node_id": "collect_order",
@@ -200,7 +200,7 @@ def test_step_skill_context_keeps_only_local_graph_and_complete_instructions() -
                     "type": "tool",
                     "instruction": target_instruction,
                 },
-                {"node_id": "unrelated", "instruction": "不得投影"},
+                {"node_id": "unrelated", "instruction": "No projection"},
             ],
             "edges": [
                 {"source_node_id": "collect_order", "next_node_id": "query_order"},
@@ -236,24 +236,24 @@ def test_step_skill_context_embeds_only_direct_transition_metadata() -> None:
     compacted = compact_step_skill_context(
         {
             "nodes": [
-                {"node_id": "current", "instruction": "当前"},
-                {"node_id": "approved", "instruction": "通过"},
-                {"node_id": "rejected", "instruction": "拒绝"},
-                {"node_id": "after_approved", "instruction": "后续节点不得传入"},
+                {"node_id": "current", "instruction": "Current"},
+                {"node_id": "approved", "instruction": "Approve"},
+                {"node_id": "rejected", "instruction": "Reject"},
+                {"node_id": "after_approved", "instruction": "No subsequent nodes are allowed in"},
             ],
             "edges": [
                 {
                     "source_node_id": "current",
                     "next_node_id": "approved",
                     "condition": "amount <= limit",
-                    "label": "未超标",
+                    "label": "Not exceeded",
                     "priority": 1,
                 },
                 {
                     "source_node_id": "current",
                     "next_node_id": "rejected",
                     "condition": "amount > limit",
-                    "label": "超标",
+                    "label": "Superscript",
                     "priority": 2,
                 },
                 {
@@ -273,11 +273,11 @@ def test_step_skill_context_embeds_only_direct_transition_metadata() -> None:
     ]
     assert compacted["next_steps"][0]["transition"] == {
         "condition": "amount <= limit",
-        "label": "未超标",
+        "label": "Not exceeded",
     }
     assert compacted["next_steps"][1]["transition"] == {
         "condition": "amount > limit",
-        "label": "超标",
+        "label": "Superscript",
     }
     assert "after_approved" not in str(compacted)
 
@@ -291,15 +291,15 @@ def test_compact_memory_context_only_returns_deduplicated_content_text() -> None
                 "kind": "profile",
                 "content": "32",
                 "importance": 0.9,
-                "metadata": {"key": "age", "reason": "用户提供了年龄"},
+                "metadata": {"key": "age", "reason": "Users provide age"},
                 "updated_at": "2026-07-13T00:00:00",
             },
             {"id": "mem_2", "kind": "profile", "content": "32"},
-            {"id": "mem_3", "kind": "fact", "content": "近期存在肠道不适"},
+            {"id": "mem_3", "kind": "fact", "content": "There’s been some intestinal discomfort"},
         ]
     )
 
-    assert memory == "- 32\n- 近期存在肠道不适"
+    assert memory == "- 32\n- There’s been some intestinal discomfort"
     assert "mem_" not in memory
     assert "updated_at" not in memory
 
@@ -315,7 +315,7 @@ def test_compact_runtime_state_drops_storage_and_audit_metadata() -> None:
                 "session_id": "session_1",
                 "skill_id": "medical_consultation_v1",
                 "step_id": "collect_symptoms",
-                "slots": {"duration": "两天"},
+                "slots": {"duration": "Two days"},
                 "created_at": "2026-07-13T00:00:00",
                 "updated_at": "2026-07-13T00:01:00",
                 "source_turn_id": "turn_1",
@@ -338,7 +338,7 @@ def test_compact_runtime_state_drops_storage_and_audit_metadata() -> None:
             "task_id": "task_1",
             "skill_id": "medical_consultation_v1",
             "step_id": "collect_symptoms",
-            "slots": {"duration": "两天"},
+            "slots": {"duration": "Two days"},
         }
     ]
     assert awaiting == {

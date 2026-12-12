@@ -51,7 +51,7 @@ def _seed(engine) -> dict[str, User]:
             AgentProfile(
                 id="agent_1",
                 tenant_id="tenant_demo",
-                name="客服员工",
+                name="Client service staff",
                 is_overall=False,
                 metadata_json={"owner_user_id": owner.id},
             )
@@ -274,7 +274,7 @@ def test_list_visible_to_collaborator_and_my_role() -> None:
     ).json()
     adm = next(b for b in admin_items if b["id"] == binding_id)
     assert adm["my_role"] == "admin"
-    # 未被授权的用户看不到该绑定
+    # Users without access cannot see the binding.
     outsider_items = client.get(
         "/api/enterprise/channels",
         params={"tenant_id": "tenant_demo"},
@@ -313,7 +313,7 @@ def test_add_remove_collaborator_revokes_access() -> None:
         params={"tenant_id": "tenant_demo"},
         headers=_auth(users["other"]),
     ).status_code == 403
-    # 重新添加恢复权限(复活已撤销行)
+    # Granting access again reactivates the revoked assignment.
     client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_other"},
@@ -335,35 +335,35 @@ def test_add_collaborator_validations() -> None:
     binding_id = _seed_binding(engine)
     headers = _auth(users["owner"])
     params = {"tenant_id": "tenant_demo"}
-    # 创建者无需添加
+    # The creator already has access.
     assert client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_owner"},
         params=params,
         headers=headers,
     ).status_code == 400
-    # 管理员无需添加
+    # Administrators already have access.
     assert client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_admin"},
         params=params,
         headers=headers,
     ).status_code == 400
-    # 不存在用户
+    # Reject an unknown user.
     assert client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_nope"},
         params=params,
         headers=headers,
     ).status_code == 400
-    # 正常添加
+    # Add a manager.
     assert client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_other"},
         params=params,
         headers=headers,
     ).status_code == 201
-    # 重复添加
+    # Repeat the assignment.
     assert client.post(
         f"/api/enterprise/channels/{binding_id}/managers",
         json={"user_id": "user_other"},

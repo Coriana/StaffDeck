@@ -30,7 +30,7 @@ def auto_route_enabled(binding: ChannelBinding) -> bool:
     return (binding.config_json or {}).get("auto_route") is not False
 
 def recent_channel_messages(db: Session, chat_session: ChatSession | None) -> list[dict[str, str]]:
-    """当前会话最近 2 条消息(role + content 截断 200 字),作分类上下文。"""
+    """Supply bounded recent history to the routing classifier."""
     if not chat_session:
         return []
     rows = db.exec(
@@ -63,17 +63,13 @@ def maybe_auto_route(
     external_conv_id: str,
     message: str,
 ) -> RouteDecision | None:
-    """智能分发入口：前置条件/粘性保护不满足返回 None（维持当前指针，不分类）。
-
-    命中且非当前员工时更新路由指针；返回决策供调用方发 notice 与落事件。
-    """
+    """Keep the current employee unless a new candidate passes all routing checks."""
     if not auto_route_enabled(binding):
         return None
     mounts = mounted_agents(db, binding)
     if len(mounts) < 2:
         return None
-    # 粘性保护:handoff 进行中、手动切换保护窗内,硬跳过;
-    # SOP 进行中不跳过但提高切换阈值(会话按员工独立,SOP 上下文冻结可续)
+    # Handoffs and recent manual switches prevent routing. An active SOP raises the threshold.
     current_session = find_channel_session(db, binding, current_agent_id, external_conv_id)
     if current_session and current_session.status == "handoff":
         return None
@@ -123,7 +119,7 @@ def record_auto_route_event(
     decision: RouteDecision,
     current_agent_id: str,
 ) -> None:
-    """决策落会话事件流,便于观测与复盘。"""
+    """Record the routing decision in the session event log."""
     EventLog(db).record(
         binding.tenant_id,
         session_id,

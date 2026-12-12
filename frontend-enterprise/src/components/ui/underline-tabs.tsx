@@ -20,7 +20,7 @@ export type UnderlineTabsProps<T extends string = string> = {
   onChange: (value: T) => void;
   variant?: UnderlineTabsVariant;
   className?: string;
-  /** Extra classes for each tab button (e.g. override the default fixed width). */
+  /** Extra classes for each tab button (e.g. override the default minimum width). */
   tabClassName?: string;
   'aria-label'?: string;
 };
@@ -45,7 +45,7 @@ export function UnderlineTabs<T extends string = string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'flex items-start',
+        'flex items-start overflow-x-auto',
         isLine && 'border-b-[0.5px] border-[#e3e7f1]',
         className,
       )}
@@ -61,7 +61,7 @@ export function UnderlineTabs<T extends string = string>({
             disabled={item.disabled}
             onClick={() => onChange(item.value)}
             className={cn(
-              'relative flex w-[120px] items-start justify-center px-[16px] text-[14px] capitalize transition-colors outline-none',
+              'relative flex min-w-fit shrink-0 items-start justify-center whitespace-nowrap px-[16px] text-[14px] transition-colors outline-none',
               isLine ? 'pt-[6px] pb-[8px] mb-[-0.5px] border-b-2' : 'py-[6px]',
               isLine
                 ? active

@@ -27,7 +27,7 @@ export default function DingTalkSetup({
 
   async function save() {
     if (!clientId.trim() || !clientSecret.trim()) {
-      notify.error('请填写完整凭证');
+      notify.error('Please complete all credential fields');
       return;
     }
     setSaving(true);
@@ -39,9 +39,9 @@ export default function DingTalkSetup({
       setClientSecret('');
       setEditing(false);
       onChanged(updated);
-      notify.success('已保存');
+      notify.success('Saved');
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : '保存凭证失败');
+      notify.error(error instanceof Error ? error.message : 'Failed to save credentials');
     } finally {
       setSaving(false);
     }
@@ -50,17 +50,17 @@ export default function DingTalkSetup({
   if (configuredClientId && !editing) {
     return (
       <div className="flex flex-wrap items-center gap-[10px] rounded-[10px] bg-[#fafbfc] p-[16px]">
-        <span className="text-[12px] text-[#464c5e]">凭证已配置</span>
-        <span className="text-[12px] text-[#858b9c]">Client ID：{configuredClientId}</span>
+        <span className="text-[12px] text-[#464c5e]">Credentials configured</span>
+        <span className="text-[12px] text-[#858b9c]">Client ID: {configuredClientId}</span>
         <StatusBadge tone={binding.connected ? 'green' : 'gray'}>
-          {binding.connected ? '已连接' : '未连接'}
+          {binding.connected ? 'Connected' : 'Disconnected'}
         </StatusBadge>
         <UIButton
           variant="outline"
           onClick={() => { setClientSecret(''); setEditing(true); }}
           className={OUTLINE_BUTTON_CLASS}
         >
-          轮换 Secret
+          Rotate Secret
         </UIButton>
       </div>
     );
@@ -69,7 +69,7 @@ export default function DingTalkSetup({
   return (
     <div className="flex flex-col gap-[12px] rounded-[10px] bg-[#fafbfc] p-[16px]">
       <span className="text-[12px] leading-[1.6] text-[#858b9c]">
-        凭证获取路径：钉钉开放平台 → 企业内部应用 → 机器人 → Stream 模式。
+        Credential path: DingTalk Open Platform → Internal Enterprise App → Bot → Stream mode.
       </span>
       <label className="flex flex-col gap-[6px] text-[12px] text-[#464c5e]">
         Client ID
@@ -80,8 +80,8 @@ export default function DingTalkSetup({
         <Input type="password" value={clientSecret} autoComplete="off" onChange={(e) => setClientSecret(e.target.value)} className="h-8 rounded-[10px] text-[12px]" />
       </label>
       <div className="flex justify-end gap-[8px]">
-        {configuredClientId && <UIButton variant="outline" onClick={() => setEditing(false)} className={OUTLINE_BUTTON_CLASS}>取消</UIButton>}
-        <UIButton onClick={() => void save()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>保存</UIButton>
+        {configuredClientId && <UIButton variant="outline" onClick={() => setEditing(false)} className={OUTLINE_BUTTON_CLASS}>Cancel</UIButton>}
+        <UIButton onClick={() => void save()} disabled={saving} className={PRIMARY_BUTTON_CLASS}>Save</UIButton>
       </div>
     </div>
   );

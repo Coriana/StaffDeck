@@ -1,7 +1,7 @@
 body {
   --dsw-linear-gradient-think: linear-gradient(180deg, #fff 20.19%, rgba(255, 255, 255, 0) 100%);
   --dsw-linear-think-select: linear-gradient(180deg, #f5f6f7 20.19%, rgba(245, 246, 247, 0) 100%);
-  /* 阴影 */
+  /* Shadow */
   --dsw-shadow-lv1: 0 2px 4px 0 rgba(0, 0, 0, 0.05);
   --dsw-shadow-lv1-blur: 0 4px 12px 0 rgba(0, 0, 0, 0.02);
   --dsw-shadow-lv2: 0 4px 12px 0 rgba(0, 0, 0, 0.02), 0 2px 8px 0 rgba(0, 0, 0, 0.04);
@@ -16,18 +16,18 @@ body[data-ds-dark-theme] {
   --dsw-linear-think-select: linear-gradient(180deg, #232325 20.19%, rgba(35, 35, 37, 0) 100%);
 }
 
-/* ---------- 字体 ---------- */
-/* 由 @deepseek-figma-plugin/custom-variable-name 插件导出 */
-/* Markdown 阶梯整体按 0.875（正文 16 → 14）等比缩放，四舍五入到整数像素；
-   重新从 Figma 导出时需要保留这一缩放。 */
-/* 正文字号调节：--dsh-content-font-size 由主题 bootstrap 与 ThemePresenter
-   写在 body 上（整数 px，12–17，默认 14）。标题与正文变体按同一像素增量
-   （--dsh-content-font-delta）随动，保持层级。低一档文本（think、工具/bash
-   行的标题与摘要、markdown 表格、流内次级说明等）统一读
-   --dsh-content-font-size-secondary：设置 ≤14 时为设置值 −1，>14 时为
-   设置值 −2（12→11、13→12、14→13、15→13、16→14、17→15）。式中
-   max(13px,·) 的作用是让低设置取 −1 而非 −2，不是结果下限——12 设置下
-   层级触底 11px。small、code 属于密集次级文本，保持固定。 */
+/* ---------- Fonts ---------- */
+/* By @deepseek-figma-plugin/custom-variable-name Plugin Export */
+/* Markdown Press the entire step 0.875 (Body 16 → 14) Waiting for scaling, Rounded to integer pixels;
+   Restart from Figma Export Time required Reservations Here Mon Zoom. */
+/* Regular text number reconciliation:--dsh-content-font-size By Theme bootstrap and ThemePresenter
+   It’s written in body Let’s go (Integer px, 12–17, Default 14).The title and the body variant increase by the same pixel
+   (--dsh-content-font-delta) Just keep it up. Keep it up. Lower first text (think, Tools/bash
+   Title and summary of rows, markdown Tables, flow sub-descriptions, etc) Unique reading
+   --dsh-content-font-size-secondary: Settings ≤14 Set Values −1,>14 Time
+   Set Value −2 (12→11, 13→12, 14→13, 15→13, 16→14, 17→15). in the
+   max(13px,·) It’s the low setup −1 Not −2, It’s not the bottom line of results——12 Setup
+   Level Touches 11px. small, code Intensity subtext, Hold it steady. */
 body {
   --dsh-content-font-delta: calc(var(--dsh-content-font-size, 14px) - 14px);
   --dsh-content-font-size-secondary: min(calc(var(--dsh-content-font-size, 14px) - 1px), max(13px, calc(var(--dsh-content-font-size, 14px) - 2px)));
@@ -145,7 +145,7 @@ body {
   --dsw-font-markdown-code-block-font-size: 11px;
   --dsw-font-markdown-code-block-font-style: normal;
 
-  /* 手工补充（非插件导出）：tool row 展开卡片内的小号 code 字体。 */
+  /* Manual Supplement (Non-plugin Export): tool row Expand the small number in the card code Fonts. */
   --dsw-font-markdown-code-block-small: 11px/16px var(--ds-font-family-code);
   --dsw-font-markdown-code-block-small-font-family: var(--ds-font-family-code);
   --dsw-font-markdown-code-block-small-font-weight: 400;

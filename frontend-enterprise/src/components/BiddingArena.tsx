@@ -9,7 +9,7 @@ import EmployeeAvatar from './EmployeeAvatar';
 
 export const BID_HP_MAX = 100;
 
-/** HP 扣减 = (10 - 该轮得分) × 3，下限 0；无得分的历史数据按满血显示。 */
+/** Subtract three points per missing score point, down to zero. Unscored bids retain full health. */
 export function computeBidHp(bids: TeamTaskBidRead[]): number {
   let hp = BID_HP_MAX;
   bids.forEach((bid) => {
@@ -35,18 +35,18 @@ const BUBBLE_STYLES = [
 ];
 
 function bidKindLabel(kind: string): string {
-  if (kind === 'rebuttal') return '反驳';
-  if (kind === 'statement') return '陈述';
+  if (kind === 'rebuttal') return 'Rebuttal';
+  if (kind === 'statement') return 'Statement';
   return kind;
 }
 
 type BiddingArenaProps = {
   bids: TeamTaskBidRead[];
-  /** 已裁决时的胜者 agent_id；竞标中或未裁决传 null。 */
+  /** Winning agent ID or null while undecided. */
   winnerId?: string | null;
-  /** 用于解析候选人头像。 */
+  /** Resolve bidder avatars. */
   agents?: AgentProfileRead[];
-  /** bid.agent_name 缺失时的兜底名称解析。 */
+  /** Fallback if bid.agent_name is missing. */
   resolveName?: (agentId: string) => string;
 };
 
@@ -102,7 +102,7 @@ export default function BiddingArena({
                   className="shrink-0 gap-[2px] rounded-full bg-[#fff3d6] text-[11px] font-normal text-[#b57900]"
                 >
                   <Crown className="size-[12px]" />
-                  胜者为王
+                  Winner Takes All
                 </Badge>
               )}
               {eliminated && (
@@ -110,7 +110,7 @@ export default function BiddingArena({
                   variant="secondary"
                   className="shrink-0 rounded-full bg-[#f2f3f7] text-[11px] font-normal text-[#858b9c]"
                 >
-                  淘汰
+                  Eliminated
                 </Badge>
               )}
               <span className="ml-auto shrink-0 text-[12px] text-[#858b9c]">{`HP ${hp}`}</span>
@@ -128,7 +128,7 @@ export default function BiddingArena({
                 if (roundBids.length === 0) return null;
                 return (
                   <div key={round}>
-                    <p className="mb-[4px] text-[11px] font-medium text-[#a7adbb]">{`第 ${round} 轮`}</p>
+                    <p className="mb-[4px] text-[11px] font-medium text-[#a7adbb]">{`Round ${round}`}</p>
                     <div className="flex flex-col gap-[6px]">
                       {roundBids.map((bid) => (
                         <div
@@ -137,7 +137,7 @@ export default function BiddingArena({
                         >
                           <div className="mb-[2px] flex flex-wrap items-center gap-[6px] text-[11px] text-[#464c5e]">
                             <span className="font-medium">{bidKindLabel(bid.kind)}</span>
-                            {bid.score != null && <span>{`得分：${bid.score}`}</span>}
+                            {bid.score != null && <span>{`Score: ${bid.score}`}</span>}
                           </div>
                           <p className="text-[13px] leading-[20px] whitespace-pre-wrap text-[#18181a]">
                             {bid.content}

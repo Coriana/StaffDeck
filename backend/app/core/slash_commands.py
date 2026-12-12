@@ -18,18 +18,16 @@ from app.session.session_schema import PlannedTaskFrame, TurnPlan
 SlashCommandKind = Literal["sop", "skill", "tool"]
 _COMMAND_ALIASES: dict[str, SlashCommandKind] = {
     "sop": "sop",
-    "流程": "sop",
+    "workflow": "sop",
     "skill": "skill",
-    "技能": "skill",
     "tool": "tool",
-    "工具": "tool",
 }
 _COMMAND_PATTERN = re.compile(
-    r"^/(?P<kind>sop|skill|tool|流程|技能|工具)(?:\s+|:)(?P<target>\S+)(?:\s+(?P<prompt>[\s\S]*))?$",
+    r"^/(?P<kind>sop|workflow|skill|tool)(?:\s+|:)(?P<target>\S+)(?:\s+(?P<prompt>[\s\S]*))?$",
     re.IGNORECASE,
 )
 _INCOMPLETE_COMMAND_PATTERN = re.compile(
-    r"^/(?:sop|skill|tool|流程|技能|工具)(?:\s*|:?)$",
+    r"^/(?:sop|workflow|skill|tool):?\s*$",
     re.IGNORECASE,
 )
 
@@ -63,7 +61,7 @@ def parse_slash_command(message: str) -> SlashCommandSelection | None:
         if _INCOMPLETE_COMMAND_PATTERN.fullmatch(text):
             raise SlashCommandError(
                 "SLASH_COMMAND_TARGET_REQUIRED",
-                "斜杠指令缺少目标，请从候选列表选择一个 SOP、技能或工具。",
+                "Select an SOP, skill or tool from the list to complete the slash command.",
             )
         return None
     raw_kind = match.group("kind").lower()
@@ -87,10 +85,10 @@ def slash_command_message(
         return selection.prompt
     display = str(label or selection.target).strip()
     if selection.kind == "sop":
-        return f"开始并执行 SOP：{display}"
+        return f"Start and execute SOP: {display}"
     if selection.kind == "skill":
-        return f"使用技能 {display} 完成当前任务"
-    return f"调用工具 {display} 完成当前任务"
+        return f"Use the skill {display} to complete the current task."
+    return f"Call the tool {display} to complete the current task."
 
 
 def resolve_sop(
@@ -98,7 +96,7 @@ def resolve_sop(
     skills: list[Skill],
 ) -> Skill:
     if selection.kind != "sop":
-        raise SlashCommandError("SLASH_COMMAND_KIND_INVALID", "当前指令不是 SOP 指令。")
+        raise SlashCommandError("SLASH_COMMAND_KIND_INVALID", "This is not an SOP command.")
     target = _normalized(selection.target)
     exact = [
         skill
@@ -108,7 +106,7 @@ def resolve_sop(
     if len(exact) != 1:
         raise SlashCommandError(
             "SLASH_COMMAND_NOT_AVAILABLE",
-            "指定的 SOP 不存在、未发布或未绑定到当前员工。",
+            "The selected SOP is missing, unpublished or unavailable to the current employee.",
         )
     return exact[0]
 
@@ -135,10 +133,11 @@ def resolve_capability(
         if target in aliases:
             matches.append(descriptor)
     if len(matches) != 1:
-        noun = "技能" if selection.kind == "skill" else "工具"
+        noun = "Skill" if selection.kind == "skill" else "Tool"
         raise SlashCommandError(
             "SLASH_COMMAND_NOT_AVAILABLE",
-            f"指定的{noun}不存在、未启用、未绑定，或属于只能由 SOP 明确授权的能力。",
+            f"{noun} unavailable. Check that it exists, is enabled, is assigned to this "
+            "employee and can be used outside an SOP.",
         )
     return matches[0]
 
@@ -166,7 +165,7 @@ def build_slash_turn_plan(
             selected_task_id=task_id if decision == "switch_to_pending" else None,
             confidence=1.0,
             user_intent=message,
-            reason="用户通过斜杠指令明确选择了 SOP。",
+            reason="The user selected this SOP with a slash command.",
             task_frames=[
                 PlannedTaskFrame(
                     task_id=task_id,
@@ -184,7 +183,7 @@ def build_slash_turn_plan(
         decision="answer_only",
         confidence=1.0,
         user_intent=message,
-        reason=f"用户通过斜杠指令明确选择了{('技能' if selection.kind == 'skill' else '工具')}。",
+        reason=f"The user selected this {selection.kind} with a slash command.",
         task_frames=[
             PlannedTaskFrame(
                 task_id=new_id("task"),
@@ -220,7 +219,7 @@ def force_capability_for_requirement(
     requirement.completion_criteria = _unique(
         [
             *requirement.completion_criteria,
-            f"成功调用用户通过斜杠指定的能力：{projected.name}",
+            f"Successfully invoke the capability selected by the user: {projected.name}",
         ]
     )
 

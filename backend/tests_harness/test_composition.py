@@ -43,7 +43,7 @@ def _sop(skill_id, nodes, slot_bindings=None, version="1.0.0"):
 
 def _staff(caps=(), sops=()):
     return StaffComposition(
-        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="你是A",
+        tenant_id="t1", staff_id="a1", name="A", is_overall=False, status="active", persona="You are A",
         model_route={"default": "m1"}, session_policy=SessionPolicy(), capabilities=tuple(caps), sops=tuple(sops),
         channels=(), team=None, interactions=("sop_adapter",), ref=_ref("agent", "a1", owner_user_id="u1"),
     )

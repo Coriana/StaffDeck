@@ -1,4 +1,4 @@
-"""Per-module tests for ``knowledge.local`` (知识库检索, kind A, slot staff.capability).
+"""Per-module tests for ``knowledge.local`` (Knowledge base retrieval, kind A, slot staff.capability).
 
 Everything runs offline: the provider is driven through a fake CapabilityHost that
 exposes the same surface the real ``CapabilityHost`` gives providers (``db``,
@@ -32,7 +32,7 @@ from .conftest import FakeSettings
 
 MODULE_ID = "knowledge.local"
 OPERATION = "knowledge.search/v1"
-CJK = re.compile(r"[一-鿿]")
+ENGLISH_WORDS = re.compile(r"[A-Za-z]{2,}\s+[A-Za-z]{2,}")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -85,7 +85,7 @@ def host(db, guard, security_ctx, tmp_path):
 
 @pytest.fixture
 def kb(db):
-    row = KnowledgeBase(id="kb1", tenant_id="t1", name="售后政策", status="active", metadata_json={"scope": "agent_private"})
+    row = KnowledgeBase(id="kb1", tenant_id="t1", name="Returns and exchanges", status="active", metadata_json={"scope": "agent_private"})
     db.add(row)
     db.commit()
     return row
@@ -110,8 +110,8 @@ def test_manifest_knowledge_local(registry, module):
     assert d["requires"] == []
     assert d["policy_actions"] == [OPERATION]
     assert d["hooks"] == []
-    assert d["name"] == "知识库检索"
-    assert d["summary"] and CJK.search(d["summary"])
+    assert d["name"] == "Knowledge retrieval"
+    assert d["summary"] and ENGLISH_WORDS.search(d["summary"])
     assert re.match(r"^\d+\.\d+\.\d+", d["version"])
     assert d["contract_version"] == "v1"
     assert d["guarded"] is bool(d["policy_actions"]) is True
@@ -162,13 +162,13 @@ def test_provider_knowledge_local_rejects_empty_query(module, host, invocation, 
 
 def test_provider_knowledge_local_requested_base_outside_activation(module, host, invocation, kb):
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "退货", "knowledge_base_ids": ["kb_other"]}))
+    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "Refund", "knowledge_base_ids": ["kb_other"]}))
     assert res.success is False and res.error["code"] == "KNOWLEDGE_NOT_AVAILABLE"
 
 
 def test_provider_knowledge_local_missing_row_is_revoked(module, host, invocation):
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host({"knowledge_base": {"kb_missing"}}), invocation(OPERATION, arguments={"query": "退货"}))
+    res = invoke_provider(provider, host({"knowledge_base": {"kb_missing"}}), invocation(OPERATION, arguments={"query": "Refund"}))
     assert res.success is False and res.error["code"] == "CAPABILITY_AUTHORIZATION_REVOKED"
 
 
@@ -177,7 +177,7 @@ def test_provider_knowledge_local_unbound_base_is_denied_by_pep(module, host, in
 
     provider = module(MODULE_ID).provider
     with pytest.raises(PermissionDenied) as exc:
-        invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "退货"}))
+        invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "Refund"}))
     assert exc.value.details["operation"] == OPERATION
     assert exc.value.details["resource"] == kb.id
 
@@ -186,7 +186,7 @@ def test_provider_knowledge_local_bound_base_searches(module, host, invocation, 
     ensure_private_resource_binding(db, "t1", "a1", "knowledge_base", kb.id)
     db.commit()
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "退货期限", "max_chunks": 3}))
+    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}), invocation(OPERATION, arguments={"query": "Return policy", "max_chunks": 3}))
     assert res.success is True, res.error
     assert isinstance(res.data, dict)
     # the model sees a compact view; the full response (with the route trace) rides in extensions.evidence
@@ -199,7 +199,7 @@ def test_provider_knowledge_local_bound_base_searches(module, host, invocation, 
 
 def test_provider_knowledge_local_admin_can_search_unbound_base(module, host, invocation, kb):
     provider = module(MODULE_ID).provider
-    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}, principal_id="admin", tenant_role="admin"), invocation(OPERATION, arguments={"query": "退货"}, user_id="admin"))
+    res = invoke_provider(provider, host({"knowledge_base": {kb.id}}, principal_id="admin", tenant_role="admin"), invocation(OPERATION, arguments={"query": "Refund"}, user_id="admin"))
     assert res.success is True, res.error
 
 
@@ -227,15 +227,15 @@ def test_provider_knowledge_local_model_view_carries_labels_and_keeps_evidence_o
     from staffdeck_harness.capabilities.facade import _MODEL_EXCERPT_CHARS, _model_facing_knowledge
 
     payload = {
-        "query": "年假",
+        "query": "Annual leave",
         "chunks": [
-            {"chunk_id": "c1", "content": "年假需提前 3 个工作日申请" * 200, "title": "年假规则", "source_path": "手册.md", "metadata": {}},
-            {"chunk_id": "c2", "content": "事假为无薪假", "title": "事假", "source_path": "手册.md", "metadata": {}},
+            {"chunk_id": "c1", "content": "Request annual leave at least three working days in advance." * 200, "title": "Annual Leave Rules", "source_path": "Handbook.md", "metadata": {}},
+            {"chunk_id": "c2", "content": "Leave without pay", "title": "Personal leave", "source_path": "Handbook.md", "metadata": {}},
         ],
-        "selected_buckets": [{"id": "b1", "title": "请假", "summary": "…", "metadata": {"content": "x" * 5000}}],
+        "selected_buckets": [{"id": "b1", "title": "Request leave", "summary": "…", "metadata": {"content": "x" * 5000}}],
         "route_trace": [{"phase": "x"} for _ in range(50)],
     }
-    citations = [{"id": "kref_1", "label": "[1]", "chunk_id": "c1", "title": "年假规则"}, {"id": "kref_2", "label": "[2]", "chunk_id": "c2", "title": "事假"}]
+    citations = [{"id": "kref_1", "label": "[1]", "chunk_id": "c1", "title": "Annual Leave Rules"}, {"id": "kref_2", "label": "[2]", "chunk_id": "c2", "title": "Personal leave"}]
     view = _model_facing_knowledge(payload, citations)
     assert view["hit_count"] == 2 and [r["label"] for r in view["results"]] == ["[1]", "[2]"]
     assert len(view["results"][0]["excerpt"]) == _MODEL_EXCERPT_CHARS
